@@ -119,10 +119,14 @@ def _transcript(wav, model):
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if key and time.monotonic() >= _groq_retry_at:
         try:
-            return _groq_transcript(wav, key)
+            return _groq_transcript(wav, key), "groq"
         except _GroqUnavailable as error:
             _groq_retry_at = time.monotonic() + error.cooldown
             print(f"Groq ses dökümü kullanılamıyor ({error}). Kelime kontrolü Gemini ile sürüyor.", flush=True)
+    return _gemini_transcript(wav, model), "gemini"
+
+
+def _gemini_transcript(wav, model):
     response = generate_content(model, {
         "contents": [{"role": "user", "parts": [
             {"text": "Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
@@ -143,7 +147,7 @@ def _transcript(wav, model):
     return transcript
 
 
-def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True) -> None:
+def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second_opinion=False) -> None:
     """Raise QualityMismatch for bad audio or RuntimeError for unavailable STT."""
     if not isinstance(text, str) or not 1 <= len(text) <= 450 or not _words(text):
         raise ValueError("Replik 1–450 karakter olmalı ve okunabilir bir sözcük içermeli.")
@@ -159,7 +163,18 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True) -> Non
         stream.setsampwidth(2)
         stream.setframerate(24000)
         stream.writeframes(pcm)
-    transcript = _transcript(wav.getvalue(), model)
+    audio = wav.getvalue()
+    transcript, provider = _transcript(audio, model)
+    try:
+        _compare_transcript(text, transcript)
+    except QualityMismatch:
+        if not second_opinion or provider != "groq":
+            raise
+        print("Prova dökümü farklı. Aynı kayıt ikinci hizmetle kontrol ediliyor.", flush=True)
+        _compare_transcript(text, _gemini_transcript(audio, model))
+
+
+def _compare_transcript(text, transcript):
     if transcript.upper() == "[SES YOK]":
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
 

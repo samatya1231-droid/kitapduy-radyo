@@ -66,6 +66,13 @@ jobs:
           path: output/oyunculuk-provasi.mp3
           retention-days: 7
           if-no-files-found: error
+      - name: Reddedilen provayı dinleme incelemesi için sakla
+        if: failure() && inputs.islem == 'Son Vapur oyunculuk provası' && hashFiles('output/kontrol-bekleyen-prova.mp3') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kontrol-bekleyen-prova-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/kontrol-bekleyen-prova.mp3
+          retention-days: 7
       - name: Anahtarların model erişimini doğrula
         if: inputs.islem == 'Bağlantı testi'
         env:
