@@ -22,6 +22,8 @@ Yeni oyunlarda bir karakter diğerine hemen cevap veriyorsa iki replik tek Gemin
 
 **Son Vapur oyunculuk provası** seçeneği Kemal ve Derya’nın iki cümlesini Gemini 3.8 Flash-Lite TTS ile birlikte kaydeder. Kelime kontrolünden sonra iskele ortamıyla bir MP3 üretir. Bu kısa deneme pilotun kayıtlarından bağımsızdır.
 
+Normal pilot üretiminde ortak kayıt kelime kontrolünden geçmezse aynı iki replik ayrı ayrı seslendirilip doğrulanır. Onaylanan replik tekrar denemeler için saklanır. Oyunculuk provasında ise reddedilen kaydı yalnız dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
+
 İki oyuncunun ve anlatıcının sesleri oyun boyunca sabittir. Zil, kapı tıklaması, ayak sesi, kâğıt hışırtısı ve ortam sesleri çalıştırıcıda sentezlenir. Efektler gerçek replik sürelerine göre senaryodaki konuma yerleştirilir. Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneğinde her repliğin sesi Türkçe döküm için Groq Whisper’a gönderilir ve döküm senaryoyla karşılaştırılır. Groq anahtarı yoksa veya Groq kotası dolmuşsa dökümü Gemini yapar. Sözcük uyuşmazlığında o replik bir kez yeniden üretilir. Döküm, kullanılan sağlayıcının kotasından harcar.
 
 **Bağlantı testi** seçeneği teknik testleri çalıştırır, ardından Google ve Groq’tan ilgili modellerin bilgilerini ister. Anahtarları kontrol ederken öykü veya ses göndermez.

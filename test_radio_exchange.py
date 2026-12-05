@@ -1,9 +1,11 @@
 import base64
 import io
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from pilot import VOICES, recording_scenes
+from pilot import VOICES, recording_scenes, recover_exchange
 from pilot_gemini import DEFAULT_TTS_MODEL, speak_dialogue
 from pilot_mix import _dialogue_bounds
 
@@ -45,3 +47,13 @@ class ExchangeTest(unittest.TestCase):
         pcm = silence + middle + silence
         start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
         self.assertEqual(pcm[start:end], bytes(480 * 8) + middle + bytes(480 * 12))
+
+    def test_separate_recovery_reuses_approved_actor(self):
+        pcm = bytes([150, 0]) * 2400
+        with TemporaryDirectory() as tmp, patch("pilot.speak", side_effect=[pcm, RuntimeError("kota"), pcm]) as speak, patch("pilot.verify") as verify:
+            args = ([self.first, self.second], "01-01", "signature", Path(tmp), DEFAULT_TTS_MODEL, "test", True)
+            with self.assertRaisesRegex(RuntimeError, "kota"):
+                recover_exchange(*args)
+            self.assertEqual(recover_exchange(*args), pcm + bytes(48*120) + pcm)
+            self.assertEqual([c.args[0] for c in speak.call_args_list], ["Gidelim mi?", "Bir dakika.", "Bir dakika."])
+            self.assertEqual(verify.call_count, 2)

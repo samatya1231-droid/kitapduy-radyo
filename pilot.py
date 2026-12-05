@@ -1,13 +1,14 @@
 """Build a short Turkish radio play on a GitHub-hosted runner."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, adapt, speak, speak_dialogue
-from pilot_mix import render
+from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 
 ROOT = Path(__file__).resolve().parent
@@ -93,6 +94,24 @@ def recording_scenes(script, model):
     return scenes
 
 
+def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check):
+    """Keep the verified half of an exchange if the other actor needs a retake."""
+    parts = []
+    for index, turn in enumerate(turns):
+        key = identity("solo-recovery", signature, index)
+        path = state / (slot + "-" + key + ".pcm")
+        receipt = path.with_suffix(".ok")
+        pcm = path.read_bytes() if path.is_file() and receipt.is_file() else b""
+        if not pcm or receipt.read_text(encoding="ascii") != hashlib.sha256(pcm).hexdigest():
+            pcm = speak(turn["text"], turn["direction"], VOICES[turn["speaker"]], voice_model)
+            verify(pcm, turn["text"], text_model, transcribe=word_check)
+            save(path, pcm)
+            save(receipt, hashlib.sha256(pcm).hexdigest().encode("ascii"))
+        start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
+        parts.append(pcm[start:end])
+    return parts[0] + bytes(48 * turns[0]["pause_ms"]) + parts[1]
+
+
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False):
     stories = (ROOT / "stories").resolve()
     source = (stories / story_file).resolve()
@@ -147,8 +166,14 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     raise ValueError("Onaylı kaydın ayarları farklı. Önceki model ve denetim seçimiyle devam edin.")
             if preview:
                 return render_preview(prefix, state, output)
+            split_marker = state / (slot + "-" + signature + ".separate")
             for attempt in range(2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
+                if turns and split_marker.is_file():
+                    pcm = recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check)
+                    save(pcm_file, pcm)
+                    save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
+                    break
                 pcm = (speak_dialogue(turns, VOICES, voice_model) if turns else
                        speak(line["text"], line["direction"], voice, voice_model))
                 try:
@@ -156,6 +181,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 except QualityMismatch:
                     if attempt:
                         raise
+                    if turns:
+                        save(split_marker, b"")
+                        print("Ortak kayıt kelime kontrolünden geçmedi. İki oyuncu ayrı doğrulanacak.", flush=True)
                     continue
                 save(pcm_file, pcm)
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
