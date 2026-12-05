@@ -7,7 +7,7 @@ on:
       islem:
         description: Çalıştırılacak işlem
         type: choice
-        options: [Pilot üret, Kurulum testi]
+        options: [Pilot üret, Kurulum testi, Bağlantı testi]
         default: Pilot üret
         required: true
       oyku:
@@ -22,7 +22,7 @@ on:
         default: '3'
         required: true
       denetim:
-        description: Kelime denetimi ek bir Gemini döküm isteği kullanır
+        description: Kelime denetimi her repliği yazıya döküp senaryoyla karşılaştırır
         type: choice
         options: [kelime, teknik]
         default: kelime
@@ -46,8 +46,17 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
       - name: Kurulum testi
-        if: inputs.islem == 'Kurulum testi'
+        if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi'
         run: python3 -B -m unittest -v
+      - name: Anahtarların model erişimini doğrula
+        if: inputs.islem == 'Bağlantı testi'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
+          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
+        run: python3 -B check_models.py
       - name: Bu çalıştırmanın onaylı repliklerini geri al
         if: inputs.islem == 'Pilot üret' && github.run_attempt != '1'
         uses: actions/cache/restore@v4
@@ -60,6 +69,8 @@ jobs:
         if: inputs.islem == 'Pilot üret'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
           STORY: ${{ inputs.oyku }}

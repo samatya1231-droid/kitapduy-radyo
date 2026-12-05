@@ -1,0 +1,54 @@
+"""Read model metadata using the same GitHub credentials that the pilot uses."""
+import http.client
+import json
+import os
+from urllib.parse import quote
+
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL
+
+
+def check(slot, host, path, header, expected):
+    connection = http.client.HTTPSConnection(host, timeout=20)
+    try:
+        connection.request("GET", path, headers=header)
+        response = connection.getresponse()
+        if response.status != 200:
+            print(f"{slot} → {expected}: HTTP {response.status}", flush=True)
+            return False
+        metadata = json.loads(response.read(65536))
+        ok = isinstance(metadata, dict) and (
+            metadata.get("id") == expected or metadata.get("name") == "models/" + expected)
+        print(f"{slot} → {expected}: " + ("doğrulandı" if ok else "model yanıtı eşleşmedi"), flush=True)
+        return ok
+    except (OSError, http.client.HTTPException, ValueError):
+        print(f"{slot} → {expected}: bağlantı veya yanıt hatası", flush=True)
+        return False
+    finally:
+        connection.close()
+
+
+def main():
+    google = "generativelanguage.googleapis.com"
+    text = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
+    tts = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
+    primary = os.environ.get("GEMINI_API_KEY", "").strip()
+    secondary = os.environ.get("GEMINI_API_KEY_2", "").strip()
+    groq = os.environ.get("GROQ_API_KEY", "").strip()
+    if not (primary or secondary):
+        raise SystemExit("Gemini anahtarı tanımlı değil.")
+    ok = True
+    for slot, key, model in (
+        ("Birinci Gemini" if primary else "İkinci Gemini", primary or secondary, tts),
+        ("İkinci Gemini" if secondary else "Birinci Gemini", secondary or primary, text),
+    ):
+        ok = check(slot, google, "/v1beta/models/" + quote(model, safe=""),
+                   {"x-goog-api-key": key}, model) and ok
+    if groq:
+        ok = check("Groq", "api.groq.com", "/openai/v1/models/whisper-large-v3",
+                   {"Authorization": "Bearer " + groq}, "whisper-large-v3") and ok
+    if not ok:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

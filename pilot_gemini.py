@@ -8,12 +8,16 @@ import os
 import re
 import time
 import wave
+from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
+
+_KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
+_unusable_keys = set()
 
 _LINE_FIELDS = {
     "speaker": {"type": "string", "enum": ["A", "B", "N"]},
@@ -41,44 +45,99 @@ _SCRIPT_SCHEMA = {
 }
 
 
-def generate_content(model: str, payload: dict) -> dict:
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        raise RuntimeError("GitHub Actions secret GEMINI_API_KEY bulunamadı.")
-    if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
-        raise ValueError("Geçersiz Gemini model kimliği.")
+class _InvalidKey(Exception):
+    """An expired or invalid credential may be replaced by a configured backup."""
+
+
+def _error_details(error):
+    # Inspect structured reasons and retry hints only. Provider text can contain input.
+    try:
+        data = json.loads(error.read(65536))
+    except (ValueError, UnicodeError):
+        return []
+    body = data.get("error") if isinstance(data, dict) else None
+    details = body.get("details") if isinstance(body, dict) else None
+    return [item for item in details if isinstance(item, dict)] if isinstance(details, list) else []
+
+
+def _provider_delay(header, details):
+    """Return the longest requested wait, or infinity for an unreadable wait."""
+    waits = []
+    if header:
+        try:
+            delay = int(header) if header.isascii() and header.isdigit() else (
+                parsedate_to_datetime(header).timestamp() - time.time())
+            waits.append(max(0, delay))
+        except (TypeError, ValueError, OverflowError, OSError):
+            return float("inf")
+    for item in details:
+        if item.get("@type") == "type.googleapis.com/google.rpc.RetryInfo":
+            duration = item.get("retryDelay")
+            if not isinstance(duration, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?s", duration):
+                return float("inf")
+            waits.append(float(duration[:-1]))
+    return max(waits, default=None)
+
+
+def _request(model, data, key):
     request = Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        data=data,
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    request.add_unredirected_header("x-goog-api-key", key)
     for attempt in range(3):
         try:
             with urlopen(request, timeout=120) as response:
-                result = json.load(response)
-            break
+                return json.load(response)
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise RuntimeError(f"{model}: Gemini yanıtı geçerli JSON içermiyor.") from None
         except HTTPError as error:
-            # Do not expose provider messages, submitted dialogue, or credentials in CI logs.
             with error:
                 status = error.code
                 retry_header = error.headers.get("Retry-After") if error.headers else None
-            if status == 429:
-                raise RuntimeError(f"{model}: HTTP 429. Gemini kullanım sınırına ulaşıldı.") from None
-            if status not in (500, 502, 503, 504) or attempt == 2:
+                details = _error_details(error)
+            if status == 401 or (status in (400, 403) and any(
+                item.get("@type") == "type.googleapis.com/google.rpc.ErrorInfo"
+                and item.get("reason") in ("API_KEY_INVALID", "API_KEY_EXPIRED")
+                for item in details
+            )):
+                raise _InvalidKey from None
+            wait = _provider_delay(retry_header, details)
+            if status == 429 and (wait is None or wait > 20 or attempt == 2):
+                raise RuntimeError(f"{model}: HTTP 429. Projenin Gemini kullanım sınırına ulaşıldı.") from None
+            if status not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise RuntimeError(f"{model}: Gemini isteği tamamlanamadı (HTTP {status}).") from None
-            delay = 2 ** (attempt + 1)
-            if retry_header:
-                if not retry_header.isdigit() or int(retry_header) > 20:
-                    raise RuntimeError(f"{model}: Gemini daha sonra yeniden deneme istiyor (HTTP {status}).") from None
-                delay = max(delay, int(retry_header))
-            time.sleep(delay)
+            if wait is not None and wait > 20:
+                raise RuntimeError(f"{model}: Gemini daha sonra yeniden deneme istiyor (HTTP {status}).") from None
+            time.sleep(max(2 ** (attempt + 1), wait or 0))
         except (URLError, TimeoutError):
             if attempt == 2:
                 raise RuntimeError(f"{model}: Gemini bağlantısı zamanında yanıt vermedi.") from None
             time.sleep(2 ** (attempt + 1))
+
+
+def generate_content(model: str, payload: dict) -> dict:
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+        raise ValueError("Geçersiz Gemini model kimliği.")
+    keys = [os.environ.get(name, "").strip() for name in _KEY_NAMES]
+    if "AUDIO" not in payload.get("generationConfig", {}).get("responseModalities", ()):
+        # Prefer the second credential for adaptation and Gemini transcription.
+        keys[0], keys[1] = keys[1], keys[0]
+    if not any(keys):
+        raise RuntimeError("GitHub Actions secret GEMINI_API_KEY bulunamadı.")
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    for key in dict.fromkeys(keys):
+        if key in _unusable_keys or not re.fullmatch(r"[!-~]+", key):
+            continue
+        try:
+            result = _request(model, data, key)
+            break
+        except _InvalidKey:
+            _unusable_keys.add(key)
+    else:
+        raise RuntimeError(f"{model}: Yapılandırılan Gemini anahtarlarıyla kimlik doğrulanamadı.")
     if not isinstance(result, dict):
         raise RuntimeError(f"{model}: Gemini yanıt biçimi geçersiz.")
     if result.get("promptFeedback", {}).get("blockReason"):

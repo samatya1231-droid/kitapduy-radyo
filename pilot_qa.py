@@ -3,10 +3,15 @@
 import array
 import base64
 import difflib
+import http.client
 import io
+import json
+import os
 import re
 import sys
+import time
 import unicodedata
+import uuid
 import wave
 
 from pilot_gemini import generate_content
@@ -14,6 +19,59 @@ from pilot_gemini import generate_content
 
 class QualityMismatch(RuntimeError):
     """The recording should be regenerated."""
+
+
+class _GroqUnavailable(RuntimeError):
+    def __init__(self, reason, cooldown=60):
+        super().__init__(reason)
+        self.cooldown = cooldown
+
+
+_groq_retry_at = 0.0
+
+
+def _groq_transcript(wav, key):
+    if not key.isascii() or not key.isprintable():
+        raise _GroqUnavailable("geçersiz kimlik bilgisi", float("inf"))
+
+    boundary = uuid.uuid4().hex
+    body = bytearray()
+    for name, value in (("model", "whisper-large-v3"), ("language", "tr"), ("response_format", "json")):
+        body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="replik.wav"\r\n'
+                'Content-Type: audio/wav\r\n\r\n'.encode())
+    body.extend(wav)
+    body.extend(f'\r\n--{boundary}--\r\n'.encode())
+    # HTTPSConnection sends exactly one request and never follows a redirect.
+    connection = http.client.HTTPSConnection("api.groq.com", timeout=45)
+    try:
+        connection.request("POST", "/openai/v1/audio/transcriptions", body=body, headers={
+            "Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}",
+        })
+        response = connection.getresponse()
+        status = response.status
+        if status in (401, 403, 404, 429):
+            raise _GroqUnavailable(f"HTTP {status}", float("inf"))
+        if status in (408, 413, 498) or 500 <= status <= 599:
+            raise _GroqUnavailable(f"HTTP {status}")
+        if status != 200:
+            raise RuntimeError(f"Groq ses dökümü isteği reddedildi (HTTP {status}).")
+        raw = response.read(65537)
+    except (OSError, http.client.HTTPException):
+        raise _GroqUnavailable("bağlantı hatası") from None
+    finally:
+        connection.close()
+    if len(raw) > 65536:
+        raise _GroqUnavailable("beklenmeyen yanıt boyutu")
+    try:
+        result = json.loads(raw)
+    except (ValueError, UnicodeError):
+        raise _GroqUnavailable("geçersiz servis yanıtı") from None
+    if not isinstance(result, dict) or not isinstance(result.get("text"), str):
+        raise _GroqUnavailable("eksik servis yanıtı")
+    if not result["text"].strip():
+        raise QualityMismatch("Groq kayıtta konuşma duymadı.")
+    return result["text"].strip()
 
 
 def _check_pcm(pcm, text):
@@ -56,6 +114,35 @@ def _words(text):
     return re.findall(r"[^\W_]+", text)
 
 
+def _transcript(wav, model):
+    global _groq_retry_at
+    key = os.environ.get("GROQ_API_KEY", "").strip()
+    if key and time.monotonic() >= _groq_retry_at:
+        try:
+            return _groq_transcript(wav, key)
+        except _GroqUnavailable as error:
+            _groq_retry_at = time.monotonic() + error.cooldown
+            print(f"Groq ses dökümü kullanılamıyor ({error}). Kelime kontrolü Gemini ile sürüyor.", flush=True)
+    response = generate_content(model, {
+        "contents": [{"role": "user", "parts": [
+            {"text": "Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
+                     "tamamlama veya düzeltme. Tekrarları koru. Giriş, yorum veya "
+                     "konuşmacı etiketi ekleme. Hiç konuşma duyulmuyorsa [SES YOK] yaz."},
+            {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}},
+        ]}],
+        "generationConfig": {"temperature": 0},
+    })
+    try:
+        parts = response["candidates"][0]["content"]["parts"]
+        transcript = "".join(part["text"] for part in parts
+                             if isinstance(part.get("text"), str) and not part.get("thought")).strip()
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        raise RuntimeError("Ses kontrol servisi kullanılabilir döküm döndürmedi.") from exc
+    if not transcript:
+        raise RuntimeError("Ses kontrol servisi boş döküm döndürdü.")
+    return transcript
+
+
 def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True) -> None:
     """Raise QualityMismatch for bad audio or RuntimeError for unavailable STT."""
     if not isinstance(text, str) or not 1 <= len(text) <= 450 or not _words(text):
@@ -72,23 +159,7 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True) -> Non
         stream.setsampwidth(2)
         stream.setframerate(24000)
         stream.writeframes(pcm)
-    response = generate_content(model, {
-        "contents": [{"role": "user", "parts": [
-            {"text": "Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
-                     "tamamlama veya düzeltme. Tekrarları koru. Giriş, yorum veya "
-                     "konuşmacı etiketi ekleme. Hiç konuşma duyulmuyorsa [SES YOK] yaz."},
-            {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav.getvalue()).decode("ascii")}},
-        ]}],
-        "generationConfig": {"temperature": 0},
-    })
-    try:
-        parts = response["candidates"][0]["content"]["parts"]
-        transcript = "".join(part["text"] for part in parts
-                             if isinstance(part.get("text"), str) and not part.get("thought")).strip()
-    except (KeyError, IndexError, TypeError, AttributeError) as exc:
-        raise RuntimeError("Ses kontrol servisi kullanılabilir döküm döndürmedi.") from exc
-    if not transcript:
-        raise RuntimeError("Ses kontrol servisi boş döküm döndürdü.")
+    transcript = _transcript(wav.getvalue(), model)
     if transcript.upper() == "[SES YOK]":
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
 

@@ -1,10 +1,10 @@
 # KitapDuy Radyo
 
-Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir radyo oyunu üretir. GitHub Actions sahneleri sıraya koyar, replikleri doğrular ve efektlerle birleştirir. Senaryo, seslendirme ve isteğe bağlı ses dökümü için Google Gemini API’si kullanılır. Miks GitHub’ın Ubuntu çalıştırıcısında yapılır. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
+Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir radyo oyunu üretir. Gemini öyküyü senaryoya uyarlar ve replikleri seslendirir. GitHub Actions sesleri kontrol eder, efektleri ekler ve miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
 
 ## İlk pilot
 
-1. Deponun **Settings → Secrets and variables → Actions → New repository secret** bölümünde `GEMINI_API_KEY` adında bir secret oluştur. Değer olarak ses üretimine erişimi olan bir Google Gemini API anahtarı kullan. Öykü ve oyunculuk yönergeleri bu anahtarın projesiyle Google’a iletilir.
+1. Actions anahtarlarını **Settings → Secrets and variables → Actions** bölümünde yönetebilirsin. `GEMINI_API_KEY` seslendirmede, tanımlıysa `GEMINI_API_KEY_2` senaryoda önceliklidir. Tek Gemini anahtarıyla iki görev de çalışır. Google bir anahtarın geçersiz olduğunu bildirirse pilot diğerini dener. `GROQ_API_KEY` isteğe bağlı Türkçe kelime kontrolünü sağlar.
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 
@@ -12,7 +12,9 @@ Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir
 
 ## Ses ve tekrar deneme
 
-İki oyuncunun ve anlatıcının sesleri oyun boyunca sabittir. Zil, kapı tıklaması, ayak sesi, kâğıt hışırtısı ve ortam sesleri çalıştırıcıda sentezlenir. Efektler gerçek replik sürelerine göre senaryodaki konuma yerleştirilir. Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneği ayrıca repliği yazıya döktürüp senaryoyla karşılaştırır. Kalite uyuşmazlığında o replik bir kez yeniden üretilir. Sözcük denetiminin ilave API maliyeti vardır.
+İki oyuncunun ve anlatıcının sesleri oyun boyunca sabittir. Zil, kapı tıklaması, ayak sesi, kâğıt hışırtısı ve ortam sesleri çalıştırıcıda sentezlenir. Efektler gerçek replik sürelerine göre senaryodaki konuma yerleştirilir. Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneğinde her repliğin sesi Türkçe döküm için Groq Whisper’a gönderilir ve döküm senaryoyla karşılaştırılır. Groq anahtarı yoksa veya Groq kotası dolmuşsa dökümü Gemini yapar. Sözcük uyuşmazlığında o replik bir kez yeniden üretilir. Döküm, kullanılan sağlayıcının kotasından harcar.
+
+**Bağlantı testi** seçeneği teknik testleri çalıştırır, ardından Google ve Groq’tan ilgili modellerin bilgilerini ister. Anahtarları kontrol ederken öykü veya ses göndermez.
 
 Kota veya geçici servis sorunu nedeniyle çalışma durursa GitHub’da aynı çalıştırmayı açıp **Re-run failed jobs** seç. Saklanan ara kayıtlar hâlâ GitHub önbelleğindeyse onaylı repliklerden devam edilir. Yeni bir **Run workflow** yeni bir senaryo ve kayıt başlatır.
 

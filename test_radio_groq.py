@@ -1,0 +1,89 @@
+"""Offline tests for the optional Turkish Groq transcription backend."""
+import io
+import json
+import os
+import unittest
+from contextlib import redirect_stdout
+from email import policy
+from email.parser import BytesParser
+from unittest.mock import patch
+
+import pilot_qa as qa
+
+
+class GroqTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"GROQ_API_KEY": "test-only"}))
+        self.enterContext(patch.object(qa, "_groq_retry_at", 0.0))
+        self.https = self.enterContext(patch.object(qa.http.client, "HTTPSConnection"))
+        self.gemini = self.enterContext(patch.object(qa, "generate_content"))
+        self.pcm = b"\x00\x10\x00\xf0" * 12000
+        self.text = "Beni bu iskelede bekle."
+        self.response = self.https.return_value.getresponse.return_value
+        self.response.status = 200
+        self.response.read.return_value = json.dumps({"text": self.text}).encode()
+        self.gemini.return_value = {"candidates": [{"content": {"parts": [{"text": self.text}]}}]}
+
+    def test_sends_only_audio_to_turkish_transcription_endpoint(self):
+        qa.verify(self.pcm, self.text, "test")
+        self.https.assert_called_once_with("api.groq.com", timeout=45)
+        call = self.https.return_value.request.call_args
+        self.assertEqual(call.args, ("POST", "/openai/v1/audio/transcriptions"))
+        self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer test-only")
+        content_type = call.kwargs["headers"]["Content-Type"].encode()
+        form = BytesParser(policy=policy.default).parsebytes(
+            b"Content-Type: " + content_type + b"\r\n\r\n" + call.kwargs["body"])
+        fields = {part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
+                  for part in form.iter_parts()}
+        self.assertEqual(set(fields), {"language", "model", "file", "response_format"})
+        self.assertEqual(fields["model"], b"whisper-large-v3")
+        self.assertEqual(fields["language"], b"tr")
+        self.assertEqual(fields["file"][:4], b"RIFF")
+        self.assertTrue(fields["file"].endswith(self.pcm))
+        self.gemini.assert_not_called()
+
+    def test_absent_key_and_technical_mode(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": ""}):
+            qa.verify(self.pcm, self.text, "test")
+        self.gemini.assert_called_once()
+        qa.verify(self.pcm, self.text, "test", transcribe=False)
+        self.https.assert_not_called()
+        self.gemini.assert_called_once()
+
+    def test_backend_errors_fall_back_without_echoing_response(self):
+        for status in (401, 403, 429, 503):
+            with self.subTest(status=status), patch.object(qa, "_groq_retry_at", 0.0):
+                self.https.reset_mock()
+                self.gemini.reset_mock()
+                self.response.status = status
+                self.response.read.return_value = b"untrusted error body"
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    qa.verify(self.pcm, self.text, "test")
+                    qa.verify(self.pcm, self.text, "test")
+                self.assertEqual(self.gemini.call_count, 2)
+                self.https.assert_called_once()
+                self.response.read.assert_not_called()
+                self.assertNotIn("test-only", output.getvalue())
+                self.assertNotIn("untrusted error body", output.getvalue())
+
+    def test_invalid_response_uses_fallback_but_quality_mismatch_does_not(self):
+        self.response.read.return_value = b"invalid"
+        with redirect_stdout(io.StringIO()):
+            qa.verify(self.pcm, self.text, "test")
+        self.gemini.assert_called_once()
+        self.gemini.reset_mock()
+        for transcript in ("Beni bekle.", ""):
+            with self.subTest(transcript=transcript), patch.object(qa, "_groq_retry_at", 0.0):
+                self.response.read.return_value = json.dumps({"text": transcript}).encode()
+                with self.assertRaises(qa.QualityMismatch):
+                    qa.verify(self.pcm, self.text, "test")
+        self.gemini.assert_not_called()
+
+    def test_redirect_is_not_followed(self):
+        self.response.status = 307
+        with self.assertRaisesRegex(RuntimeError, "HTTP 307"):
+            qa.verify(self.pcm, self.text, "test")
+        self.https.assert_called_once()
+        self.https.return_value.request.assert_called_once()
+        self.gemini.assert_not_called()
