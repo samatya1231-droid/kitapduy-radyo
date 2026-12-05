@@ -268,18 +268,18 @@ def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL)
 
 def speak_dialogue(lines, voices, model=DEFAULT_TTS_MODEL):
     """Record both sides of a short exchange in one performance."""
-    contents = []
+    parts = []
     speakers = []
     for line in lines:
         role = line["speaker"]
-        contents.append({"role": "user", "parts": [{"text": line["text"], "speechMetadata": {
-            "speaker": role, "style": line["direction"]}}]})
-        speakers.append({"speaker": role, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[role]}}})
+        parts.append({"text": line["text"], "speechMetadata": {
+            "speaker": role, "style": line["direction"]}})
+        speakers.append({"speaker": role, "voiceConfig": {"voice": voices[role]}})
     if len(lines) != 2 or {s["speaker"] for s in speakers} != {"A", "B"}:
         raise ValueError("Diyalog kaydı için iki farklı oyuncu gerekli.")
     return _pcm(generate_content(model, {
-        "contents": contents, "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
-            "languageCode": "tr-TR", "multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}}}))
+        "contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseModalities": ["AUDIO"],
+            "speechConfig": {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}}}))
 
 
 def _pcm(result):

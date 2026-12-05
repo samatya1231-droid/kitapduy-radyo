@@ -24,9 +24,10 @@ class ExchangeTest(unittest.TestCase):
         with patch("pilot_gemini.generate_content", return_value={"candidates":[{"content":{"parts":[data]}}]}) as call:
             self.assertEqual(speak_dialogue(take["turns"], VOICES), bytes(8))
         payload = call.call_args.args[1]
-        self.assertEqual([c["parts"][0]["text"] for c in payload["contents"]], ["Gidelim mi?", "Bir dakika."])
+        message, = payload["contents"]
+        self.assertEqual([p["text"] for p in message["parts"]], ["Gidelim mi?", "Bir dakika."])
         speakers = payload["generationConfig"]["speechConfig"]["multiSpeakerVoiceConfig"]["speakerVoiceConfigs"]
-        self.assertEqual([(s["speaker"], s["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"]) for s in speakers],
+        self.assertEqual([(s["speaker"], s["voiceConfig"]["voice"]) for s in speakers],
                          [("B","Charon"), ("A","Kore")])
 
     def test_keep_original_perf_for_existing_or_separated_turns(self):
