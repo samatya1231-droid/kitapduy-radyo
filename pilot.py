@@ -57,7 +57,7 @@ def valid_script(script):
     return script
 
 
-def run(story_file, minutes, word_check, state, output):
+def run(story_file, minutes, word_check, state, output, resume=False):
     stories = (ROOT / "stories").resolve()
     source = (stories / story_file).resolve()
     if not source.is_relative_to(stories) or source.suffix.lower() != ".txt" or not source.is_file():
@@ -72,6 +72,8 @@ def run(story_file, minutes, word_check, state, output):
     script_path = state / (identity("script-v1", story, minutes, text_model) + ".json")
     if script_path.exists():
         script = valid_script(json.loads(script_path.read_text(encoding="utf-8")))
+    elif resume:
+        raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
         script = valid_script(adapt(story, minutes, text_model))
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
@@ -85,9 +87,12 @@ def run(story_file, minutes, word_check, state, output):
                                  word_check, text_model if word_check else "")
             if pcm_file.is_file() and receipt.is_file():
                 digest = hashlib.sha256(pcm_file.read_bytes()).hexdigest()
-                if receipt.read_text(encoding="ascii") == signature + digest:
+                saved = receipt.read_text(encoding="ascii")
+                if saved == signature + digest:
                     print(f"{slot} onaylı kayıt kullanılıyor.", flush=True)
                     continue
+                if resume and saved.endswith(digest):
+                    raise ValueError("Onaylı kaydın ayarları farklı. Önceki model ve denetim seçimiyle devam edin.")
             for attempt in range(2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
                 pcm = speak(line["text"], line["direction"], voice, voice_model)
@@ -110,5 +115,6 @@ if __name__ == "__main__":
     parser.add_argument("--qa", choices=("kelime", "teknik"), default="kelime")
     parser.add_argument("--state", type=Path, default=Path("pilot-state"))
     parser.add_argument("--output", type=Path, default=Path("output"))
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output))
+    print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output, resume=args.resume))

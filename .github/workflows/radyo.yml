@@ -27,6 +27,10 @@ on:
         options: [kelime, teknik]
         default: kelime
         required: true
+      onceki_calistirma:
+        description: Kaldığın yerden sürdürmek için önceki çalıştırmanın numarası (isteğe bağlı)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -57,14 +61,21 @@ jobs:
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: python3 -B check_models.py
-      - name: Bu çalıştırmanın onaylı repliklerini geri al
-        if: inputs.islem == 'Pilot üret' && github.run_attempt != '1'
+      - name: Önceki çalıştırma numarasını doğrula
+        if: inputs.islem == 'Pilot üret' && inputs.onceki_calistirma != ''
+        env:
+          PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
+        run: '[[ "$PREVIOUS_RUN" =~ ^[1-9][0-9]{0,19}$ ]]'
+      - name: Onaylı replikleri geri al
+        if: inputs.islem == 'Pilot üret' && (github.run_attempt != '1' || inputs.onceki_calistirma != '')
         uses: actions/cache/restore@v4
         with:
           path: pilot-state
           key: radyo-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             radyo-v1-${{ github.run_id }}-
+            radyo-v1-${{ inputs.onceki_calistirma || github.run_id }}-
+          fail-on-cache-miss: ${{ inputs.onceki_calistirma != '' }}
       - name: Oyunu uyarla, seslendir ve miksle
         if: inputs.islem == 'Pilot üret'
         env:
@@ -76,7 +87,11 @@ jobs:
           STORY: ${{ inputs.oyku }}
           MINUTES: ${{ inputs.dakika }}
           QA: ${{ inputs.denetim }}
-        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --qa "$QA"
+          PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
+        run: |
+          args=()
+          if [[ -n "$PREVIOUS_RUN" ]]; then args+=(--resume); fi
+          python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --qa "$QA" "${args[@]}"
       - name: MP3 ve senaryoyu indirilebilir yap
         if: inputs.islem == 'Pilot üret'
         uses: actions/upload-artifact@v4

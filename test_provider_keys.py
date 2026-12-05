@@ -12,8 +12,11 @@ def success():
     return io.BytesIO(b'{"candidates":[{"finishReason":"STOP"}]}')
 
 
-def failure(status, *, reason=None, retry=None, delay=None):
+def failure(status, *, reason=None, retry=None, delay=None, quota_id=None):
     details = []
+    if quota_id:
+        details.append({"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                        "violations": [{"quotaId": quota_id}]})
     if reason:
         details.append({"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": reason})
     if delay:
@@ -67,7 +70,7 @@ class GeminiKeysTest(unittest.TestCase):
         self.assertEqual(self.keys_used(), ["first-test-key", "first-test-key"])
 
     def test_long_or_unspecified_quota_and_access_denial_stop_without_rotation(self):
-        for error in (failure(429), failure(429, retry="60"), failure(403), failure(400)):
+        for error in (failure(429, quota_id="RequestsPerDayPerProject"), failure(429, retry="180"), failure(403), failure(400)):
             with self.subTest(status=error.code):
                 self.http.reset_mock()
                 self.http.side_effect = error
@@ -76,6 +79,15 @@ class GeminiKeysTest(unittest.TestCase):
                 self.assertNotIn("sensitive-provider-text", str(raised.exception))
                 self.assertEqual(self.keys_used(), ["first-test-key"])
         self.sleep.assert_not_called()
+
+    def test_unknown_or_minute_limit_can_recover(self):
+        for err, delay in [(failure(429), 60), (failure(429, retry="65", quota_id="RequestsPerMinute"), 65)]:
+            self.http.reset_mock()
+            self.sleep.reset_mock()
+            self.http.side_effect = [err, success()]
+            gemini.generate_content("model", {})
+            self.sleep.assert_called_once_with(delay)
+            self.assertEqual(self.keys_used(), ["first-test-key"] * 2)
 
     def test_all_credentials_invalid_stop_with_sanitized_message(self):
         self.http.side_effect = [failure(401), failure(400, reason="API_KEY_EXPIRED")]

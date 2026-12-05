@@ -105,8 +105,19 @@ def _request(model, data, key):
             )):
                 raise _InvalidKey from None
             wait = _provider_delay(retry_header, details)
-            if status == 429 and (wait is None or wait > 20 or attempt == 2):
-                raise RuntimeError(f"{model}: HTTP 429. Projenin Gemini kullanım sınırına ulaşıldı.") from None
+            if status == 429:
+                ids = [str(v.get("quotaId", "")).lower() for item in details
+                       if item.get("@type") == "type.googleapis.com/google.rpc.QuotaFailure"
+                       for v in (item.get("violations") or []) if isinstance(v, dict)]
+                if any("perday" in identifier or "daily" in identifier for identifier in ids):
+                    raise RuntimeError(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.") from None
+                kind = "dakikalık sınır" if any("perminute" in i for i in ids) else "istek sınırı, dönemi belirtilmedi"
+                if attempt == 2 or (wait is not None and wait > 120):
+                    raise RuntimeError(f"{model}: HTTP 429 ({kind}). Ara kayıtlarla daha sonra sürdürülebilir.") from None
+                pause = max(2 ** (attempt + 1), wait if wait is not None else 60)
+                print(f"{model}: HTTP 429 ({kind}). Aynı istek {pause:g} saniye sonra yeniden denenecek.", flush=True)
+                time.sleep(pause)
+                continue
             if status not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise RuntimeError(f"{model}: Gemini isteği tamamlanamadı (HTTP {status}).") from None
             if wait is not None and wait > 20:

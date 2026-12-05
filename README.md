@@ -16,6 +16,6 @@ Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir
 
 **Bağlantı testi** seçeneği teknik testleri çalıştırır, ardından Google ve Groq’tan ilgili modellerin bilgilerini ister. Anahtarları kontrol ederken öykü veya ses göndermez.
 
-Kota veya geçici servis sorunu nedeniyle çalışma durursa GitHub’da aynı çalıştırmayı açıp **Re-run failed jobs** seç. Saklanan ara kayıtlar hâlâ GitHub önbelleğindeyse onaylı repliklerden devam edilir. Yeni bir **Run workflow** yeni bir senaryo ve kayıt başlatır.
+Kota veya geçici servis sorunu nedeniyle çalışma durursa GitHub’da aynı çalıştırmayı açıp **Re-run failed jobs** seç. Güncellenen kodla devam etmek için **Run workflow** ekranında eski çalıştırmanın numarasını gir ve aynı öykü, süre, model ve denetimi kullan. Numara çalıştırma adresinde `/runs/` sonrasında görünür. Önceki senaryo ile onaylı replikler GitHub önbelleğinden alınır. Numarayı boş bıraktığında yeni bir oyun başlar.
 
 Google hesabının erişebildiği farklı, uyumlu modelleri seçmek için **Settings → Secrets and variables → Actions → Variables** altında `PILOT_TEXT_MODEL` ve `PILOT_TTS_MODEL` tanımlanabilir. Ses modeli replik başına oyunculuk yönergesini ve 24 kHz mono ses çıkışını desteklemelidir. Aynı Google projesine ait anahtarlarla KitapDuy ve radyo pilotu model kotalarını paylaşabilir.
