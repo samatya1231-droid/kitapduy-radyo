@@ -1,0 +1,53 @@
+"""Offline integration check; no API key or paid request is used."""
+import json
+import math
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import pilot
+from pilot_qa import QualityMismatch, verify
+
+
+class PilotTest(unittest.TestCase):
+    def test_build_and_resume(self):
+        lines = [
+            {"speaker": "A", "text": "Bu ses de ne?", "direction": "merakla",
+             "before": "bell", "pause_ms": 200},
+            {"speaker": "B", "text": "Son vapur.", "direction": "sakin",
+             "before": "paper", "pause_ms": 300},
+        ]
+        script = {"title": "Teknik deneme", "scenes": [{"id": "pier", "ambience": "rain", "lines": lines}]}
+        tone = b"".join(struct.pack("<h", round(5000 * math.sin(i / 15))) for i in range(24000))
+        with tempfile.TemporaryDirectory() as tmp:
+            state, out = Path(tmp) / "state", Path(tmp) / "out"
+            with patch.object(pilot, "adapt", return_value=script) as adapt, patch.object(
+                    pilot, "speak", side_effect=[tone, RuntimeError("geçici servis hatası")]) as speak:
+                with self.assertRaisesRegex(RuntimeError, "geçici servis"):
+                    pilot.run("son-vapur.txt", 2, False, state, out)
+                self.assertEqual(speak.call_count, 2)
+                adapt.assert_called_once()
+            with patch.object(pilot, "adapt", side_effect=AssertionError("senaryo hazır")), patch.object(
+                    pilot, "speak", return_value=tone) as speak:
+                mp3 = pilot.run("son-vapur.txt", 2, False, state, out)
+                speak.assert_called_once()
+                self.assertEqual(speak.call_args.args[0], "Son vapur.")
+            data = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(mp3)
+            ]))["streams"][0]
+            self.assertEqual((data["codec_name"], data["channels"]), ("mp3", 2))
+            self.assertGreater(float(data["duration"]), 2.5)
+            self.assertEqual(json.loads((out / "senaryo.json").read_text(encoding="utf-8")), script)
+
+    def test_audio_and_input_checks(self):
+        with self.assertRaises(QualityMismatch):
+            verify(bytes(48000), "Bu ses sessiz.", "test", transcribe=False)
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            pilot.run("../pilot.py", 3, False, Path(tmp), Path(tmp))
+
+
+if __name__ == "__main__":
+    unittest.main()

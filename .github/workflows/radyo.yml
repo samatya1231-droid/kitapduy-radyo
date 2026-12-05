@@ -1,0 +1,84 @@
+name: Radyo tiyatrosu
+run-name: ${{ inputs.islem }} · ${{ inputs.oyku }} · ${{ inputs.dakika }} dk
+
+on:
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: Çalıştırılacak işlem
+        type: choice
+        options: [Pilot üret, Kurulum testi]
+        default: Pilot üret
+        required: true
+      oyku:
+        description: stories klasöründeki metnin dosya adı
+        type: string
+        default: son-vapur.txt
+        required: true
+      dakika:
+        description: Hedef süre (yaklaşık dakika)
+        type: choice
+        options: ['2', '3', '5']
+        default: '3'
+        required: true
+      denetim:
+        description: Kelime denetimi ek bir Gemini döküm isteği kullanır
+        type: choice
+        options: [kelime, teknik]
+        default: kelime
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ses araçlarını hazırla
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Kurulum testi
+        if: inputs.islem == 'Kurulum testi'
+        run: python3 -B -m unittest -v
+      - name: Bu çalıştırmanın onaylı repliklerini geri al
+        if: inputs.islem == 'Pilot üret' && github.run_attempt != '1'
+        uses: actions/cache/restore@v4
+        with:
+          path: pilot-state
+          key: radyo-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            radyo-v1-${{ github.run_id }}-
+      - name: Oyunu uyarla, seslendir ve miksle
+        if: inputs.islem == 'Pilot üret'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
+          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
+          STORY: ${{ inputs.oyku }}
+          MINUTES: ${{ inputs.dakika }}
+          QA: ${{ inputs.denetim }}
+        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --qa "$QA"
+      - name: MP3 ve senaryoyu indirilebilir yap
+        if: inputs.islem == 'Pilot üret'
+        uses: actions/upload-artifact@v4
+        with:
+          name: radyo-pilotu-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            output/pilot.mp3
+            output/senaryo.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Başarısız çalıştırmayı sürdürebilmek için ara kayıtları sakla
+        if: failure() && inputs.islem == 'Pilot üret' && hashFiles('pilot-state/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: pilot-state
+          key: radyo-v1-${{ github.run_id }}-${{ github.run_attempt }}

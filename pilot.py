@@ -1,0 +1,114 @@
+"""Build a short Turkish radio play on a GitHub-hosted runner."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, adapt, speak
+from pilot_mix import render
+from pilot_qa import QualityMismatch, verify
+
+ROOT = Path(__file__).resolve().parent
+VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
+AMBIENCES = {"none", "room", "rain", "station"}
+CUES = {"none", "bell", "knock", "footsteps", "paper"}
+
+
+def identity(*values):
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
+def save(path, data):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_bytes(data)
+    temporary.replace(path)
+
+
+def valid_script(script):
+    if not isinstance(script, dict) or not isinstance(script.get("title"), str) or not script["title"].strip():
+        raise ValueError("Senaryoda oyun adı eksik.")
+    scenes = script.get("scenes")
+    if not isinstance(scenes, list) or not 1 <= len(scenes) <= 6:
+        raise ValueError("Pilot bir ila altı sahne içermeli.")
+    count = 0
+    ids = set()
+    for scene in scenes:
+        if not isinstance(scene, dict) or scene.get("ambience") not in AMBIENCES:
+            raise ValueError("Sahne veya ortam seçimi geçersiz.")
+        scene_id = scene.get("id")
+        if not isinstance(scene_id, str) or not scene_id.strip() or scene_id in ids:
+            raise ValueError("Her sahnenin ayrı bir kimliği olmalı.")
+        ids.add(scene_id)
+        lines = scene.get("lines")
+        if not isinstance(lines, list) or not lines:
+            raise ValueError("Sahnede replik bulunamadı.")
+        for line in lines:
+            count += 1
+            if (not isinstance(line, dict) or line.get("speaker") not in VOICES
+                    or line.get("before") not in CUES
+                    or type(line.get("pause_ms")) is not int or not 0 <= line["pause_ms"] <= 1500
+                    or not isinstance(line.get("text"), str) or not 1 <= len(line["text"].strip()) <= 450
+                    or len(line["text"]) > 450 or not isinstance(line.get("direction"), str)
+                    or len(line["direction"]) > 250):
+                raise ValueError(f"{count}. repliğin senaryo alanları geçersiz.")
+    if count > 48:
+        raise ValueError("Pilot başına en fazla 48 replik kullanılabilir.")
+    return script
+
+
+def run(story_file, minutes, word_check, state, output):
+    stories = (ROOT / "stories").resolve()
+    source = (stories / story_file).resolve()
+    if not source.is_relative_to(stories) or source.suffix.lower() != ".txt" or not source.is_file():
+        raise ValueError("stories klasöründe bir .txt öyküsü seçilmeli.")
+    story = source.read_text(encoding="utf-8-sig").strip()
+    if not 1 <= len(story) <= 16000 or minutes not in (2, 3, 5):
+        raise ValueError("Pilot için en fazla 16.000 karakter ve 2, 3 veya 5 dakika seçilebilir.")
+    text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
+    voice_model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
+    state.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
+    script_path = state / (identity("script-v1", story, minutes, text_model) + ".json")
+    if script_path.exists():
+        script = valid_script(json.loads(script_path.read_text(encoding="utf-8")))
+    else:
+        script = valid_script(adapt(story, minutes, text_model))
+        save(script_path, json.dumps(script, ensure_ascii=False).encode())
+    save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
+    for sn, scene in enumerate(script["scenes"], 1):
+        for ln, line in enumerate(scene["lines"], 1):
+            slot = f"{sn:02d}-{ln:02d}"
+            pcm_file, receipt = state / (slot + ".pcm"), state / (slot + ".ok")
+            voice = VOICES[line["speaker"]]
+            signature = identity("speech-v1", line["text"], line["direction"], voice, voice_model,
+                                 word_check, text_model if word_check else "")
+            if pcm_file.is_file() and receipt.is_file():
+                digest = hashlib.sha256(pcm_file.read_bytes()).hexdigest()
+                if receipt.read_text(encoding="ascii") == signature + digest:
+                    print(f"{slot} onaylı kayıt kullanılıyor.", flush=True)
+                    continue
+            for attempt in range(2):
+                print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
+                pcm = speak(line["text"], line["direction"], voice, voice_model)
+                try:
+                    verify(pcm, line["text"], text_model, transcribe=word_check)
+                except QualityMismatch:
+                    if attempt:
+                        raise
+                    continue
+                save(pcm_file, pcm)
+                save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
+                break
+    return render(script["scenes"], state, output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--story", default="son-vapur.txt")
+    parser.add_argument("--minutes", type=int, choices=(2, 3, 5), default=3)
+    parser.add_argument("--qa", choices=("kelime", "teknik"), default="kelime")
+    parser.add_argument("--state", type=Path, default=Path("pilot-state"))
+    parser.add_argument("--output", type=Path, default=Path("output"))
+    args = parser.parse_args()
+    print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output))
