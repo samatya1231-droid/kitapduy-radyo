@@ -61,11 +61,34 @@ def _cast_gains(scenes, audio_dir):
     return gains
 
 
-def _write_dialogue(source, stream, gain):
-    if gain == 1:
-        shutil.copyfileobj(source, stream)
-        return
-    while block := source.read(64 * 1024):
+def _dialogue_bounds(source, size):
+    """Remove only extended near-digital silence at the ends, preserving breaths."""
+    block_bytes = SAMPLE_RATE // 100 * 2
+    pads = []
+    for backwards in (False, True):
+        quiet = 0
+        while quiet + block_bytes <= size:
+            source.seek(size - quiet - block_bytes if backwards else quiet)
+            window = array("h", source.read(block_bytes))
+            if sys.byteorder != "little":
+                window.byteswap()
+            if max(window) > 12 or min(window) < -12:
+                break
+            quiet += block_bytes
+        keep = 12 if backwards else 8
+        pads.append(quiet - keep * block_bytes if quiet >= 22 * block_bytes else 0)
+    return (pads[0], size - pads[1]) if sum(pads) < size else (0, size)
+
+
+def _write_dialogue(source, stream, gain, remaining):
+    while remaining:
+        block = source.read(min(remaining, 64 * 1024))
+        if not block:
+            raise ValueError("Ses dosyası miks sırasında kısaldı.")
+        remaining -= len(block)
+        if gain == 1:
+            stream.write(block)
+            continue
         samples = array("h", block)
         if sys.byteorder != "little":
             samples.byteswap()
@@ -168,14 +191,17 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                     size = path.stat().st_size
                     if size < 2 or size % 2:
                         raise ValueError(f"Geçersiz PCM repliği: {path.name}")
-                    tail = 0
-                    if cue != "none":
-                        recording = cues[cue]
-                        tail = min(size // 2, round(CUE_TAIL[cue] * SAMPLE_RATE))
-                        effects.write(recording)
-                        _silence(dialogue, len(recording) // 2 - tail)
                     with path.open("rb") as source:
-                        _write_dialogue(source, dialogue, gains.get(line.get("speaker", "N"), 1))
+                        start, end = _dialogue_bounds(source, size)
+                        size = end - start
+                        tail = 0
+                        if cue != "none":
+                            recording = cues[cue]
+                            tail = min(size // 2, round(CUE_TAIL[cue] * SAMPLE_RATE))
+                            effects.write(recording)
+                            _silence(dialogue, len(recording) // 2 - tail)
+                        source.seek(start)
+                        _write_dialogue(source, dialogue, gains.get(line.get("speaker", "N"), 1), size)
                     _silence(effects, size // 2 - tail)
                     pause_ms = line["pause_ms"]
                     if type(pause_ms) is not int or not 0 <= pause_ms <= 5000:

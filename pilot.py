@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, adapt, speak
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, adapt, speak, speak_dialogue
 from pilot_mix import render
 from pilot_qa import QualityMismatch, verify
 
@@ -64,9 +64,33 @@ def render_preview(scenes, state, output):
     with TemporaryDirectory(dir=output) as temp:
         mp3 = render(scenes, state, Path(temp))
         path = mp3.replace(output / "onizleme.mp3")
-    count = sum(len(scene["lines"]) for scene in scenes)
+    count = sum(len(line.get("turns", [line])) for scene in scenes for line in scene["lines"])
     print(f"Önizleme hazır. Başlangıçtan itibaren {count} onaylı replik kullanıldı.", flush=True)
     return path
+
+
+def recording_scenes(script, model):
+    if script.get("recording_format") != "dialogue-v1" or not model.startswith("gemini-3.8-"):
+        return script["scenes"]
+    scenes = []
+    for scene in script["scenes"]:
+        lines = scene["lines"]
+        takes = []
+        i = 0
+        while i < len(lines):
+            first = lines[i]
+            second = lines[i + 1] if i + 1 < len(lines) else None
+            if (second and {first["speaker"], second["speaker"]} == {"A", "B"}
+                    and first["pause_ms"] <= 250 and second["before"] == "none"
+                    and len(first["text"]) + len(second["text"]) + 1 <= 450):
+                takes.append({"speaker": "AB", "turns": [first, second], "before": first["before"],
+                              "text": first["text"] + " " + second["text"], "pause_ms": second["pause_ms"]})
+                i += 2
+            else:
+                takes.append(first)
+                i += 1
+        scenes.append({**scene, "lines": takes})
+    return scenes
 
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False):
@@ -93,13 +117,19 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     prefix = []
     preview_frames = 0
-    for sn, scene in enumerate(script["scenes"], 1):
+    scenes = recording_scenes(script, voice_model)
+    for sn, scene in enumerate(scenes, 1):
         for ln, line in enumerate(scene["lines"], 1):
             slot = f"{sn:02d}-{ln:02d}"
             pcm_file, receipt = state / (slot + ".pcm"), state / (slot + ".ok")
-            voice = VOICES[line["speaker"]]
-            signature = identity("speech-v1", line["text"], line["direction"], voice, voice_model,
-                                 word_check, text_model if word_check else "")
+            turns = line.get("turns")
+            if turns:
+                signature = identity("dialogue-v1", [(t["text"], t["direction"], t["speaker"], VOICES[t["speaker"]])
+                                                     for t in turns], voice_model, word_check, text_model if word_check else "")
+            else:
+                voice = VOICES[line["speaker"]]
+                signature = identity("speech-v1", line["text"], line["direction"], voice, voice_model,
+                                     word_check, text_model if word_check else "")
             if pcm_file.is_file() and receipt.is_file():
                 digest = hashlib.sha256(pcm_file.read_bytes()).hexdigest()
                 saved = receipt.read_text(encoding="ascii")
@@ -119,7 +149,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 return render_preview(prefix, state, output)
             for attempt in range(2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
-                pcm = speak(line["text"], line["direction"], voice, voice_model)
+                pcm = (speak_dialogue(turns, VOICES, voice_model) if turns else
+                       speak(line["text"], line["direction"], voice, voice_model))
                 try:
                     verify(pcm, line["text"], text_model, transcribe=word_check)
                 except QualityMismatch:
@@ -131,7 +162,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 break
     if preview:
         return render_preview(prefix, state, output)
-    return render(script["scenes"], state, output)
+    return render(scenes, state, output)
 
 
 if __name__ == "__main__":

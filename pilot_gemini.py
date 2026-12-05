@@ -193,6 +193,7 @@ def _prepare_performances(script):
             combined = " ".join((voice.rstrip(".") + ".", direction))
             # On a verbose model response, keep the entire playable intention.
             line["direction"] = combined if len(combined) <= 250 else direction
+    script["recording_format"] = "dialogue-v1"
     return script
 
 
@@ -220,6 +221,10 @@ bu yönergeye taşı. Örneğin 'Soruyu duyunca cevabı sakla, son sözcüğü i
 Yönerge kısa ve oynanabilir olsun. Repliğin text alanına yalnız ağızdan çıkacak Türkçe sözleri yaz.
 Doğal hitaplar kullan, ardışık repliklere isimle başlama. Açıklama yapmak için karakterlere
 ikisinin de bildiği şeyleri tekrar söyletme.
+Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi
+her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
+Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa
+önceki repliğin pause_ms değerini 0–250 arasında tut. İçine kapanma ve susma anlarını ayrıca zamanla.
 
 ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
 sahnelerde harbor kullanabilirsin. Uygun ortam yoksa none kullan. before alanı
@@ -258,6 +263,26 @@ def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL)
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
         },
     })
+    return _pcm(result)
+
+
+def speak_dialogue(lines, voices, model=DEFAULT_TTS_MODEL):
+    """Record both sides of a short exchange in one performance."""
+    contents = []
+    speakers = []
+    for line in lines:
+        role = line["speaker"]
+        contents.append({"role": "user", "parts": [{"text": line["text"], "speechMetadata": {
+            "speaker": role, "style": line["direction"]}}]})
+        speakers.append({"speaker": role, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[role]}}})
+    if len(lines) != 2 or {s["speaker"] for s in speakers} != {"A", "B"}:
+        raise ValueError("Diyalog kaydı için iki farklı oyuncu gerekli.")
+    return _pcm(generate_content(model, {
+        "contents": contents, "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+            "languageCode": "tr-TR", "multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}}}))
+
+
+def _pcm(result):
     parts = result["candidates"][0].get("content", {}).get("parts", [])
     pcm = bytearray()
     for part in parts:

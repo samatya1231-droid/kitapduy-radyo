@@ -1,0 +1,46 @@
+import base64
+import io
+import unittest
+from unittest.mock import patch
+
+from pilot import VOICES, recording_scenes
+from pilot_gemini import DEFAULT_TTS_MODEL, speak_dialogue
+from pilot_mix import _dialogue_bounds
+
+
+class ExchangeTest(unittest.TestCase):
+    def setUp(self):
+        self.first = dict(speaker="B", text="Gidelim mi?", direction="Sessizce sor.", before="bell", pause_ms=120)
+        self.second = dict(speaker="A", text="Bir dakika.", direction="Onu durdur.", before="none", pause_ms=450)
+        self.script = {"recording_format": "dialogue-v1", "scenes": [{"lines": [self.first, self.second]}]}
+
+    def takes(self):
+        return recording_scenes(self.script, DEFAULT_TTS_MODEL)[0]["lines"]
+
+    def test_pair_shares_context_and_keeps_cue_and_exit_pause(self):
+        take, = self.takes()
+        self.assertEqual((take["before"], take["pause_ms"], take["text"]), ("bell", 450, "Gidelim mi? Bir dakika."))
+        data = {"inlineData": {"mimeType": "audio/l16;rate=24000", "data": base64.b64encode(bytes(8)).decode()}}
+        with patch("pilot_gemini.generate_content", return_value={"candidates":[{"content":{"parts":[data]}}]}) as call:
+            self.assertEqual(speak_dialogue(take["turns"], VOICES), bytes(8))
+        payload = call.call_args.args[1]
+        self.assertEqual([c["parts"][0]["text"] for c in payload["contents"]], ["Gidelim mi?", "Bir dakika."])
+        speakers = payload["generationConfig"]["speechConfig"]["multiSpeakerVoiceConfig"]["speakerVoiceConfigs"]
+        self.assertEqual([(s["speaker"], s["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"]) for s in speakers],
+                         [("B","Charon"), ("A","Kore")])
+
+    def test_keep_original_perf_for_existing_or_separated_turns(self):
+        for line, field, value in [(self.first,"pause_ms",650), (self.second,"before","paper"),
+                                   (self.first,"speaker","N"), (self.second,"speaker","B")]:
+            with patch.dict(line, {field:value}):
+                self.assertEqual(self.takes(), [self.first,self.second])
+        del self.script["recording_format"]
+        self.assertEqual(self.takes(), [self.first,self.second])
+
+    def test_only_edge_padding_trimmed(self):
+        silence = bytes(480 * 50)
+        breath = (25).to_bytes(2, "little") * 2400
+        middle = breath + silence + breath
+        pcm = silence + middle + silence
+        start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
+        self.assertEqual(pcm[start:end], bytes(480 * 8) + middle + bytes(480 * 12))
