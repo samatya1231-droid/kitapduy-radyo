@@ -1,5 +1,6 @@
 """Mix signed 16-bit mono dialogue with original, procedural sound effects."""
 
+import json
 import math
 import random
 import shutil
@@ -7,6 +8,7 @@ import subprocess
 import sys
 from array import array
 from pathlib import Path
+from statistics import median
 from tempfile import TemporaryDirectory
 
 
@@ -18,7 +20,59 @@ AMBIENCE = {
     "room": ("pink", 0.040, "highpass=f=65,lowpass=f=850"),
     "rain": ("pink", 0.125, "highpass=f=360,lowpass=f=5900"),
     "station": ("brown", 0.170, "highpass=f=45,lowpass=f=950,tremolo=f=0.55:d=0.3"),
+    "harbor": ("pink", 0.12,
+               "asplit=2[low][air];"
+               "[low]highpass=f=48,lowpass=f=760,tremolo=f=0.16:d=0.92[wash];"
+               "[air]highpass=f=740,lowpass=f=2600,volume=0.5,tremolo=f=0.21:d=0.85[foam];"
+               "[wash][foam]amix=inputs=2:normalize=0"),
 }
+
+# Leave the audible attack before the line and let only its decay cross the entrance.
+CUE_TAIL = {"bell": .35, "knock": .05, "footsteps": .12, "paper": .10}
+
+
+def _cast_gains(scenes, audio_dir):
+    """Balance recurring voices, applying one conservative gain to each entire role."""
+    windows, peaks = {}, {}
+    for sn, scene in enumerate(scenes, 1):
+        for ln, line in enumerate(scene["lines"], 1):
+            role = line.get("speaker", "N")
+            levels = windows.setdefault(role, [])
+            with (audio_dir / f"{sn:02d}-{ln:02d}.pcm").open("rb") as src:
+                while block := src.read(SAMPLE_RATE // 20 * 2):
+                    if len(block) % 2:
+                        raise ValueError(f"Geçersiz PCM repliği: {sn:02d}-{ln:02d}")
+                    samples = array("h", block)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    peaks[role] = max(peaks.get(role, 0), max(samples), -min(samples))
+                    rms = math.sqrt(sum(x*x for x in samples) / len(samples))
+                    if rms > 104:  # Exclude silence and noise below -50 dBFS.
+                        levels.append(rms)
+    # A louder active window is more representative of voiced speech than a breath.
+    levels_db = {role: 20 * math.log10(sorted(values)[int(.75 * (len(values)-1))])
+                 for role, values in windows.items() if values}
+    center = median(levels_db.values()) if levels_db else 0
+    gains = {}
+    for role, level in levels_db.items():
+        db = max(-4, min(4, (center - level) * .65))
+        gain = 10 ** (db / 20)
+        gains[role] = min(gain, max(1, 32767 / peaks[role]))
+    return gains
+
+
+def _write_dialogue(source, stream, gain):
+    if gain == 1:
+        shutil.copyfileobj(source, stream)
+        return
+    while block := source.read(64 * 1024):
+        samples = array("h", block)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        result = array("h", (round(x * gain) for x in samples))
+        if sys.byteorder != "little":
+            result.byteswap()
+        stream.write(result.tobytes())
 
 
 def _silence(stream, frames):
@@ -95,6 +149,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
 
     audio_dir, output_dir = Path(audio_dir), Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    gains = _cast_gains(scenes, audio_dir)
     cues = {name: _make_cue(name) for name in ("bell", "knock", "footsteps", "paper")}
     with TemporaryDirectory(dir=output_dir) as temp:
         work = Path(temp)
@@ -109,17 +164,19 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                 _silence(effects, SAMPLE_RATE // 4)
                 for line_num, line in enumerate(scene["lines"], 1):
                     cue = line["before"]
-                    if cue != "none":
-                        recording = cues[cue]
-                        effects.write(recording)
-                        _silence(dialogue, len(recording) // 2)
                     path = audio_dir / f"{scene_num:02d}-{line_num:02d}.pcm"
                     size = path.stat().st_size
                     if size < 2 or size % 2:
                         raise ValueError(f"Geçersiz PCM repliği: {path.name}")
+                    tail = 0
+                    if cue != "none":
+                        recording = cues[cue]
+                        tail = min(size // 2, round(CUE_TAIL[cue] * SAMPLE_RATE))
+                        effects.write(recording)
+                        _silence(dialogue, len(recording) // 2 - tail)
                     with path.open("rb") as source:
-                        shutil.copyfileobj(source, dialogue)
-                    _silence(effects, size // 2)
+                        _write_dialogue(source, dialogue, gains.get(line.get("speaker", "N"), 1))
+                    _silence(effects, size // 2 - tail)
                     pause_ms = line["pause_ms"]
                     if type(pause_ms) is not int or not 0 <= pause_ms <= 5000:
                         raise ValueError(f"Geçersiz duraklama: {pause_ms!r}")
@@ -138,15 +195,28 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
             inputs.extend(["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", str(stem)])
         filters = (
             "[0:a]highpass=f=65,acompressor=threshold=0.16:ratio=2:attack=12:release=150,"
-            "pan=stereo|c0=c0|c1=c0[voice];"
+            "asplit=2[dry][trigger];"
+            "[dry]pan=stereo|c0=c0|c1=c0[voice];"
             "[1:a]pan=stereo|c0=0.9*c0|c1=0.8*c0[fx];"
-            "[2:a]pan=stereo|c0=0.85*c0|c1=c0,adelay=0|8[room];"
+            "[2:a][trigger]sidechaincompress=threshold=0.025:ratio=3:attack=18:"
+            "release=350:mix=0.72,pan=stereo|c0=0.85*c0|c1=c0,adelay=0|8[room];"
             "[voice][fx][room]amix=inputs=3:duration=first:normalize=0,"
-            "loudnorm=I=-16:TP=-1.5:LRA=9[a]"
         )
+        target = "loudnorm=I=-16:TP=-2:LRA=11"
+        measure = subprocess.run(
+            [ffmpeg, "-nostdin", "-nostats", "-hide_banner", *inputs, "-filter_complex",
+             filters + target + ":print_format=json[a]", "-map", "[a]", "-f", "null", "-"],
+            check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        stats = json.loads(measure.stderr[measure.stderr.rindex("{"):measure.stderr.rindex("}") + 1])
+        measured = {"measured_I": float(stats["input_i"]), "measured_LRA": float(stats["input_lra"]),
+                    "measured_TP": float(stats["input_tp"]), "measured_thresh": float(stats["input_thresh"]),
+                    "offset": float(stats["target_offset"])}
+        if all(math.isfinite(v) for v in measured.values()):
+            target += "".join(f":{key}={value}" for key, value in measured.items())
         staged = work / "pilot.mp3"
         subprocess.run(
-            [ffmpeg, "-nostdin", "-v", "error", *inputs, "-filter_complex", filters,
+            [ffmpeg, "-nostdin", "-v", "error", *inputs, "-filter_complex", filters + target + "[a]",
              "-map", "[a]", "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "160k", str(staged)],
             check=True,
         )

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, adapt, speak
 from pilot_mix import render
@@ -11,7 +12,7 @@ from pilot_qa import QualityMismatch, verify
 
 ROOT = Path(__file__).resolve().parent
 VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
-AMBIENCES = {"none", "room", "rain", "station"}
+AMBIENCES = {"none", "room", "rain", "station", "harbor"}
 CUES = {"none", "bell", "knock", "footsteps", "paper"}
 
 
@@ -57,7 +58,18 @@ def valid_script(script):
     return script
 
 
-def run(story_file, minutes, word_check, state, output, resume=False):
+def render_preview(scenes, state, output):
+    if not scenes:
+        raise ValueError("Oyunun başlangıcında önizlenebilecek onaylı replik bulunamadı.")
+    with TemporaryDirectory(dir=output) as temp:
+        mp3 = render(scenes, state, Path(temp))
+        path = mp3.replace(output / "onizleme.mp3")
+    count = sum(len(scene["lines"]) for scene in scenes)
+    print(f"Önizleme hazır. Başlangıçtan itibaren {count} onaylı replik kullanıldı.", flush=True)
+    return path
+
+
+def run(story_file, minutes, word_check, state, output, resume=False, preview=False):
     stories = (ROOT / "stories").resolve()
     source = (stories / story_file).resolve()
     if not source.is_relative_to(stories) or source.suffix.lower() != ".txt" or not source.is_file():
@@ -72,12 +84,15 @@ def run(story_file, minutes, word_check, state, output, resume=False):
     script_path = state / (identity("script-v1", story, minutes, text_model) + ".json")
     if script_path.exists():
         script = valid_script(json.loads(script_path.read_text(encoding="utf-8")))
-    elif resume:
+    elif resume or preview:
         raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
         script = valid_script(adapt(story, minutes, text_model))
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
-    save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
+    if not preview:
+        save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
+    prefix = []
+    preview_frames = 0
     for sn, scene in enumerate(script["scenes"], 1):
         for ln, line in enumerate(scene["lines"], 1):
             slot = f"{sn:02d}-{ln:02d}"
@@ -90,9 +105,18 @@ def run(story_file, minutes, word_check, state, output, resume=False):
                 saved = receipt.read_text(encoding="ascii")
                 if saved == signature + digest:
                     print(f"{slot} onaylı kayıt kullanılıyor.", flush=True)
+                    if preview:
+                        if ln == 1:
+                            prefix.append({**scene, "lines": []})
+                        prefix[-1]["lines"].append(line)
+                        preview_frames += pcm_file.stat().st_size // 2
+                        if preview_frames >= 90 * 24000:
+                            return render_preview(prefix, state, output)
                     continue
-                if resume and saved.endswith(digest):
+                if (resume or preview) and saved.endswith(digest):
                     raise ValueError("Onaylı kaydın ayarları farklı. Önceki model ve denetim seçimiyle devam edin.")
+            if preview:
+                return render_preview(prefix, state, output)
             for attempt in range(2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
                 pcm = speak(line["text"], line["direction"], voice, voice_model)
@@ -105,6 +129,8 @@ def run(story_file, minutes, word_check, state, output, resume=False):
                 save(pcm_file, pcm)
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                 break
+    if preview:
+        return render_preview(prefix, state, output)
     return render(script["scenes"], state, output)
 
 
@@ -116,5 +142,7 @@ if __name__ == "__main__":
     parser.add_argument("--state", type=Path, default=Path("pilot-state"))
     parser.add_argument("--output", type=Path, default=Path("output"))
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()
-    print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output, resume=args.resume))
+    print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
+              resume=args.resume, preview=args.preview))

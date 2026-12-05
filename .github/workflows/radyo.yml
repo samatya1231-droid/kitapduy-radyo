@@ -7,7 +7,7 @@ on:
       islem:
         description: Çalıştırılacak işlem
         type: choice
-        options: [Pilot üret, Kurulum testi, Bağlantı testi]
+        options: [Pilot üret, Kayıttan önizle, Kurulum testi, Bağlantı testi]
         default: Pilot üret
         required: true
       oyku:
@@ -28,7 +28,7 @@ on:
         default: kelime
         required: true
       onceki_calistirma:
-        description: Kaldığın yerden sürdürmek için önceki çalıştırmanın numarası (isteğe bağlı)
+        description: Önceki üretim numarası (önizleme veya kaldığın yerden devam için)
         type: string
         required: false
 
@@ -62,12 +62,12 @@ jobs:
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: python3 -B check_models.py
       - name: Önceki çalıştırma numarasını doğrula
-        if: inputs.islem == 'Pilot üret' && inputs.onceki_calistirma != ''
+        if: inputs.islem == 'Kayıttan önizle' || (inputs.islem == 'Pilot üret' && inputs.onceki_calistirma != '')
         env:
           PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
         run: '[[ "$PREVIOUS_RUN" =~ ^[1-9][0-9]{0,19}$ ]]'
       - name: Onaylı replikleri geri al
-        if: inputs.islem == 'Pilot üret' && (github.run_attempt != '1' || inputs.onceki_calistirma != '')
+        if: inputs.islem == 'Kayıttan önizle' || (inputs.islem == 'Pilot üret' && (github.run_attempt != '1' || inputs.onceki_calistirma != ''))
         uses: actions/cache/restore@v4
         with:
           path: pilot-state
@@ -76,6 +76,23 @@ jobs:
             radyo-v1-${{ github.run_id }}-
             radyo-v1-${{ inputs.onceki_calistirma || github.run_id }}-
           fail-on-cache-miss: ${{ inputs.onceki_calistirma != '' }}
+      - name: Onaylı repliklerden dinleme kopyası hazırla
+        if: inputs.islem == 'Kayıttan önizle'
+        env:
+          STORY: ${{ inputs.oyku }}
+          MINUTES: ${{ inputs.dakika }}
+          QA: ${{ inputs.denetim }}
+          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
+          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
+        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --qa "$QA" --preview
+      - name: Dinleme kopyasını indirilebilir yap
+        if: inputs.islem == 'Kayıttan önizle'
+        uses: actions/upload-artifact@v4
+        with:
+          name: radyo-onizleme-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/onizleme.mp3
+          retention-days: 7
+          if-no-files-found: error
       - name: Oyunu uyarla, seslendir ve miksle
         if: inputs.islem == 'Pilot üret'
         env:

@@ -10,6 +10,12 @@ Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir
 
 Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan bir UTF-8 `.txt` dosyası koy ve başlatırken dosya adını seç. Pilot 16.000 karaktere kadar girdi, en fazla 48 replik ve yaklaşık 2, 3 veya 5 dakikalık süre hedefiyle çalışır. Gerçek süre oyunculuğa ve duraklamalara bağlıdır.
 
+## Onaylı replikleri dinleme
+
+**Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, model ve denetim ayarları önceki üretimle eşleşmeli. Başlangıçtan itibaren art arda onaylı replikler yeni miksle birleştirilir. Önizleme ilk eksik replikte veya yaklaşık 90 saniyelik konuşmadan sonra replik sonunda biter. Ortam, efektler ve duraklamalar süreye eklenir. **Artifacts** içindeki `onizleme.mp3` dinleme kopyasıdır. Bu işlem Gemini veya Groq isteği göndermez.
+
+Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındakinden beklediği tepki tarif edilir. Anlatıcı gerektiğinde devreye girer. İskele ve kıyı sahnelerinde dalga sesli bir ortam da seçilebilir. Ses miksinde her oyuncu için ortak bir seviye düzeltmesi uygulanır, böylece fısıltı ve normal konuşma arasındaki fark korunur. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülerek yaklaşık −16 LUFS hedefiyle hazırlanır.
+
 ## Ses ve tekrar deneme
 
 İki oyuncunun ve anlatıcının sesleri oyun boyunca sabittir. Zil, kapı tıklaması, ayak sesi, kâğıt hışırtısı ve ortam sesleri çalıştırıcıda sentezlenir. Efektler gerçek replik sürelerine göre senaryodaki konuma yerleştirilir. Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneğinde her repliğin sesi Türkçe döküm için Groq Whisper’a gönderilir ve döküm senaryoyla karşılaştırılır. Groq anahtarı yoksa veya Groq kotası dolmuşsa dökümü Gemini yapar. Sözcük uyuşmazlığında o replik bir kez yeniden üretilir. Döküm, kullanılan sağlayıcının kotasından harcar.

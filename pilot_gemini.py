@@ -28,16 +28,23 @@ _LINE_FIELDS = {
 }
 _SCENE_FIELDS = {
     "id": {"type": "string"},
-    "ambience": {"type": "string", "enum": ["none", "room", "rain", "station"]},
+    "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
     "lines": {"type": "array", "items": {
         "type": "object", "properties": _LINE_FIELDS, "required": list(_LINE_FIELDS),
     }},
 }
+_CAST_ROLE = {
+    "type": "object",
+    "properties": {"name": {"type": "string"}, "delivery": {"type": "string"}},
+    "required": ["name", "delivery"],
+}
 _SCRIPT_SCHEMA = {
     "type": "object",
-    "required": ["title", "scenes"],
+    "required": ["title", "cast", "scenes"],
     "properties": {
         "title": {"type": "string"},
+        "cast": {"type": "object", "properties": {"A": _CAST_ROLE, "B": _CAST_ROLE},
+                 "required": ["A"]},
         "scenes": {"type": "array", "items": {
             "type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS),
         }},
@@ -161,20 +168,65 @@ def generate_content(model: str, payload: dict) -> dict:
     return result
 
 
+def _prepare_performances(script):
+    """Store the complete acting instruction once, before a new script is cached."""
+    cast = script.get("cast")
+    if not isinstance(cast, dict) or "A" not in cast:
+        raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
+    delivery = {"N": "Bir dinleyiciye yakın ve yalın anlat."}
+    for speaker, role in cast.items():
+        if (speaker not in ("A", "B") or not isinstance(role, dict)
+                or not isinstance(role.get("name"), str) or not role["name"].strip()
+                or not isinstance(role.get("delivery"), str) or not role["delivery"].strip()):
+            raise ValueError("Karaktere ad ve bir temel söyleyiş verilmeli.")
+        delivery[speaker] = role["delivery"].strip()
+
+    for scene in script["scenes"]:
+        for line in scene["lines"]:
+            voice = delivery.get(line.get("speaker"))
+            direction = line.get("direction")
+            if voice is None or not isinstance(direction, str) or not direction.strip():
+                raise ValueError("Repliğin oyuncusu veya oynama niyeti eksik.")
+            direction = direction.strip()
+            if len(direction) > 250:
+                raise ValueError("Bir repliğin oyunculuk yönergesi 250 karakteri aşıyor.")
+            combined = " ".join((voice.rstrip(".") + ".", direction))
+            # On a verbose model response, keep the entire playable intention.
+            line["direction"] = combined if len(combined) <= 250 else direction
+    return script
+
+
 def adapt(story: str, target_minutes: int, model: str = DEFAULT_TEXT_MODEL) -> dict:
-    guide = f"""Kısa, sahnelenebilir bir Türkçe radyo oyunu yaz. Kullanıcı iletisi kaynak öyküdür.
-Olay sırasını, karakterlerin kimliğini, sürprizlerin zamanını ve sonucu koru.
-Hedef {target_minutes} dakika. Dakikada yaklaşık 95–115 sözcükle başla; gerilime ve sessizliğe yer bırak.
-İki ila dört sahne kur. Sahne kimlikleri sırasıyla scene-01, scene-02 gibi benzersiz olsun.
-A ve B her sahnede aynı iki kişiyi canlandırsın. İsimler hitaplarda ve olay içinde kendiliğinden anlaşılsın.
-N, dinleyicinin başka türlü kavrayamayacağı geçişlerde kısa anlatım için kullanılabilir.
-Metinde yalnızca söylenecek replik yer alsın. Oyun toplamda en çok 48 replik içersin. Her replikte
-bir nefeste söylenebilecek bir veya iki cümle kullan, en çok 450 karakter yaz.
-direction alanına oyuncuya en çok 250 karakterde kısa bir niyet ve söyleyiş ver, önceki sahnelerdeki duyguyu gözet.
-ambience alanında sahnenin gerçekten gerektirdiği ortamı seç. before alanındaki efekt tam o replikten önce duyulur.
-Çan, kapı vuruşu, ayak sesi veya kâğıt sesi yalnız olay bunu gerektiriyorsa kullanılsın.
-Oyuncu veya anlatıcı, dinleyicinin zaten duyduğu bir efekti ayrıca tarif etmesin.
-pause_ms replikten sonraki sessizliktir; sözü devralma ritmine göre 0–1500 arasında seç."""
+    guide = f"""Kullanıcı iletisindeki öyküyü Türkçe radyo oyununa uyarla. Olayın sebep ve sonucunu,
+kişiler arasındaki ilişkiyi ve finalin zamanlamasını koru. İlk replik veya duyulan ilk hareket,
+dinleyiciyi öyküdeki somut bir durumun içine alsın. İki ila dört sahne kur. Her sahnede birinin
+birinden istediği bir şey olsun. Verilen cevap, geciken cevap veya bir hareket bir sonraki repliği
+değiştirsin. Son sahneyi öykünün kendi imgesi, sözü veya eylemiyle bitir. Olayı kapatan ders ekleme.
+
+Hedef {target_minutes} dakika, yaklaşık {target_minutes * 95}–{target_minutes * 115} konuşulan sözcük.
+En çok 48 replik yaz. Bir replikte en çok 450 karakter, genellikle bir veya iki cümle kullan.
+Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değişimini dinleyici ilk
+kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için kısa bir N anlatımı kullan.
+Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
+
+Oyuncu dağılımı oyun boyunca sabit. A için Kore, B için Charon, N için Aoede hazır sesi kullanılıyor.
+cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
+Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
+koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Örneğin 'Söze hızlı gir, karşılık
+beklerken son sözcüğü yavaşlat.' Ayrımı karakterin ne istediğinden ve nasıl dinlediğinden çıkar.
+Her repliğin direction alanına o anda ne elde etmeye çalıştığını ve bunu nasıl duyuracağını
+en çok 175 karakterde yaz. Oyuncu önceki sesi duymayacak. Bir önceki söze veya harekete tepkisini
+bu yönergeye taşı. Örneğin 'Soruyu duyunca cevabı sakla, son sözcüğü istemeden ele ver.'
+Yönerge kısa ve oynanabilir olsun. Repliğin text alanına yalnız ağızdan çıkacak Türkçe sözleri yaz.
+Doğal hitaplar kullan, ardışık repliklere isimle başlama. Açıklama yapmak için karakterlere
+ikisinin de bildiği şeyleri tekrar söyletme.
+
+ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
+sahnelerde harbor kullanabilirsin. Uygun ortam yoksa none kullan. before alanı
+repliğin hemen önünde duyulacak efekttir. Eylem veya tepki o sesi gerektiriyorsa çan (bell),
+kapı vuruşu (knock), adım (footsteps), kâğıt (paper) seç. Aynı sesi ayrıca replikte anlatma.
+Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
+kullan. Her repliği aynı uzunlukta bekletme. Değer 0–1500 milisaniye olmalı."""
     result = generate_content(model, {
         "systemInstruction": {"parts": [{"text": guide}]},
         "contents": [{"role": "user", "parts": [{"text": story}]}],
@@ -191,7 +243,7 @@ pause_ms replikten sonraki sessizliktir; sözü devralma ritmine göre 0–1500 
         raise RuntimeError("Gemini senaryo yanıtı geçerli JSON içermiyor.") from None
     if not isinstance(script, dict) or not script.get("scenes"):
         raise RuntimeError("Gemini kullanılabilir bir sahne listesi vermedi.")
-    return script
+    return _prepare_performances(script)
 
 
 def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL) -> bytes:

@@ -1,0 +1,48 @@
+import base64
+import json
+import unittest
+from unittest.mock import patch
+
+import pilot_gemini as gemini
+
+
+class DirectionTests(unittest.TestCase):
+    def test_one_adaptation_supplies_actor_continuity_to_separate_tts_calls(self):
+        cast = {"A": {"name": "Bekçi", "delivery": "Kelimelerin arasını açık bırak."},
+                "B": {"name": "İsimsiz yolcu", "delivery": "Söze süratle gir."}}
+        script = {"title": "İskele", "cast": cast, "scenes": [
+            {"lines": [{"speaker": "A", "text": "Sen miydin?", "direction": "Ayak sesine şaşır."},
+                       {"speaker": "B", "text": "Bekledin mi?", "direction": "Vakit kazanmaya çalış."}]},
+            {"lines": [{"speaker": "A", "text": "Yürüyelim.", "direction": "Çabuk karar ver."}]},
+        ]}
+        adapted = {"candidates": [{"content": {"parts": [{"text": json.dumps(script)}]}}]}
+        audio = {"candidates": [{"content": {"parts": [{"inlineData": {
+            "mimeType": "audio/l16;rate=24000", "data": base64.b64encode(bytes(8)).decode(),
+        }}]}}]}
+        with patch.object(gemini, "generate_content", side_effect=[adapted, audio]) as call:
+            result = gemini.adapt("Kaynak öykü", 2)
+            first, other = result["scenes"][0]["lines"]
+            last = result["scenes"][1]["lines"][0]
+            self.assertEqual(call.call_count, 1)
+            self.assertEqual(first["text"], script["scenes"][0]["lines"][0]["text"])
+            self.assertEqual(first["direction"], "Kelimelerin arasını açık bırak. Ayak sesine şaşır.")
+            self.assertEqual(other["direction"], "Söze süratle gir. Vakit kazanmaya çalış.")
+            self.assertEqual(last["direction"], "Kelimelerin arasını açık bırak. Çabuk karar ver.")
+            gemini.speak(last["text"], last["direction"], "Kore")
+            part = call.call_args.args[1]["contents"][0]["parts"][0]
+            self.assertEqual(part, {"text": "Yürüyelim.", "speechMetadata": {"style": last["direction"]}})
+
+    def test_monologue_and_direction_budget(self):
+        intention = "Gözünü kapayarak " + "biraz " * 34 + "bekle."
+        script = {"cast": {"A": {"name": "Yolcu", "delivery": "Konuşurken cümlenin sonuna doğru yavaşla."}},
+                  "scenes": [{"lines": [{"speaker": "A", "direction": intention},
+                                        {"speaker": "N", "direction": "Geçişi belli et."}]}]}
+        first, narrator = gemini._prepare_performances(script)["scenes"][0]["lines"]
+        self.assertEqual(first["direction"], intention)
+        self.assertTrue(narrator["direction"].endswith("Geçişi belli et."))
+
+    def test_missing_actor_is_rejected(self):
+        script = {"cast": {"A": {"name": "Çırak", "delivery": "Ölçerek konuş."}},
+                  "scenes": [{"lines": [{"speaker": "B", "direction": "Bekle."}]}]}
+        with self.assertRaisesRegex(ValueError, "oyuncusu"):
+            gemini._prepare_performances(script)

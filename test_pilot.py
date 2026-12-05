@@ -30,6 +30,13 @@ class PilotTest(unittest.TestCase):
                     pilot.run("son-vapur.txt", 2, False, state, out)
                 self.assertEqual(speak.call_count, 2)
                 adapt.assert_called_once()
+            with patch.object(pilot, "adapt", side_effect=AssertionError("Önizleme senaryo üretti")), patch.object(
+                    pilot, "speak", side_effect=AssertionError("Önizleme ses üretti")):
+                preview = pilot.run("son-vapur.txt", 2, False, state, out, preview=True)
+                self.assertEqual(preview.name, "onizleme.mp3")
+                self.assertGreater(preview.stat().st_size, 1000)
+                self.assertFalse((out / "pilot.mp3").exists())
+                self.assertFalse((state / "01-02.ok").exists())
             with patch.object(pilot, "adapt", side_effect=AssertionError("senaryo hazır")), patch.object(
                     pilot, "speak", return_value=tone) as speak:
                 mp3 = pilot.run("son-vapur.txt", 2, False, state, out)
