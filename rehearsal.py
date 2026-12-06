@@ -3,10 +3,11 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pilot import VOICES, recording_scenes
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, _prepare_performances, speak_dialogue
+from pilot import ROOT, recording_scenes
+from pilot_gemini import DEFAULT_TEXT_MODEL, _prepare_performances, speak_dialogue
 from pilot_mix import render
 from pilot_qa import verify
+from radio_cast import CastStore
 
 
 def rehearse(output):
@@ -22,16 +23,18 @@ def rehearse(output):
          "direction": "Derya'nın söylediğini düşün. Cevabı ikinizin arasında bırak.",
          "before": "none", "pause_ms": 650},
     ]
-    cast = {"B": {"name": "Kemal", "delivery": "Tok, sıcak bir sesle, sözleri aceleye getirmeden konuş."},
-            "A": {"name": "Derya", "delivery": "Açık ve canlı bir sesle, gündelik Türkçeyle konuş."}}
+    roster, _ = CastStore(ROOT, "son-vapur").load()
+    actors = {actor["name"]: actor for actor in roster["actors"]}
+    cast = {"B": actors["Kemal"], "A": actors["Derya"]}
+    voices = {slot: actor["voice"] for slot, actor in cast.items()}
     script = _prepare_performances({"cast": cast, "scenes": [{"ambience": "harbor", "lines": lines}]})
-    model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
+    model = roster["model"]
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     scenes = recording_scenes(script, model)
     if len(scenes[0]["lines"]) != 1:
         raise ValueError("Seçilen ses modeli bu üç repliği ortak kaydedemiyor.")
     take, = scenes[0]["lines"]
-    pcm = speak_dialogue(take["turns"], VOICES, model)
+    pcm = speak_dialogue(take["turns"], voices, model)
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output) as tmp:
         work = Path(tmp)

@@ -24,6 +24,10 @@ Birinci bölümün kaynak metni burada.
 2. **Otomatik** kapanışta, dosyada sırada bir bölüm varsa senaryo bir olayı sonuca bağlar ve sonraki gelişmenin sonucunu merak ettiren anda keser. Son bölümde öykünün finalini oynar. Her bölüm ayrı dosyadaysa bölüm numarasını **1** bırak ve ara bölümler için **Devamı var**, son bölüm için **Final** seç.
 3. Aynı dosyadan sonraki bölümü üretirken bölüm numarasını artır ve **Önceki üretim numarası** alanını boş bırak. Bu alan yarım kalan çalışmayı sürdürmek veya önizlemek içindir. Sürdürürken aynı dosya, bölüm, süre, kapanış ve denetimi seç.
 
+İlk seslendirmeden önce karakterlerin adları, sesleri, temel söyleyişleri, anlatıcının sesi ve ses modeli depodaki `kadrolar/` klasörüne kaydedilir. Sonraki bölümlerde bir karakter farklı sırada konuşsa veya birkaç bölüm sonra dönse de kendi sesiyle devam eder. Replikteki duygu ve vurgu sahneye göre değişebilir. Son Vapur için Derya (Kore) ve Kemal (Charon) ilk uzun bölümün kadrosundan alındı.
+
+Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.
+
 15 dakikalık bölüm beş, 20 dakikalık bölüm altı sahne olarak yazılır. Her sahnenin konuşulan sözcük sayısı seslendirmeden önce kontrol edilir. Gerçek dinleme süresi oyuncuların hızına, efektlere ve duraklamalara bağlıdır. Kota yüzünden kesilen uzun üretimde yazılmış sahneler ve onaylı ses kayıtları GitHub önbelleğinden geri alınabilir.
 
 ## Onaylı replikleri dinleme
@@ -36,7 +40,7 @@ Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındaki
 
 Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses modeli senaryoyla birlikte kaydedilir. Böylece oyuna başka bir gün devam ettiğinde aynı oyuncu ayarları kullanılır. İki karakterin art arda gelen kısa karşılıklı konuşmaları en fazla dört replik ve toplam 450 karakter olacak şekilde tek kayıtta oynanır. Anlatıcı, bir efekt veya belirgin bir susma gerektiğinde yeni kayıt başlar. Eski oyunlar önceki kayıt düzeniyle sürdürülebilir.
 
-**Son Vapur oyunculuk provası** seçeneği pilot için seçilen ses modeliyle Kemal, Derya ve tekrar Kemal’in konuştuğu kısa bir iskele sahnesi üretir. İlk ve son repliği dinleyerek Kemal’in ses rengini karşılaştırabilirsin. Tam oyun üretiminden bağımsız olarak çalışır.
+**Son Vapur oyunculuk provası** seçeneği serinin kayıtlı ses modeli ve oyuncularıyla Kemal, Derya ve tekrar Kemal’in konuştuğu kısa bir iskele sahnesi üretir. İlk ve son repliği dinleyerek Kemal’in ses rengini karşılaştırabilirsin. Tam oyun üretiminden bağımsız olarak çalışır.
 
 Normal pilot üretiminde ortak kayıt kelime kontrolünden geçmezse her replik kendi oyuncu sesiyle ayrı ayrı seslendirilip doğrulanır. Onaylanan replik tekrar denemeler için saklanır. Oyunculuk provasında kelime kontrolünden onay alamayan kaydı dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
 

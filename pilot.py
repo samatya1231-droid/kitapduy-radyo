@@ -12,6 +12,7 @@ from pilot_gemini import (DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FINAL_ENDING, S
 from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
+from radio_cast import CastStore, cast_hint, persist_cast
 from radio_episode import DURATIONS, ENDINGS, long_script, select_episode
 
 ROOT = Path(__file__).resolve().parent
@@ -125,7 +126,7 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
 
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
-        episode=1, ending="Otomatik"):
+        episode=1, ending="Otomatik", series=""):
     stories = (ROOT / "stories").resolve()
     source = (stories / story_file).resolve()
     if not source.is_relative_to(stories) or source.suffix.lower() != ".txt" or not source.is_file():
@@ -136,29 +137,47 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     voice_model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
     state.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
+    store = CastStore(ROOT, series.strip() or source.relative_to(stories).with_suffix("").as_posix())
     ending_key = ["serial-ending-v1"] if continues else []
-    script_path = state / (identity("groq-script-v1", story, minutes, writer_model, *ending_key) + ".json")
-    legacy = state / (identity("script-v1", story, minutes, text_model, *ending_key) + ".json")
-    if (not script_path.exists() and not script_path.with_suffix(".draft.json").exists()
-            and (legacy.exists() or legacy.with_suffix(".draft.json").exists())):
-        script_path = legacy
+    script_path = state / (identity("series-script-v1", store.file, story, minutes, writer_model, *ending_key) + ".json")
+    for old_key, old_model in (("groq-script-v1", writer_model), ("script-v1", text_model)):
+        if script_path.exists() or script_path.with_suffix(".draft.json").exists():
+            break
+        legacy = state / (identity(old_key, story, minutes, old_model, *ending_key) + ".json")
+        if legacy.exists() or legacy.with_suffix(".draft.json").exists():
+            script_path = legacy
     draft_path = script_path.with_suffix(".draft.json")
-    if script_path.exists():
+    loaded = script_path.is_file()
+    if loaded:
         script = valid_script(json.loads(script_path.read_text(encoding="utf-8")), minutes)
+        if script.get("series_cast", store.file) != store.file:
+            raise ValueError("Kayıt başka bir seriye ait. Önceki üretimin seri adını kullanın.")
+        if preview and script.get("series_cast_pending"):
+            raise ValueError("Bu bölümün kadrosu henüz kaydedilmedi, önizlenecek ses yok.")
     elif preview or (resume and not draft_path.is_file()):
         raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
+        snapshot = store.load()
+        context = cast_hint(snapshot[0])
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
         if minutes in (15, 20):
-            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script)
+            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context)
         else:
-            script = adapt(story, minutes, writer_model, ending_guide)
+            script = adapt(story, minutes, writer_model, ending_guide, context)
         valid_script(script, minutes)
         if minutes in (15, 20) or continues or episode > 1:
             script["episode"] = {"number": episode, "target_minutes": minutes,
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
-            script["recording"] = {"model": voice_model, "voices": dict(VOICES)}
+            script["series_cast"] = store.file
+            script["series_cast_pending"] = True
+            save(script_path, json.dumps(script, ensure_ascii=False).encode())
+    if not preview and script.get("recording_format") == "dialogue-v2":
+        if loaded:
+            snapshot = store.load()
+        pending = script.pop("series_cast_pending", False)
+        script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
+    if not preview:
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
     voices = VOICES
     if script.get("recording_format") == "dialogue-v2":
@@ -236,6 +255,7 @@ if __name__ == "__main__":
     parser.add_argument("--minutes", type=int, choices=DURATIONS, default=3)
     parser.add_argument("--episode", type=int, default=1)
     parser.add_argument("--ending", choices=ENDINGS, default="Otomatik")
+    parser.add_argument("--series", default="", help="Ayrı dosyalardaki bölümler için ortak seri adı")
     parser.add_argument("--qa", choices=("kelime", "teknik"), default="kelime")
     parser.add_argument("--state", type=Path, default=Path("pilot-state"))
     parser.add_argument("--output", type=Path, default=Path("output"))
@@ -243,4 +263,4 @@ if __name__ == "__main__":
     parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()
     print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
-              resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending))
+              resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending, series=args.series))

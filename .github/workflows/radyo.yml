@@ -42,15 +42,22 @@ on:
         description: Önceki üretim numarası (önizleme veya kaldığın yerden devam için)
         type: string
         required: false
+      seri:
+        description: Seri adı (ayrı dosyalardaki bölümlerde aynı adı gir, tek dosyada boş bırak)
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   pilot:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     env:
       PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
+      SERIES: ${{ inputs.seri }}
     timeout-minutes: ${{ (inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
     steps:
       - uses: actions/checkout@v4
@@ -123,7 +130,7 @@ jobs:
           QA: ${{ inputs.denetim }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview
+        run: python3 -B pilot.py --story "$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview
       - name: Dinleme kopyasını indirilebilir yap
         if: inputs.islem == 'Kayıttan önizle'
         uses: actions/upload-artifact@v4
@@ -135,6 +142,8 @@ jobs:
       - name: Oyunu uyarla, seslendir ve miksle
         if: inputs.islem == 'Pilot üret'
         env:
+          PILOT_CAST_TOKEN: ${{ github.token }}
+          PILOT_CAST_BRANCH: ${{ github.event.repository.default_branch }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -151,7 +160,7 @@ jobs:
           if [[ -n "$PREVIOUS_RUN" ]]; then args+=(--resume); fi
           budget=50m
           if [[ "$MINUTES" == 15 || "$MINUTES" == 20 ]]; then budget=165m; fi
-          timeout --kill-after=20s "$budget" python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
+          timeout --kill-after=20s "$budget" python3 -B pilot.py --story "$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
       - name: MP3 ve senaryoyu indirilebilir yap
         if: inputs.islem == 'Pilot üret'
         uses: actions/upload-artifact@v4

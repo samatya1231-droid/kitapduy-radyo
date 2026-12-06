@@ -1,0 +1,210 @@
+"""Keep a book's named voices and acting baselines across independent runners."""
+import base64
+import copy
+import hashlib
+import json
+import os
+import re
+import unicodedata
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from pilot_gemini import VOICES
+
+
+class RecordingConflict(ValueError):
+    """A recorded episode already has a different historical cast."""
+
+
+def name_key(name):
+    return " ".join(unicodedata.normalize("NFC", name).translate(str.maketrans("Iİ", "ıi")).lower().split())
+
+
+def cast_file(series):
+    # The id can be a nested story path, or a shared id for separately uploaded episodes.
+    parts = [name_key(part) for part in series.split("/")]
+    if any(not part or part in (".", "..") or "\\" in part for part in parts) or parts[0] == ".github":
+        raise ValueError("Geçerli bir kitap veya seri adı kullanın.")
+    # Book filenames can include apostrophes, punctuation and parentheses.
+    if any(not re.fullmatch(r"[\w-][\w .-]{0,99}", part) or part.endswith(".") for part in parts):
+        digest = hashlib.sha256("/".join(parts).encode()).hexdigest()
+        return f"kadrolar/~{digest}.json"
+    return "kadrolar/" + "/".join(parts) + ".json"
+
+
+def cast_hint(roster):
+    if not roster:
+        return ""
+    names = [actor["name"] for actor in roster["actors"]]
+    return ("\nBu seride daha önce konuşan kişiler aşağıda. Kaynakta aynı kişi geri döndüğünde "
+            "kadroda ve repliklerde kayıtlı adını aynen kullan. Yalnız bu bölümde konuşanları seç. "
+            "Yeni bir kişi için ayrı bir ad kullan. Kayıtlı adlar: " + json.dumps(names, ensure_ascii=False))
+
+
+class CastStore:
+    def __init__(self, root, series):
+        self.file = cast_file(series)
+        self.local = root / self.file
+        self.token = os.environ.get("PILOT_CAST_TOKEN")
+        self.branch = os.environ.get("PILOT_CAST_BRANCH")
+        self.repo = os.environ.get("GITHUB_REPOSITORY")
+        if (self.branch or self.token) and not (self.branch and self.token and self.repo):
+            raise ValueError("GitHub seri kadrosu için depo yazma yetkisi gerekli.")
+
+    def _request(self, method, payload=None):
+        url = f"https://api.github.com/repos/{self.repo}/contents/{quote(self.file)}"
+        if method == "GET":
+            url += "?ref=" + quote(self.branch, safe="")
+        req = Request(url, method=method, data=json.dumps(payload).encode() if payload else None,
+                      headers={"Accept": "application/vnd.github+json", "Content-Type": "application/json"})
+        req.add_unredirected_header("Authorization", "Bearer " + self.token)
+        with urlopen(req, timeout=30) as response:
+            return json.load(response)
+
+    def load(self):
+        if self.branch:
+            try:
+                item = self._request("GET")
+            except HTTPError as error:
+                with error:
+                    if error.code == 404:
+                        return None, None
+                    raise RuntimeError(f"GitHub seri kadrosunu okuyamadı (HTTP {error.code}).") from None
+            roster, version = json.loads(base64.b64decode(item["content"])), item["sha"]
+        else:
+            if not self.local.is_file():
+                return None, None
+            version = self.local.read_bytes()
+            roster = json.loads(version)
+        validate_roster(roster)
+        return roster, version
+
+    def commit(self, roster, version):
+        data = (json.dumps(roster, ensure_ascii=False, indent=2) + "\n").encode()
+        if self.branch:
+            payload = {"message": "Seri oyuncu kadrosunu kaydet: " + self.file, "branch": self.branch,
+                       "content": base64.b64encode(data).decode("ascii")}
+            if version:
+                payload["sha"] = version
+            try:
+                self._request("PUT", payload)
+            except HTTPError as error:
+                with error:
+                    if error.code in (409, 422):
+                        return False
+                    raise RuntimeError(f"Seri kadrosu GitHub'a kaydedilemedi (HTTP {error.code}).") from None
+        else:
+            self.local.parent.mkdir(parents=True, exist_ok=True)
+            # The operating system releases this lock even if a local run is interrupted.
+            with self.local.with_suffix(".lock").open("a+b") as lock:
+                lock.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                if (self.local.read_bytes() if self.local.exists() else None) != version:
+                    return False
+                with NamedTemporaryFile(dir=self.local.parent, delete=False) as tmp:
+                    tmp.write(data)
+                Path(tmp.name).replace(self.local)
+        return True
+
+
+def validate_roster(roster):
+    try:
+        if not isinstance(roster["model"], str) or not roster["model"].strip():
+            raise ValueError
+        voices = [roster["narrator"]]
+        names = {name_key("Anlatıcı")}
+        if not isinstance(roster["actors"], list):
+            raise ValueError
+        for actor in roster["actors"]:
+            key = name_key(actor["name"])
+            if not key or key in names or not isinstance(actor["delivery"], str) or not 1 <= len(actor["delivery"].strip()) <= 65:
+                raise ValueError
+            names.add(key)
+            voices.append(actor["voice"])
+        if any(not isinstance(voice, str) or not voice.strip() for voice in voices) or len(set(voices)) != len(voices):
+            raise ValueError
+    except (KeyError, TypeError, AttributeError, ValueError):
+        raise ValueError("Serinin kayıtlı oyuncu kadrosu geçersiz.") from None
+
+
+def bind_cast(script, roster, default_model, *, recorded=False):
+    # A/B are episode-local slots. Only the named character owns the series voice.
+    previous = script.get("recording") if recorded else None
+    if recorded and not previous:
+        raise ValueError("Eski senaryonun kayıt ayarları eksik.")
+    defaults = previous["voices"] if previous else VOICES
+    if roster is None:
+        roster = {"model": previous["model"] if previous else default_model,
+                  "narrator": defaults["N"], "actors": []}
+    else:
+        roster = copy.deepcopy(roster)
+    by_name = {name_key(actor["name"]): actor for actor in roster["actors"]}
+    used = {roster["narrator"], *(actor["voice"] for actor in roster["actors"])}
+    voices = {"N": roster["narrator"]}
+    replacements = {}
+    names_in_episode = set()
+    for slot, role in sorted(script["cast"].items()):
+        key = name_key(role["name"])
+        if key in names_in_episode:
+            raise ValueError("Aynı karakter bölümde iki oyuncuya atanmış.")
+        names_in_episode.add(key)
+        actor = by_name.get(key)
+        if actor is None:
+            pool = (defaults[slot], "Kore", "Charon", "Leda", "Orus", "Zephyr", "Fenrir", "Schedar",
+                    "Puck", "Gacrux", "Sulafat", "Sadaltager")
+            voice = next((v for v in pool if v not in used), None)
+            if not voice:
+                raise ValueError("Seride yeni karakter için atanabilecek ayrı bir ses kalmadı.")
+            actor = {"name": role["name"].strip(), "voice": voice, "delivery": role["delivery"].strip()}
+            roster["actors"].append(actor)
+            used.add(voice)
+        voices[slot] = actor["voice"]
+        replacements[slot] = actor
+        if recorded and (defaults[slot] != actor["voice"] or role["delivery"].strip() != actor["delivery"]):
+            raise RecordingConflict("Eski bölümün oyuncu kaydı seri kadrosuyla çelişiyor.")
+    if recorded and (previous["model"] != roster["model"] or defaults["N"] != voices["N"]):
+        raise RecordingConflict("Eski bölümün ses modeli veya anlatıcısı seri kadrosuyla çelişiyor.")
+    validate_roster(roster)
+    if recorded:
+        return script, roster
+    if "B" not in voices:
+        voices["B"] = next(v for v in (defaults["B"], defaults["A"], "Leda", "Orus") if v not in voices.values())
+    result = {**script, "cast": {s: {"name": a["name"], "delivery": a["delivery"]} for s, a in replacements.items()},
+              "scenes": copy.deepcopy(script["scenes"]), "recording": {"model": roster["model"], "voices": voices}}
+    for scene in result["scenes"]:
+        for line in scene["lines"]:
+            slot = line["speaker"]
+            if slot == "N":
+                continue
+            prefix = script["cast"][slot]["delivery"].strip().rstrip(".") + ". "
+            if not line["direction"].startswith(prefix):
+                raise ValueError("Replikte karakterin temel söyleyişi tanınamadı.")
+            actor = replacements[slot]
+            line["character"] = actor["name"]
+            line["direction"] = actor["delivery"].rstrip(".") + ". " + line["direction"][len(prefix):]
+    return result, roster
+
+
+def persist_cast(store, script, model, snapshot, *, recorded):
+    for _ in range(3):
+        roster, version = snapshot
+        try:
+            result, updated = bind_cast(script, roster, model, recorded=recorded)
+        except RecordingConflict:
+            if "series_cast" in script:
+                raise
+            print("Bu eski bölüm kendi kayıtlı oyuncularıyla sürdürülüyor. Sonraki bölümler seri kadrosunu kullanacak.",
+                  flush=True)
+            return script
+        if updated == roster or store.commit(updated, version):
+            return {**result, "series_cast": store.file}
+        snapshot = store.load()
+    raise RuntimeError("Seri kadrosu kaydedilemedi. Depo yazma yetkisini kontrol edip yeniden deneyin.")

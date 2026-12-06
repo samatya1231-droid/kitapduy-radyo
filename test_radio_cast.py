@@ -1,0 +1,154 @@
+import base64
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import pilot
+import pilot_gemini
+import radio_episode
+from radio_cast import CastStore, bind_cast, cast_file, persist_cast
+
+
+def drama(names, delivery):
+    roles = dict(zip(("A", "B"), names))
+    return {"title": "Mektup", "cast": {slot: {"name": name, "delivery": delivery} for slot, name in roles.items()},
+            "scenes": [{"id": "oda", "ambience": "room", "lines": [
+                {"character": name, "direction": "Kapıya bak.", "text": "Kim geldi?",
+                 "before": "none", "pause_ms": 500} for name in [*names, "Anlatıcı"]]}]}
+
+
+class SeriesTests(unittest.TestCase):
+    def test_separate_runners_files_role_order_model_and_newcomer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stories = root / "stories"
+            stories.mkdir()
+            for filename in ("mektup", "devam", "final"):
+                (stories / (filename + ".txt")).write_text(filename, encoding="utf-8")
+            episodes = [("mektup", ("Ayşe", "Cem"), "Sakin söyle."),
+                        ("devam", ("Ali", "AYŞE"), "Hızlı konuş."),
+                        ("final", ("Cem", "Ali"), "Ağır konuş.")]
+            heard = []
+            for i, (filename, names, delivery) in enumerate(episodes):
+                out = root / f"out-{i}"
+                with patch.object(pilot, "ROOT", root), patch.dict(pilot.os.environ, {
+                        "PILOT_TTS_MODEL": f"model-{i}"}), patch.object(pilot_gemini, "request_json",
+                        return_value=drama(names, delivery)) as writer, patch.object(
+                        pilot, "speak", return_value=b"12") as tts, patch.object(pilot, "verify"), patch.object(pilot, "render"):
+                    pilot.run(filename + ".txt", 2, False, root / f"state-{i}", out, series="mektup" if i else "")
+                if i:
+                    self.assertIn("Ayşe", writer.call_args.args[1])
+                heard.append([(c.args[1], c.args[2], c.args[3]) for c in tts.call_args_list])
+                if i == 1:
+                    data = json.loads((out / "senaryo.json").read_text(encoding="utf-8"))
+                    self.assertEqual(data["scenes"][0]["lines"][1]["character"], "Ayşe")
+            self.assertEqual(heard[0][0], heard[1][1])
+            self.assertEqual(heard[0][1], heard[2][0])
+            self.assertEqual(heard[1][0], heard[2][1])
+            self.assertEqual(heard[0][2], heard[2][2])
+            self.assertEqual(len({entry[1] for entry in [*heard[0], heard[1][0]]}), 4)
+            self.assertEqual(heard[1][1], ("Sakin söyle. Kapıya bak.", "Kore", "model-0"))
+
+    def test_legacy_recording_seeds_roster_and_conflicts_preserve_audio(self):
+        script = pilot_gemini._prepare_performances(drama(["Ayşe", "Cem"], "Sakin."))
+        script["recording"] = {"model": "original", "voices": {"A": "Charon", "B": "Kore", "N": "Aoede"}}
+        result, roster = bind_cast(script, None, "changed", recorded=True)
+        self.assertEqual(result, script)
+        self.assertEqual((roster["model"], roster["actors"][0]["voice"]), ("original", "Charon"))
+        roster["actors"][0]["voice"] = "Leda"
+        with self.assertRaisesRegex(ValueError, "çelişiyor"):
+            bind_cast(script, roster, "changed", recorded=True)
+
+    def test_concurrent_first_writers_keep_winning_cast(self):
+        script = pilot_gemini._prepare_performances(drama(["Cem", "Ayşe"], "Sakin."))
+        other = pilot_gemini._prepare_performances(drama(["Ayşe", "Cem"], "Ağır konuş."))
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CastStore(Path(tmp), "mektup")
+            snapshot = store.load()
+            winner = persist_cast(store, other, "first-model", snapshot, recorded=False)
+            result = persist_cast(store, script, "second-model", snapshot, recorded=False)
+            self.assertEqual(result["recording"]["voices"]["B"], winner["recording"]["voices"]["A"])
+            self.assertEqual(result["recording"]["model"], "first-model")
+            self.assertEqual(result["cast"]["B"]["delivery"], "Ağır konuş.")
+            self.assertEqual(len(store.load()[0]["actors"]), 2)
+
+    def test_failed_cast_save_resumes_without_rewriting_or_recording_early(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stories").mkdir()
+            (root / "stories/oyun.txt").write_text("Mektup.", encoding="utf-8")
+            args = ("oyun.txt", 2, False, root / "state", root / "out")
+            with patch.object(pilot, "ROOT", root), patch.object(pilot_gemini, "request_json",
+                    return_value=drama(["Ayşe"], "Sakin.")) as writer, patch.object(
+                    pilot, "speak", return_value=b"12") as speak, patch.object(pilot, "verify"), patch.object(pilot, "render"):
+                with patch.object(CastStore, "commit", side_effect=RuntimeError("depo meşgul")):
+                    with self.assertRaisesRegex(RuntimeError, "depo meşgul"):
+                        pilot.run(*args)
+                speak.assert_not_called()
+                pilot.run(*args, resume=True)
+                writer.assert_called_once()
+                self.assertEqual(speak.call_count, 2)
+                self.assertTrue((root / "kadrolar/oyun.json").is_file())
+
+    def test_long_next_episode_uses_cast_in_plan_and_shared_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stories").mkdir()
+            (root / "stories/oyun.txt").write_text("Giriş\n=== BÖLÜM ===\nDönüş", encoding="utf-8")
+            first = pilot_gemini._prepare_performances(drama(["Ayşe", "Cem"], "Sakin."))
+            store = CastStore(root, "oyun")
+            persist_cast(store, first, "gemini-3.8-flash-tts", store.load(), recorded=False)
+            raw = drama(["Cem", "Ayşe"], "Hızlan.")
+            plan = {"title": "Dönüş", "cast": raw["cast"], "beats": ["Olay"] * 5}
+            def write(model, guide, source, schema):
+                if "beats" in schema["properties"]:
+                    self.assertIn("Ayşe", guide)
+                    return plan
+                lines = []
+                for i in range(10):
+                    line = raw["scenes"][0]["lines"][i % 2]
+                    lines.append({**line, "pause_ms": 100, "text": "gel " * 32})
+                return {"ambience": "room", "lines": lines}
+            with patch.object(pilot, "ROOT", root), patch.object(radio_episode, "request_json", side_effect=write), patch.object(
+                    pilot, "speak_dialogue", side_effect=RuntimeError("kayıt sınırı")) as speak:
+                with self.assertRaisesRegex(RuntimeError, "kayıt sınırı"):
+                    pilot.run("oyun.txt", 15, False, root / "state", root / "out", episode=2)
+            turns, voices, model = speak.call_args.args
+            self.assertEqual(model, "gemini-3.8-flash-tts")
+            self.assertEqual([(line["character"], voices[line["speaker"]]) for line in turns[:2]],
+                             [("Cem", "Charon"), ("Ayşe", "Kore")])
+            self.assertTrue(all(line["direction"] == "Sakin. Kapıya bak." for line in turns))
+
+    def test_github_storage_create_read_update_and_permission_failure(self):
+        roster = {"model": "test", "narrator": "Aoede", "actors": []}
+        def failure(status):
+            return HTTPError("https://api.github.com", status, "", {}, io.BytesIO(b""))
+        def response(payload):
+            return io.BytesIO(json.dumps(payload).encode())
+        encoded = base64.b64encode(json.dumps(roster).encode()).decode()
+        replies = [failure(404), response({}), response({"content": encoded, "sha": "first-version"}),
+                   failure(409), failure(403)]
+        with patch.dict(pilot.os.environ, {"PILOT_CAST_BRANCH": "main", "PILOT_CAST_TOKEN": "test",
+                        "GITHUB_REPOSITORY": "example/radio"}), patch("radio_cast.urlopen", side_effect=replies) as api:
+            store = CastStore(Path("."), "Bir Kitap")
+            self.assertEqual(store.load(), (None, None))
+            self.assertTrue(store.commit(roster, None))
+            self.assertEqual(store.load(), (roster, "first-version"))
+            self.assertFalse(store.commit(roster, "first-version"))
+            self.assertEqual(json.loads(api.call_args.args[0].data)["sha"], "first-version")
+            with self.assertRaisesRegex(RuntimeError, "403"):
+                store.commit(roster, "first-version")
+            self.assertEqual(api.call_args_list[0].args[0].full_url,
+                             "https://api.github.com/repos/example/radio/contents/kadrolar/bir%20kitap.json?ref=main")
+
+    def test_distinct_series_and_safe_paths(self):
+        self.assertEqual(cast_file("İSKELE"), cast_file("iskele"))
+        self.assertNotEqual(cast_file("bir/kitap"), cast_file("iki/kitap"))
+        self.assertEqual(cast_file("Ayşe'nin Mektubu (1)"), cast_file("ayşe'nin mektubu (1)"))
+        for key in ("../other", "a//b", ".github/test", "/root", "a\\..\\b"):
+            with self.assertRaises(ValueError):
+                cast_file(key)

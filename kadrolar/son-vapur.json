@@ -1,0 +1,16 @@
+{
+  "model": "gemini-3.8-flash-tts",
+  "narrator": "Aoede",
+  "actors": [
+    {
+      "name": "Derya",
+      "voice": "Kore",
+      "delivery": "Aceleci başla, karşısındakini sezince sesini yumuşatıp yavaşla."
+    },
+    {
+      "name": "Kemal",
+      "voice": "Charon",
+      "delivery": "Tereddütle dinle, sözün ağırlığını taşırken iç çekerek yanıtla."
+    }
+  ]
+}

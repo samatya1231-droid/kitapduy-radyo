@@ -234,7 +234,8 @@ Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değiş
 kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için kısa bir N anlatımı kullan.
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
 
-Oyuncu dağılımı oyun boyunca sabit. A için Kore, B için Charon, N için Aoede hazır sesi kullanılıyor.
+Oyuncu dağılımı oyun boyunca sabit. Yeni kadrolarda varsayılan sesler A için Kore, B için Charon,
+N için Aoede. Geri dönen karakterin sesi adıyla eşleştirilir.
 cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
 Her repliğin character alanında bu adı birebir kullan. Anlatıcı için "Anlatıcı" yaz.
 Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız o andaki ritmi, vurguyu ve niyeti
@@ -269,8 +270,9 @@ Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya
 'devam edecek' anonsu ekleme. Açılış ve kapanış ayrı ayrı dinlendiğinde de anlaşılır olsun."""
 
 
-def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING) -> dict:
-    guide = acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
+def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING,
+          cast_context="") -> dict:
+    guide = acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending) + cast_context
     script = request_json(model, guide, story, _SCRIPT_SCHEMA)
     if not isinstance(script, dict) or not script.get("scenes"):
         raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")

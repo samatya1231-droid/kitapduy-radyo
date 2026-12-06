@@ -50,10 +50,14 @@ class PilotTest(unittest.TestCase):
             self.assertEqual(json.loads((out / "senaryo.json").read_text(encoding="utf-8")), script)
 
     def test_resume_uses_cast_and_model_from_first_session(self):
-        script = {"title": "İskele", "recording_format": "dialogue-v2", "scenes": [
+        script = {"title": "İskele", "recording_format": "dialogue-v2", "cast": {
+            "B": {"name": "Kemal", "delivery": "Tereddütle dinle."},
+            "A": {"name": "Derya", "delivery": "Aceleci başla."}}, "scenes": [
             {"id": "pier", "ambience": "harbor", "lines": [
-                {"speaker": "B", "text": "Kim o?", "direction": "Sakin.", "before": "none", "pause_ms": 100},
-                {"speaker": "A", "text": "Benim.", "direction": "Bekle.", "before": "none", "pause_ms": 500},
+                {"speaker": "B", "character": "Kemal", "text": "Kim o?", "direction": "Tereddütle dinle. Sakin.",
+                 "before": "none", "pause_ms": 100},
+                {"speaker": "A", "character": "Derya", "text": "Benim.", "direction": "Aceleci başla. Bekle.",
+                 "before": "none", "pause_ms": 500},
             ]}]}
         model = "gemini-3.8-flash-tts"
         with tempfile.TemporaryDirectory() as tmp:

@@ -33,10 +33,10 @@ def save_draft(path, plan, scenes):
     tmp.replace(path)
 
 
-def long_script(source, minutes, model, ending, draft_path, validate):
+def long_script(source, minutes, model, ending, draft_path, validate, cast_context=""):
     count = 5 if minutes == 15 else 6
     words = round(minutes * 110 / count)
-    guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending)
+    guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending) + cast_context
     cast_schema = _SCRIPT_SCHEMA["properties"]["cast"]
     plan_schema = {"type": "object", "required": ["title", "cast", "beats"], "properties": {
         "title": {"type": "string"}, "cast": cast_schema,
