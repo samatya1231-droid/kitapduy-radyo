@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, VOICES, adapt, speak, speak_dialogue
+from pilot_gemini import (DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FINAL_ENDING, SERIAL_ENDING,
+                          VOICES, adapt, speak, speak_dialogue)
 from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
+from radio_episode import DURATIONS, ENDINGS, long_script, select_episode
 
 ROOT = Path(__file__).resolve().parent
 AMBIENCES = {"none", "room", "rain", "station", "harbor"}
@@ -26,7 +28,7 @@ def save(path, data):
     temporary.replace(path)
 
 
-def valid_script(script):
+def valid_script(script, minutes=3):
     if not isinstance(script, dict) or not isinstance(script.get("title"), str) or not script["title"].strip():
         raise ValueError("Senaryoda oyun adı eksik.")
     scenes = script.get("scenes")
@@ -53,8 +55,9 @@ def valid_script(script):
                     or len(line["text"]) > 450 or not isinstance(line.get("direction"), str)
                     or len(line["direction"]) > 250):
                 raise ValueError(f"{count}. repliğin senaryo alanları geçersiz.")
-    if count > 48:
-        raise ValueError("Pilot başına en fazla 48 replik kullanılabilir.")
+    limit = {15: 160, 20: 192}.get(minutes, 48)
+    if count > limit:
+        raise ValueError(f"Seçilen sürede en fazla {limit} replik kullanılabilir.")
     return script
 
 
@@ -120,25 +123,36 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
     return b"".join(parts)
 
 
-def run(story_file, minutes, word_check, state, output, resume=False, preview=False):
+def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
+        episode=1, ending="Otomatik"):
     stories = (ROOT / "stories").resolve()
     source = (stories / story_file).resolve()
     if not source.is_relative_to(stories) or source.suffix.lower() != ".txt" or not source.is_file():
         raise ValueError("stories klasöründe bir .txt öyküsü seçilmeli.")
-    story = source.read_text(encoding="utf-8-sig").strip()
-    if not 1 <= len(story) <= 16000 or minutes not in (2, 3, 5):
-        raise ValueError("Pilot için en fazla 16.000 karakter ve 2, 3 veya 5 dakika seçilebilir.")
+    story, continues = select_episode(source.read_text(encoding="utf-8-sig"), episode, minutes, ending)
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     voice_model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
     state.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
-    script_path = state / (identity("script-v1", story, minutes, text_model) + ".json")
+    settings = [story, minutes, text_model]
+    if continues:
+        settings.append("serial-ending-v1")
+    script_path = state / (identity("script-v1", *settings) + ".json")
+    draft_path = script_path.with_suffix(".draft.json")
     if script_path.exists():
-        script = valid_script(json.loads(script_path.read_text(encoding="utf-8")))
-    elif resume or preview:
+        script = valid_script(json.loads(script_path.read_text(encoding="utf-8")), minutes)
+    elif preview or (resume and not draft_path.is_file()):
         raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
-        script = valid_script(adapt(story, minutes, text_model))
+        ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
+        if minutes in (15, 20):
+            script = long_script(story, minutes, text_model, ending_guide, draft_path, valid_script)
+        else:
+            script = adapt(story, minutes, text_model, ending_guide)
+        valid_script(script, minutes)
+        if minutes in (15, 20) or continues or episode > 1:
+            script["episode"] = {"number": episode, "target_minutes": minutes,
+                                 "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
             script["recording"] = {"model": voice_model, "voices": dict(VOICES)}
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
@@ -215,7 +229,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--story", default="son-vapur.txt")
-    parser.add_argument("--minutes", type=int, choices=(2, 3, 5), default=3)
+    parser.add_argument("--minutes", type=int, choices=DURATIONS, default=3)
+    parser.add_argument("--episode", type=int, default=1)
+    parser.add_argument("--ending", choices=ENDINGS, default="Otomatik")
     parser.add_argument("--qa", choices=("kelime", "teknik"), default="kelime")
     parser.add_argument("--state", type=Path, default=Path("pilot-state"))
     parser.add_argument("--output", type=Path, default=Path("output"))
@@ -223,4 +239,4 @@ if __name__ == "__main__":
     parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()
     print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
-              resume=args.resume, preview=args.preview))
+              resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending))

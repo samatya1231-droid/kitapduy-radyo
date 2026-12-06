@@ -8,7 +8,23 @@ Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 
-Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan bir UTF-8 `.txt` dosyası koy ve başlatırken dosya adını seç. Pilot 16.000 karaktere kadar girdi, en fazla 48 replik ve yaklaşık 2, 3 veya 5 dakikalık süre hedefiyle çalışır. Gerçek süre oyunculuğa ve duraklamalara bağlıdır.
+Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan bir UTF-8 `.txt` dosyası koy ve başlatırken dosya adını yaz. 2, 3 ve 5 dakikalık oyunlarda seçilen kaynak bölüm en fazla 16.000 karakter olabilir.
+
+## 15 ve 20 dakikalık bölümler
+
+Kitabı tek dosyada tutabilirsin. İki bölümün arasına ayrı bir satırda `=== BÖLÜM ===` koy. İlk bölüm dosyanın başında, son bölüm dosyanın sonunda biter. Örneğin:
+
+```text
+Birinci bölümün kaynak metni burada.
+=== BÖLÜM ===
+İkinci bölümün kaynak metni burada.
+```
+
+1. **Actions → Radyo tiyatrosu → Run workflow → Pilot üret** seç. Dosya adını, hedef süreyi (**15** veya **20**) ve bölüm numarasını gir. Her çalıştırma bir bölüm üretir. Uzun oyunlarda her kaynak bölüm en fazla 64.000 karakter olabilir.
+2. **Otomatik** kapanışta, dosyada sırada bir bölüm varsa senaryo bir olayı sonuca bağlar ve sonraki gelişmenin sonucunu merak ettiren anda keser. Son bölümde öykünün finalini oynar. Her bölüm ayrı dosyadaysa bölüm numarasını **1** bırak ve ara bölümler için **Devamı var**, son bölüm için **Final** seç.
+3. Aynı dosyadan sonraki bölümü üretirken bölüm numarasını artır ve **Önceki üretim numarası** alanını boş bırak. Bu alan yarım kalan çalışmayı sürdürmek veya önizlemek içindir. Sürdürürken aynı dosya, bölüm, süre, kapanış ve denetimi seç.
+
+15 dakikalık bölüm beş, 20 dakikalık bölüm altı sahne olarak yazılır. Her sahnenin konuşulan sözcük sayısı seslendirmeden önce kontrol edilir. Gerçek dinleme süresi oyuncuların hızına, efektlere ve duraklamalara bağlıdır. Kota yüzünden kesilen uzun üretimde yazılmış sahneler ve onaylı ses kayıtları GitHub önbelleğinden geri alınabilir.
 
 ## Onaylı replikleri dinleme
 

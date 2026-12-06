@@ -203,15 +203,17 @@ def _prepare_performances(script):
     return script
 
 
-def adapt(story: str, target_minutes: int, model: str = DEFAULT_TEXT_MODEL) -> dict:
-    guide = f"""Kullanıcı iletisindeki öyküyü Türkçe radyo oyununa uyarla. Olayın sebep ve sonucunu,
+def acting_guide(target_minutes, scene_count, line_limit, ending):
+    return f"""Kullanıcı iletisindeki öyküyü Türkçe radyo oyununa uyarla. Olayın sebep ve sonucunu,
 kişiler arasındaki ilişkiyi ve finalin zamanlamasını koru. İlk replik veya duyulan ilk hareket,
-dinleyiciyi öyküdeki somut bir durumun içine alsın. İki ila dört sahne kur. Her sahnede birinin
+dinleyiciyi öyküdeki somut bir durumun içine alsın. {scene_count} Her sahnede birinin
 birinden istediği bir şey olsun. Verilen cevap, geciken cevap veya bir hareket bir sonraki repliği
-değiştirsin. Son sahneyi öykünün kendi imgesi, sözü veya eylemiyle bitir. Olayı kapatan ders ekleme.
+değiştirsin. {ending} Olayı kapatan ders ekleme.
+Kaynak bölümlere ayrılmışsa yalnız uyarlanacak_metin alanını oyna. Önceki bölümün sonunu
+ilk sahnedeki tepkiye taşı. Sonraki bölümün başı bağlamdır, oradaki olayları bu bölümde oynama.
 
 Hedef {target_minutes} dakika, yaklaşık {target_minutes * 95}–{target_minutes * 115} konuşulan sözcük.
-En çok 48 replik yaz. Bir replikte en çok 450 karakter, genellikle bir veya iki cümle kullan.
+En çok {line_limit} replik yaz. Bir replikte en çok 450 karakter, genellikle bir veya iki cümle kullan.
 Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değişimini dinleyici ilk
 kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için kısa bir N anlatımı kullan.
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
@@ -241,20 +243,36 @@ repliğin hemen önünde duyulacak efekttir. Eylem veya tepki o sesi gerektiriyo
 kapı vuruşu (knock), adım (footsteps), kâğıt (paper) seç. Aynı sesi ayrıca replikte anlatma.
 Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
 kullan. Her repliği aynı uzunlukta bekletme. Değer 0–1500 milisaniye olmalı."""
+
+
+FINAL_ENDING = "Son sahneyi kaynağın kendi son imgesi, sözü veya eylemiyle bitir. Açılan temel soruyu karşıla."
+SERIAL_ENDING = """Bölümün ilk sahnesinde bir istek veya soru aç. Son sahnede o bölümdeki bir olayı
+sonuca bağla. Hemen ardından, kaynakta karşılığı olan bir kararın, fark edişin veya başlayan eylemin
+sonucunu merak ettirerek kes. Önceden duyulmuş bir söz veya ses şimdi başka anlam kazanabilir.
+Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya soru sordurma,
+'devam edecek' anonsu ekleme. Açılış ve kapanış ayrı ayrı dinlendiğinde de anlaşılır olsun."""
+
+
+def request_json(model, guide, source, schema):
     result = generate_content(model, {
         "systemInstruction": {"parts": [{"text": guide}]},
-        "contents": [{"role": "user", "parts": [{"text": story}]}],
+        "contents": [{"role": "user", "parts": [{"text": source}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "responseJsonSchema": _SCRIPT_SCHEMA,
+            "responseJsonSchema": schema,
         },
     })
     parts = result["candidates"][0].get("content", {}).get("parts", [])
     raw = "".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
     try:
-        script = json.loads(raw)
+        return json.loads(raw)
     except json.JSONDecodeError:
         raise RuntimeError("Gemini senaryo yanıtı geçerli JSON içermiyor.") from None
+
+
+def adapt(story: str, target_minutes: int, model: str = DEFAULT_TEXT_MODEL, ending=FINAL_ENDING) -> dict:
+    guide = acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
+    script = request_json(model, guide, story, _SCRIPT_SCHEMA)
     if not isinstance(script, dict) or not script.get("scenes"):
         raise RuntimeError("Gemini kullanılabilir bir sahne listesi vermedi.")
     return _prepare_performances(script)

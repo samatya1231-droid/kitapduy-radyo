@@ -1,5 +1,5 @@
 name: Radyo tiyatrosu
-run-name: ${{ inputs.islem }} · ${{ inputs.oyku }} · ${{ inputs.dakika }} dk
+run-name: ${{ inputs.islem }} · ${{ inputs.oyku }} · ${{ inputs.dakika }} dk · Bölüm ${{ inputs.bolum || '1' }}
 
 on:
   workflow_dispatch:
@@ -18,8 +18,19 @@ on:
       dakika:
         description: Hedef süre (yaklaşık dakika)
         type: choice
-        options: ['2', '3', '5']
+        options: ['2', '3', '5', '15', '20']
         default: '3'
+        required: true
+      bolum:
+        description: Metinde uyarlanacak bölüm numarası (tek metin için 1)
+        type: string
+        default: '1'
+        required: true
+      kapanis:
+        description: Bölüm sonu (Otomatik, dosyadaki sıraya göre seçer)
+        type: choice
+        options: [Otomatik, Devamı var, Final]
+        default: Otomatik
         required: true
       denetim:
         description: Kelime denetimi her repliği yazıya döküp senaryoyla karşılaştırır
@@ -38,7 +49,7 @@ permissions:
 jobs:
   pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ (inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,10 +116,12 @@ jobs:
         env:
           STORY: ${{ inputs.oyku }}
           MINUTES: ${{ inputs.dakika }}
+          EPISODE: ${{ inputs.bolum || '1' }}
+          ENDING: ${{ inputs.kapanis || 'Otomatik' }}
           QA: ${{ inputs.denetim }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --qa "$QA" --preview
+        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview
       - name: Dinleme kopyasını indirilebilir yap
         if: inputs.islem == 'Kayıttan önizle'
         uses: actions/upload-artifact@v4
@@ -127,12 +140,16 @@ jobs:
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
           STORY: ${{ inputs.oyku }}
           MINUTES: ${{ inputs.dakika }}
+          EPISODE: ${{ inputs.bolum || '1' }}
+          ENDING: ${{ inputs.kapanis || 'Otomatik' }}
           QA: ${{ inputs.denetim }}
           PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
         run: |
           args=()
           if [[ -n "$PREVIOUS_RUN" ]]; then args+=(--resume); fi
-          python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --qa "$QA" "${args[@]}"
+          budget=50m
+          if [[ "$MINUTES" == 15 || "$MINUTES" == 20 ]]; then budget=165m; fi
+          timeout --kill-after=20s "$budget" python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
       - name: MP3 ve senaryoyu indirilebilir yap
         if: inputs.islem == 'Pilot üret'
         uses: actions/upload-artifact@v4
