@@ -45,6 +45,7 @@ def long_script(source, minutes, model, ending, draft_path, validate):
     if draft_path.is_file():
         draft = json.loads(draft_path.read_text(encoding="utf-8"))
         plan, scenes = draft["plan"], draft["scenes"]
+        print(f"Senaryo taslağı geri yüklendi: {len(scenes)}/{count} sahne hazır.", flush=True)
     else:
         plan = request_json(model, guide + "\nŞimdi yalnız sahne planını ver. Her sahne için kaynakta "
                             "geçen olay, iki kişi arasındaki değişim ve duyulan son hareketi yaz. "
@@ -65,6 +66,7 @@ def long_script(source, minutes, model, ending, draft_path, validate):
                               [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []},
                              ensure_ascii=False)
         for attempt in range(2):
+            print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
             raw = request_json(model, guide + "\n" + brief, context, schema)
             try:
                 if not isinstance(raw, dict) or not isinstance(raw.get("lines"), list) or not 1 <= len(raw["lines"]) <= 32:

@@ -3,6 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler
 
 import pilot_gemini as gemini
@@ -103,3 +104,23 @@ class GeminiKeysTest(unittest.TestCase):
             gemini.generate_content("model", {})
         self.assertEqual(self.keys_used(), ["first-test-key"] * 3)
         self.assertEqual([call.args[0] for call in self.sleep.call_args_list], [2, 4])
+
+    def test_script_survives_service_outage_then_timeout_on_same_key(self):
+        self.http.side_effect = [failure(503), URLError(TimeoutError()), failure(503, retry="75"), success()]
+        gemini.generate_content("model", {"generationConfig": {"responseMimeType": "application/json"}})
+        self.assertEqual(self.keys_used(), ["first-test-key"] * 4)
+        self.assertEqual([c.kwargs["timeout"] for c in self.http.call_args_list], [240] * 4)
+        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15, 30, 75])
+
+    def test_script_stops_on_daily_quota_and_bounds_service_retries(self):
+        payload = {"generationConfig": {"responseMimeType": "application/json"}}
+        self.http.side_effect = failure(429, quota_id="RequestsPerDayPerProject")
+        with self.assertRaisesRegex(RuntimeError, "günlük kota"):
+            gemini.generate_content("model", payload)
+        self.sleep.assert_not_called()
+        self.http.reset_mock()
+        self.http.side_effect = [failure(503) for _ in range(5)]
+        with self.assertRaisesRegex(RuntimeError, "HTTP 503.*5 deneme"):
+            gemini.generate_content("model", payload)
+        self.assertEqual(self.keys_used(), ["first-test-key"] * 5)
+        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15, 30, 60, 120])

@@ -9,6 +9,7 @@ import re
 import time
 import wave
 from email.utils import parsedate_to_datetime
+from http.client import IncompleteRead, RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -87,7 +88,7 @@ def _provider_delay(header, details):
     return max(waits, default=None)
 
 
-def _request(model, data, key):
+def _request(model, data, key, *, script=False):
     request = Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=data,
@@ -95,9 +96,13 @@ def _request(model, data, key):
         method="POST",
     )
     request.add_unredirected_header("x-goog-api-key", key)
-    for attempt in range(3):
+    delays = (15, 30, 60, 120) if script else (2, 4)
+    timeout = 240 if script else 120
+    max_wait = 180 if script else 20
+    for attempt in range(len(delays) + 1):
+        wait = 0
         try:
-            with urlopen(request, timeout=120) as response:
+            with urlopen(request, timeout=timeout) as response:
                 return json.load(response)
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise RuntimeError(f"{model}: Gemini yanıtı geçerli JSON içermiyor.") from None
@@ -120,21 +125,27 @@ def _request(model, data, key):
                 if any("perday" in identifier or "daily" in identifier for identifier in ids):
                     raise RuntimeError(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.") from None
                 kind = "dakikalık sınır" if any("perminute" in i for i in ids) else "istek sınırı, dönemi belirtilmedi"
-                if attempt == 2 or (wait is not None and wait > 120):
+                if attempt >= 2 or (wait is not None and wait > 120):
                     raise RuntimeError(f"{model}: HTTP 429 ({kind}). Ara kayıtlarla daha sonra sürdürülebilir.") from None
                 pause = max(2 ** (attempt + 1), wait if wait is not None else 60)
                 print(f"{model}: HTTP 429 ({kind}). Aynı istek {pause:g} saniye sonra yeniden denenecek.", flush=True)
                 time.sleep(pause)
                 continue
-            if status not in (429, 500, 502, 503, 504) or attempt == 2:
+            if status not in (500, 502, 503, 504):
                 raise RuntimeError(f"{model}: Gemini isteği tamamlanamadı (HTTP {status}).") from None
-            if wait is not None and wait > 20:
+            if wait is not None and wait > max_wait:
                 raise RuntimeError(f"{model}: Gemini daha sonra yeniden deneme istiyor (HTTP {status}).") from None
-            time.sleep(max(2 ** (attempt + 1), wait or 0))
-        except (URLError, TimeoutError):
-            if attempt == 2:
-                raise RuntimeError(f"{model}: Gemini bağlantısı zamanında yanıt vermedi.") from None
-            time.sleep(2 ** (attempt + 1))
+            reason = f"servis hatası (HTTP {status})"
+        except (URLError, TimeoutError, RemoteDisconnected, IncompleteRead, ConnectionResetError) as error:
+            if isinstance(getattr(error, "reason", error), TimeoutError):
+                reason = f"yanıt zaman aşımı ({timeout} saniye)"
+            else:
+                reason = "bağlantı hatası"
+        if attempt == len(delays):
+            raise RuntimeError(f"{model}: {reason}, {attempt + 1} deneme tamamlanamadı.") from None
+        pause = max(delays[attempt], wait or 0)
+        print(f"{model}: {reason}. Deneme {attempt + 2}/{len(delays) + 1}, {pause:g} saniye sonra.", flush=True)
+        time.sleep(pause)
 
 
 def generate_content(model: str, payload: dict) -> dict:
@@ -151,7 +162,8 @@ def generate_content(model: str, payload: dict) -> dict:
         if key in _unusable_keys or not re.fullmatch(r"[!-~]+", key):
             continue
         try:
-            result = _request(model, data, key)
+            script = payload.get("generationConfig", {}).get("responseMimeType") == "application/json"
+            result = _request(model, data, key, script=script)
             break
         except _InvalidKey:
             _unusable_keys.add(key)
