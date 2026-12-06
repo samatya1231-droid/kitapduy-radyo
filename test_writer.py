@@ -26,9 +26,20 @@ class WriterTest(unittest.TestCase):
         request = self.conn.return_value.request.call_args
         self.assertEqual(request.args, ("POST", "/openai/v1/chat/completions"))
         payload = json.loads(request.kwargs["body"])
-        self.assertEqual(payload["response_format"], {"type": "json_object"})
+        config = payload["response_format"]["json_schema"]
+        self.assertTrue(config["strict"])
+        self.assertFalse(config["schema"]["additionalProperties"])
         self.assertIn(json.dumps(self.args[-1]), payload["messages"][0]["content"])
         self.assertEqual(payload["messages"][-1]["content"], "Öykü")
+
+    def test_optional_cast_member_uses_nullable_strict_object(self):
+        from pilot_gemini import _SCRIPT_SCHEMA
+        schema = writer._strict_schema(_SCRIPT_SCHEMA)
+        cast = schema["properties"]["cast"]
+        self.assertEqual(cast["required"], ["A", "B"])
+        actor, missing = cast["properties"]["B"]["anyOf"]
+        self.assertFalse(actor["additionalProperties"])
+        self.assertEqual(missing, {"type": "null"})
 
     def test_missing_key_and_redirect_do_not_send_story_elsewhere(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": ""}), self.assertRaisesRegex(RuntimeError, "GROQ_API_KEY"):

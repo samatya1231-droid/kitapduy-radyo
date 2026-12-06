@@ -8,6 +8,21 @@ import time
 DEFAULT_SCRIPT_MODEL = "openai/gpt-oss-120b"
 
 
+def _strict_schema(schema):
+    """Groq's strict decoder requires closed objects and explicit nullable fields."""
+    kind = schema["type"]
+    if kind == "array":
+        return {"type": kind, "items": _strict_schema(schema["items"])}
+    if kind != "object":
+        return {k: schema[k] for k in ("type", "enum") if k in schema}
+    required = schema.get("required", [])
+    fields = {}
+    for name, field in schema.get("properties", {}).items():
+        value = _strict_schema(field)
+        fields[name] = value if name in required else {"anyOf": [value, {"type": "null"}]}
+    return {"type": kind, "properties": fields, "required": list(fields), "additionalProperties": False}
+
+
 def request_json(model, guide, source, schema):
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if not key or not key.isascii() or not key.isprintable():
@@ -17,7 +32,8 @@ def request_json(model, guide, source, schema):
         "messages": [{"role": "system", "content": guide + "\nYalnız aşağıdaki şemaya uyan bir JSON nesnesi "
                       "döndür. Alan adlarını ve enum değerlerini aynen kullan.\n"
                       + json.dumps(schema, ensure_ascii=False)}, {"role": "user", "content": source}],
-        "response_format": {"type": "json_object"},
+        "response_format": {"type": "json_schema", "json_schema": {
+            "name": "radio_script", "strict": True, "schema": _strict_schema(schema)}},
     }, ensure_ascii=False).encode("utf-8")
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     print(f"Senaryo yazarı: Groq ({model}).", flush=True)
@@ -68,4 +84,7 @@ def request_json(model, guide, source, schema):
         raise RuntimeError("Groq senaryo yanıtı geçerli JSON içermiyor.") from None
     if not isinstance(result, dict):
         raise RuntimeError("Groq senaryo yanıtı bir JSON nesnesi olmalı.")
+    cast = result.get("cast")
+    if isinstance(cast, dict) and cast.get("B") is None:
+        cast.pop("B", None)
     return result
