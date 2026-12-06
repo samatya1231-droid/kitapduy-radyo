@@ -86,7 +86,13 @@ def long_script(source, minutes, model, ending, draft_path, validate):
                 piece = _prepare_performances({"title": plan["title"], "cast": plan["cast"], "scenes": [raw]})
                 validate(piece)
                 actual = sum(len(line["text"].split()) for line in raw["lines"])
-                if not .75 * words <= actual <= 1.25 * words:
+                within_target = .75 * words <= actual <= 1.25 * words
+                if not within_target and index == count - 1 and .5 * words <= actual <= 1.5 * words:
+                    episode_words = actual + sum(len(line["text"].split()) for s in scenes for line in s["lines"])
+                    within_target = minutes * 99 <= episode_words <= minutes * 121
+                    if within_target:
+                        print(f"Kapanış {actual} sözcük; bölüm toplamı hedef aralıkta ({episode_words} sözcük).", flush=True)
+                if not within_target:
                     raise ValueError(f"Sahnede {actual} sözcük var. Hedef yaklaşık {words}.")
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 print(f"{index + 1}. sahne düzeltme gerektiriyor ({type(exc).__name__}).", flush=True)

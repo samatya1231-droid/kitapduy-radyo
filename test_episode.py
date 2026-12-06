@@ -82,6 +82,16 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn(FINAL_ENDING, write.call_args_list[0].args[1])
             self.assertEqual(json.loads(draft.read_text(encoding="utf-8"))["scenes"], [])
 
+    def test_short_finale_fits_duration_of_whole_episode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            saved = [scene(n) for n in (355, 340, 343, 329)]
+            episode.save_draft(draft, plan(5), saved)
+            with patch.object(episode, "request_json", return_value=scene(207)) as write:
+                script = episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
+            write.assert_called_once()
+            self.assertEqual(len(script["scenes"]), 5)
+
     def test_groq_continues_a_partially_written_gemini_episode(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
