@@ -87,7 +87,7 @@ class EpisodeTests(unittest.TestCase):
             draft = Path(tmp) / "draft.json"
             saved = [scene(n) for n in (355, 340, 343, 329)]
             episode.save_draft(draft, plan(5), saved)
-            with patch.object(episode, "request_json", return_value=scene(207)) as write:
+            with patch.object(episode, "request_json", return_value=scene(127)) as write:
                 script = episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
             write.assert_called_once()
             self.assertEqual(len(script["scenes"]), 5)
