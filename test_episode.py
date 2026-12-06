@@ -71,11 +71,12 @@ class EpisodeTests(unittest.TestCase):
 
     def test_too_short_scene_rewritten_before_recording(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
-                episode, "request_json", side_effect=[plan(5), scene(10), scene(20)]) as write:
+                episode, "request_json", side_effect=[plan(5), scene(10), scene(20), scene(25)]) as write:
             draft = Path(tmp) / "draft.json"
             with self.assertRaisesRegex(ValueError, "1. sahne"):
                 episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
             self.assertIn("10 sözcük", write.call_args.args[1])
+            self.assertIn("düzeltilecek_replikler", json.loads(write.call_args.args[2]))
             self.assertIn(FINAL_ENDING, write.call_args.args[1])
             self.assertEqual(json.loads(draft.read_text(encoding="utf-8"))["scenes"], [])
 

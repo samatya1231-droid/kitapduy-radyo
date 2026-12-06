@@ -60,14 +60,14 @@ def long_script(source, minutes, model, ending, draft_path, validate):
     schema = {"type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS)}
     for index in range(len(scenes), count):
         brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {words} konuşulan "
-                 "sözcük, en fazla 32 replik kullan. Diğer sahnelerin olaylarına ilerleme. "
+                 "sözcük, en fazla 32 replik kullan. Örneğin 20–24 repliğe ortalama 15–17 sözcük dağıt. "
+                 "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
-        context = json.dumps({"kaynak": source, "plan": plan, "önceki_sahnenin_son_sözleri":
-                              [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []},
-                             ensure_ascii=False)
-        for attempt in range(2):
+        context = {"kaynak": source, "plan": plan, "önceki_sahnenin_son_sözleri":
+                   [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
+        for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
-            raw = request_json(model, guide + "\n" + brief, context, schema)
+            raw = request_json(model, guide + "\n" + brief, json.dumps(context, ensure_ascii=False), schema)
             try:
                 if not isinstance(raw, dict) or not isinstance(raw.get("lines"), list) or not 1 <= len(raw["lines"]) <= 32:
                     raise ValueError("Sahne 1–32 replik içermeli.")
@@ -78,8 +78,12 @@ def long_script(source, minutes, model, ending, draft_path, validate):
                 if not .85 * words <= actual <= 1.15 * words:
                     raise ValueError(f"Sahnede {actual} sözcük var. Hedef yaklaşık {words}.")
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
-                if attempt:
+                print(f"{index + 1}. sahne düzeltme gerektiriyor ({type(exc).__name__}).", flush=True)
+                if attempt == 2:
                     raise ValueError(f"{index + 1}. sahne senaryo kontrolünden geçmedi: {exc}") from exc
+                if isinstance(raw, dict) and isinstance(raw.get("lines"), list):
+                    context["düzeltilecek_replikler"] = [line.get("text", "") for line in raw["lines"][:32]
+                                                         if isinstance(line, dict)]
                 brief += f" Önceki taslağı düzelt. {exc}"
                 continue
             scenes.append(raw)

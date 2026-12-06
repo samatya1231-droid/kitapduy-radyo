@@ -14,9 +14,10 @@ def request_json(model, guide, source, schema):
         raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY gerekli.")
     body = json.dumps({
         "model": model,
-        "messages": [{"role": "system", "content": guide}, {"role": "user", "content": source}],
-        "response_format": {"type": "json_schema", "json_schema": {
-            "name": "radio_script", "strict": False, "schema": schema}},
+        "messages": [{"role": "system", "content": guide + "\nYalnız aşağıdaki şemaya uyan bir JSON nesnesi "
+                      "döndür. Alan adlarını ve enum değerlerini aynen kullan.\n"
+                      + json.dumps(schema, ensure_ascii=False)}, {"role": "user", "content": source}],
+        "response_format": {"type": "json_object"},
     }, ensure_ascii=False).encode("utf-8")
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     print(f"Senaryo yazarı: Groq ({model}).", flush=True)
@@ -32,6 +33,12 @@ def request_json(model, guide, source, schema):
                 break
             reason = f"HTTP {res.status}"
             if res.status not in (408, 429, 498, 500, 502, 503, 504):
+                try:
+                    code = json.loads(res.read(8192)).get("error", {}).get("code")
+                except (ValueError, AttributeError):
+                    code = None
+                if code in ("json_validate_failed", "invalid_request_error", "model_not_found", "model_decommissioned"):
+                    reason += f", {code}"
                 raise RuntimeError(f"Groq senaryo isteği reddedildi ({reason}).")
             hint = res.getheader("Retry-After")
             if hint is not None:
