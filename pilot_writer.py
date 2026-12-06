@@ -3,9 +3,27 @@ import http.client
 import json
 import math
 import os
+import re
 import time
+from email.utils import parsedate_to_datetime
 
 DEFAULT_SCRIPT_MODEL = "openai/gpt-oss-120b"
+
+
+def _reset_seconds(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    value = value.strip()
+    if re.fullmatch(r"\d+(?:\.\d+)?", value):
+        return float(value)
+    match = re.fullmatch(r"(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?"
+                         r"(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?", value, re.I)
+    if match:
+        return sum(float(part or 0) * scale for part, scale in zip(match.groups(), (3600, 60, 1, .001)))
+    try:
+        return max(0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _strict_schema(schema):
@@ -32,8 +50,10 @@ def request_json(model, guide, source, schema):
         "messages": [{"role": "system", "content": guide}, {"role": "user", "content": source}],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "radio_script", "strict": True, "schema": _strict_schema(schema)}},
-        "max_completion_tokens": 4096 if "beats" not in schema.get("properties", {}) else 1500,
+        "max_completion_tokens": 2500 if "beats" in schema.get("properties", {}) else min(5500, 4500 + len(source) // 12),
     }
+    if model.removeprefix("openai/").startswith("gpt-oss-"):
+        payload["reasoning_effort"] = "low"
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     print(f"Senaryo yazarı: Groq ({model}).", flush=True)
     waits = (15, 45, 90)
@@ -46,13 +66,27 @@ def request_json(model, guide, source, schema):
             res = conn.getresponse()
             if res.status == 200:
                 raw = res.read(2_000_001)
-                break
-            reason = f"HTTP {res.status}"
-            if res.status == 413 and payload["max_completion_tokens"] > 2048 and attempt < len(waits):
-                payload["max_completion_tokens"] = 2048
-                print("Groq istek boyutu sınırı bildirdi. Yanıt bütçesi küçültüldü.", flush=True)
-                continue
-            if res.status not in (408, 429, 498, 500, 502, 503, 504):
+                if len(raw) > 2_000_000:
+                    raise RuntimeError("Groq senaryo yanıtı beklenen boyutu aşıyor.")
+                try:
+                    choice = json.loads(raw)["choices"][0]
+                    finish = choice["finish_reason"]
+                except (ValueError, KeyError, IndexError, TypeError):
+                    raise RuntimeError("Groq senaryo yanıt biçimi geçersiz.") from None
+                if finish == "stop":
+                    break
+                if finish != "length":
+                    raise RuntimeError("Groq senaryo çıktısını tamamlamadı.")
+                reason = "yanıt uzunluk sınırı"
+                payload["max_completion_tokens"] = max(payload["max_completion_tokens"], 5500)
+                payload["messages"][0]["content"] += "\nSözcük hedefini koru. Yönergeleri kısa tut, JSON dışında metin yazma."
+            elif res.status == 413 and payload["max_completion_tokens"] > 4500:
+                reason = "HTTP 413"
+                payload["max_completion_tokens"] = 4500
+            elif res.status in (408, 429, 498, 500, 502, 503, 504):
+                reason = f"HTTP {res.status}"
+            else:
+                reason = f"HTTP {res.status}"
                 try:
                     code = json.loads(res.read(256_000)).get("error", {}).get("code")
                 except (ValueError, AttributeError):
@@ -66,16 +100,15 @@ def request_json(model, guide, source, schema):
                         + json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
                     print("Groq şemalı yanıtı tamamlayamadı. Aynı modelin normal metin yanıtı "
                           "yerel senaryo denetiminden geçirilecek.", flush=True)
-                    continue
-                raise RuntimeError(f"Groq senaryo isteği reddedildi ({reason}).")
-            hint = res.getheader("Retry-After")
-            if hint is not None:
-                try:
-                    delay = float(hint)
-                except ValueError:
-                    delay = float("inf")
-                if not math.isfinite(delay) or delay > 180:
-                    raise RuntimeError(f"Groq senaryo hizmeti daha sonra yeniden deneme istiyor ({reason}).")
+                else:
+                    raise RuntimeError(f"Groq senaryo isteği reddedildi ({reason}).")
+            for name in ("Retry-After", "x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
+                seconds = _reset_seconds(res.getheader(name))
+                if seconds is not None:
+                    delay = seconds
+                    break
+            if not math.isfinite(delay) or delay > 900:
+                raise RuntimeError(f"Groq senaryo hizmeti daha sonra yeniden deneme istiyor ({reason}).")
         except (OSError, http.client.HTTPException):
             reason = "bağlantı veya yanıt zaman aşımı"
         finally:
@@ -85,12 +118,7 @@ def request_json(model, guide, source, schema):
         delay = max(waits[attempt], delay)
         print(f"Groq senaryo isteği: {reason}. {delay:g} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(delay)
-    if len(raw) > 2_000_000:
-        raise RuntimeError("Groq senaryo yanıtı beklenen boyutu aşıyor.")
     try:
-        choice = json.loads(raw)["choices"][0]
-        if choice.get("finish_reason") != "stop":
-            raise RuntimeError("Groq senaryo çıktısını tamamlamadı.")
         content = choice["message"]["content"].strip()
         if content.startswith(("```json\n", "```\n")) and content.endswith("```"):
             content = content.split("\n", 1)[1][:-3]

@@ -217,7 +217,9 @@ def _prepare_performances(script):
     return script
 
 
-def acting_guide(target_minutes, scene_count, line_limit, ending):
+def acting_guide(target_minutes, scene_count, line_limit, ending, *, scene_words=None):
+    duration = (f"Bu sahne yaklaşık {scene_words} konuşulan sözcük içersin." if scene_words else
+                f"Hedef {target_minutes} dakika, yaklaşık {target_minutes * 95}–{target_minutes * 115} konuşulan sözcük.")
     return f"""Kullanıcı iletisindeki öyküyü Türkçe radyo oyununa uyarla. Olayın sebep ve sonucunu,
 kişiler arasındaki ilişkiyi ve finalin zamanlamasını koru. İlk replik veya duyulan ilk hareket,
 dinleyiciyi öyküdeki somut bir durumun içine alsın. {scene_count} Her sahnede birinin
@@ -226,7 +228,7 @@ değiştirsin. {ending} Olayı kapatan ders ekleme.
 Kaynak bölümlere ayrılmışsa yalnız uyarlanacak_metin alanını oyna. Önceki bölümün sonunu
 ilk sahnedeki tepkiye taşı. Sonraki bölümün başı bağlamdır, oradaki olayları bu bölümde oynama.
 
-Hedef {target_minutes} dakika, yaklaşık {target_minutes * 95}–{target_minutes * 115} konuşulan sözcük.
+{duration} Sayıları, sıra sayılarını, saatleri ve kısaltmaları doğal Türkçe okunuşlarıyla yaz.
 En çok {line_limit} replik yaz. Bir replikte en çok 450 karakter, genellikle bir veya iki cümle kullan.
 Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değişimini dinleyici ilk
 kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için kısa bir N anlatımı kullan.

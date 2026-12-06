@@ -58,16 +58,27 @@ def long_script(source, minutes, model, ending, draft_path, validate):
         scenes = []
         save_draft(draft_path, plan, scenes)
     schema = {"type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS)}
+    passage = source
+    if source.startswith("{"):
+        try:
+            selected = json.loads(source)
+            if isinstance(selected, dict) and "uyarlanacak_metin" in selected:
+                passage = selected
+        except ValueError:
+            pass
     for index in range(len(scenes), count):
+        scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
+                                   ending if index == count - 1 else "Sonraki sahneye alan bırak.",
+                                   scene_words=words)
         brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {words} konuşulan "
                  "sözcük, en fazla 32 replik kullan. Örneğin 20–24 repliğe ortalama 15–17 sözcük dağıt. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
-        context = {"kaynak": source, "plan": plan, "önceki_sahnenin_son_sözleri":
+        context = {"kaynak": passage, "plan": plan, "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
-            raw = request_json(model, guide + "\n" + brief, json.dumps(context, ensure_ascii=False), schema)
+            raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), schema)
             try:
                 if not isinstance(raw, dict) or not isinstance(raw.get("lines"), list) or not 1 <= len(raw["lines"]) <= 32:
                     raise ValueError("Sahne 1–32 replik içermeli.")
@@ -75,7 +86,7 @@ def long_script(source, minutes, model, ending, draft_path, validate):
                 piece = _prepare_performances({"title": plan["title"], "cast": plan["cast"], "scenes": [raw]})
                 validate(piece)
                 actual = sum(len(line["text"].split()) for line in raw["lines"])
-                if not .85 * words <= actual <= 1.15 * words:
+                if not .75 * words <= actual <= 1.25 * words:
                     raise ValueError(f"Sahnede {actual} sözcük var. Hedef yaklaşık {words}.")
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 print(f"{index + 1}. sahne düzeltme gerektiriyor ({type(exc).__name__}).", flush=True)

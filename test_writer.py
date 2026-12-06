@@ -57,10 +57,22 @@ class WriterTest(unittest.TestCase):
         success = Mock(status=200)
         success.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
         self.conn.return_value.getresponse.side_effect = [Mock(status=413), success]
-        self.assertEqual(writer.request_json(*self.args), {})
+        self.assertEqual(writer.request_json(self.args[0], self.args[1], "öykü" * 3000, self.args[3]), {})
         a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
-        self.assertEqual((a["max_completion_tokens"], b["max_completion_tokens"]), (4096, 2048))
+        self.assertEqual((a["max_completion_tokens"], b["max_completion_tokens"]), (5500, 4500))
         self.assertEqual(a["messages"], b["messages"])
+        self.assertEqual(a["reasoning_effort"], "low")
+
+    def test_length_honors_reset_and_other_models_omit_reasoning(self):
+        short = Mock(status=200)
+        short.getheader.side_effect = {"x-ratelimit-reset-tokens": "1m30s"}.get
+        short.read.return_value = b'{"choices":[{"finish_reason":"length"}]}'
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        self.conn.return_value.getresponse.side_effect = [short, ok]
+        self.assertEqual(writer.request_json("another-model", *self.args[1:]), {})
+        self.sleep.assert_called_once_with(90)
+        self.assertNotIn("reasoning_effort", json.loads(self.conn.return_value.request.call_args.kwargs["body"]))
 
     def test_missing_key_and_redirect_do_not_send_story_elsewhere(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": ""}), self.assertRaisesRegex(RuntimeError, "GROQ_API_KEY"):

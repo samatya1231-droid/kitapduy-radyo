@@ -54,7 +54,9 @@ class EpisodeTests(unittest.TestCase):
                         ) as write, patch.object(pilot, "speak") as speak:
                     with self.assertRaisesRegex(RuntimeError, "kota"):
                         pilot.run(*args)
-                    self.assertIn(SERIAL_ENDING, write.call_args.args[1])
+                    self.assertIn(SERIAL_ENDING, write.call_args_list[0].args[1])
+                    self.assertNotIn(SERIAL_ENDING, write.call_args.args[1])
+                    self.assertIsInstance(json.loads(write.call_args.args[2])["kaynak"], dict)
                     speak.assert_not_called()
                 with patch.object(pilot, "ROOT", root), patch.object(
                         episode, "request_json", side_effect=[scene(words) for _ in range(count - 1)]
@@ -77,7 +79,7 @@ class EpisodeTests(unittest.TestCase):
                 episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
             self.assertIn("10 sözcük", write.call_args.args[1])
             self.assertIn("düzeltilecek_replikler", json.loads(write.call_args.args[2]))
-            self.assertIn(FINAL_ENDING, write.call_args.args[1])
+            self.assertIn(FINAL_ENDING, write.call_args_list[0].args[1])
             self.assertEqual(json.loads(draft.read_text(encoding="utf-8"))["scenes"], [])
 
     def test_groq_continues_a_partially_written_gemini_episode(self):
