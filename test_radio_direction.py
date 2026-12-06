@@ -1,5 +1,4 @@
 import base64
-import json
 import unittest
 from unittest.mock import patch
 
@@ -15,16 +14,17 @@ class DirectionTests(unittest.TestCase):
                        {"character": "İsimsiz yolcu", "text": "Bekledin mi?", "direction": "Vakit kazanmaya çalış."}]},
             {"lines": [{"character": "Bekçi", "text": "Yürüyelim.", "direction": "Çabuk karar ver."}]},
         ]}
-        adapted = {"candidates": [{"content": {"parts": [{"text": json.dumps(script)}]}}]}
         audio = {"candidates": [{"content": {"parts": [{"inlineData": {
             "mimeType": "audio/l16;rate=24000", "data": base64.b64encode(bytes(8)).decode(),
         }}]}}]}
-        with patch.object(gemini, "generate_content", side_effect=[adapted, audio]) as call:
+        with patch.object(gemini, "request_json", return_value=script) as writer, patch.object(
+                gemini, "generate_content", return_value=audio) as call:
             result = gemini.adapt("Kaynak öykü", 2)
             first, other = result["scenes"][0]["lines"]
             last = result["scenes"][1]["lines"][0]
             self.assertEqual([line["speaker"] for line in (first, other, last)], ["A", "B", "A"])
-            self.assertEqual(call.call_count, 1)
+            writer.assert_called_once()
+            call.assert_not_called()
             self.assertEqual(first["text"], script["scenes"][0]["lines"][0]["text"])
             self.assertEqual(first["direction"], "Kelimelerin arasını açık bırak. Ayak sesine şaşır.")
             self.assertEqual(other["direction"], "Söze süratle gir. Vakit kazanmaya çalış.")

@@ -1,10 +1,10 @@
 # KitapDuy Radyo
 
-Kısa bir Türkçe öyküden iki oyunculu, gerektiğinde anlatıcı kullanan bir radyo oyunu üretir. Gemini öyküyü senaryoya uyarlar ve replikleri seslendirir. GitHub Actions sesleri kontrol eder, efektleri ekler ve miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
+Groq kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, efektleri ekler ve miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
 
 ## İlk pilot
 
-1. Actions anahtarlarını **Settings → Secrets and variables → Actions** bölümünde yönetebilirsin. `GEMINI_API_KEY` seslendirmede, tanımlıysa `GEMINI_API_KEY_2` senaryoda önceliklidir. Tek Gemini anahtarıyla iki görev de çalışır. Google bir anahtarın geçersiz olduğunu bildirirse pilot diğerini dener. `GROQ_API_KEY` isteğe bağlı Türkçe kelime kontrolünü sağlar.
+1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` seslendirme için kullanılır. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 

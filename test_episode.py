@@ -78,3 +78,26 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("10 sözcük", write.call_args.args[1])
             self.assertIn(FINAL_ENDING, write.call_args.args[1])
             self.assertEqual(json.loads(draft.read_text(encoding="utf-8"))["scenes"], [])
+
+    def test_groq_continues_a_partially_written_gemini_episode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "state"
+            state.mkdir()
+            (root / "stories").mkdir()
+            (root / "stories" / "kitap.txt").write_text("Öykü", encoding="utf-8")
+            previous = plan(5)
+            saved = [scene(330), scene(330)]
+            for i, item in enumerate(saved, 1):
+                item["id"] = f"scene-{i:02d}"
+                episode._prepare_performances({"cast": previous["cast"], "scenes": [item]})
+            legacy = pilot.identity("script-v1", "Öykü", 15, "old-text")
+            episode.save_draft(state / (legacy + ".draft.json"), previous, saved)
+            with patch.object(pilot, "ROOT", root), patch.dict(
+                    pilot.os.environ, {"PILOT_TEXT_MODEL": "old-text", "PILOT_SCRIPT_MODEL": "groq-model"}), patch.object(
+                    episode, "request_json", side_effect=[scene(330) for _ in range(3)]) as writer, patch.object(
+                    pilot, "speak", side_effect=RuntimeError("stop at audio")):
+                with self.assertRaisesRegex(RuntimeError, "stop at audio"):
+                    pilot.run("kitap.txt", 15, False, state, root / "out", resume=True)
+            self.assertEqual([call.args[0] for call in writer.call_args_list], ["groq-model"] * 3)
+            self.assertEqual(json.loads((root / "out/senaryo.json").read_text(encoding="utf-8"))["scenes"][:2], saved)

@@ -49,6 +49,8 @@ permissions:
 jobs:
   pilot:
     runs-on: ubuntu-latest
+    env:
+      PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
     timeout-minutes: ${{ (inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
     steps:
       - uses: actions/checkout@v4

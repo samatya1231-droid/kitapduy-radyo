@@ -13,6 +13,8 @@ from http.client import IncompleteRead, RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from pilot_writer import DEFAULT_SCRIPT_MODEL, request_json
+
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
@@ -265,28 +267,11 @@ Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya
 'devam edecek' anonsu ekleme. Açılış ve kapanış ayrı ayrı dinlendiğinde de anlaşılır olsun."""
 
 
-def request_json(model, guide, source, schema):
-    result = generate_content(model, {
-        "systemInstruction": {"parts": [{"text": guide}]},
-        "contents": [{"role": "user", "parts": [{"text": source}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseJsonSchema": schema,
-        },
-    })
-    parts = result["candidates"][0].get("content", {}).get("parts", [])
-    raw = "".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        raise RuntimeError("Gemini senaryo yanıtı geçerli JSON içermiyor.") from None
-
-
-def adapt(story: str, target_minutes: int, model: str = DEFAULT_TEXT_MODEL, ending=FINAL_ENDING) -> dict:
+def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING) -> dict:
     guide = acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
     script = request_json(model, guide, story, _SCRIPT_SCHEMA)
     if not isinstance(script, dict) or not script.get("scenes"):
-        raise RuntimeError("Gemini kullanılabilir bir sahne listesi vermedi.")
+        raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")
     return _prepare_performances(script)
 
 

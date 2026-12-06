@@ -11,6 +11,7 @@ from pilot_gemini import (DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FINAL_ENDING, S
                           VOICES, adapt, speak, speak_dialogue)
 from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
+from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_episode import DURATIONS, ENDINGS, long_script, select_episode
 
 ROOT = Path(__file__).resolve().parent
@@ -131,13 +132,16 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         raise ValueError("stories klasöründe bir .txt öyküsü seçilmeli.")
     story, continues = select_episode(source.read_text(encoding="utf-8-sig"), episode, minutes, ending)
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
+    writer_model = os.environ.get("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
     voice_model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
     state.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
-    settings = [story, minutes, text_model]
-    if continues:
-        settings.append("serial-ending-v1")
-    script_path = state / (identity("script-v1", *settings) + ".json")
+    ending_key = ["serial-ending-v1"] if continues else []
+    script_path = state / (identity("groq-script-v1", story, minutes, writer_model, *ending_key) + ".json")
+    legacy = state / (identity("script-v1", story, minutes, text_model, *ending_key) + ".json")
+    if (not script_path.exists() and not script_path.with_suffix(".draft.json").exists()
+            and (legacy.exists() or legacy.with_suffix(".draft.json").exists())):
+        script_path = legacy
     draft_path = script_path.with_suffix(".draft.json")
     if script_path.exists():
         script = valid_script(json.loads(script_path.read_text(encoding="utf-8")), minutes)
@@ -146,9 +150,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     else:
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
         if minutes in (15, 20):
-            script = long_script(story, minutes, text_model, ending_guide, draft_path, valid_script)
+            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script)
         else:
-            script = adapt(story, minutes, text_model, ending_guide)
+            script = adapt(story, minutes, writer_model, ending_guide)
         valid_script(script, minutes)
         if minutes in (15, 20) or continues or episode > 1:
             script["episode"] = {"number": episode, "target_minutes": minutes,

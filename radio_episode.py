@@ -2,8 +2,8 @@
 import json
 import re
 
-from pilot_gemini import (_SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances,
-                          acting_guide, request_json)
+from pilot_gemini import _SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide
+from pilot_writer import request_json
 
 DURATIONS = (2, 3, 5, 15, 20)
 ENDINGS = ("Otomatik", "Devamı var", "Final")
