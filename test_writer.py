@@ -41,6 +41,18 @@ class WriterTest(unittest.TestCase):
         self.assertFalse(actor["additionalProperties"])
         self.assertEqual(missing, {"type": "null"})
 
+    def test_provider_json_failure_retries_as_normal_chat_on_groq(self):
+        rejected = Mock(status=400)
+        rejected.read.return_value = b'{"error":{"code":"json_validate_failed"}}'
+        success = Mock(status=200)
+        success.read.return_value = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+            "content": "```json\n{\"title\":\"Mühür\"}\n```"}}]}).encode("utf-8")
+        self.conn.return_value.getresponse.side_effect = [rejected, success]
+        self.assertEqual(writer.request_json(*self.args), {"title": "Mühür"})
+        a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
+        self.assertNotIn("response_format", b)
+        self.assertEqual(a["messages"], b["messages"])
+
     def test_missing_key_and_redirect_do_not_send_story_elsewhere(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": ""}), self.assertRaisesRegex(RuntimeError, "GROQ_API_KEY"):
             writer.request_json(*self.args)
