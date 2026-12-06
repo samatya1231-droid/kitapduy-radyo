@@ -29,12 +29,10 @@ def request_json(model, guide, source, schema):
         raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY gerekli.")
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": guide + "\nYalnız aşağıdaki şemaya uyan bir JSON nesnesi "
-                      "döndür. Alan adlarını ve enum değerlerini aynen kullan.\n"
-                      + json.dumps(schema, ensure_ascii=False)}, {"role": "user", "content": source}],
+        "messages": [{"role": "system", "content": guide}, {"role": "user", "content": source}],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "radio_script", "strict": True, "schema": _strict_schema(schema)}},
-        "max_completion_tokens": 12288,
+        "max_completion_tokens": 4096 if "beats" not in schema.get("properties", {}) else 1500,
     }
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     print(f"Senaryo yazarı: Groq ({model}).", flush=True)
@@ -50,6 +48,10 @@ def request_json(model, guide, source, schema):
                 raw = res.read(2_000_001)
                 break
             reason = f"HTTP {res.status}"
+            if res.status == 413 and payload["max_completion_tokens"] > 2048 and attempt < len(waits):
+                payload["max_completion_tokens"] = 2048
+                print("Groq istek boyutu sınırı bildirdi. Yanıt bütçesi küçültüldü.", flush=True)
+                continue
             if res.status not in (408, 429, 498, 500, 502, 503, 504):
                 try:
                     code = json.loads(res.read(256_000)).get("error", {}).get("code")
@@ -60,6 +62,8 @@ def request_json(model, guide, source, schema):
                 if (res.status == 400 and code == "json_validate_failed" and "response_format" in payload
                         and attempt < len(waits)):
                     del payload["response_format"]
+                    payload["messages"][0]["content"] = (guide + "\nYalnız bu şemaya uyan JSON döndür.\n"
+                        + json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
                     print("Groq şemalı yanıtı tamamlayamadı. Aynı modelin normal metin yanıtı "
                           "yerel senaryo denetiminden geçirilecek.", flush=True)
                     continue

@@ -29,7 +29,6 @@ class WriterTest(unittest.TestCase):
         config = payload["response_format"]["json_schema"]
         self.assertTrue(config["strict"])
         self.assertFalse(config["schema"]["additionalProperties"])
-        self.assertIn(json.dumps(self.args[-1]), payload["messages"][0]["content"])
         self.assertEqual(payload["messages"][-1]["content"], "Öykü")
 
     def test_optional_cast_member_uses_nullable_strict_object(self):
@@ -51,6 +50,16 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(writer.request_json(*self.args), {"title": "Mühür"})
         a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
         self.assertNotIn("response_format", b)
+        self.assertEqual(a["messages"][-1], b["messages"][-1])
+        self.assertIn('"type":"object"', b["messages"][0]["content"])
+
+    def test_large_request_lowers_budget_without_changing_story(self):
+        success = Mock(status=200)
+        success.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        self.conn.return_value.getresponse.side_effect = [Mock(status=413), success]
+        self.assertEqual(writer.request_json(*self.args), {})
+        a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
+        self.assertEqual((a["max_completion_tokens"], b["max_completion_tokens"]), (4096, 2048))
         self.assertEqual(a["messages"], b["messages"])
 
     def test_missing_key_and_redirect_do_not_send_story_elsewhere(self):

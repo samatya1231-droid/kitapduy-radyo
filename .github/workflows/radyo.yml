@@ -162,6 +162,13 @@ jobs:
             output/senaryo.json
           retention-days: 7
           if-no-files-found: error
+      - name: Ses üretimi kesilirse biten senaryoyu indirilebilir yap
+        if: failure() && inputs.islem == 'Pilot üret' && hashFiles('output/senaryo.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: radyo-senaryo-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/senaryo.json
+          retention-days: 7
       - name: Başarısız çalıştırmayı sürdürebilmek için ara kayıtları sakla
         if: failure() && inputs.islem == 'Pilot üret' && hashFiles('pilot-state/*.json') != ''
         uses: actions/cache/save@v4
