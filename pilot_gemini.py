@@ -15,14 +15,15 @@ from urllib.request import Request, urlopen
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
+VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
 
 _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
 _unusable_keys = set()
 
 _LINE_FIELDS = {
-    "speaker": {"type": "string", "enum": ["A", "B", "N"]},
+    "character": {"type": "string"},
     "text": {"type": "string"},
-    "direction": {"type": "string"},
+    "direction": {"type": "string", "maxLength": 175},
     "before": {"type": "string", "enum": ["none", "bell", "knock", "footsteps", "paper"]},
     "pause_ms": {"type": "integer", "minimum": 0, "maximum": 1500},
 }
@@ -35,7 +36,7 @@ _SCENE_FIELDS = {
 }
 _CAST_ROLE = {
     "type": "object",
-    "properties": {"name": {"type": "string"}, "delivery": {"type": "string"}},
+    "properties": {"name": {"type": "string"}, "delivery": {"type": "string", "maxLength": 65}},
     "required": ["name", "delivery"],
 }
 _SCRIPT_SCHEMA = {
@@ -174,26 +175,31 @@ def _prepare_performances(script):
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
     delivery = {"N": "Bir dinleyiciye yakın ve yalın anlat."}
+    roles = {"Anlatıcı": "N"}
     for speaker, role in cast.items():
         if (speaker not in ("A", "B") or not isinstance(role, dict)
                 or not isinstance(role.get("name"), str) or not role["name"].strip()
                 or not isinstance(role.get("delivery"), str) or not role["delivery"].strip()):
             raise ValueError("Karaktere ad ve bir temel söyleyiş verilmeli.")
         delivery[speaker] = role["delivery"].strip()
+        name = role["name"].strip()
+        if name.casefold() in {value.casefold() for value in roles} or len(delivery[speaker]) > 65:
+            raise ValueError("Karakter adı benzersiz ve temel söyleyiş en çok 65 karakter olmalı.")
+        roles[name] = speaker
 
     for scene in script["scenes"]:
         for line in scene["lines"]:
-            voice = delivery.get(line.get("speaker"))
+            role_id = roles.get(line.get("character"))
+            voice = delivery.get(role_id)
             direction = line.get("direction")
             if voice is None or not isinstance(direction, str) or not direction.strip():
                 raise ValueError("Repliğin oyuncusu veya oynama niyeti eksik.")
             direction = direction.strip()
-            if len(direction) > 250:
-                raise ValueError("Bir repliğin oyunculuk yönergesi 250 karakteri aşıyor.")
-            combined = " ".join((voice.rstrip(".") + ".", direction))
-            # On a verbose model response, keep the entire playable intention.
-            line["direction"] = combined if len(combined) <= 250 else direction
-    script["recording_format"] = "dialogue-v1"
+            if len(direction) > 175:
+                raise ValueError("Bir repliğin oyunculuk yönergesi 175 karakteri aşıyor.")
+            line["speaker"] = role_id
+            line["direction"] = " ".join((voice.rstrip(".") + ".", direction))
+    script["recording_format"] = "dialogue-v2"
     return script
 
 
@@ -212,6 +218,9 @@ Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık v
 
 Oyuncu dağılımı oyun boyunca sabit. A için Kore, B için Charon, N için Aoede hazır sesi kullanılıyor.
 cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
+Her repliğin character alanında bu adı birebir kullan. Anlatıcı için "Anlatıcı" yaz.
+Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız o andaki ritmi, vurguyu ve niyeti
+tarif etsin. Tınıyı, yaşı, aksanı veya ses perdesini her replikte yeniden tarif etme.
 Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
 koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Örneğin 'Söze hızlı gir, karşılık
 beklerken son sözcüğü yavaşlat.' Ayrımı karakterin ne istediğinden ve nasıl dinlediğinden çıkar.
@@ -267,16 +276,15 @@ def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL)
 
 
 def speak_dialogue(lines, voices, model=DEFAULT_TTS_MODEL):
-    """Record both sides of a short exchange in one performance."""
+    """Record a short exchange with a stable cast declaration in every request."""
+    if not 2 <= len(lines) <= 4 or {line["speaker"] for line in lines} != {"A", "B"}:
+        raise ValueError("Diyalog kaydı için iki oyuncu ve iki ila dört replik gerekli.")
     parts = []
-    speakers = []
+    speakers = [{"speaker": role, "voiceConfig": {"voice": voices[role]}} for role in ("A", "B")]
     for line in lines:
         role = line["speaker"]
         parts.append({"text": line["text"], "speechMetadata": {
             "speaker": role, "style": line["direction"]}})
-        speakers.append({"speaker": role, "voiceConfig": {"voice": voices[role]}})
-    if len(lines) != 2 or {s["speaker"] for s in speakers} != {"A", "B"}:
-        raise ValueError("Diyalog kaydı için iki farklı oyuncu gerekli.")
     return _pcm(generate_content(model, {
         "contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseModalities": ["AUDIO"],
             "speechConfig": {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}}}))

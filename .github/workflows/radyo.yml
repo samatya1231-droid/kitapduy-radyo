@@ -56,7 +56,10 @@ jobs:
         if: inputs.islem == 'Son Vapur oyunculuk provası'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
+          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: python3 -B rehearsal.py
       - name: Oyunculuk provasını indirilebilir yap
         if: inputs.islem == 'Son Vapur oyunculuk provası'

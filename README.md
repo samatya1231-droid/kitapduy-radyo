@@ -18,11 +18,11 @@ Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındaki
 
 ## Ses ve tekrar deneme
 
-Yeni oyunlarda bir karakter diğerine hemen cevap veriyorsa iki replik tek Gemini kaydında, iki ayrı sesle oynanır. İki sözü birlikte yazıya dökerek metin sırasını kontrol ederiz. Anlatıcı girişi, belirgin bir susma ya da araya girecek bir efekt varsa replikler ayrı kaydedilir. Eski oyunu sürdürdüğünde kayıt düzeni korunur. Miks, kayıt uçlarındaki uzun sessizlikleri kısaltır ve sahne için planlanan duraklamaları ekler.
+Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses modeli senaryoyla birlikte kaydedilir. Böylece oyuna başka bir gün devam ettiğinde aynı oyuncu ayarları kullanılır. İki karakterin art arda gelen kısa karşılıklı konuşmaları en fazla dört replik ve toplam 450 karakter olacak şekilde tek kayıtta oynanır. Anlatıcı, bir efekt veya belirgin bir susma gerektiğinde yeni kayıt başlar. Eski oyunlar önceki kayıt düzeniyle sürdürülebilir.
 
-**Son Vapur oyunculuk provası** seçeneği Kemal ve Derya’nın iki cümlesini Gemini 3.8 Flash-Lite TTS ile birlikte kaydeder. Kelime kontrolünden sonra iskele ortamıyla bir MP3 üretir. Bu kısa deneme pilotun kayıtlarından bağımsızdır.
+**Son Vapur oyunculuk provası** seçeneği pilot için seçilen ses modeliyle Kemal, Derya ve tekrar Kemal’in konuştuğu kısa bir iskele sahnesi üretir. İlk ve son repliği dinleyerek Kemal’in ses rengini karşılaştırabilirsin. Tam oyun üretiminden bağımsız olarak çalışır.
 
-Normal pilot üretiminde ortak kayıt kelime kontrolünden geçmezse aynı iki replik ayrı ayrı seslendirilip doğrulanır. Onaylanan replik tekrar denemeler için saklanır. Oyunculuk provasında ise reddedilen kaydı yalnız dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
+Normal pilot üretiminde ortak kayıt kelime kontrolünden geçmezse her replik kendi oyuncu sesiyle ayrı ayrı seslendirilip doğrulanır. Onaylanan replik tekrar denemeler için saklanır. Oyunculuk provasında kelime kontrolünden onay alamayan kaydı dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
 
 İki oyuncunun ve anlatıcının sesleri oyun boyunca sabittir. Zil, kapı tıklaması, ayak sesi, kâğıt hışırtısı ve ortam sesleri çalıştırıcıda sentezlenir. Efektler gerçek replik sürelerine göre senaryodaki konuma yerleştirilir. Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneğinde her repliğin sesi Türkçe döküm için Groq Whisper’a gönderilir ve döküm senaryoyla karşılaştırılır. Groq anahtarı yoksa veya Groq kotası dolmuşsa dökümü Gemini yapar. Sözcük uyuşmazlığında o replik bir kez yeniden üretilir. Döküm, kullanılan sağlayıcının kotasından harcar.
 

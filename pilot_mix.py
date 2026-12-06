@@ -34,9 +34,12 @@ CUE_TAIL = {"bell": .35, "knock": .05, "footsteps": .12, "paper": .10}
 def _cast_gains(scenes, audio_dir):
     """Balance recurring voices, applying one conservative gain to each entire role."""
     windows, peaks = {}, {}
+    shared_dialogue = any(line.get("turns") for scene in scenes for line in scene["lines"])
     for sn, scene in enumerate(scenes, 1):
         for ln, line in enumerate(scene["lines"], 1):
             role = line.get("speaker", "N")
+            if shared_dialogue and role in ("A", "B"):
+                role = "AB"
             levels = windows.setdefault(role, [])
             with (audio_dir / f"{sn:02d}-{ln:02d}.pcm").open("rb") as src:
                 while block := src.read(SAMPLE_RATE // 20 * 2):
@@ -58,6 +61,8 @@ def _cast_gains(scenes, audio_dir):
         db = max(-4, min(4, (center - level) * .65))
         gain = 10 ** (db / 20)
         gains[role] = min(gain, max(1, 32767 / peaks[role]))
+    if shared_dialogue:
+        gains["A"] = gains["B"] = gains.get("AB", 1.0)
     return gains
 
 

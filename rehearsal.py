@@ -1,34 +1,45 @@
-"""A short, fixed two-actor audition from the original Son Vapur story."""
+"""A returning speaker audition using three lines from Son Vapur."""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pilot import VOICES, recording_scenes
-from pilot_gemini import DEFAULT_TEXT_MODEL, speak_dialogue
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, _prepare_performances, speak_dialogue
 from pilot_mix import render
-from pilot_qa import QualityMismatch, verify
+from pilot_qa import verify
 
 
 def rehearse(output):
-    # Derya has just noticed that Kemal could board the ferry himself.
+    # Kemal catches Derya's jar before it breaks on the pier.
     lines = [
-        {"speaker": "B", "text": "Eve giden vapurda.", "direction": "Mektubu cebinde tut. Bunu kendine de hatırlatır gibi, alçak sesle söyle.",
+        {"character": "Kemal", "text": "Ben olsam böyle havada maya taşımam.",
+         "direction": "Kavanozu uzatırken Derya'ya hafifçe takıl.",
          "before": "none", "pause_ms": 150},
-        {"speaker": "A", "text": "O vapur bu değil mi?", "direction": "Kemal'e dön. Türkiye Türkçesiyle, sesini kısmadan, ufak bir şaşkınlıkla sor.",
+        {"character": "Derya", "text": "Annem de öyle diyor. Ama her hafta unutuyor.",
+         "direction": "İlk cümlede ona hak ver. İkincisinde annenin alışkanlığına gülümse.",
+         "before": "none", "pause_ms": 220},
+        {"character": "Kemal", "text": "Belki de unutmuyordur.",
+         "direction": "Derya'nın söylediğini düşün. Cevabı ikinizin arasında bırak.",
          "before": "none", "pause_ms": 650},
     ]
-    script = {"recording_format": "dialogue-v1", "scenes": [{"ambience": "harbor", "lines": lines}]}
-    model = "gemini-3.8-flash-lite-tts"
+    cast = {"B": {"name": "Kemal", "delivery": "Tok, sıcak bir sesle, sözleri aceleye getirmeden konuş."},
+            "A": {"name": "Derya", "delivery": "Açık ve canlı bir sesle, gündelik Türkçeyle konuş."}}
+    script = _prepare_performances({"cast": cast, "scenes": [{"ambience": "harbor", "lines": lines}]})
+    model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
+    text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     scenes = recording_scenes(script, model)
-    take = scenes[0]["lines"][0]
+    if len(scenes[0]["lines"]) != 1:
+        raise ValueError("Seçilen ses modeli bu üç repliği ortak kaydedemiyor.")
+    take, = scenes[0]["lines"]
     pcm = speak_dialogue(take["turns"], VOICES, model)
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output) as tmp:
         work = Path(tmp)
         (work / "01-01.pcm").write_bytes(pcm)
-        verify(pcm, take["text"], DEFAULT_TEXT_MODEL, transcribe=False)
+        verify(pcm, take["text"], text_model, transcribe=False)
         try:
-            verify(pcm, take["text"], DEFAULT_TEXT_MODEL, transcribe=True, second_opinion=True)
-        except QualityMismatch:
+            verify(pcm, take["text"], text_model, transcribe=True, second_opinion=True)
+        except RuntimeError:
             render(scenes, work, work).replace(output / "kontrol-bekleyen-prova.mp3")
             raise
         return render(scenes, work, work).replace(output / "oyunculuk-provasi.mp3")

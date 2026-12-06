@@ -30,7 +30,24 @@ class ExchangeTest(unittest.TestCase):
         self.assertEqual([p["text"] for p in message["parts"]], ["Gidelim mi?", "Bir dakika."])
         speakers = payload["generationConfig"]["speechConfig"]["multiSpeakerVoiceConfig"]["speakerVoiceConfigs"]
         self.assertEqual([(s["speaker"], s["voiceConfig"]["voice"]) for s in speakers],
-                         [("B","Charon"), ("A","Kore")])
+                         [("A","Kore"), ("B","Charon")])
+
+    def test_returning_speaker_shares_take_until_a_dramatic_boundary(self):
+        self.second["pause_ms"] = 220
+        third = {**self.first, "before": "none", "text": "Peki."}
+        self.script["scenes"][0]["lines"].append(third)
+        self.assertEqual(len(self.takes()), 2)  # Older resumed productions retain their layout.
+        self.script["recording_format"] = "dialogue-v2"
+        take, = self.takes()
+        with patch("pilot_gemini.generate_content") as call, patch("pilot_gemini._pcm"):
+            speak_dialogue(take["turns"], VOICES)
+        parts = call.call_args.args[1]["contents"][0]["parts"]
+        self.assertEqual([p["speechMetadata"]["speaker"] for p in parts], ["B", "A", "B"])
+        for changed, field, value in ((third, "before", "paper"), (self.second, "pause_ms", 300),
+                                      (third, "speaker", "N"), (third, "text", "a" * 450)):
+            with patch.dict(changed, {field: value}):
+                self.assertEqual(len(self.takes()[0]["turns"]), 2)
+                self.assertEqual(self.takes()[1], third)
 
     def test_keep_original_perf_for_existing_or_separated_turns(self):
         for line, field, value in [(self.first,"pause_ms",650), (self.second,"before","paper"),
@@ -50,10 +67,11 @@ class ExchangeTest(unittest.TestCase):
 
     def test_separate_recovery_reuses_approved_actor(self):
         pcm = bytes([150, 0]) * 2400
-        with TemporaryDirectory() as tmp, patch("pilot.speak", side_effect=[pcm, RuntimeError("kota"), pcm]) as speak, patch("pilot.verify") as verify:
-            args = ([self.first, self.second], "01-01", "signature", Path(tmp), DEFAULT_TTS_MODEL, "test", True)
+        third = {**self.first, "text": "Peki."}
+        with TemporaryDirectory() as tmp, patch("pilot.speak", side_effect=[pcm, RuntimeError("kota"), pcm, pcm]) as speak, patch("pilot.verify") as verify:
+            args = ([self.first, self.second, third], "01-01", "signature", Path(tmp), DEFAULT_TTS_MODEL, "test", True, VOICES)
             with self.assertRaisesRegex(RuntimeError, "kota"):
                 recover_exchange(*args)
-            self.assertEqual(recover_exchange(*args), pcm + bytes(48*120) + pcm)
-            self.assertEqual([c.args[0] for c in speak.call_args_list], ["Gidelim mi?", "Bir dakika.", "Bir dakika."])
-            self.assertEqual(verify.call_count, 2)
+            self.assertEqual(recover_exchange(*args), pcm + bytes(48*120) + pcm + bytes(48*450) + pcm)
+            self.assertEqual([c.args[0] for c in speak.call_args_list], ["Gidelim mi?", "Bir dakika.", "Bir dakika.", "Peki."])
+            self.assertEqual(verify.call_count, 3)

@@ -11,9 +11,9 @@ class DirectionTests(unittest.TestCase):
         cast = {"A": {"name": "Bekçi", "delivery": "Kelimelerin arasını açık bırak."},
                 "B": {"name": "İsimsiz yolcu", "delivery": "Söze süratle gir."}}
         script = {"title": "İskele", "cast": cast, "scenes": [
-            {"lines": [{"speaker": "A", "text": "Sen miydin?", "direction": "Ayak sesine şaşır."},
-                       {"speaker": "B", "text": "Bekledin mi?", "direction": "Vakit kazanmaya çalış."}]},
-            {"lines": [{"speaker": "A", "text": "Yürüyelim.", "direction": "Çabuk karar ver."}]},
+            {"lines": [{"character": "Bekçi", "text": "Sen miydin?", "direction": "Ayak sesine şaşır."},
+                       {"character": "İsimsiz yolcu", "text": "Bekledin mi?", "direction": "Vakit kazanmaya çalış."}]},
+            {"lines": [{"character": "Bekçi", "text": "Yürüyelim.", "direction": "Çabuk karar ver."}]},
         ]}
         adapted = {"candidates": [{"content": {"parts": [{"text": json.dumps(script)}]}}]}
         audio = {"candidates": [{"content": {"parts": [{"inlineData": {
@@ -23,6 +23,7 @@ class DirectionTests(unittest.TestCase):
             result = gemini.adapt("Kaynak öykü", 2)
             first, other = result["scenes"][0]["lines"]
             last = result["scenes"][1]["lines"][0]
+            self.assertEqual([line["speaker"] for line in (first, other, last)], ["A", "B", "A"])
             self.assertEqual(call.call_count, 1)
             self.assertEqual(first["text"], script["scenes"][0]["lines"][0]["text"])
             self.assertEqual(first["direction"], "Kelimelerin arasını açık bırak. Ayak sesine şaşır.")
@@ -33,16 +34,22 @@ class DirectionTests(unittest.TestCase):
             self.assertEqual(part, {"text": "Yürüyelim.", "speechMetadata": {"style": last["direction"]}})
 
     def test_monologue_and_direction_budget(self):
-        intention = "Gözünü kapayarak " + "biraz " * 34 + "bekle."
+        intention = "Gözünü kapayarak " + "biraz " * 24 + "bekle."
         script = {"cast": {"A": {"name": "Yolcu", "delivery": "Konuşurken cümlenin sonuna doğru yavaşla."}},
-                  "scenes": [{"lines": [{"speaker": "A", "direction": intention},
-                                        {"speaker": "N", "direction": "Geçişi belli et."}]}]}
+                  "scenes": [{"lines": [{"character": "Yolcu", "direction": intention},
+                                        {"character": "Anlatıcı", "direction": "Geçişi belli et."}]}]}
         first, narrator = gemini._prepare_performances(script)["scenes"][0]["lines"]
-        self.assertEqual(first["direction"], intention)
+        self.assertEqual(first["direction"], script["cast"]["A"]["delivery"] + " " + intention)
+        self.assertLessEqual(len(first["direction"]), 250)
         self.assertTrue(narrator["direction"].endswith("Geçişi belli et."))
 
     def test_missing_actor_is_rejected(self):
         script = {"cast": {"A": {"name": "Çırak", "delivery": "Ölçerek konuş."}},
-                  "scenes": [{"lines": [{"speaker": "B", "direction": "Bekle."}]}]}
+                  "scenes": [{"lines": [{"character": "Usta", "direction": "Bekle."}]}]}
         with self.assertRaisesRegex(ValueError, "oyuncusu"):
             gemini._prepare_performances(script)
+
+    def test_two_actors_cannot_claim_the_same_character(self):
+        actor = {"name": "Kemal", "delivery": "Sakin konuş."}
+        with self.assertRaisesRegex(ValueError, "benzersiz"):
+            gemini._prepare_performances({"cast": {"A": actor, "B": dict(actor)}, "scenes": []})

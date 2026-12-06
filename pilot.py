@@ -7,12 +7,11 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, adapt, speak, speak_dialogue
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, VOICES, adapt, speak, speak_dialogue
 from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 
 ROOT = Path(__file__).resolve().parent
-VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
 AMBIENCES = {"none", "room", "rain", "station", "harbor"}
 CUES = {"none", "bell", "knock", "footsteps", "paper"}
 
@@ -71,8 +70,10 @@ def render_preview(scenes, state, output):
 
 
 def recording_scenes(script, model):
-    if script.get("recording_format") != "dialogue-v1" or not model.startswith("gemini-3.8-"):
+    format_id = script.get("recording_format")
+    if format_id not in ("dialogue-v1", "dialogue-v2") or not model.startswith("gemini-3.8-"):
         return script["scenes"]
+    max_turns = 4 if format_id == "dialogue-v2" else 2
     scenes = []
     for scene in script["scenes"]:
         lines = scene["lines"]
@@ -80,22 +81,27 @@ def recording_scenes(script, model):
         i = 0
         while i < len(lines):
             first = lines[i]
-            second = lines[i + 1] if i + 1 < len(lines) else None
-            if (second and {first["speaker"], second["speaker"]} == {"A", "B"}
-                    and first["pause_ms"] <= 250 and second["before"] == "none"
-                    and len(first["text"]) + len(second["text"]) + 1 <= 450):
-                takes.append({"speaker": "AB", "turns": [first, second], "before": first["before"],
-                              "text": first["text"] + " " + second["text"], "pause_ms": second["pause_ms"]})
-                i += 2
+            turns = [first]
+            length = len(first["text"])
+            for following in lines[i + 1:i + max_turns]:
+                previous = turns[-1]
+                length += 1 + len(following["text"])
+                if ({previous["speaker"], following["speaker"]} != {"A", "B"}
+                        or previous["pause_ms"] > 250 or following["before"] != "none" or length > 450):
+                    break
+                turns.append(following)
+            if len(turns) > 1:
+                takes.append({"speaker": "AB", "turns": turns, "before": first["before"],
+                              "text": " ".join(t["text"] for t in turns), "pause_ms": turns[-1]["pause_ms"]})
             else:
                 takes.append(first)
-                i += 1
+            i += len(turns)
         scenes.append({**scene, "lines": takes})
     return scenes
 
 
-def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check):
-    """Keep the verified half of an exchange if the other actor needs a retake."""
+def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices):
+    """Keep each verified turn if the rest of the exchange needs a retake."""
     parts = []
     for index, turn in enumerate(turns):
         key = identity("solo-recovery", signature, index)
@@ -103,13 +109,15 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
         receipt = path.with_suffix(".ok")
         pcm = path.read_bytes() if path.is_file() and receipt.is_file() else b""
         if not pcm or receipt.read_text(encoding="ascii") != hashlib.sha256(pcm).hexdigest():
-            pcm = speak(turn["text"], turn["direction"], VOICES[turn["speaker"]], voice_model)
+            pcm = speak(turn["text"], turn["direction"], voices[turn["speaker"]], voice_model)
             verify(pcm, turn["text"], text_model, transcribe=word_check)
             save(path, pcm)
             save(receipt, hashlib.sha256(pcm).hexdigest().encode("ascii"))
         start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
+        if index:
+            parts.append(bytes(48 * turns[index - 1]["pause_ms"]))
         parts.append(pcm[start:end])
-    return parts[0] + bytes(48 * turns[0]["pause_ms"]) + parts[1]
+    return b"".join(parts)
 
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False):
@@ -131,7 +139,18 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
         script = valid_script(adapt(story, minutes, text_model))
+        if script.get("recording_format") == "dialogue-v2":
+            script["recording"] = {"model": voice_model, "voices": dict(VOICES)}
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
+    voices = VOICES
+    if script.get("recording_format") == "dialogue-v2":
+        recording = script.get("recording", {})
+        voices = recording.get("voices")
+        voice_model = recording.get("model")
+        if (not isinstance(voice_model, str) or not voice_model.strip() or not isinstance(voices, dict)
+                or set(voices) != {"A", "B", "N"} or not all(isinstance(v, str) and v.strip() for v in voices.values())
+                or len(set(voices.values())) != 3):
+            raise ValueError("Senaryoda kayıtlı oyuncu sesleri veya ses modeli eksik.")
     if not preview:
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     prefix = []
@@ -143,10 +162,10 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             pcm_file, receipt = state / (slot + ".pcm"), state / (slot + ".ok")
             turns = line.get("turns")
             if turns:
-                signature = identity("dialogue-v1", [(t["text"], t["direction"], t["speaker"], VOICES[t["speaker"]])
+                signature = identity(script["recording_format"], [(t["text"], t["direction"], t["speaker"], voices[t["speaker"]])
                                                      for t in turns], voice_model, word_check, text_model if word_check else "")
             else:
-                voice = VOICES[line["speaker"]]
+                voice = voices[line["speaker"]]
                 signature = identity("speech-v1", line["text"], line["direction"], voice, voice_model,
                                      word_check, text_model if word_check else "")
             if pcm_file.is_file() and receipt.is_file():
@@ -170,11 +189,11 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             for attempt in range(2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
                 if turns and split_marker.is_file():
-                    pcm = recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check)
+                    pcm = recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices)
                     save(pcm_file, pcm)
                     save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                     break
-                pcm = (speak_dialogue(turns, VOICES, voice_model) if turns else
+                pcm = (speak_dialogue(turns, voices, voice_model) if turns else
                        speak(line["text"], line["direction"], voice, voice_model))
                 try:
                     verify(pcm, line["text"], text_model, transcribe=word_check)

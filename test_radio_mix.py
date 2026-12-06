@@ -45,6 +45,18 @@ class MixTest(unittest.TestCase):
             self.assertLess(final_gap, original_gap - 6)
             self.assertGreater(final_gap, 0)
 
+    def test_same_gain_for_an_actor_alone_and_in_conversation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            lines = [{"speaker": "AB", "turns": [{"speaker": "B"}, {"speaker": "A"}]},
+                     {"speaker": "B"}, {"speaker": "A"}, {"speaker": "N"}]
+            for index, level in enumerate((.12, .05, .25, .04), 1):
+                tone(d / f"01-{index:02d}.pcm", level, seconds=.2)
+            gains = _cast_gains([{"lines": lines}], d)
+            self.assertEqual(gains["B"], gains["AB"])
+            self.assertEqual(gains["A"], gains["AB"])
+            self.assertNotEqual(gains["N"], gains["AB"])
+
     def test_encoded_master_and_rain_during_dialogue(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

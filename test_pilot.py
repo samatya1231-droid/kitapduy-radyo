@@ -49,6 +49,27 @@ class PilotTest(unittest.TestCase):
             self.assertGreater(float(data["duration"]), 2.5)
             self.assertEqual(json.loads((out / "senaryo.json").read_text(encoding="utf-8")), script)
 
+    def test_resume_uses_cast_and_model_from_first_session(self):
+        script = {"title": "İskele", "recording_format": "dialogue-v2", "scenes": [
+            {"id": "pier", "ambience": "harbor", "lines": [
+                {"speaker": "B", "text": "Kim o?", "direction": "Sakin.", "before": "none", "pause_ms": 100},
+                {"speaker": "A", "text": "Benim.", "direction": "Bekle.", "before": "none", "pause_ms": 500},
+            ]}]}
+        model = "gemini-3.8-flash-tts"
+        with tempfile.TemporaryDirectory() as tmp:
+            state, out = Path(tmp) / "state", Path(tmp) / "out"
+            with patch.dict(pilot.os.environ, {"PILOT_TTS_MODEL": model}), patch.object(
+                    pilot, "adapt", return_value=script), patch.object(
+                    pilot, "speak_dialogue", side_effect=RuntimeError("kesinti")):
+                with self.assertRaisesRegex(RuntimeError, "kesinti"):
+                    pilot.run("son-vapur.txt", 2, False, state, out)
+            with patch.dict(pilot.os.environ, {"PILOT_TTS_MODEL": "other"}), patch.dict(
+                    pilot.VOICES, {"B": "Changed"}), patch.object(pilot, "verify"), patch.object(
+                    pilot, "speak_dialogue", return_value=bytes(40)) as record, patch.object(pilot, "render"):
+                pilot.run("son-vapur.txt", 2, False, state, out, resume=True)
+                self.assertEqual(record.call_args.args[1]["B"], "Charon")
+                self.assertEqual(record.call_args.args[2], model)
+
     def test_audio_and_input_checks(self):
         with self.assertRaises(QualityMismatch):
             verify(bytes(48000), "Bu ses sessiz.", "test", transcribe=False)
