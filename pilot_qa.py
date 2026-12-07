@@ -30,13 +30,13 @@ class _GroqUnavailable(RuntimeError):
 _groq_retry_at = 0.0
 
 
-def _groq_transcript(wav, key):
+def _groq_transcript(wav, key, model="whisper-large-v3"):
     if not key.isascii() or not key.isprintable():
         raise _GroqUnavailable("geçersiz kimlik bilgisi", float("inf"))
 
     boundary = uuid.uuid4().hex
     body = bytearray()
-    for name, value in (("model", "whisper-large-v3"), ("language", "tr"), ("response_format", "json")):
+    for name, value in (("model", model), ("language", "tr"), ("response_format", "json")):
         body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="replik.wav"\r\n'
                 'Content-Type: audio/wav\r\n\r\n'.encode())
@@ -172,9 +172,13 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
         try:
             second = _gemini_transcript(audio, model)
         except RuntimeError:
-            # Keep the first rejection eligible for a bounded retake if the optional check is down.
-            print("İkinci döküm alınamadı. İlk kontrolün ret kararı geçerli.", flush=True)
-            raise mismatch from None
+            print("Gemini dökümü alınamadı. Aynı kayıt Groq Whisper Turbo ile kontrol ediliyor.", flush=True)
+            try:
+                second = _groq_transcript(audio, os.environ.get("GROQ_API_KEY", "").strip(),
+                                          model="whisper-large-v3-turbo")
+            except RuntimeError:
+                print("Yedek döküm alınamadı. İlk kontrolün ret kararı geçerli.", flush=True)
+                raise mismatch from None
         _compare_transcript(text, second)
 
 

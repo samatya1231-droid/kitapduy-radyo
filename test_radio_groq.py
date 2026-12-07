@@ -119,3 +119,15 @@ class GroqTest(unittest.TestCase):
             qa.verify(self.pcm, self.text, "test")
         self.assertEqual(self.gemini.call_count, 2)
         self.assertEqual(self.https.call_count, 2)
+
+    def test_gemini_outage_uses_turbo_on_same_audio_only(self):
+        self.response.read.side_effect = [json.dumps({"text": phrase}).encode()
+                                          for phrase in ("O bu değil mi?", "O vapur bu değil mi?")]
+        self.gemini.side_effect = RuntimeError("HTTP 503")
+        qa.verify(self.pcm, "O vapur bu değil mi?", "test", second_opinion=True)
+        requests = self.https.return_value.request.call_args_list
+        self.assertEqual(len(requests), 2)
+        self.assertIn(b"whisper-large-v3-turbo", requests[1].kwargs["body"])
+        for call in requests:
+            self.assertIn(self.pcm, call.kwargs["body"])
+            self.assertNotIn(b"vapur", call.kwargs["body"])

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from pilot import VOICES, recording_scenes, recover_exchange
+from pilot import VOICES, clear_delivery, recording_scenes, recover_exchange
 from pilot_gemini import DEFAULT_TTS_MODEL, speak_dialogue
 from pilot_mix import _dialogue_bounds
 from pilot_qa import QualityMismatch
@@ -88,5 +88,14 @@ class ExchangeTest(unittest.TestCase):
             check.side_effect = [QualityMismatch("c"), None]
             recover_exchange(*args)
             self.assertEqual([call.args[0] for call in speak.call_args_list], ["Gidelim mi?"] + ["Bir dakika."] * 4)
+            self.assertNotEqual(speak.call_args_list[1].args[1], speak.call_args_list[2].args[1])
+            self.assertEqual(speak.call_args_list[1].args[2:], speak.call_args_list[2].args[2:])
             self.assertTrue(all(call.kwargs["second_opinion"] for call in check.call_args_list))
             self.assertEqual(len(list(Path(tmp).glob("*.ok"))), 2)
+
+    def test_retake_keeps_baseline_and_fits_voice_request(self):
+        for direction in ("Sakin konuş. " + "Heyecanlan. " * 19, "A" * 250):
+            note = clear_delivery(direction)
+            self.assertLessEqual(len(note), 250)
+            self.assertTrue(note.startswith(direction[:12]))
+            self.assertIn("net söyle", note)

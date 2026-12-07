@@ -105,6 +105,14 @@ def recording_scenes(script, model):
     return scenes
 
 
+def clear_delivery(direction):
+    # Keep the actor's baseline, then give the replacement take a specific diction cue.
+    cue = "Bu kez sözcükleri birbirine bağlamadan, doğal ve net söyle."
+    if len(direction) + 1 + len(cue) > 250:
+        direction = direction.partition(". ")[0][:248 - len(cue)].rstrip(".,") + "."
+    return direction + " " + cue
+
+
 def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices):
     """Keep each verified turn if the rest of the exchange needs a retake."""
     parts = []
@@ -116,7 +124,8 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
         if not pcm or receipt.read_text(encoding="ascii") != hashlib.sha256(pcm).hexdigest():
             for attempt in range(2):
                 print(f"{slot} ayrı replik {index + 1}/{len(turns)} (deneme {attempt + 1}).", flush=True)
-                pcm = speak(turn["text"], turn["direction"], voices[turn["speaker"]], voice_model)
+                direction = clear_delivery(turn["direction"]) if attempt else turn["direction"]
+                pcm = speak(turn["text"], direction, voices[turn["speaker"]], voice_model)
                 try:
                     verify(pcm, turn["text"], text_model, transcribe=word_check, second_opinion=True)
                     break
@@ -238,8 +247,11 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     save(pcm_file, pcm)
                     save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                     break
-                pcm = (speak_dialogue(turns, voices, voice_model) if turns else
-                       speak(line["text"], line["direction"], voice, voice_model))
+                if turns:
+                    pcm = speak_dialogue(turns, voices, voice_model)
+                else:
+                    direction = clear_delivery(line["direction"]) if attempt else line["direction"]
+                    pcm = speak(line["text"], direction, voice, voice_model)
                 try:
                     verify(pcm, line["text"], text_model, transcribe=word_check, second_opinion=True)
                 except QualityMismatch:
