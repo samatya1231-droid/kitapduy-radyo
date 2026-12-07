@@ -114,8 +114,16 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
         receipt = path.with_suffix(".ok")
         pcm = path.read_bytes() if path.is_file() and receipt.is_file() else b""
         if not pcm or receipt.read_text(encoding="ascii") != hashlib.sha256(pcm).hexdigest():
-            pcm = speak(turn["text"], turn["direction"], voices[turn["speaker"]], voice_model)
-            verify(pcm, turn["text"], text_model, transcribe=word_check)
+            for attempt in range(2):
+                print(f"{slot} ayrı replik {index + 1}/{len(turns)} (deneme {attempt + 1}).", flush=True)
+                pcm = speak(turn["text"], turn["direction"], voices[turn["speaker"]], voice_model)
+                try:
+                    verify(pcm, turn["text"], text_model, transcribe=word_check, second_opinion=True)
+                    break
+                except QualityMismatch:
+                    if attempt:
+                        raise
+                    print("Ses kontrolü başarısız. Yalnızca bu replik yeniden kaydedilecek.", flush=True)
             save(path, pcm)
             save(receipt, hashlib.sha256(pcm).hexdigest().encode("ascii"))
         start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
@@ -233,7 +241,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 pcm = (speak_dialogue(turns, voices, voice_model) if turns else
                        speak(line["text"], line["direction"], voice, voice_model))
                 try:
-                    verify(pcm, line["text"], text_model, transcribe=word_check)
+                    verify(pcm, line["text"], text_model, transcribe=word_check, second_opinion=True)
                 except QualityMismatch:
                     if attempt:
                         raise

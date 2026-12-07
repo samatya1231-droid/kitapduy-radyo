@@ -8,6 +8,7 @@ from unittest.mock import patch
 from pilot import VOICES, recording_scenes, recover_exchange
 from pilot_gemini import DEFAULT_TTS_MODEL, speak_dialogue
 from pilot_mix import _dialogue_bounds
+from pilot_qa import QualityMismatch
 
 
 class ExchangeTest(unittest.TestCase):
@@ -75,3 +76,17 @@ class ExchangeTest(unittest.TestCase):
             self.assertEqual(recover_exchange(*args), pcm + bytes(48*120) + pcm + bytes(48*450) + pcm)
             self.assertEqual([c.args[0] for c in speak.call_args_list], ["Gidelim mi?", "Bir dakika.", "Bir dakika.", "Peki."])
             self.assertEqual(verify.call_count, 3)
+
+    def test_split_retakes_only_rejected_line_and_stops_after_two_attempts(self):
+        pcm = bytes([150, 0]) * 2400
+        with TemporaryDirectory() as tmp, patch("pilot.speak", return_value=pcm) as speak, patch("pilot.verify") as check:
+            args = ([self.first, self.second], "03-03", "sig", Path(tmp), DEFAULT_TTS_MODEL, "test", True, VOICES)
+            check.side_effect = [None, QualityMismatch("a"), QualityMismatch("b")]
+            with self.assertRaisesRegex(QualityMismatch, "b"):
+                recover_exchange(*args)
+            self.assertEqual(len(list(Path(tmp).glob("*.ok"))), 1)
+            check.side_effect = [QualityMismatch("c"), None]
+            recover_exchange(*args)
+            self.assertEqual([call.args[0] for call in speak.call_args_list], ["Gidelim mi?"] + ["Bir dakika."] * 4)
+            self.assertTrue(all(call.kwargs["second_opinion"] for call in check.call_args_list))
+            self.assertEqual(len(list(Path(tmp).glob("*.ok"))), 2)

@@ -87,3 +87,35 @@ class GroqTest(unittest.TestCase):
         self.https.assert_called_once()
         self.https.return_value.request.assert_called_once()
         self.gemini.assert_not_called()
+
+    def test_same_audio_checked_independently_on_misheard_vapur(self):
+        self.response.read.return_value = json.dumps({"text": "Ovopur."}).encode()
+        self.gemini.return_value = {"candidates": [{"content": {"parts": [{"text": "O vapur."}]}}]}
+        with patch.object(qa, "_gemini_transcript", wraps=qa._gemini_transcript) as second:
+            qa.verify(self.pcm, "O vapur", "test", second_opinion=True)
+            second.assert_called_once()
+            self.assertTrue(second.call_args.args[0].endswith(self.pcm))
+        self.assertNotIn("O vapur", str(self.gemini.call_args.args[1]))
+        self.gemini.return_value = {"candidates": [{"content": {"parts": [{"text": "Ovopur."}]}}]}
+        with self.assertRaises(qa.QualityMismatch):
+            qa.verify(self.pcm, "O vapur", "test", second_opinion=True)
+
+    def test_negation_and_unavailable_second_check_are_never_accepted(self):
+        self.response.read.return_value = json.dumps({"text": "Belki de unutuyordur."}).encode()
+        self.gemini.return_value = {"candidates": [{"content": {"parts": [{"text": "Belki de unutuyordur."}]}}]}
+        for failure in (None, RuntimeError("HTTP 429")):
+            self.gemini.side_effect = failure
+            with self.assertRaises(qa.QualityMismatch):
+                qa.verify(self.pcm, "Belki de unutmuyordur.", "test", second_opinion=True)
+
+    def test_groq_returns_after_temporary_rate_limit(self):
+        self.response.status = 429
+        with patch.object(qa.time, "monotonic", return_value=100) as clock:
+            qa.verify(self.pcm, self.text, "test")
+            self.response.status = 200
+            clock.return_value = 159
+            qa.verify(self.pcm, self.text, "test")
+            clock.return_value = 160
+            qa.verify(self.pcm, self.text, "test")
+        self.assertEqual(self.gemini.call_count, 2)
+        self.assertEqual(self.https.call_count, 2)

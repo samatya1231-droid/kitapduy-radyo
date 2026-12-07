@@ -50,9 +50,9 @@ def _groq_transcript(wav, key):
         })
         response = connection.getresponse()
         status = response.status
-        if status in (401, 403, 404, 429):
+        if status in (401, 403, 404):
             raise _GroqUnavailable(f"HTTP {status}", float("inf"))
-        if status in (408, 413, 498) or 500 <= status <= 599:
+        if status in (408, 413, 429, 498) or 500 <= status <= 599:
             raise _GroqUnavailable(f"HTTP {status}")
         if status != 200:
             raise RuntimeError(f"Groq ses dökümü isteği reddedildi (HTTP {status}).")
@@ -69,8 +69,6 @@ def _groq_transcript(wav, key):
         raise _GroqUnavailable("geçersiz servis yanıtı") from None
     if not isinstance(result, dict) or not isinstance(result.get("text"), str):
         raise _GroqUnavailable("eksik servis yanıtı")
-    if not result["text"].strip():
-        raise QualityMismatch("Groq kayıtta konuşma duymadı.")
     return result["text"].strip()
 
 
@@ -167,15 +165,21 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
     transcript, provider = _transcript(audio, model)
     try:
         _compare_transcript(text, transcript)
-    except QualityMismatch:
+    except QualityMismatch as mismatch:
         if not second_opinion or provider != "groq":
             raise
-        print("Prova dökümü farklı. Aynı kayıt ikinci hizmetle kontrol ediliyor.", flush=True)
-        _compare_transcript(text, _gemini_transcript(audio, model))
+        print("Döküm farklı. Aynı kayıt ikinci hizmetle kontrol ediliyor.", flush=True)
+        try:
+            second = _gemini_transcript(audio, model)
+        except RuntimeError:
+            # Keep the first rejection eligible for a bounded retake if the optional check is down.
+            print("İkinci döküm alınamadı. İlk kontrolün ret kararı geçerli.", flush=True)
+            raise mismatch from None
+        _compare_transcript(text, second)
 
 
 def _compare_transcript(text, transcript):
-    if transcript.upper() == "[SES YOK]":
+    if not transcript.strip() or transcript.upper() == "[SES YOK]":
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
 
     expected, heard = _words(text), _words(transcript)
