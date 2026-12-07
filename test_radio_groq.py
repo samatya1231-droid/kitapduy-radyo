@@ -131,3 +131,17 @@ class GroqTest(unittest.TestCase):
         for call in requests:
             self.assertIn(self.pcm, call.kwargs["body"])
             self.assertNotIn(b"vapur", call.kwargs["body"])
+
+    def test_turkish_numbers_match_without_a_second_request(self):
+        self.response.read.return_value = json.dumps({"text": "32 yıldır son vapur."}).encode()
+        qa.verify(self.pcm, "Otuz iki yıldır son vapur.", "test", second_opinion=True)
+        self.gemini.assert_not_called()
+        for text, heard in (("İkinci zil", "2. zil"), ("Yüz dördüncü kat", "104. kat"),
+                            ("Bin dokuz yüz on dokuz", "1919"), ("Yüzde üç", "%3"),
+                            ("Sıfır", "0"), ("Bir milyon iki bin bir", "1002001"),
+                            ("Yaşım otuz iki.", "Yaşım 32.")):
+            qa._compare_transcript(text, heard)
+        for text, heard in (("Otuz iki yıldır", "33 yıldır"), ("İki zil", "2. zil"),
+                            ("Otuz iki", "-32"), ("Otuz iki", "032"), ("Otuz iki", "3,2")):
+            with self.assertRaises(qa.QualityMismatch):
+                qa._compare_transcript(text, heard)

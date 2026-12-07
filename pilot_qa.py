@@ -102,6 +102,48 @@ def _check_pcm(pcm, text):
         raise QualityMismatch("Ses örneklerinin çoğu kayıt aralığının sınırında kesilmiş.")
 
 
+_ONES = ("", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz")
+_TENS = ("", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan")
+_SCALES = ("", "bin", "milyon", "milyar", "trilyon")
+_ORDINAL = dict(zip(
+    ("sıfır", *_ONES[1:], *_TENS[1:], "yüz", *_SCALES[1:]),
+    ("sıfırıncı birinci ikinci üçüncü dördüncü beşinci altıncı yedinci sekizinci dokuzuncu "
+     "onuncu yirminci otuzuncu kırkıncı ellinci altmışıncı yetmişinci sekseninci doksanıncı "
+     "yüzüncü bininci milyonuncu milyarıncı trilyonuncu").split()))
+
+
+def _spoken_integer(match):
+    number = int(match["number"])
+    words = []
+    for index in range(len(_SCALES) - 1, -1, -1):
+        group, number = divmod(number, 1000 ** index)
+        if not group:
+            continue
+        hundreds, rest = divmod(group, 100)
+        tens, ones = divmod(rest, 10)
+        if hundreds:
+            if hundreds > 1:
+                words.append(_ONES[hundreds])
+            words.append("yüz")
+        if tens:
+            words.append(_TENS[tens])
+        if ones and not (index == 1 and group == 1):
+            words.append(_ONES[ones])
+        if index:
+            words.append(_SCALES[index])
+    if not words:
+        words.append("sıfır")
+    if match["ordinal"]:
+        words[-1] = _ORDINAL[words[-1]]
+    return " ".join(words)
+
+
+# Keep dates, times, decimal fractions, identifiers and leading zeroes intact.
+_INTEGER = re.compile(
+    r"(?<!\w)(?<!\d[.,:/-])(?P<number>0|[1-9][0-9]{0,14})(?!\w|[.,:/-]\d)"
+    r"(?P<ordinal>\.(?=\s+(?:bölüm|zil|kat|sıra|sayfa|cilt|gün|yıl|kez|sınıf|yüzyıl)\w*\b))?")
+
+
 def _words(text):
     text = unicodedata.normalize("NFKC", text)
     text = text.translate(str.maketrans({"I": "ı", "İ": "i", "’": "'", "ʼ": "'"})).lower()
@@ -109,6 +151,7 @@ def _words(text):
     # Preserve numeric signs and percentages, which change the spoken text.
     text = re.sub(r"(?<!\w)[−-](?=\d)", " eksi ", text)
     text = re.sub(r"\+(?=\d)", " artı ", text).replace("%", " yüzde ")
+    text = _INTEGER.sub(_spoken_integer, text)
     return re.findall(r"[^\W_]+", text)
 
 
