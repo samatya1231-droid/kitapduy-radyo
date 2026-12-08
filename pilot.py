@@ -196,7 +196,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if minutes in (15, 20):
             script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context)
         else:
-            script = adapt(story, minutes, writer_model, ending_guide, context)
+            script = adapt(story, minutes, writer_model, ending_guide, context,
+                           validate=lambda item: valid_script(item, minutes))
         valid_script(script, minutes)
         if minutes in (15, 20) or continues or episode > 1:
             script["episode"] = {"number": episode, "target_minutes": minutes,

@@ -47,44 +47,66 @@ class DirectionTests(unittest.TestCase):
         self.assertLessEqual(len(narrator["direction"]), 250)
 
     def test_narrator_voice_and_acting_guide_separate_narration_from_dialogue(self):
-        self.assertEqual(gemini.VOICES["N"], "Gacrux")
+        self.assertEqual(gemini.VOICES["N"], "Schedar")
         self.assertEqual(len(set(gemini.VOICES.values())), 3)
         guide = gemini.acting_guide(3, "İki sahne kur.", 36, gemini.FINAL_ENDING)
-        self.assertIn("N için Gacrux", guide)
+        self.assertIn("N için Schedar", guide)
         self.assertIn("olayın havasına göre şekil alır", guide)
         self.assertIn("sahne içindeki karakterlerin tonunu", guide)
         self.assertIn("görsel sahne tasviri yazma", guide)
         self.assertIn("asla kopyalama", guide)
-        self.assertIn("ses efekti ekleme talimatı", guide)
+        self.assertIn("ses efekti ekleme", guide)
 
-    def test_direction_copying_baseline_delivery_is_rejected(self):
+    def test_direction_copying_or_prefixing_baseline_delivery_is_rejected(self):
         for role, line_dir in (
             ("Yolcu", "Sakin konuş."),
             ("Yolcu", "  SAKİN KONUŞ  "),
+            ("Yolcu", "Sakin konuş. Yavaşça sor."),
             ("Anlatıcı", gemini.NARRATOR_DELIVERY),
+            ("Anlatıcı", gemini.NARRATOR_DELIVERY + " Yavaş anlat."),
         ):
             script = {"cast": {"A": {"name": "Yolcu", "delivery": "Sakin konuş."}},
                       "scenes": [{"lines": [{"character": role, "direction": line_dir}]}]}
-            with self.subTest(role=role, line_dir=line_dir), self.assertRaisesRegex(ValueError, "temel söyleyişin aynısı"):
+            with self.subTest(role=role, line_dir=line_dir), self.assertRaisesRegex(ValueError, "temel söyleyişi tekrar"):
                 gemini._prepare_performances(script)
 
-    def test_adapt_retries_when_direction_validation_fails(self):
-        bad = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
-               "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
-                   {"character": "Derya", "text": "Geldin mi?", "direction": "Aceleci başla.",
-                    "before": "none", "pause_ms": 200}]}]}
-        good = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
-                "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
-                    {"character": "Derya", "text": "Geldin mi?", "direction": "Şaşkınlıkla sor.",
-                     "before": "none", "pause_ms": 200}]}]}
-        with patch.object(gemini, "request_json", side_effect=[bad, good]) as writer:
-            result = gemini.adapt("Öykü", 2)
-        self.assertEqual(writer.call_count, 2)
-        self.assertIn("temel söyleyişin aynısı", writer.call_args_list[1].args[1])
+    def test_adapt_retries_on_direction_copy_repetition_and_schema_validation(self):
+        bad_copy = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
+                    "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
+                        {"character": "Derya", "text": "Geldin mi?", "direction": "Aceleci başla.",
+                         "before": "none", "pause_ms": 200}]}]}
+        bad_repeat = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
+                      "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
+                          {"character": "Derya", "text": "Geldin mi?", "direction": "Sözleri hızlı uzat.",
+                           "before": "none", "pause_ms": 200},
+                          {"character": "Derya", "text": "Neredeydin?", "direction": "Sözleri hızlı uzat.",
+                           "before": "none", "pause_ms": 200}]}]}
+        bad_pause = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
+                     "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
+                         {"character": "Derya", "text": "Geldin mi?", "direction": "Şaşkınlıkla sor.",
+                          "before": "none", "pause_ms": 2500}]}]}
+        def make_good():
+            return {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
+                    "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
+                        {"character": "Derya", "text": "Geldin mi?", "direction": "Şaşkınlıkla sor.",
+                         "before": "none", "pause_ms": 200},
+                        {"character": "Derya", "text": "Neredeydin?", "direction": "Rahatlayarak yumuşa.",
+                         "before": "none", "pause_ms": 300}]}]}
+        import pilot
+        with patch.object(gemini, "request_json", side_effect=[bad_copy, bad_repeat, make_good()]) as writer:
+            result = gemini.adapt("Öykü", 2, validate=lambda s: pilot.valid_script(s, 2))
+        self.assertEqual(writer.call_count, 3)
+        self.assertIn("temel söyleyişi tekrar", writer.call_args_list[1].args[1])
+        self.assertIn("Derya repliklerinde aynı direction tekrarlanıyor", writer.call_args_list[2].args[1])
         self.assertEqual(result["scenes"][0]["lines"][0]["direction"], "Aceleci başla. Şaşkınlıkla sor.")
 
-        with patch.object(gemini, "request_json", side_effect=[bad, bad, bad]) as writer:
-            with self.assertRaisesRegex(ValueError, "temel söyleyişin aynısı"):
+        with patch.object(gemini, "request_json", side_effect=[bad_pause, make_good()]) as writer:
+            gemini.adapt("Öykü", 2, validate=lambda s: pilot.valid_script(s, 2))
+        self.assertEqual(writer.call_count, 2)
+        self.assertIn("senaryo alanları geçersiz", writer.call_args_list[1].args[1])
+
+        with patch.object(gemini, "request_json", side_effect=[bad_copy, bad_copy, bad_copy]) as writer:
+            with self.assertRaisesRegex(ValueError, "temel söyleyişi tekrar"):
                 gemini.adapt("Öykü", 2)
         self.assertEqual(writer.call_count, 3)
 

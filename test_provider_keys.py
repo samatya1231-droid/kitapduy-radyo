@@ -131,6 +131,18 @@ class GeminiKeysTest(unittest.TestCase):
         gemini.generate_content("model", {})
         self.assertEqual(self.keys_used(), ["first-test-key", "backup-test-key", "backup-test-key"])
 
+    def test_three_distinct_keys_fall_back_in_role_order_to_third_key(self):
+        env = {"GEMINI_API_KEY": "k1", "GEMINI_API_KEY_2": "k2", "GEMINI_API_KEY_3": "k3"}
+        with patch.dict(gemini.os.environ, env, clear=True), patch.object(gemini, "_unusable_keys", set()):
+            self.http.side_effect = [failure(401), failure(400, reason="API_KEY_INVALID"), success()]
+            gemini.generate_content("model", {"generationConfig": {"responseModalities": ["AUDIO"]}})
+            self.assertEqual(self.keys_used(), ["k1", "k2", "k3"])
+        self.http.reset_mock()
+        with patch.dict(gemini.os.environ, env, clear=True), patch.object(gemini, "_unusable_keys", set()):
+            self.http.side_effect = [failure(401), failure(400, reason="API_KEY_EXPIRED"), success()]
+            gemini.generate_content("model", {"contents": []})
+            self.assertEqual(self.keys_used(), ["k2", "k1", "k3"])
+
     def test_brief_throttle_retries_same_key_after_longer_hint(self):
         self.http.side_effect = [failure(429, retry="1", delay="5.5s"), success()]
         gemini.generate_content("model", {})

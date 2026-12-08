@@ -233,9 +233,9 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
         for stem in stems:
             inputs.extend(["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", str(stem)])
         filters = (
-            "[0:a]highpass=f=85,equalizer=f=2800:t=q:w=1.4:g=1.2,"
+            "[0:a]highpass=f=100,equalizer=f=2800:t=q:w=1.4:g=1.4,"
             "acompressor=threshold=0.16:ratio=2:attack=12:release=150,"
-            "aecho=0.92:1.0:18|31:0.05|0.025[characters];"
+            "aecho=0.90:0.95:22|39:0.10|0.05[characters];"
             "[1:a]highpass=f=60,equalizer=f=190:t=q:w=1.1:g=2.5,"
             "equalizer=f=3200:t=q:w=1.2:g=-1.5,"
             "acompressor=threshold=0.16:ratio=2:attack=12:release=150[narrator];"

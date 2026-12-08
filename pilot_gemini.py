@@ -20,7 +20,7 @@ DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
 TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts")
 TRANSCRIPT_MODELS = (DEFAULT_TEXT_MODEL, "gemini-3.5-flash-lite")
-VOICES = {"A": "Kore", "B": "Charon", "N": "Gacrux"}
+VOICES = {"A": "Kore", "B": "Charon", "N": "Schedar"}
 NARRATOR_DELIVERY = "Dinleyiciye dönük dış anlatıcı tonuyla, olayın havasına uyarak."
 
 _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
@@ -271,12 +271,36 @@ def _prepare_performances(script):
             direction = direction.strip()
             if len(direction) > 175:
                 raise ValueError("Bir repliğin oyunculuk yönergesi 175 karakteri aşıyor.")
-            if _direction_key(voice) and _direction_key(direction) == _direction_key(voice):
-                raise ValueError("Repliğin direction alanı temel söyleyişin aynısı olamaz; o ana özgü ton yaz.")
+            base_key = _direction_key(voice)
+            dir_key = _direction_key(direction)
+            if base_key and (dir_key == base_key or dir_key.startswith(base_key + " ")):
+                raise ValueError("Repliğin direction alanı temel söyleyişi tekrar edemez; yalnız o ana özgü ton yaz.")
             line["speaker"] = role_id
             line["direction"] = " ".join((voice.rstrip(".") + ".", direction))
     script["recording_format"] = "dialogue-v2"
     return script
+
+
+def _check_direction_variety(script):
+    """Reject drafts where a speaker repeats the same direction across lines."""
+    cast = script.get("cast", {})
+    prefixes = {"N": NARRATOR_DELIVERY.rstrip(".") + ". "}
+    labels = {"N": "Anlatıcı"}
+    for slot, role in cast.items():
+        prefixes[slot] = role["delivery"].strip().rstrip(".") + ". "
+        labels[slot] = role["name"].strip()
+    by_speaker = {}
+    for scene in script["scenes"]:
+        for line in scene["lines"]:
+            slot = line["speaker"]
+            prefix = prefixes.get(slot, "")
+            local = line["direction"][len(prefix):] if line["direction"].startswith(prefix) else line["direction"]
+            by_speaker.setdefault(slot, []).append(_direction_key(local))
+    for slot, keys in by_speaker.items():
+        if len(keys) >= 2 and (len(set(keys)) == 1 or (len(keys) >= 3 and len(set(keys)) * 2 <= len(keys))):
+            raise ValueError(
+                f"{labels.get(slot, slot)} repliklerinde aynı direction tekrarlanıyor; her replikte olaya göre değişen ayrı ton yaz."
+            )
 
 
 def acting_guide(target_minutes, scene_count, line_limit, ending, *, scene_words=None):
@@ -297,7 +321,7 @@ kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
 
 Oyuncu dağılımı oyun boyunca sabit. Yeni kadrolarda varsayılan sesler A için Kore, B için Charon,
-N için Gacrux. Geri dönen karakterin sesi adıyla eşleştirilir.
+N için Schedar. Geri dönen karakterin sesi adıyla eşleştirilir.
 cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
 Her repliğin character alanında bu adı birebir kullan. Anlatıcı için "Anlatıcı" yaz.
 Anlatıcı ile sahne içindeki karakterlerin tonunu birbirinden belirgin biçimde ayır: Anlatıcı
@@ -310,17 +334,18 @@ Karakterler dinleyiciye değil, doğrudan sahnenin içindeki karşısındaki ki�
 kendine) konuşur; tonları anlatıcının dış sesinden ayrılır ve olayın duygusuna göre anlık değişir.
 Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız insan sesinin duyulur oyunculuk
 yönergesi olsun (ton, tempo, nefes, yakınlık, gerilim, yumuşama, vurgu) ve ikinci tekil emir kipiyle
-yazılsın. "Banka oturur", "ufka bakar", "zil çalar" gibi üçüncü tekil görsel sahne tasviri yazma;
-yağmur, rüzgâr, zil, motor gibi ses efekti ekleme talimatı da yazma (efektler yalnız ambience ve before
-alanındadır). Tınıyı, yaşı, aksanı veya ses perdesini her replikte yeniden tarif etme.
+yazılsın ("okur", "söyler", "vurgular", "yumuşar", "banka oturur", "ufka bakar" gibi üçüncü tekil
+fiiller ve görsel sahne tasviri yazma). Yağmur, rüzgâr, zil, motor gibi ses efekti ekleme veya
+efektli ton talimatı da yazma (efektler yalnız ambience ve before alanındadır). Tınıyı, yaşı, aksanı
+veya ses perdesini her replikte yeniden tarif etme.
 Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
-koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Örneğin 'Söze hızlı gir, karşılık
-beklerken son sözcüğü yavaşlat.' Ayrımı karakterin ne istediğinden ve nasıl dinlediğinden çıkar.
-cast içindeki delivery cümlesini repliklerin direction alanına asla kopyalama; her replik için o ana
-özgü, birbirinden farklı bir direction yaz (en çok 175 karakter). Oyuncu önceki sesi duymayacak. Bir
-önceki söze veya harekete tepkisini ve sesin olaya göre nasıl şekil alacağını bu yönergeye taşı.
-Örneğin anlatıcı için 'Alçak, dingin ve ölçülü bir ritimle anlat; son sözcükte yumuşa.' ya da karakter
-için 'Soruyu duyunca cevabı sakla, son sözcüğü istemeden ele ver.' Yönerge kısa ve oynanabilir olsun.
+koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Ayrımı karakterin ne istediğinden ve nasıl
+dinlediğinden çıkar.
+cast içindeki delivery cümlesini repliklerin direction alanına asla kopyalama veya başına ekleme; aynı
+yönerge kalıbını bir oyuncunun birden fazla repliğinde tekrarlama. Her replik için o ana özgü,
+birbirinden farklı bir direction yaz (en çok 175 karakter). Oyuncu önceki sesi duymayacak. Bir önceki
+söze veya harekete tepkisini ve sesin olaya göre nasıl şekil alacağını kısa ve oynanabilir emirlerle
+bu yönergeye taşı (örneğin açılışta durgun, gerilimde aceleci, fark edişte şaşkın, kapanışta sıcak).
 Repliğin text alanına yalnız ağızdan çıkacak Türkçe sözleri yaz.
 Doğal hitaplar kullan, ardışık repliklere isimle başlama. Açıklama yapmak için karakterlere
 ikisinin de bildiği şeyleri tekrar söyletme.
@@ -346,16 +371,20 @@ Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya
 
 
 def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING,
-          cast_context="") -> dict:
+          cast_context="", validate=None) -> dict:
     base_guide = acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending) + cast_context
     guide = base_guide
     for attempt in range(3):
         script = request_json(model, guide, story, _SCRIPT_SCHEMA)
-        if not isinstance(script, dict) or not script.get("scenes"):
+        if not isinstance(script, dict) or not isinstance(script.get("scenes"), list) or not script["scenes"]:
             raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")
         try:
-            return _prepare_performances(script)
-        except ValueError as exc:
+            prepared = _prepare_performances(script)
+            _check_direction_variety(prepared)
+            if validate:
+                validate(prepared)
+            return prepared
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
             if attempt == 2:
                 raise
             print(f"Senaryo düzeltme gerektiriyor (taslak {attempt + 1}): {exc}", flush=True)
