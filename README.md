@@ -38,6 +38,10 @@ Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındaki
 
 ## Ses ve tekrar deneme
 
+Gemini 3.8 Flash TTS kota sınırı bildirirse aynı replik, aynı karakter sesleri ve oyunculuk yönergeleriyle Gemini 3.8 Flash-Lite TTS'e gönderilir. Üretim, başarılı olan modelle devam eder. İki model de kısa süreli sınırdaysa sistem ilk uygun zamanı bekleyerek en fazla iki kez yeniden dener. Günlük kotası biten model o çalıştırmada tekrar denenmez. İki model de kullanılamıyorsa onaylanmış kayıtlar sonraki çalıştırmada kullanılabilir.
+
+Bir sonraki çalıştırma serinin kayıtlı ana modeliyle başlar. Flash-Lite ana model olarak seçilmişse yedeği Flash olur. Model geçişi sırasında oyuncunun sesi ve temel söyleyişi korunur, tonlamada küçük farklılıklar olabilir. Gerçekten kullanılan modeli Actions günlüğündeki **Ses modeli** satırında görebilirsin.
+
 Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses modeli senaryoyla birlikte kaydedilir. Böylece oyuna başka bir gün devam ettiğinde aynı oyuncu ayarları kullanılır. İki karakterin art arda gelen kısa karşılıklı konuşmaları en fazla dört replik ve toplam 450 karakter olacak şekilde tek kayıtta oynanır. Anlatıcı, bir efekt veya belirgin bir susma gerektiğinde yeni kayıt başlar. Eski oyunlar önceki kayıt düzeniyle sürdürülebilir.
 
 **Son Vapur oyunculuk provası** seçeneği serinin kayıtlı ses modeli ve oyuncularıyla Kemal, Derya ve tekrar Kemal’in konuştuğu kısa bir iskele sahnesi üretir. İlk ve son repliği dinleyerek Kemal’in ses rengini karşılaştırabilirsin. Tam oyun üretiminden bağımsız olarak çalışır.

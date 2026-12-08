@@ -4,7 +4,7 @@ import json
 import os
 from urllib.parse import quote
 
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, speech_models
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 
 
@@ -41,12 +41,11 @@ def main():
     if not groq:
         raise SystemExit("Senaryo için GROQ_API_KEY tanımlı değil.")
     ok = True
-    for slot, key, model in (
-        ("Birinci Gemini" if primary else "İkinci Gemini", primary or secondary, tts),
-        ("İkinci Gemini" if secondary else "Birinci Gemini", secondary or primary, text),
-    ):
-        ok = check(slot, google, "/v1beta/models/" + quote(model, safe=""),
-                   {"x-goog-api-key": key}, model) and ok
+    for model in speech_models(tts):
+        ok = check("Gemini ses", google, "/v1beta/models/" + quote(model, safe=""),
+                   {"x-goog-api-key": primary or secondary}, model) and ok
+    ok = check("Gemini döküm", google, "/v1beta/models/" + quote(text, safe=""),
+               {"x-goog-api-key": secondary or primary}, text) and ok
     for slot, model in (("Groq senaryo", writer), ("Groq kelime kontrolü", "whisper-large-v3")):
         ok = check(slot, "api.groq.com", "/openai/v1/models/" + quote(model, safe="/"),
                    {"Authorization": "Bearer " + groq}, model) and ok

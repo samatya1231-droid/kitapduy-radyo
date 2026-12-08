@@ -18,10 +18,14 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL, request_json
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
+TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts")
 VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
 
 _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
 _unusable_keys = set()
+# A runner handles one production. Keep its successful model across dialogue and solo takes.
+_tts_retry_at = {}
+_tts_active = {}
 
 _LINE_FIELDS = {
     "character": {"type": "string"},
@@ -60,6 +64,18 @@ class _InvalidKey(Exception):
     """An expired or invalid credential may be replaced by a configured backup."""
 
 
+class _ModelQuota(RuntimeError):
+    def __init__(self, message, cooldown):
+        super().__init__(message)
+        self.cooldown = cooldown
+
+
+def speech_models(primary):
+    if primary not in TTS_MODELS:
+        return (primary,)
+    return (primary,) + tuple(model for model in TTS_MODELS if model != primary)
+
+
 def _error_details(error):
     # Inspect structured reasons and retry hints only. Provider text can contain input.
     try:
@@ -90,7 +106,7 @@ def _provider_delay(header, details):
     return max(waits, default=None)
 
 
-def _request(model, data, key, *, script=False):
+def _request(model, data, key, *, script=False, switch_on_quota=False):
     request = Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=data,
@@ -125,8 +141,10 @@ def _request(model, data, key, *, script=False):
                        if item.get("@type") == "type.googleapis.com/google.rpc.QuotaFailure"
                        for v in (item.get("violations") or []) if isinstance(v, dict)]
                 if any("perday" in identifier or "daily" in identifier for identifier in ids):
-                    raise RuntimeError(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.") from None
+                    raise _ModelQuota(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.", float("inf")) from None
                 kind = "dakikalık sınır" if any("perminute" in i for i in ids) else "istek sınırı, dönemi belirtilmedi"
+                if switch_on_quota:
+                    raise _ModelQuota(f"{model}: HTTP 429 ({kind}).", max(2, wait if wait is not None else 60)) from None
                 if attempt >= 2 or (wait is not None and wait > 120):
                     raise RuntimeError(f"{model}: HTTP 429 ({kind}). Ara kayıtlarla daha sonra sürdürülebilir.") from None
                 pause = max(2 ** (attempt + 1), wait if wait is not None else 60)
@@ -151,6 +169,36 @@ def _request(model, data, key, *, script=False):
 
 
 def generate_content(model: str, payload: dict) -> dict:
+    audio = "AUDIO" in payload.get("generationConfig", {}).get("responseModalities", ())
+    if not audio or model not in TTS_MODELS:
+        return _generate_one(model, payload)
+
+    # A quota belongs to the model/project. Keep the same key, speech settings and exact take.
+    for window in range(3):
+        candidates = speech_models(_tts_active.get(model, model))
+        for candidate in candidates:
+            if _tts_retry_at.get(candidate, 0) > time.monotonic():
+                continue
+            print(f"Ses modeli: {candidate}", flush=True)
+            try:
+                result = _generate_one(candidate, payload, switch_on_quota=True)
+            except _ModelQuota as error:
+                _tts_retry_at[candidate] = time.monotonic() + error.cooldown
+                print(f"{error} Diğer ses modelinin kotası kontrol ediliyor.", flush=True)
+                continue
+            _tts_active[model] = candidate
+            return result
+
+        earliest = min(_tts_retry_at[candidate] for candidate in candidates)
+        pause = max(0, earliest - time.monotonic())
+        if window == 2 or pause > 120:
+            raise RuntimeError("HTTP 429. İki Gemini ses modelinin de kotası şu an kullanılamıyor. "
+                               "Onaylı kayıtlarla daha sonra devam edilebilir.")
+        print(f"İki ses modeli de geçici sınırda. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
+        time.sleep(pause)
+
+
+def _generate_one(model, payload, *, switch_on_quota=False):
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Geçersiz Gemini model kimliği.")
     keys = [os.environ.get(name, "").strip() for name in _KEY_NAMES]
@@ -165,7 +213,7 @@ def generate_content(model: str, payload: dict) -> dict:
             continue
         try:
             script = payload.get("generationConfig", {}).get("responseMimeType") == "application/json"
-            result = _request(model, data, key, script=script)
+            result = _request(model, data, key, script=script, switch_on_quota=switch_on_quota)
             break
         except _InvalidKey:
             _unusable_keys.add(key)
