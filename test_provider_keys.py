@@ -35,8 +35,8 @@ class GeminiKeysTest(unittest.TestCase):
             "GEMINI_API_KEY_3": "backup-test-key",
         }, clear=True))
         self.enterContext(patch.object(gemini, "_unusable_keys", set()))
-        self.enterContext(patch.object(gemini, "_tts_retry_at", {}))
-        self.enterContext(patch.object(gemini, "_tts_active", {}))
+        self.enterContext(patch.object(gemini, "_model_retry_at", {}))
+        self.enterContext(patch.object(gemini, "_active_models", {}))
         self.http = self.enterContext(patch.object(gemini, "urlopen"))
         self.sleep = self.enterContext(patch.object(gemini.time, "sleep"))
 
@@ -89,6 +89,13 @@ class GeminiKeysTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "403"):
             gemini.speak("Geldim.", "Sakin.", "Kore")
         self.assertEqual(self.models_used(), [gemini.DEFAULT_TTS_MODEL])
+
+    def test_transcription_quota_is_separate_from_speech(self):
+        self.http.side_effect = [failure(429, quota_id="RequestsPerDay"), success(), success()]
+        gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, {"contents": []}, transcription=True)
+        gemini.generate_content(gemini.DEFAULT_TTS_MODEL, {"generationConfig": {"responseModalities": ["AUDIO"]}})
+        self.assertEqual(self.models_used(), [*gemini.TRANSCRIPT_MODELS, gemini.DEFAULT_TTS_MODEL])
+        self.sleep.assert_not_called()
 
     def test_speech_and_text_prefer_their_configured_keys(self):
         with patch.dict(gemini.os.environ, {"GEMINI_API_KEY_2": "second-test-key"}):

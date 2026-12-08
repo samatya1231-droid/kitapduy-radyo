@@ -52,7 +52,7 @@ def _groq_transcript(wav, key, model="whisper-large-v3"):
         status = response.status
         if status in (401, 403, 404):
             raise _GroqUnavailable(f"HTTP {status}", float("inf"))
-        if status in (408, 413, 429, 498) or 500 <= status <= 599:
+        if status in (400, 408, 413, 429, 498) or 500 <= status <= 599:
             raise _GroqUnavailable(f"HTTP {status}")
         if status != 200:
             raise RuntimeError(f"Groq ses dökümü isteği reddedildi (HTTP {status}).")
@@ -176,7 +176,7 @@ def _gemini_transcript(wav, model):
             {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}},
         ]}],
         "generationConfig": {"temperature": 0},
-    })
+    }, transcription=True)
     try:
         parts = response["candidates"][0]["content"]["parts"]
         transcript = "".join(part["text"] for part in parts

@@ -51,7 +51,7 @@ class GroqTest(unittest.TestCase):
         self.gemini.assert_called_once()
 
     def test_backend_errors_fall_back_without_echoing_response(self):
-        for status in (401, 403, 429, 503):
+        for status in (400, 401, 403, 429, 503):
             with self.subTest(status=status), patch.object(qa, "_groq_retry_at", 0.0):
                 self.https.reset_mock()
                 self.gemini.reset_mock()

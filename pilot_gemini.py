@@ -19,13 +19,14 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL, request_json
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
 TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts")
+TRANSCRIPT_MODELS = (DEFAULT_TEXT_MODEL, "gemini-3.5-flash-lite")
 VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
 
 _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
 _unusable_keys = set()
 # A runner handles one production. Keep its successful model across dialogue and solo takes.
-_tts_retry_at = {}
-_tts_active = {}
+_model_retry_at = {}
+_active_models = {}
 
 _LINE_FIELDS = {
     "character": {"type": "string"},
@@ -70,10 +71,11 @@ class _ModelQuota(RuntimeError):
         self.cooldown = cooldown
 
 
-def speech_models(primary):
-    if primary not in TTS_MODELS:
+def compatible_models(primary, *, transcription=False):
+    models = TRANSCRIPT_MODELS if transcription else TTS_MODELS
+    if primary not in models:
         return (primary,)
-    return (primary,) + tuple(model for model in TTS_MODELS if model != primary)
+    return (primary,) + tuple(model for model in models if model != primary)
 
 
 def _error_details(error):
@@ -168,33 +170,34 @@ def _request(model, data, key, *, script=False, switch_on_quota=False):
         time.sleep(pause)
 
 
-def generate_content(model: str, payload: dict) -> dict:
+def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
     audio = "AUDIO" in payload.get("generationConfig", {}).get("responseModalities", ())
-    if not audio or model not in TTS_MODELS:
+    if not (audio or transcription) or len(compatible_models(model, transcription=transcription)) == 1:
         return _generate_one(model, payload)
 
     # A quota belongs to the model/project. Keep the same key, speech settings and exact take.
+    label = "Döküm" if transcription else "Ses"
     for window in range(3):
-        candidates = speech_models(_tts_active.get(model, model))
+        candidates = compatible_models(_active_models.get(model, model), transcription=transcription)
         for candidate in candidates:
-            if _tts_retry_at.get(candidate, 0) > time.monotonic():
+            if _model_retry_at.get(candidate, 0) > time.monotonic():
                 continue
-            print(f"Ses modeli: {candidate}", flush=True)
+            print(f"{label} modeli: {candidate}", flush=True)
             try:
                 result = _generate_one(candidate, payload, switch_on_quota=True)
             except _ModelQuota as error:
-                _tts_retry_at[candidate] = time.monotonic() + error.cooldown
-                print(f"{error} Diğer ses modelinin kotası kontrol ediliyor.", flush=True)
+                _model_retry_at[candidate] = time.monotonic() + error.cooldown
+                print(f"{error} Diğer {label.lower()} modelinin kotası kontrol ediliyor.", flush=True)
                 continue
-            _tts_active[model] = candidate
+            _active_models[model] = candidate
             return result
 
-        earliest = min(_tts_retry_at[candidate] for candidate in candidates)
+        earliest = min(_model_retry_at[candidate] for candidate in candidates)
         pause = max(0, earliest - time.monotonic())
         if window == 2 or pause > 120:
-            raise RuntimeError("HTTP 429. İki Gemini ses modelinin de kotası şu an kullanılamıyor. "
+            raise RuntimeError(f"HTTP 429. İki Gemini {label.lower()} modelinin de kotası şu an kullanılamıyor. "
                                "Onaylı kayıtlarla daha sonra devam edilebilir.")
-        print(f"İki ses modeli de geçici sınırda. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
+        print(f"İki {label.lower()} modeli de geçici sınırda. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(pause)
 
 

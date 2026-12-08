@@ -4,7 +4,7 @@ import json
 import os
 from urllib.parse import quote
 
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, speech_models
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, compatible_models
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 
 
@@ -46,9 +46,10 @@ def main():
     if not groq:
         raise SystemExit("Senaryo için GROQ_API_KEY tanımlı değil.")
     ok = True
-    for model in speech_models(tts):
+    for model in compatible_models(tts):
         ok = check_google("Gemini ses", primary or secondary, model) and ok
-    ok = check_google("Gemini döküm", secondary or primary, text) and ok
+    for model in compatible_models(text, transcription=True):
+        ok = check_google("Gemini döküm", secondary or primary, model) and ok
     catalog = metadata("Groq model listesi", "api.groq.com", "/openai/v1/models",
                        {"Authorization": "Bearer " + groq})
     active = {item.get("id") for item in catalog.get("data", []) if isinstance(item, dict) and item.get("active", True)}
