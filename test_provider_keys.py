@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler
 
+import check_models
 import pilot_gemini as gemini
 
 
@@ -190,3 +191,71 @@ class GeminiKeysTest(unittest.TestCase):
             gemini.generate_content("model", payload)
         self.assertEqual(self.keys_used(), ["first-test-key"] * 5)
         self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15, 30, 60, 120])
+
+
+class CheckModelsTest(unittest.TestCase):
+    def _mock_metadata(self, *, fail_key=None, openrouter_ok=True):
+        calls = []
+
+        def fake(slot, host, path, header):
+            calls.append((slot, host, path, header))
+            if host == "generativelanguage.googleapis.com":
+                if header.get("x-goog-api-key") == fail_key:
+                    return {}
+                model = path.rsplit("/", 1)[-1]
+                return {"name": "models/" + model}
+            if host == "api.groq.com":
+                return {"data": [
+                    {"id": "openai/gpt-oss-120b", "active": True},
+                    {"id": "whisper-large-v3", "active": True},
+                    {"id": "whisper-large-v3-turbo", "active": True},
+                ]}
+            if host == "openrouter.ai":
+                return {"data": {"label": "ok"}} if openrouter_ok else {}
+            return {}
+
+        return calls, fake
+
+    def test_checks_third_gemini_key_and_optional_openrouter_key(self):
+        calls, fake = self._mock_metadata()
+        env = {
+            "GEMINI_API_KEY": "g-1", "GEMINI_API_KEY_2": "g-2", "GEMINI_API_KEY_3": "AQ.third-key",
+            "GROQ_API_KEY": "gsk_new", "OPENROUTER_API_KEY": "sk-or-v1-test",
+        }
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake):
+            check_models.main()
+        gemini_keys = [header["x-goog-api-key"] for _, host, _, header in calls
+                       if host == "generativelanguage.googleapis.com"]
+        self.assertIn("g-1", gemini_keys)
+        self.assertIn("g-2", gemini_keys)
+        self.assertIn("AQ.third-key", gemini_keys)
+        or_calls = [item for item in calls if item[1] == "openrouter.ai"]
+        self.assertEqual(len(or_calls), 1)
+        self.assertEqual(or_calls[0][2], "/api/v1/key")
+
+    def test_only_third_gemini_key_works_and_openrouter_is_optional(self):
+        calls, fake = self._mock_metadata()
+        env = {"GEMINI_API_KEY_3": "AQ.only-key", "GROQ_API_KEY": "gsk_new"}
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake):
+            check_models.main()
+        gemini_keys = [header["x-goog-api-key"] for _, host, _, header in calls
+                       if host == "generativelanguage.googleapis.com"]
+        # Speech (2 models) + transcription (2 models), not duplicated as a separate 3rd-key pass.
+        self.assertEqual(gemini_keys, ["AQ.only-key"] * 4)
+        self.assertFalse(any(host == "openrouter.ai" for _, host, _, _ in calls))
+
+    def test_invalid_third_gemini_or_openrouter_key_fails_check(self):
+        for env, kwargs in (
+            ({"GEMINI_API_KEY": "g-1", "GEMINI_API_KEY_3": "AQ.bad", "GROQ_API_KEY": "gsk_new"},
+             {"fail_key": "AQ.bad"}),
+            ({"GEMINI_API_KEY": "g-1", "GROQ_API_KEY": "gsk_new", "OPENROUTER_API_KEY": "sk-or-bad"},
+             {"openrouter_ok": False}),
+        ):
+            _, fake = self._mock_metadata(**kwargs)
+            with self.subTest(env=list(env)), patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                    check_models, "metadata", side_effect=fake):
+                with self.assertRaises(SystemExit) as raised:
+                    check_models.main()
+                self.assertEqual(raised.exception.code, 1)

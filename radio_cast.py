@@ -159,7 +159,7 @@ def bind_cast(script, roster, default_model, *, recorded=False):
         actor = by_name.get(key)
         if actor is None:
             pool = (defaults[slot], "Kore", "Charon", "Leda", "Orus", "Zephyr", "Fenrir", "Schedar",
-                    "Puck", "Gacrux", "Sulafat", "Sadaltager")
+                    "Puck", "Aoede", "Gacrux", "Sulafat", "Sadaltager")
             voice = next((v for v in pool if v not in used), None)
             if not voice:
                 raise ValueError("Seride yeni karakter için atanabilecek ayrı bir ses kalmadı.")

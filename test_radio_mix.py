@@ -89,6 +89,47 @@ class MixTest(unittest.TestCase):
             self.assertLess(duck_db, -2)
             self.assertGreater(duck_db, -12)
 
+    def test_narrator_and_character_have_distinct_acoustic_perspective(self):
+        def dual_tone(path, seconds=2):
+            values = array("h", (
+                round(32767 * 0.14 * (
+                    math.sin(2 * math.pi * 190 * i / SAMPLE_RATE)
+                    + math.sin(2 * math.pi * 2800 * i / SAMPLE_RATE)
+                ))
+                for i in range(round(seconds * SAMPLE_RATE))
+            ))
+            if sys.byteorder != "little":
+                values.byteswap()
+            path.write_bytes(values.tobytes())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            scenes = [{"ambience": "none", "lines": [
+                {"speaker": "N", "before": "none", "pause_ms": 500},
+                {"speaker": "A", "before": "none", "pause_ms": 200},
+            ]}]
+            dual_tone(d / "01-01.pcm", seconds=2)
+            dual_tone(d / "01-02.pcm", seconds=2)
+            mix = render(scenes, d, d)
+            ff = ["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-i", str(mix)]
+
+            def band_power(freq, start, end):
+                raw = subprocess.check_output([
+                    *ff, "-v", "error", "-af", f"bandpass=f={freq}:width_type=q:w=4",
+                    "-ac", "1", "-ar", "12000", "-f", "f32le", "pipe:1",
+                ])
+                sig = array("f", raw)
+                if sys.byteorder != "little":
+                    sig.byteswap()
+                window = sig[round(start * 12000):round(end * 12000)]
+                return sum(x * x for x in window) / len(window)
+
+            # Narrator plays ~0.25s..2.25s, character plays ~2.75s..4.75s.
+            narr_ratio = band_power(190, 0.7, 1.8) / band_power(2800, 0.7, 1.8)
+            char_ratio = band_power(190, 3.2, 4.3) / band_power(2800, 3.2, 4.3)
+            # Narrator should be measurably warmer (higher 190 Hz / 2800 Hz ratio) than character.
+            self.assertGreater(10 * math.log10(narr_ratio / char_ratio), 2.5)
+
 
 if __name__ == "__main__":
     unittest.main()

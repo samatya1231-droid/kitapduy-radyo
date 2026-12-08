@@ -20,7 +20,8 @@ DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
 TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts")
 TRANSCRIPT_MODELS = (DEFAULT_TEXT_MODEL, "gemini-3.5-flash-lite")
-VOICES = {"A": "Kore", "B": "Charon", "N": "Aoede"}
+VOICES = {"A": "Kore", "B": "Charon", "N": "Gacrux"}
+NARRATOR_DELIVERY = "Dinleyiciye dönük dış anlatıcı tonuyla, olayın havasına uyarak."
 
 _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
 _unusable_keys = set()
@@ -243,7 +244,7 @@ def _prepare_performances(script):
     cast = script.get("cast")
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
-    delivery = {"N": "Bir dinleyiciye yakın ve yalın anlat."}
+    delivery = {"N": NARRATOR_DELIVERY}
     roles = {"Anlatıcı": "N"}
     for speaker, role in cast.items():
         if (speaker not in ("A", "B") or not isinstance(role, dict)
@@ -290,18 +291,30 @@ kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
 
 Oyuncu dağılımı oyun boyunca sabit. Yeni kadrolarda varsayılan sesler A için Kore, B için Charon,
-N için Aoede. Geri dönen karakterin sesi adıyla eşleştirilir.
+N için Gacrux. Geri dönen karakterin sesi adıyla eşleştirilir.
 cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
 Her repliğin character alanında bu adı birebir kullan. Anlatıcı için "Anlatıcı" yaz.
-Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız o andaki ritmi, vurguyu ve niyeti
-tarif etsin. Tınıyı, yaşı, aksanı veya ses perdesini her replikte yeniden tarif etme.
+Anlatıcı ile sahne içindeki karakterlerin tonunu birbirinden belirgin biçimde ayır: Anlatıcı
+dinleyiciye dışarıdan seslenen bir hikâye anlatıcısı tavrıyla konuşur ama tekdüze okumaz; yağmurda
+dingin ve alçak, telaşta sıkı ve gergin, hüzünde yumuşak ve ağır olacak biçimde ses tonu ve temposu
+olayın havasına göre şekil alır. Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi
+anlatı ekleri söylemez; ortamı veya geçişi kurup sözü sahneye bırakır. Anlatıcıdan karaktere geçerken
+pause_ms değerini genellikle 300–550 arasında tut ki dinleyici geçişi duysun.
+Karakterler dinleyiciye değil, doğrudan sahnenin içindeki karşısındaki kişiye (ya da o an kendi
+kendine) konuşur; tonları anlatıcının dış sesinden ayrılır ve olayın duygusuna göre anlık değişir.
+Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız sesle duyulabilir oyunculuk
+yönergesi olsun (ton, tempo, nefes, yakınlık, gerilim, yumuşama, vurgu) ve ikinci tekil emir kipiyle
+yazılsın. "Banka oturur", "ufka bakar", "zil çalar" gibi üçüncü tekil görsel sahne tasviri yazma.
+Tınıyı, yaşı, aksanı veya ses perdesini her replikte yeniden tarif etme.
 Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
 koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Örneğin 'Söze hızlı gir, karşılık
 beklerken son sözcüğü yavaşlat.' Ayrımı karakterin ne istediğinden ve nasıl dinlediğinden çıkar.
-Her repliğin direction alanına o anda ne elde etmeye çalıştığını ve bunu nasıl duyuracağını
-en çok 175 karakterde yaz. Oyuncu önceki sesi duymayacak. Bir önceki söze veya harekete tepkisini
-bu yönergeye taşı. Örneğin 'Soruyu duyunca cevabı sakla, son sözcüğü istemeden ele ver.'
-Yönerge kısa ve oynanabilir olsun. Repliğin text alanına yalnız ağızdan çıkacak Türkçe sözleri yaz.
+Her repliğin direction alanına o anda sesin olaya göre nasıl şekil alacağını ve ne elde etmeye
+çalıştığını en çok 175 karakterde yaz. Oyuncu önceki sesi duymayacak. Bir önceki söze veya harekete
+tepkisini bu yönergeye taşı. Örneğin anlatıcı için 'Yağmurlu akşamın serinliğini sesine taşı; alçak,
+dingin ve ölçülü bir ritimle anlat.' ya da karakter için 'Soruyu duyunca cevabı sakla, son sözcüğü
+istemeden ele ver.' Yönerge kısa ve oynanabilir olsun. Repliğin text alanına yalnız ağızdan çıkacak
+Türkçe sözleri yaz.
 Doğal hitaplar kullan, ardışık repliklere isimle başlama. Açıklama yapmak için karakterlere
 ikisinin de bildiği şeyleri tekrar söyletme.
 Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi

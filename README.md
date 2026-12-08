@@ -4,7 +4,7 @@ Groq kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçil
 
 ## İlk pilot
 
-1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` seslendirme için kullanılır. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
+1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`) seslendirme ve döküm için kullanılır. İsteğe bağlı `OPENROUTER_API_KEY` tanımlıysa **Bağlantı testi** bu anahtarı da doğrular. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 
@@ -34,7 +34,7 @@ Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. B�
 
 **Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, model ve denetim ayarları önceki üretimle eşleşmeli. Başlangıçtan itibaren art arda onaylı replikler yeni miksle birleştirilir. Önizleme ilk eksik replikte veya yaklaşık 90 saniyelik konuşmadan sonra replik sonunda biter. Ortam, efektler ve duraklamalar süreye eklenir. **Artifacts** içindeki `onizleme.mp3` dinleme kopyasıdır. Bu işlem Gemini veya Groq isteği göndermez.
 
-Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındakinden beklediği tepki tarif edilir. Anlatıcı gerektiğinde devreye girer. İskele ve kıyı sahnelerinde dalga sesli bir ortam da seçilebilir. Ses miksinde her oyuncu için ortak bir seviye düzeltmesi uygulanır, böylece fısıltı ve normal konuşma arasındaki fark korunur. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülerek yaklaşık −16 LUFS hedefiyle hazırlanır.
+Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındakinden beklediği tepki tarif edilir. Anlatıcı dinleyiciye dönük ayrı bir dış anlatıcı sesiyle (varsayılan `Gacrux`) ve olayın havasına göre şekillenen bir tonla devreye girer; mikste de anlatıcıya yakın ve sıcak bir stüdyo tınısı, sahne içi karakterlere ise mekân hissi verilir. İskele ve kıyı sahnelerinde dalga sesli bir ortam da seçilebilir. Ses miksinde her oyuncu için ortak bir seviye düzeltmesi uygulanır, böylece fısıltı ve normal konuşma arasındaki fark korunur. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülerek yaklaşık −16 LUFS hedefiyle hazırlanır.
 
 ## Ses ve tekrar deneme
 

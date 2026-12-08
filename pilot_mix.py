@@ -181,17 +181,20 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
     cues = {name: _make_cue(name) for name in ("bell", "knock", "footsteps", "paper")}
     with TemporaryDirectory(dir=output_dir) as temp:
         work = Path(temp)
-        stems = [work / (name + ".pcm") for name in ("dialogue", "effects", "ambience")]
-        with (stems[0].open("wb") as dialogue, stems[1].open("wb") as effects,
-              stems[2].open("wb", buffering=0) as bed):
+        stems = [work / (name + ".pcm") for name in ("dialogue", "narrator", "effects", "ambience")]
+        with (stems[0].open("wb") as dialogue, stems[1].open("wb") as narrator,
+              stems[2].open("wb") as effects, stems[3].open("wb", buffering=0) as bed):
             for scene_num, scene in enumerate(scenes, 1):
                 if not scene["lines"]:
                     raise ValueError(f"{scene_num}. sahnede replik yok.")
                 scene_start = dialogue.tell()
                 _silence(dialogue, SAMPLE_RATE // 4)
+                _silence(narrator, SAMPLE_RATE // 4)
                 _silence(effects, SAMPLE_RATE // 4)
                 for line_num, line in enumerate(scene["lines"], 1):
                     cue = line["before"]
+                    role = line.get("speaker", "N")
+                    active, silent = (narrator, dialogue) if role == "N" else (dialogue, narrator)
                     path = audio_dir / f"{scene_num:02d}-{line_num:02d}.pcm"
                     size = path.stat().st_size
                     if size < 2 or size % 2:
@@ -204,17 +207,22 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                             recording = cues[cue]
                             tail = min(size // 2, round(CUE_TAIL[cue] * SAMPLE_RATE))
                             effects.write(recording)
-                            _silence(dialogue, len(recording) // 2 - tail)
+                            lead = len(recording) // 2 - tail
+                            _silence(dialogue, lead)
+                            _silence(narrator, lead)
                         source.seek(start)
-                        _write_dialogue(source, dialogue, gains.get(line.get("speaker", "N"), 1), size)
+                        _write_dialogue(source, active, gains.get(role, 1), size)
+                        _silence(silent, size // 2)
                     _silence(effects, size // 2 - tail)
                     pause_ms = line["pause_ms"]
                     if type(pause_ms) is not int or not 0 <= pause_ms <= 5000:
                         raise ValueError(f"Geçersiz duraklama: {pause_ms!r}")
                     pause = pause_ms * SAMPLE_RATE // 1000
                     _silence(dialogue, pause)
+                    _silence(narrator, pause)
                     _silence(effects, pause)
                 _silence(dialogue, SAMPLE_RATE // 4)
+                _silence(narrator, SAMPLE_RATE // 4)
                 _silence(effects, SAMPLE_RATE // 4)
                 frames = (dialogue.tell() - scene_start) // 2
                 _ambience(ffmpeg, bed, scene["ambience"], frames, scene_num)
@@ -225,11 +233,16 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
         for stem in stems:
             inputs.extend(["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", str(stem)])
         filters = (
-            "[0:a]highpass=f=65,acompressor=threshold=0.16:ratio=2:attack=12:release=150,"
-            "asplit=2[dry][trigger];"
+            "[0:a]highpass=f=85,equalizer=f=2800:t=q:w=1.4:g=1.2,"
+            "acompressor=threshold=0.16:ratio=2:attack=12:release=150,"
+            "aecho=0.92:1.0:18|31:0.05|0.025[characters];"
+            "[1:a]highpass=f=60,equalizer=f=190:t=q:w=1.1:g=2.5,"
+            "equalizer=f=3200:t=q:w=1.2:g=-1.5,"
+            "acompressor=threshold=0.16:ratio=2:attack=12:release=150[narrator];"
+            "[characters][narrator]amix=inputs=2:duration=first:normalize=0,asplit=2[dry][trigger];"
             "[dry]pan=stereo|c0=c0|c1=c0[voice];"
-            "[1:a]pan=stereo|c0=0.9*c0|c1=0.8*c0[fx];"
-            "[2:a][trigger]sidechaincompress=threshold=0.025:ratio=3:attack=18:"
+            "[2:a]pan=stereo|c0=0.9*c0|c1=0.8*c0[fx];"
+            "[3:a][trigger]sidechaincompress=threshold=0.025:ratio=3:attack=18:"
             "release=350:mix=0.72,pan=stereo|c0=0.85*c0|c1=c0,adelay=0|8[room];"
             "[voice][fx][room]amix=inputs=3:duration=first:normalize=0,"
         )

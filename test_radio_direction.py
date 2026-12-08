@@ -35,13 +35,25 @@ class DirectionTests(unittest.TestCase):
 
     def test_monologue_and_direction_budget(self):
         intention = "Gözünü kapayarak " + "biraz " * 24 + "bekle."
+        narrator_intention = "Yağmurlu iskelenin serinliğini " + "yavaş " * 22 + "duyur."
         script = {"cast": {"A": {"name": "Yolcu", "delivery": "Konuşurken cümlenin sonuna doğru yavaşla."}},
                   "scenes": [{"lines": [{"character": "Yolcu", "direction": intention},
-                                        {"character": "Anlatıcı", "direction": "Geçişi belli et."}]}]}
+                                        {"character": "Anlatıcı", "direction": narrator_intention}]}]}
         first, narrator = gemini._prepare_performances(script)["scenes"][0]["lines"]
         self.assertEqual(first["direction"], script["cast"]["A"]["delivery"] + " " + intention)
         self.assertLessEqual(len(first["direction"]), 250)
-        self.assertTrue(narrator["direction"].endswith("Geçişi belli et."))
+        self.assertTrue(narrator["direction"].startswith(gemini.NARRATOR_DELIVERY))
+        self.assertTrue(narrator["direction"].endswith(narrator_intention))
+        self.assertLessEqual(len(narrator["direction"]), 250)
+
+    def test_narrator_voice_and_acting_guide_separate_narration_from_dialogue(self):
+        self.assertEqual(gemini.VOICES["N"], "Gacrux")
+        self.assertEqual(len(set(gemini.VOICES.values())), 3)
+        guide = gemini.acting_guide(3, "İki sahne kur.", 36, gemini.FINAL_ENDING)
+        self.assertIn("N için Gacrux", guide)
+        self.assertIn("olayın havasına göre şekil alır", guide)
+        self.assertIn("sahne içindeki karakterlerin tonunu", guide)
+        self.assertIn("görsel sahne tasviri yazma", guide)
 
     def test_missing_actor_is_rejected(self):
         script = {"cast": {"A": {"name": "Çırak", "delivery": "Ölçerek konuş."}},
