@@ -65,7 +65,7 @@ class _InvalidKey(Exception):
     """An expired or invalid credential may be replaced by a configured backup."""
 
 
-class _ModelQuota(RuntimeError):
+class _ModelBackoff(RuntimeError):
     def __init__(self, message, cooldown):
         super().__init__(message)
         self.cooldown = cooldown
@@ -108,7 +108,7 @@ def _provider_delay(header, details):
     return max(waits, default=None)
 
 
-def _request(model, data, key, *, script=False, switch_on_quota=False):
+def _request(model, data, key, *, script=False, has_backup=False):
     request = Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=data,
@@ -143,10 +143,10 @@ def _request(model, data, key, *, script=False, switch_on_quota=False):
                        if item.get("@type") == "type.googleapis.com/google.rpc.QuotaFailure"
                        for v in (item.get("violations") or []) if isinstance(v, dict)]
                 if any("perday" in identifier or "daily" in identifier for identifier in ids):
-                    raise _ModelQuota(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.", float("inf")) from None
+                    raise _ModelBackoff(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.", float("inf")) from None
                 kind = "dakikalık sınır" if any("perminute" in i for i in ids) else "istek sınırı, dönemi belirtilmedi"
-                if switch_on_quota:
-                    raise _ModelQuota(f"{model}: HTTP 429 ({kind}).", max(2, wait if wait is not None else 60)) from None
+                if has_backup:
+                    raise _ModelBackoff(f"{model}: HTTP 429 ({kind}).", max(2, wait if wait is not None else 60)) from None
                 if attempt >= 2 or (wait is not None and wait > 120):
                     raise RuntimeError(f"{model}: HTTP 429 ({kind}). Ara kayıtlarla daha sonra sürdürülebilir.") from None
                 pause = max(2 ** (attempt + 1), wait if wait is not None else 60)
@@ -155,6 +155,8 @@ def _request(model, data, key, *, script=False, switch_on_quota=False):
                 continue
             if status not in (500, 502, 503, 504):
                 raise RuntimeError(f"{model}: Gemini isteği tamamlanamadı (HTTP {status}).") from None
+            if has_backup and (model in TRANSCRIPT_MODELS or attempt == len(delays) or (wait or 0) > max_wait):
+                raise _ModelBackoff(f"{model}: servis hatası (HTTP {status}).", max(15, wait or 0)) from None
             if wait is not None and wait > max_wait:
                 raise RuntimeError(f"{model}: Gemini daha sonra yeniden deneme istiyor (HTTP {status}).") from None
             reason = f"servis hatası (HTTP {status})"
@@ -163,6 +165,8 @@ def _request(model, data, key, *, script=False, switch_on_quota=False):
                 reason = f"yanıt zaman aşımı ({timeout} saniye)"
             else:
                 reason = "bağlantı hatası"
+        if has_backup and (attempt == len(delays) or model in TRANSCRIPT_MODELS):
+            raise _ModelBackoff(f"{model}: {reason}.", 15) from None
         if attempt == len(delays):
             raise RuntimeError(f"{model}: {reason}, {attempt + 1} deneme tamamlanamadı.") from None
         pause = max(delays[attempt], wait or 0)
@@ -184,10 +188,10 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
                 continue
             print(f"{label} modeli: {candidate}", flush=True)
             try:
-                result = _generate_one(candidate, payload, switch_on_quota=True)
-            except _ModelQuota as error:
+                result = _generate_one(candidate, payload, has_backup=True)
+            except _ModelBackoff as error:
                 _model_retry_at[candidate] = time.monotonic() + error.cooldown
-                print(f"{error} Diğer {label.lower()} modelinin kotası kontrol ediliyor.", flush=True)
+                print(f"{error} Diğer {label.lower()} modeli kontrol ediliyor.", flush=True)
                 continue
             _active_models[model] = candidate
             return result
@@ -195,13 +199,13 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
         earliest = min(_model_retry_at[candidate] for candidate in candidates)
         pause = max(0, earliest - time.monotonic())
         if window == 2 or pause > 120:
-            raise RuntimeError(f"HTTP 429. İki Gemini {label.lower()} modelinin de kotası şu an kullanılamıyor. "
+            raise RuntimeError(f"İki Gemini {label.lower()} modeli de şu an kullanılamıyor. "
                                "Onaylı kayıtlarla daha sonra devam edilebilir.")
-        print(f"İki {label.lower()} modeli de geçici sınırda. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
+        print(f"İki {label.lower()} modeli de beklemede. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(pause)
 
 
-def _generate_one(model, payload, *, switch_on_quota=False):
+def _generate_one(model, payload, *, has_backup=False):
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Geçersiz Gemini model kimliği.")
     keys = [os.environ.get(name, "").strip() for name in _KEY_NAMES]
@@ -216,7 +220,7 @@ def _generate_one(model, payload, *, switch_on_quota=False):
             continue
         try:
             script = payload.get("generationConfig", {}).get("responseMimeType") == "application/json"
-            result = _request(model, data, key, script=script, switch_on_quota=switch_on_quota)
+            result = _request(model, data, key, script=script, has_backup=has_backup)
             break
         except _InvalidKey:
             _unusable_keys.add(key)

@@ -99,3 +99,17 @@ class ExchangeTest(unittest.TestCase):
             self.assertLessEqual(len(note), 250)
             self.assertTrue(note.startswith(direction[:12]))
             self.assertIn("net söyle", note)
+
+    def test_stt_outage_retains_unapproved_audio_for_recheck(self):
+        pcm = bytes([150, 0]) * 2400
+        with TemporaryDirectory() as tmp, patch("pilot.speak", return_value=pcm) as speak, patch("pilot.verify") as check:
+            args = ([self.first, self.second], "04-02", "signature", Path(tmp), DEFAULT_TTS_MODEL, "test", True, VOICES)
+            check.side_effect = [RuntimeError("STT 503"), None, None]
+            with self.assertRaisesRegex(RuntimeError, "503"):
+                recover_exchange(*args)
+            self.assertFalse(list(Path(tmp).glob("*.ok")))
+            self.assertEqual(len(list(Path(tmp).glob("*.pending"))), 1)
+            recover_exchange(*args)
+            self.assertEqual(check.call_count, 3)
+            self.assertEqual(speak.call_count, 2)
+            self.assertFalse(list(Path(tmp).glob("*.pending")))

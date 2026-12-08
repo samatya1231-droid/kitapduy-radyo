@@ -113,6 +113,20 @@ def clear_delivery(direction):
     return direction + " " + cue
 
 
+def verify_take(pcm, text, text_model, word_check, pending):
+    """Retain the unapproved take only if transcription itself is unavailable."""
+    try:
+        verify(pcm, text, text_model, transcribe=word_check, second_opinion=True)
+    except QualityMismatch:
+        pending.unlink(missing_ok=True)
+        raise
+    except RuntimeError:
+        save(pending, pcm)
+        print("Döküm servisi kullanılamıyor. Kayıt tekrar doğrulanmak üzere saklandı.", flush=True)
+        raise
+    pending.unlink(missing_ok=True)
+
+
 def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices):
     """Keep each verified turn if the rest of the exchange needs a retake."""
     parts = []
@@ -122,12 +136,14 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
         receipt = path.with_suffix(".ok")
         pcm = path.read_bytes() if path.is_file() and receipt.is_file() else b""
         if not pcm or receipt.read_text(encoding="ascii") != hashlib.sha256(pcm).hexdigest():
+            pending = path.with_suffix(".pending")
             for attempt in range(2):
                 print(f"{slot} ayrı replik {index + 1}/{len(turns)} (deneme {attempt + 1}).", flush=True)
                 direction = clear_delivery(turn["direction"]) if attempt else turn["direction"]
-                pcm = speak(turn["text"], direction, voices[turn["speaker"]], voice_model)
+                pcm = (pending.read_bytes() if pending.is_file() else
+                       speak(turn["text"], direction, voices[turn["speaker"]], voice_model))
                 try:
-                    verify(pcm, turn["text"], text_model, transcribe=word_check, second_opinion=True)
+                    verify_take(pcm, turn["text"], text_model, word_check, pending)
                     break
                 except QualityMismatch:
                     if attempt:
@@ -240,6 +256,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             if preview:
                 return render_preview(prefix, state, output)
             split_marker = state / (slot + "-" + signature + ".separate")
+            pending = split_marker.with_suffix(".pending")
             for attempt in range(2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
                 if turns and split_marker.is_file():
@@ -247,13 +264,16 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     save(pcm_file, pcm)
                     save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                     break
-                if turns:
+                if pending.is_file():
+                    print(f"{slot} önceki ses kaydı tekrar kontrol ediliyor.", flush=True)
+                    pcm = pending.read_bytes()
+                elif turns:
                     pcm = speak_dialogue(turns, voices, voice_model)
                 else:
                     direction = clear_delivery(line["direction"]) if attempt else line["direction"]
                     pcm = speak(line["text"], direction, voice, voice_model)
                 try:
-                    verify(pcm, line["text"], text_model, transcribe=word_check, second_opinion=True)
+                    verify_take(pcm, line["text"], text_model, word_check, pending)
                 except QualityMismatch:
                     if attempt:
                         raise

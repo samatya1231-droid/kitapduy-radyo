@@ -97,6 +97,15 @@ class GeminiKeysTest(unittest.TestCase):
         self.assertEqual(self.models_used(), [*gemini.TRANSCRIPT_MODELS, gemini.DEFAULT_TTS_MODEL])
         self.sleep.assert_not_called()
 
+    def test_transcription_uses_identical_audio_on_service_outage(self):
+        self.http.side_effect = [failure(503), success()]
+        payload = {"contents": [{"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "YQ=="}}]}]}
+        gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, payload, transcription=True)
+        self.assertEqual(self.models_used(), list(gemini.TRANSCRIPT_MODELS))
+        first, second = self.http.call_args_list
+        self.assertEqual(first.args[0].data, second.args[0].data)
+        self.sleep.assert_not_called()
+
     def test_speech_and_text_prefer_their_configured_keys(self):
         with patch.dict(gemini.os.environ, {"GEMINI_API_KEY_2": "second-test-key"}):
             self.http.side_effect = [success(), success(), success()]
