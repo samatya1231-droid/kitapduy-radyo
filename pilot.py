@@ -183,6 +183,22 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     loaded = script_path.is_file()
     if loaded:
         script = valid_script(json.loads(script_path.read_text(encoding="utf-8")), minutes)
+        # One-off edit for the approved Son Vapur recording. Never change other scripts.
+        if resume and not preview and os.environ.get("PREVIOUS_RUN") == "48017710253":
+            final = script["scenes"][-1]["lines"][-1]
+            if final["text"] == "Vapur ayrılır, yağmur dinler, hatıralar suya karışır.":
+                digest = hashlib.sha256(json.dumps(script, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+                if digest != "52fee6fdb84b7675239df2316dcaf27de466fca5d892a444d9d51ed937fe1e4b":
+                    raise ValueError("Beklenen Son Vapur senaryosu bulunamadı.")
+                final["text"] = "Vapur ayrılır, yağmur diner, hatıralar suya karışır."
+                print("Son Vapur finali düzeltildi.", flush=True)
+            elif final["text"] != "Vapur ayrılır, yağmur diner, hatıralar suya karışır.":
+                raise ValueError("Final repliği doğrulanamadı.")
+            for sn, count in enumerate((3, 2, 3, 2), 1):
+                for ln in range(1, count + 1):
+                    for extension in (".ok", ".pcm"):
+                        if not (state / f"{sn:02d}-{ln:02d}{extension}").is_file():
+                            raise ValueError("Onaylı on kayıt eksiksiz geri yüklenemedi.")
         if script.get("series_cast", store.file) != store.file:
             raise ValueError("Kayıt başka bir seriye ait. Önceki üretimin seri adını kullanın.")
         if preview and script.get("series_cast_pending"):
