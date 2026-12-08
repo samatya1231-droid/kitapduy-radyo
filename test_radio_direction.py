@@ -54,6 +54,39 @@ class DirectionTests(unittest.TestCase):
         self.assertIn("olayın havasına göre şekil alır", guide)
         self.assertIn("sahne içindeki karakterlerin tonunu", guide)
         self.assertIn("görsel sahne tasviri yazma", guide)
+        self.assertIn("asla kopyalama", guide)
+        self.assertIn("ses efekti ekleme talimatı", guide)
+
+    def test_direction_copying_baseline_delivery_is_rejected(self):
+        for role, line_dir in (
+            ("Yolcu", "Sakin konuş."),
+            ("Yolcu", "  SAKİN KONUŞ  "),
+            ("Anlatıcı", gemini.NARRATOR_DELIVERY),
+        ):
+            script = {"cast": {"A": {"name": "Yolcu", "delivery": "Sakin konuş."}},
+                      "scenes": [{"lines": [{"character": role, "direction": line_dir}]}]}
+            with self.subTest(role=role, line_dir=line_dir), self.assertRaisesRegex(ValueError, "temel söyleyişin aynısı"):
+                gemini._prepare_performances(script)
+
+    def test_adapt_retries_when_direction_validation_fails(self):
+        bad = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
+               "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
+                   {"character": "Derya", "text": "Geldin mi?", "direction": "Aceleci başla.",
+                    "before": "none", "pause_ms": 200}]}]}
+        good = {"title": "İskele", "cast": {"A": {"name": "Derya", "delivery": "Aceleci başla."}},
+                "scenes": [{"id": "scene-01", "ambience": "harbor", "lines": [
+                    {"character": "Derya", "text": "Geldin mi?", "direction": "Şaşkınlıkla sor.",
+                     "before": "none", "pause_ms": 200}]}]}
+        with patch.object(gemini, "request_json", side_effect=[bad, good]) as writer:
+            result = gemini.adapt("Öykü", 2)
+        self.assertEqual(writer.call_count, 2)
+        self.assertIn("temel söyleyişin aynısı", writer.call_args_list[1].args[1])
+        self.assertEqual(result["scenes"][0]["lines"][0]["direction"], "Aceleci başla. Şaşkınlıkla sor.")
+
+        with patch.object(gemini, "request_json", side_effect=[bad, bad, bad]) as writer:
+            with self.assertRaisesRegex(ValueError, "temel söyleyişin aynısı"):
+                gemini.adapt("Öykü", 2)
+        self.assertEqual(writer.call_count, 3)
 
     def test_missing_actor_is_rejected(self):
         script = {"cast": {"A": {"name": "Çırak", "delivery": "Ölçerek konuş."}},

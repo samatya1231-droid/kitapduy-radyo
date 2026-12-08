@@ -130,6 +130,22 @@ class MixTest(unittest.TestCase):
             # Narrator should be measurably warmer (higher 190 Hz / 2800 Hz ratio) than character.
             self.assertGreater(10 * math.log10(narr_ratio / char_ratio), 2.5)
 
+    def test_single_stem_scenes_and_shared_ab_take_render_cleanly(self):
+        for label, lines in (
+            ("narrator-only", [{"speaker": "N", "before": "footsteps", "pause_ms": 300}]),
+            ("character-only", [{"speaker": "AB", "turns": [{"speaker": "A"}, {"speaker": "B"}],
+                                 "before": "none", "pause_ms": 300}]),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                tone(d / "01-01.pcm", 0.2, seconds=2)
+                mix = render([{"ambience": "harbor", "lines": lines}], d, d)
+                info = json.loads(subprocess.check_output([
+                    "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(mix)
+                ]))["streams"][0]
+                self.assertEqual((info["codec_name"], info["channels"]), ("mp3", 2))
+                self.assertGreater(float(info["duration"]), 2.5)
+
 
 if __name__ == "__main__":
     unittest.main()
