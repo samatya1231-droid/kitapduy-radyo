@@ -1,0 +1,16 @@
+{
+  "model": "gemini-3.8-flash-tts",
+  "narrator": "Schedar",
+  "actors": [
+    {
+      "name": "Holmes",
+      "voice": "Kore",
+      "delivery": "düşünceli, hafif aksanlı"
+    },
+    {
+      "name": "Watson",
+      "voice": "Charon",
+      "delivery": "çabuk, alçak sesli"
+    }
+  ]
+}
