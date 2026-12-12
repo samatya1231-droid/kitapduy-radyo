@@ -13,7 +13,7 @@ from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, cast_hint, persist_cast
-from radio_episode import DURATIONS, ENDINGS, long_script, select_episode
+from radio_episode import DURATIONS, ENDINGS, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
 AMBIENCES = {"none", "room", "rain", "station", "harbor"}
@@ -158,13 +158,46 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
     return b"".join(parts)
 
 
-def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
-        episode=1, ending="Otomatik", series=""):
+def story_path(story_file):
     stories = (ROOT / "stories").resolve()
     source = (stories / story_file).resolve()
     if not source.is_relative_to(stories) or source.suffix.lower() != ".txt" or not source.is_file():
         raise ValueError("stories klasöründe bir .txt öyküsü seçilmeli.")
-    story, continues = select_episode(source.read_text(encoding="utf-8-sig"), episode, minutes, ending)
+    return source
+
+
+def show_plan(story_file, minutes, auto_split):
+    book = story_path(story_file).read_text(encoding="utf-8-sig")
+    sections = source_sections(book, minutes, auto_split=auto_split)
+    rows = [f"## {len(sections)} bölüm · hedef {minutes} dakika",
+            "Bu plan senaryo veya ses üretmez. Her üretimde bir bölüm seçin.", "",
+            "| Bölüm | Kaynak sözcük | Karakter | Otomatik kapanış |",
+            "|---:|---:|---:|---|"]
+    limit = source_limit(minutes)
+    for number, section in enumerate(sections, 1):
+        ending = "Final" if number == len(sections) else "Devamı var"
+        if len(section) > limit:
+            ending = f"Kaynağı bölün (en çok {limit} karakter)"
+        rows.append(f"| {number} | {len(section.split())} | {len(section)} | {ending} |")
+    summary = "\n".join(rows) + "\n"
+    print(summary)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+            out.write(summary)
+
+
+def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
+        episode=1, ending="Otomatik", series="", auto_split=False):
+    stories = (ROOT / "stories").resolve()
+    source = story_path(story_file)
+    book = source.read_text(encoding="utf-8-sig")
+    # Restored jobs must use the original boundaries, even if the UI default changes.
+    # Caches predating automatic splitting always used explicit dividers.
+    split_mode = state / "source-mode.txt"
+    restoring = (resume or preview) and any(state.glob("*.json"))
+    if restoring:
+        auto_split = split_mode.is_file() and split_mode.read_text(encoding="ascii") == "auto-v1"
+    story, continues = select_episode(book, episode, minutes, ending, auto_split=auto_split)
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     writer_model = os.environ.get("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
     voice_model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
@@ -190,6 +223,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     elif preview or (resume and not draft_path.is_file()):
         raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
+        if not restoring:
+            save(split_mode, b"auto-v1" if auto_split else b"manual")
         snapshot = store.load()
         context = cast_hint(snapshot[0])
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
@@ -227,6 +262,10 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     prefix = []
     preview_frames = 0
     scenes = recording_scenes(script, voice_model)
+    if not preview:
+        total = sum(len(scene["lines"]) for scene in scenes)
+        print(f"Senaryo için {total} ses kaydı planlandı. Onaylı kayıtlar yeniden kullanılır. "
+              "Tekrarlar ek istek gerektirebilir.", flush=True)
     for sn, scene in enumerate(scenes, 1):
         for ln, line in enumerate(scene["lines"], 1):
             slot = f"{sn:02d}-{ln:02d}"
@@ -302,6 +341,13 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=Path("output"))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--auto-split", action="store_true", default=os.getenv("PILOT_AUTO_SPLIT") == "true",
+                        help="Ayraçsız kitabı hedef süreye göre böl")
+    parser.add_argument("--plan-only", action="store_true", help="API çağırmadan bölüm planını göster")
     args = parser.parse_args()
-    print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
-              resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending, series=args.series))
+    if args.plan_only:
+        show_plan(args.story, args.minutes, args.auto_split)
+    else:
+        print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
+                  resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending,
+                  series=args.series, auto_split=args.auto_split))

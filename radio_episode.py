@@ -1,6 +1,7 @@
 """Select an episode and write long radio scripts one scene at a time."""
 import json
 import re
+from bisect import bisect_right
 
 from pilot_gemini import _SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide
 from pilot_writer import request_json
@@ -9,13 +10,87 @@ DURATIONS = (2, 3, 5, 15, 20)
 ENDINGS = ("Otomatik", "Devamı var", "Final")
 
 
-def select_episode(book, number, minutes, ending):
-    sections = [section.strip() for section in re.split(r"(?m)^=== BÖLÜM ===[ \t]*\r?$", book)]
-    if not 1 <= number <= len(sections) or not all(sections):
+# Source words, not spoken words. The adaptation condenses descriptions into sound.
+SOURCE_WORDS_PER_MINUTE = 170
+_DIVIDER = re.compile(r"(?m)^[ \t]*=== BÖLÜM ===[ \t]*\r?$")
+_HEADING = re.compile(
+    r"(?im)^[ \t]*(?P<title>#{1,6}[ \t]+.{1,90}|"
+    r"(?:bölüm|kısım|fasıl|chapter|part|book)[ \t]+[^\n]{1,80}|"
+    r"(?:\d+\.?|[ivxlcdm]+\.?|\w+nc[ıiuü])[ \t]+(?:bölüm|kısım|fasıl)\b[^\n]{0,70}|"
+    r"[IVXLCDM]{1,8}\.?|\*([ \t]*\*){2,})[ \t]*$"
+)
+_STOP = re.compile(r"""[.!?…]["'”’»)]*$""")
+_ABBREVIATION = re.compile(r"(?i)(?:[a-zçğıöşü]|dr|prof|av|sn|vb|vs|örn|sy|no|\d+)\.$")
+
+
+def source_limit(minutes):
+    if minutes not in DURATIONS:
+        raise ValueError("Hedef süreyi kontrol edin.")
+    return 64000 if minutes in (15, 20) else 16000
+
+
+def _split_book(text, target, limit):
+    """Return contiguous slices. Prefer a chapter near the target over a sentence."""
+    starts = [m.start() for m in re.finditer(r"\S+", text)]
+    headings = {m.start("title") for m in _HEADING.finditer(text)}
+    parts = []
+    start = 0
+    while start < len(starts):
+        first = starts[start]
+        stop = bisect_right(starts, first + limit, lo=start + 1)
+        remaining = len(starts) - start
+        if remaining <= target * 1.35 and len(text) - first <= limit:
+            parts.append(text[first:])
+            break
+        # Balance the final two episodes so the last one isn't a few lines long.
+        ideal = remaining // 2 if remaining < target * 1.65 else target
+        best = None
+        for i in range(start + 1, stop):
+            pos, previous = starts[i], starts[i - 1]
+            token = text[previous:pos].rstrip()
+            gap = text[previous + len(token):pos]
+            if pos in headings:
+                rank = 0
+            elif _STOP.search(token) and not _ABBREVIATION.fullmatch(token):
+                rank = 1 if gap.count("\n") >= 2 else 2 if "\n" in gap else 3
+            else:
+                continue
+            distance = abs(i - start - ideal)
+            outside = distance > ideal * .35 or len(starts) - i < target * .40
+            score = (4 if outside else rank, distance, i)
+            if best is None or score < best:
+                best = score
+            if i - start > ideal * 1.35:
+                break
+        if best is None:
+            if len(text) - first <= limit:
+                parts.append(text[first:])
+                break
+            raise ValueError("Güvenli bölüm sınırı bulunamadı. Metne === BÖLÜM === ayracı ekleyin.")
+        end = best[-1]
+        parts.append(text[first:starts[end]].rstrip())
+        start = end
+    return parts
+
+
+def source_sections(book, minutes, *, auto_split=False):
+    limit = source_limit(minutes)
+    text = book.replace("\r\n", "\n").replace("\r", "\n").strip()
+    sections = [section.strip() for section in _DIVIDER.split(text)]
+    if not all(sections):
+        raise ValueError("Metinde boş bölüm var. Dosyayı ve bölüm ayraçlarını kontrol edin.")
+    if auto_split and len(sections) == 1:
+        sections = _split_book(text, minutes * SOURCE_WORDS_PER_MINUTE, limit)
+    return sections
+
+
+def select_episode(book, number, minutes, ending, *, auto_split=False):
+    sections = source_sections(book, minutes, auto_split=auto_split)
+    if not 1 <= number <= len(sections):
         raise ValueError(f"Bölüm numarasını ve ayraçları kontrol edin. Metinde {len(sections)} bölüm var.")
-    limit = 64000 if minutes in (15, 20) else 16000
+    limit = source_limit(minutes)
     text = sections[number - 1]
-    if len(text) > limit or minutes not in DURATIONS or ending not in ENDINGS:
+    if len(text) > limit or ending not in ENDINGS:
         raise ValueError(f"Seçilen bölüm en fazla {limit} karakter olmalı. Süre ve kapanış seçimini kontrol edin.")
     continues = ending == "Devamı var" or (ending == "Otomatik" and number < len(sections))
     if len(sections) > 1:

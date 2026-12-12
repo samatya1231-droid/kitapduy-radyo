@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +29,80 @@ def plan(count):
 
 
 class EpisodeTests(unittest.TestCase):
+    def test_auto_chapters_preserve_all_text_and_endings(self):
+        first = "BİRİNCİ BÖLÜM\n" + "Gece oldu. " * 150
+        second = "İKİNCİ BÖLÜM\n" + "Güneş doğdu. " * 175
+        book = first + "\r\n   " + second
+        parts = episode.source_sections(book, 2, auto_split=True)
+        self.assertEqual(parts, [first.strip(), second.strip()])
+        for n in (1, 2):
+            raw, more = episode.select_episode(book, n, 2, "Otomatik", auto_split=True)
+            self.assertEqual(json.loads(raw)["uyarlanacak_metin"], parts[n - 1])
+            self.assertEqual(more, n == 1)
+        self.assertEqual(episode.select_episode(book, 1, 2, "Otomatik")[1], False)
+        with self.assertRaisesRegex(ValueError, "2 bölüm"):
+            episode.select_episode(book, 3, 2, "Otomatik", auto_split=True)
+
+    def test_large_unmarked_novel_partitions_at_sentences_without_loss(self):
+        book = " ".join(f"Dr. Selim {n}. sokağa yürüdü." for n in range(6000))
+        for minutes in episode.DURATIONS:
+            parts = episode.source_sections(book, minutes, auto_split=True)
+            self.assertGreater(len(parts), 1)
+            self.assertEqual(" ".join(parts), book)
+            for part in parts:
+                self.assertLessEqual(len(part), episode.source_limit(minutes))
+                self.assertTrue(part.startswith("Dr. Selim ") and part.endswith("yürüdü."))
+
+    def test_manual_dividers_take_precedence_and_invalid_source_fails(self):
+        a, b = "Yola çıktı. " * 350, "Ulaştı."
+        book = a + "\n=== BÖLÜM ===\n" + b
+        self.assertEqual(episode.source_sections(book, 2, auto_split=True), [a.strip(), b])
+        for bad in ("", "  ", "=== BÖLÜM ===\nson", "a" * 64001):
+            with self.assertRaises(ValueError):
+                episode.source_sections(bad, 15, auto_split=True)
+
+    def test_plan_only_cli_writes_counts_without_source_or_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            summary = root / "summary.md"
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("GROQ_", "GEMINI_", "PILOT_"))}
+            env.update(PILOT_AUTO_SPLIT="true", GITHUB_STEP_SUMMARY=str(summary))
+            result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(Path(pilot.__file__).resolve()),
+                                     "--plan-only", "--story", "son-vapur.txt", "--minutes", "2"],
+                                    env=env, cwd=root, capture_output=True, check=True, encoding="utf-8")
+            report = summary.read_text(encoding="utf-8")
+            self.assertIn("1 bölüm", report)
+            self.assertIn("Final", report)
+            self.assertNotIn("Derya", result.stdout + report)
+            self.assertEqual(list(root.iterdir()), [summary])
+
+    def test_automatic_and_legacy_resume_keep_original_source(self):
+        for automatic in (True, False):
+            with self.subTest(automatic=automatic), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "stories").mkdir()
+                book = "Hava karardı. " * 350
+                (root / "stories" / "roman.txt").write_text(book, encoding="utf-8")
+                state, out = root / "state", root / "out"
+                script = {"title": "Akşam", "scenes": [{"id": "giriş", "ambience": "room", "lines": [
+                    {"speaker": "A", "text": "Geç kaldık.", "direction": "Fısılda.",
+                     "before": "none", "pause_ms": 200}]}]}
+                args = ("roman.txt", 2, False, state, out)
+                with patch.object(pilot, "ROOT", root), patch.object(pilot, "adapt", return_value=script) as writer, \
+                        patch.object(pilot, "speak", side_effect=[RuntimeError("kesinti"), b"12"]), \
+                        patch.object(pilot, "verify"), patch.object(pilot, "render"):
+                    with self.assertRaisesRegex(RuntimeError, "kesinti"):
+                        pilot.run(*args, auto_split=automatic)
+                    if automatic:
+                        selected = json.loads(writer.call_args.args[0])
+                        self.assertLess(len(selected["uyarlanacak_metin"]), len(book) - 1)
+                        self.assertEqual(writer.call_args.args[3], SERIAL_ENDING)
+                    else:
+                        self.assertEqual(writer.call_args.args[0], book.strip())
+                        (state / "source-mode.txt").unlink()  # Simulate a pre-split cache.
+                    pilot.run(*args, resume=True, auto_split=not automatic)
+                    writer.assert_called_once()
+
     def test_source_boundary_and_auto_or_explicit_ending(self):
         first, continues = episode.select_episode(BOOK.replace("\n", "\r\n"), 1, 15, "Otomatik")
         self.assertTrue(continues)

@@ -10,9 +10,22 @@ Groq kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçil
 
 Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan bir UTF-8 `.txt` dosyası koy ve başlatırken dosya adını yaz. 2, 3 ve 5 dakikalık oyunlarda seçilen kaynak bölüm en fazla 16.000 karakter olabilir.
 
-## 15 ve 20 dakikalık bölümler
+## Kitabı otomatik bölümleme
 
-Kitabı tek dosyada tutabilirsin. İki bölümün arasına ayrı bir satırda `=== BÖLÜM ===` koy. İlk bölüm dosyanın başında, son bölüm dosyanın sonunda biter. Örneğin:
+1. Tek bir UTF-8 metin dosyasını `stories/` klasörüne koy. Herkese açık depolardaki kaynak metinler de herkese açıktır.
+2. **Actions → Radyo tiyatrosu → Run workflow → Bölüm planını göster** seç. Dosya adını ve hedef süreyi gir. **Ayraçsız kitabı hedef süreye göre böl** açık kalsın. Özet ekranında bölüm sayısı, kaynak sözcük ve karakter sayıları ile otomatik kapanışlar görünür. Bu işlem Groq ve Gemini kullanmaz.
+3. **Pilot üret** seçip aynı dosya ve süreyle istediğin bölüm numarasını gir. Her çalıştırma tek bölüm üretir. Sonraki bölümlerde dosyayı, süreyi ve bölümleme ayarını aynı tut. Bunlardan birini değiştirirsen sınırlar kayabilir. Kitabı tek oyun olarak uyarlamak için otomatik bölümlemeyi kapatabilirsin.
+4. Yarım kalan bir kayda devam etmek için aynı bölüm bilgileriyle **Önceki üretim numarası** gir. Önbellekteki bölümleme ayarı kullanılır. Eski kayıtlarda yalnızca elle koyulan bölüm ayraçları geçerlidir.
+
+Otomatik plan dakikada yaklaşık 170 kaynak sözcük varsayar. Uygun aralıkta önce bölüm başlığı veya sahne ayracı, ardından paragraf ve cümle sonu aranır. Gerçek süre, uyarlamaya ve oyuncuların konuşma hızına göre değişir. Sınırlar edebî açıdan uygun gelmezse elle ayırabilirsin. Yalnızca seçilen bölüm uyarlanır. Bölüm geçişleri için önceki bölümün sonundan en fazla 1.800, sonraki bölümün başından en fazla 1.200 karakter de senariste bağlam olarak verilir.
+
+Senaryo hazır olunca günlükte planlanan ses kaydı sayısı görünür. Ortak kayıtta birden çok replik olabilir. Bu sayı gerçek günlük kotayı göstermez. Önceden onaylanan kayıtlar tekrar kullanılabilir, kalite kontrolünde reddedilenler ek istek gerektirebilir.
+
+Yerel planı `python3 -B pilot.py --story roman.txt --minutes 3 --auto-split --plan-only` ile görebilirsin.
+
+## Bölümleri elle belirleme ve seri üretimi
+
+İki bölümün arasına ayrı bir satırda `=== BÖLÜM ===` koy. Dosyada ayraç varsa otomatik bölümleme bu sınırları değiştirmez. İlk bölüm dosyanın başında, son bölüm dosyanın sonunda biter.
 
 ```text
 Birinci bölümün kaynak metni burada.
