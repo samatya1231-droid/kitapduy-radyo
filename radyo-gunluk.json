@@ -20,9 +20,9 @@
   "retake": {
     "session": "49033008835",
     "episode": 1,
-    "checkpoint": false,
+    "checkpoint": true,
     "run_id": "49033008835",
     "last_day": "2026-12-13",
-    "result": "çalışıyor"
+    "result": "kota bekleniyor"
   }
 }
