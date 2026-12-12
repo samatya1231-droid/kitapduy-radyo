@@ -16,5 +16,13 @@
   "result": "tamamlandı",
   "adaptation": "6765bd02ddcd7798cb93db97c6ddac90ad6cdb092d394b339dac36e7dcec8155",
   "last_completed": 1,
-  "artifact_run": "49026581224"
+  "artifact_run": "49026581224",
+  "retake": {
+    "session": "49028806342",
+    "episode": 1,
+    "checkpoint": false,
+    "run_id": "49028806342",
+    "last_day": "2026-12-13",
+    "result": "çalışıyor"
+  }
 }
