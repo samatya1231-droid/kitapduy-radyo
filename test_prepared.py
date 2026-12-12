@@ -1,0 +1,109 @@
+"""Exercise checked-in daily scripts with no live provider or repository calls."""
+import base64
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import daily
+import pilot
+import pilot_gemini
+import pilot_qa
+from pilot_writer import QuotaPause
+from radio_cast import ProjectState
+
+
+class PreparedTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.story = "sherlocl1.bölüm.txt"
+        self.adaptation = self.root / Path(self.story).with_suffix(".radio.json")
+        shutil.copyfile(pilot.ROOT / self.adaptation.name, self.adaptation)
+        for directory in ("stories", "kadrolar"):
+            shutil.copytree(pilot.ROOT / directory, self.root / directory)
+        self.enterContext(patch.dict(os.environ, {"PILOT_CAST_TOKEN": "", "PILOT_CAST_BRANCH": "",
+                          "GITHUB_STEP_SUMMARY": "", "GROQ_API_KEY": "test", "PILOT_SCRIPT_MODEL": ""}))
+        self.enterContext(patch.object(pilot, "ROOT", self.root))
+        self.enterContext(patch.object(daily, "STATE", self.root / "state"))
+        self.enterContext(patch.object(daily, "OUTPUT", self.root / "out"))
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("offline")))
+        self.store = ProjectState(self.root, daily.QUEUE, daily.validate, "test")
+        self.opts = dict(STORY=self.story, SPLIT="true", MINUTES="2", EPISODE="1", NARRATOR="Watson")
+
+    def start(self):
+        return daily.prepare(self.store, "Başlat", self.opts, "2026-12-12", "333")
+
+    def test_source_and_cast_boundaries_for_all_four_episodes(self):
+        first = self.start()
+        self.assertEqual(first["count"], 4)
+        for number in range(1, 5):
+            script = daily.prepared_episode(dict(first, episode=number))
+            self.assertEqual(script["adaptation"], first["adaptation"])
+            self.assertEqual("C" in script["cast"], number >= 3)
+            lines = [l for s in script["scenes"] for l in s["lines"]]
+            self.assertTrue(190 <= sum(len(l["text"].split()) for l in lines) <= 240)
+            self.assertEqual({l["character"] for l in lines if l["perspective"] == "narration"}, {"Watson"})
+            self.assertTrue(any(l["character"] == "Watson" and l["perspective"] == "scene" for l in lines))
+            script["take_policy"] = "scene-v1"
+            for scene in pilot.recording_scenes(script, pilot.DEFAULT_TTS_MODEL):
+                for take in scene["lines"]:
+                    if "turns" in take:
+                        self.assertEqual(len({l["speaker"] for l in take["turns"]}), 2)
+                        self.assertTrue(all(l["perspective"] == "scene" for l in take["turns"]))
+        self.assertIsNone(daily.prepared_episode(dict(first, story="son-vapur.txt", adaptation=None)))
+        self.assertIsNone(daily.prepared_episode(dict(first, minutes=3, adaptation=None)))
+        with self.assertRaisesRegex(ValueError, "planı"):
+            daily.prepared_episode(dict(first, plan="0" * 64))
+        self.adaptation.write_text("{}", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "değişti"):
+            daily.prepared_episode(first)
+        self.adaptation.unlink()
+        with self.assertRaisesRegex(ValueError, "eksik"):
+            daily.prepared_episode(first)
+
+    def test_third_actor_pair_preserves_identity_and_limits(self):
+        lines = [dict(speaker=s, text="Ses", direction="Dur.") for s in ("C", "A", "C")]
+        voices = {"A": "Kore", "B": "Charon", "C": "Orus"}
+        chunk = {"inlineData": {"mimeType": "audio/l16", "data": base64.b64encode(bytes(16)).decode()}}
+        with patch.object(pilot_gemini, "generate_content",
+                          return_value={"candidates": [{"content": {"parts": [chunk]}}]}) as call:
+            pilot_gemini.speak_dialogue(lines, voices)
+            cfg = call.call_args.args[1]["generationConfig"]["speechConfig"]["multiSpeakerVoiceConfig"]
+            self.assertEqual([(v["speaker"], v["voiceConfig"]["voice"]) for v in cfg["speakerVoiceConfigs"]],
+                             [("A", "Kore"), ("C", "Orus")])
+            with self.assertRaises(ValueError):
+                pilot_gemini.speak_dialogue(lines + [dict(lines[0], speaker="B")], voices)
+
+    def test_quota_and_resume_avoid_groq_and_keep_approved_recording(self):
+        def render(scenes, state, out):
+            (out / "pilot.mp3").write_bytes(b"offline")
+        def verify(*args, **kwargs):
+            self.assertTrue(kwargs["transcribe"])
+            self.assertEqual(pilot_qa._transcript(b"sound", "model"), ("test", "gemini"))
+        first = self.start()
+        with patch.object(pilot, "adapt", side_effect=AssertionError("writer")), \
+                patch.object(pilot_qa, "_groq_transcript", side_effect=AssertionError("Groq STT")), \
+                patch.object(pilot_qa, "_gemini_transcript", return_value="test"), \
+                patch.object(pilot, "speak", return_value=b"01") as speak, \
+                patch.object(pilot, "speak_dialogue", return_value=b"23"), \
+                patch.object(pilot, "verify", side_effect=verify), patch.object(pilot, "render", side_effect=render):
+            speak.side_effect = [b"01", QuotaPause("429")]
+            self.assertEqual(daily.produce(first), "quota")
+            self.assertFalse(pilot_qa.gemini_only.get())
+            first_text = speak.call_args_list[0].args[0]
+            daily.finish(self.store, first, "quota", False, True)
+            job = daily.prepare(self.store, "schedule", {}, "2026-12-13", "334")
+            speak.side_effect = None
+            with patch.dict(os.environ, {"PILOT_SCRIPT_MODEL": "changed"}):
+                self.assertEqual(daily.produce(job), "ready")
+            self.assertEqual(sum(c.args[0] == first_text for c in speak.call_args_list), 1)
+            self.assertFalse(pilot_qa.gemini_only.get())
+            data = json.loads((daily.OUTPUT / "senaryo.json").read_text(encoding="utf8"))
+            self.assertEqual(data["narrated_by"], "Watson")
+            self.assertEqual(data["recording"]["voices"]["B"], "Charon")
+            self.assertEqual(data["episode"]["number"], 1)
+            daily.finish(self.store, job, "ready", True, False)
+            self.assertEqual(self.store.load()[0]["episode"], 2)

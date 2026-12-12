@@ -38,6 +38,9 @@ def valid_script(script, minutes=3):
         raise ValueError("Pilot bir ila altı sahne içermeli.")
     count = 0
     ids = set()
+    speakers = set(VOICES)
+    if "C" in script.get("cast", {}):
+        speakers.add("C")
     for scene in scenes:
         if not isinstance(scene, dict) or scene.get("ambience") not in AMBIENCES:
             raise ValueError("Sahne veya ortam seçimi geçersiz.")
@@ -50,7 +53,7 @@ def valid_script(script, minutes=3):
             raise ValueError("Sahnede replik bulunamadı.")
         for line in lines:
             count += 1
-            if (not isinstance(line, dict) or line.get("speaker") not in VOICES
+            if (not isinstance(line, dict) or line.get("speaker") not in speakers
                     or line.get("before") not in CUES
                     or type(line.get("pause_ms")) is not int or not 0 <= line["pause_ms"] <= 1500
                     or not isinstance(line.get("text"), str) or not 1 <= len(line["text"].strip()) <= 450
@@ -117,7 +120,9 @@ def recording_scenes(script, model):
             for following in lines[i + 1:i + max_turns]:
                 previous = turns[-1]
                 length += 1 + len(following["text"])
-                if ({previous["speaker"], following["speaker"]} != {"A", "B"}
+                if (previous["speaker"] == following["speaker"]
+                        or not {previous["speaker"], following["speaker"]} <= {"A", "B", "C"}
+                        or (len(turns) >= 2 and following["speaker"] != turns[-2]["speaker"])
                         or previous.get("perspective") in ("inner", "narration")
                         or following.get("perspective") in ("inner", "narration")
                         or previous["pause_ms"] > gap_limit or following["before"] != "none" or length > 450):
@@ -215,7 +220,7 @@ def show_plan(story_file, minutes, auto_split):
 
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
-        episode=1, ending="Otomatik", series="", auto_split=False, narrator=""):
+        episode=1, ending="Otomatik", series="", auto_split=False, narrator="", prepared=None):
     stories = (ROOT / "stories").resolve()
     source = story_path(story_file)
     book = source.read_text(encoding="utf-8-sig")
@@ -233,6 +238,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     story, continues = select_episode(book, episode, minutes, ending, auto_split=auto_split)
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     writer_model = os.environ.get("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
+    if prepared is not None:
+        writer_model = "prepared-v1-" + identity(prepared)
     voice_model = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
     state.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
@@ -242,6 +249,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         ending_key.extend(["narrator-v1", narrator])
     script_path = state / (identity("series-script-v1", store.file, story, minutes, writer_model, *ending_key) + ".json")
     for old_key, old_model in (("groq-script-v1", writer_model), ("script-v1", text_model)):
+        if prepared is not None:
+            break
         if script_path.exists() or script_path.with_suffix(".draft.json").exists():
             break
         legacy = state / (identity(old_key, story, minutes, old_model, *ending_key) + ".json")
@@ -264,7 +273,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         snapshot = store.load()
         context = cast_hint(snapshot[0])
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
-        if minutes in (15, 20):
+        if prepared is not None:
+            script = prepared
+        elif minutes in (15, 20):
             script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context, narrator)
         else:
             script = adapt(story, minutes, writer_model, ending_guide, context,
@@ -292,9 +303,10 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         recording = script.get("recording", {})
         voices = recording.get("voices")
         voice_model = recording.get("model")
+        slots = {"A", "B", "N"} | set(script.get("cast", {}))
         if (not isinstance(voice_model, str) or not voice_model.strip() or not isinstance(voices, dict)
-                or set(voices) != {"A", "B", "N"} or not all(isinstance(v, str) and v.strip() for v in voices.values())
-                or len(set(voices.values())) != 3):
+                or set(voices) != slots or not all(isinstance(v, str) and v.strip() for v in voices.values())
+                or len(set(voices.values())) != len(slots)):
             raise ValueError("Senaryoda kayıtlı oyuncu sesleri veya ses modeli eksik.")
     if not preview:
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())

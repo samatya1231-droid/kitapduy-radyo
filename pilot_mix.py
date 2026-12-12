@@ -38,7 +38,7 @@ def _cast_gains(scenes, audio_dir):
     for sn, scene in enumerate(scenes, 1):
         for ln, line in enumerate(scene["lines"], 1):
             role = line.get("speaker", "N")
-            if shared_dialogue and role in ("A", "B"):
+            if shared_dialogue and role in ("A", "B", "C"):
                 role = "AB"
             levels = windows.setdefault(role, [])
             with (audio_dir / f"{sn:02d}-{ln:02d}.pcm").open("rb") as src:
@@ -62,7 +62,7 @@ def _cast_gains(scenes, audio_dir):
         gain = 10 ** (db / 20)
         gains[role] = min(gain, max(1, 32767 / peaks[role]))
     if shared_dialogue:
-        gains["A"] = gains["B"] = gains.get("AB", 1.0)
+        gains["A"] = gains["B"] = gains["C"] = gains.get("AB", 1.0)
     return gains
 
 

@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pilot
+import pilot_qa
+from pilot_gemini import _prepare_performances, _check_direction_variety, check_narrator
 from pilot_writer import QuotaPause
 from radio_cast import ProjectState, cast_file
 from radio_episode import DURATIONS, source_sections, source_limit
@@ -48,6 +50,37 @@ def check_plan(story, minutes, split):
     if any(len(item) > source_limit(minutes) for item in sections):
         raise ValueError("Seride fazla uzun bölüm var. Önce bölüm planını kontrol edin.")
     return len(sections), pilot.identity(story, minutes, split, sections)
+
+
+def prepared_episode(queue):
+    """Match a checked-in adaptation to this exact daily plan, never by title alone."""
+    path = pilot.ROOT / Path(queue["story"]).with_suffix(".radio.json").name
+    locked = queue.get("adaptation")
+    if not path.is_file():
+        if locked:
+            raise ValueError("Kayıtlı uyarlama eksik. Başka bir senaryo üretilmedi.")
+        return None
+    book = json.loads(path.read_text(encoding="utf-8-sig"))
+    fingerprint = pilot.identity(book)
+    if locked and locked != fingerprint:
+        raise ValueError("Kayıtlı uyarlama değişti. Bölüm ilerletilmedi.")
+    if any(book[k] != queue[k] for k in ("story", "minutes", "split", "narrator")) or queue["series"]:
+        if locked:
+            raise ValueError("Uyarlama ayarları değişti.")
+        return None
+    if book["plan"] != queue["plan"] or len(book["episodes"]) != queue["count"]:
+        raise ValueError("Hazır senaryonun kaynak metni veya bölüm planı farklı.")
+    if not locked and (queue["checkpoint"] or queue.get("last_completed")):
+        return None  # Don't switch an existing Groq production to a newly added script.
+    episode = book["episodes"][queue["episode"] - 1]
+    actors = {line["character"] for scene in episode["scenes"] for line in scene["lines"]}
+    roles = {k: v for k, v in book["cast"].items() if v["name"] in actors}
+    script = _prepare_performances({"title": episode["title"], "cast": roles, "scenes": episode["scenes"]})
+    check_narrator(script, queue["narrator"])
+    _check_direction_variety(script)
+    pilot.valid_script(script, queue["minutes"])
+    script["adaptation"] = fingerprint
+    return script
 
 
 def update(store, queue, version):
@@ -110,6 +143,9 @@ def prepare(store, action, options, today, run_id):
         queue.update(status="paused", result="metin değişti")
         update(store, queue, version)
         raise ValueError("Kaynak veya bölüm sınırları değişti. Karışmayı önlemek için seri duraklatıldı.")
+    prepared = prepared_episode(queue)
+    if prepared is not None:
+        queue["adaptation"] = prepared["adaptation"]
     queue.update(last_day=today, run_id=run_id, result="çalışıyor")
     update(store, queue, version)
     emit(f"**Bölüm {queue['episode']}/{queue['count']}** · Hedef {queue['minutes']} dakika.")
@@ -121,13 +157,19 @@ def produce(queue):
     restored = any(STATE.glob("*.json"))
     if queue["checkpoint"] and not restored:
         raise RuntimeError("Önceki ara kayıt bulunamadı. Yeniden ücretli ses üretimi başlatılmadı.")
+    prepared = prepared_episode(queue) if queue.get("adaptation") else None
+    if prepared:
+        emit("Hazır senaryo kullanılıyor. Seslendirme ve kelime denetimi Gemini ile yapılacak.")
+    token = pilot_qa.gemini_only.set(prepared is not None)
     try:
         pilot.run(queue["story"], queue["minutes"], True, STATE, OUTPUT, resume=restored,
                   episode=queue["episode"], auto_split=queue["split"], narrator=queue["narrator"],
-                  series=queue["series"])
+                  series=queue["series"], prepared=prepared)
     except QuotaPause:
         emit("Kota bekleniyor. Sonraki günlük denemede aynı bölüme devam edilecek.")
         return "quota"
+    finally:
+        pilot_qa.gemini_only.reset(token)
     for file in ("pilot.mp3", "senaryo.json"):
         path = OUTPUT / file
         if not path.is_file() or not path.stat().st_size:

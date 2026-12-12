@@ -281,7 +281,7 @@ def _prepare_performances(script):
     delivery = {"N": NARRATOR_DELIVERY}
     roles = {"Anlatıcı": "N"}
     for speaker, role in cast.items():
-        if (speaker not in ("A", "B") or not isinstance(role, dict)
+        if (speaker not in ("A", "B", "C") or not isinstance(role, dict)
                 or not isinstance(role.get("name"), str) or not role["name"].strip()
                 or not isinstance(role.get("delivery"), str) or not role["delivery"].strip()):
             raise ValueError("Karaktere ad ve bir temel söyleyiş verilmeli.")
@@ -451,10 +451,11 @@ def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL)
 
 def speak_dialogue(lines, voices, model=DEFAULT_TTS_MODEL):
     """Record a short exchange with a stable cast declaration in every request."""
-    if not 2 <= len(lines) <= 4 or {line["speaker"] for line in lines} != {"A", "B"}:
+    pair = {line["speaker"] for line in lines}
+    if not 2 <= len(lines) <= 4 or len(pair) != 2 or not pair <= {"A", "B", "C"}:
         raise ValueError("Diyalog kaydı için iki oyuncu ve iki ila dört replik gerekli.")
     parts = []
-    speakers = [{"speaker": role, "voiceConfig": {"voice": voices[role]}} for role in ("A", "B")]
+    speakers = [{"speaker": role, "voiceConfig": {"voice": voices[role]}} for role in sorted(pair)]
     for line in lines:
         role = line["speaker"]
         parts.append({"text": line["text"], "speechMetadata": {

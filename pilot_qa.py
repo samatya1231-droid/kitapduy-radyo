@@ -13,6 +13,7 @@ import time
 import unicodedata
 import uuid
 import wave
+from contextvars import ContextVar
 
 from pilot_gemini import generate_content
 
@@ -28,6 +29,7 @@ class _GroqUnavailable(RuntimeError):
 
 
 _groq_retry_at = 0.0
+gemini_only = ContextVar("gemini_only", default=False)
 
 
 def _groq_transcript(wav, key, model="whisper-large-v3"):
@@ -158,7 +160,7 @@ def _words(text):
 def _transcript(wav, model):
     global _groq_retry_at
     key = os.environ.get("GROQ_API_KEY", "").strip()
-    if key and time.monotonic() >= _groq_retry_at:
+    if not gemini_only.get() and key and time.monotonic() >= _groq_retry_at:
         try:
             return _groq_transcript(wav, key), "groq"
         except _GroqUnavailable as error:

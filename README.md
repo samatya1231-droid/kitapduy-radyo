@@ -15,6 +15,14 @@ Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele al�
 
 `radyo-gunluk.json` seçilen dosyayı, ayarları, bölüm numarasını ve sonucun durumunu saklar. Depo herkese açıksa bu bilgiler, eklediğin metin ve çalıştırma çıktıları da paylaşılır. Otomasyon mevcut Groq ve Gemini hesaplarını kullanır. Başka bir hizmete yayın yapmaz.
 
+### Sherlock için hazır uyarlama
+
+**Günlük radyo serisi** içinde `sherlocl1.bölüm.txt` dosyasının iki dakikalık otomatik bölüm planı, anlatıcı **Watson** ve boş seri adıyla eşleştiğinde dört hazır senaryo kullanılır. Kayıtlı seri durakladıysa **Sürdür** yeterlidir. Bu seçimde senaryo yazmak için istek gönderilmez. Ses ve kelime denetimi Gemini üzerinden yapılır. Diğer kitaplarda ve ayrı **Radyo tiyatrosu** akışında Groq senarist olarak kalır.
+
+[Senaryolar](sherlocl1.bölüm.radio.json) sırasıyla *Teneke Kutu*, *Roy Kimi Tanıdı?*, *Üçüncü Kişi* ve *Prag Damgası*. İlk iki oyuncu Holmes ve Watson. Üçüncü bölümde Bennett de ayrı bir sesle katılır. Dördüncü bölüm, yüklenen parçanın sonunda biter. Öykünün çözümü bu dosyada bulunmuyor.
+
+İlk kayıtta serinin senaryo sürümü sabitlenir. Metni veya hazır senaryoyu değiştirirsen sistem eski kayıtları yeni metinle birleştirmez. İlgili kitabın arşivini indirdikten sonra gerekirse yeni bir seri başlat.
+
 ## İlk pilot
 
 1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`) seslendirme ve döküm için kullanılır. İsteğe bağlı `OPENROUTER_API_KEY` tanımlıysa **Bağlantı testi** bu anahtarı da doğrular. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.

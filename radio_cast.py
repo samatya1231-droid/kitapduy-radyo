@@ -149,7 +149,7 @@ def bind_cast(script, roster, default_model, *, recorded=False):
     previous = script.get("recording") if recorded else None
     if recorded and not previous:
         raise ValueError("Eski senaryonun kayıt ayarları eksik.")
-    defaults = previous["voices"] if previous else VOICES
+    defaults = previous["voices"] if previous else {**VOICES, "C": "Orus"}
     if roster is None:
         roster = {"model": previous["model"] if previous else default_model,
                   "narrator": defaults["N"], "actors": []}
