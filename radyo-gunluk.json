@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "status": "active",
+  "session": "48995119493",
+  "story": "sherlocl1.bölüm.txt",
+  "minutes": 2,
+  "split": true,
+  "episode": 1,
+  "count": 4,
+  "plan": "1f8ec34f0ef4853eb9d31f7272e16b5c4d98a24f9159018836e75122bc2f6a75",
+  "narrator": "Watson",
+  "series": "",
+  "checkpoint": false,
+  "last_day": "2026-12-12",
+  "run_id": "48995119493",
+  "result": "çalışıyor"
+}
