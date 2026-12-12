@@ -13,7 +13,7 @@ from http.client import IncompleteRead, RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from pilot_writer import DEFAULT_SCRIPT_MODEL, request_json
+from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -27,10 +27,12 @@ _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
 _unusable_keys = set()
 # A runner handles one production. Keep its successful model across dialogue and solo takes.
 _model_retry_at = {}
+_quota_models = set()
 _active_models = {}
 
 _LINE_FIELDS = {
     "character": {"type": "string"},
+    "perspective": {"type": "string", "enum": ["scene", "narration", "inner"]},
     "text": {"type": "string"},
     "direction": {"type": "string", "maxLength": 175},
     "before": {"type": "string", "enum": ["none", "bell", "knock", "footsteps", "paper"]},
@@ -67,9 +69,10 @@ class _InvalidKey(Exception):
 
 
 class _ModelBackoff(RuntimeError):
-    def __init__(self, message, cooldown):
+    def __init__(self, message, cooldown, *, quota=False):
         super().__init__(message)
         self.cooldown = cooldown
+        self.quota = quota
 
 
 def compatible_models(primary, *, transcription=False):
@@ -144,12 +147,16 @@ def _request(model, data, key, *, script=False, has_backup=False):
                        if item.get("@type") == "type.googleapis.com/google.rpc.QuotaFailure"
                        for v in (item.get("violations") or []) if isinstance(v, dict)]
                 if any("perday" in identifier or "daily" in identifier for identifier in ids):
-                    raise _ModelBackoff(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.", float("inf")) from None
+                    if not has_backup:
+                        raise QuotaPause(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.") from None
+                    raise _ModelBackoff(f"{model}: HTTP 429. Google günlük kota sınırı bildirdi.",
+                                        float("inf"), quota=True) from None
                 kind = "dakikalık sınır" if any("perminute" in i for i in ids) else "istek sınırı, dönemi belirtilmedi"
                 if has_backup:
-                    raise _ModelBackoff(f"{model}: HTTP 429 ({kind}).", max(2, wait if wait is not None else 60)) from None
+                    raise _ModelBackoff(f"{model}: HTTP 429 ({kind}).",
+                                        max(2, wait if wait is not None else 60), quota=True) from None
                 if attempt >= 2 or (wait is not None and wait > 120):
-                    raise RuntimeError(f"{model}: HTTP 429 ({kind}). Ara kayıtlarla daha sonra sürdürülebilir.") from None
+                    raise QuotaPause(f"{model}: HTTP 429 ({kind}). Ara kayıtlarla daha sonra sürdürülebilir.") from None
                 pause = max(2 ** (attempt + 1), wait if wait is not None else 60)
                 print(f"{model}: HTTP 429 ({kind}). Aynı istek {pause:g} saniye sonra yeniden denenecek.", flush=True)
                 time.sleep(pause)
@@ -192,6 +199,10 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
                 result = _generate_one(candidate, payload, has_backup=True)
             except _ModelBackoff as error:
                 _model_retry_at[candidate] = time.monotonic() + error.cooldown
+                if error.quota:
+                    _quota_models.add(candidate)
+                else:
+                    _quota_models.discard(candidate)
                 print(f"{error} Diğer {label.lower()} modeli kontrol ediliyor.", flush=True)
                 continue
             _active_models[model] = candidate
@@ -200,8 +211,9 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
         earliest = min(_model_retry_at[candidate] for candidate in candidates)
         pause = max(0, earliest - time.monotonic())
         if window == 2 or pause > 120:
-            raise RuntimeError(f"İki Gemini {label.lower()} modeli de şu an kullanılamıyor. "
-                               "Onaylı kayıtlarla daha sonra devam edilebilir.")
+            error = QuotaPause if any(c in _quota_models for c in candidates) else RuntimeError
+            raise error(f"İki Gemini {label.lower()} modeli de şu an kullanılamıyor. "
+                        "Onaylı kayıtlarla daha sonra devam edilebilir.")
         print(f"İki {label.lower()} modeli de beklemede. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(pause)
 
@@ -243,6 +255,24 @@ def _direction_key(text):
     return " ".join(re.findall(r"[^\W_]+", text.translate(str.maketrans("Iİ", "ıi")).lower()))
 
 
+def narrator_guide(name):
+    if not name:
+        return ""
+    return ("\nBu hikâyeyi kendi gözünden anlatan karakter " + json.dumps(name, ensure_ascii=False) +
+            ". Onu cast içinde aynı adla tut. Bölümün açılışında en az bir kısa narration repliği "
+            "ona ait olsun. Sahne içindeki yanıtlarında aynı adı ve scene kipini kullan. Dış ses ekleme.")
+
+
+def check_narrator(script, name):
+    if not name:
+        return
+    lines = [line for scene in script["scenes"] for line in scene["lines"]]
+    narrators = [line["character"] for line in lines if line.get("perspective") == "narration"
+                 or line["speaker"] == "N"]
+    if not narrators or any(_direction_key(actor) != _direction_key(name) for actor in narrators):
+        raise ValueError("Anlatımı seçilen karakter kendi adıyla ve narration kipinde yapmalı.")
+
+
 def _prepare_performances(script):
     """Store the complete acting instruction once, before a new script is cached."""
     cast = script.get("cast")
@@ -268,6 +298,11 @@ def _prepare_performances(script):
             direction = line.get("direction")
             if voice is None or not isinstance(direction, str) or not direction.strip():
                 raise ValueError("Repliğin oyuncusu veya oynama niyeti eksik.")
+            mode = line.get("perspective")
+            if mode is not None and mode not in ("scene", "narration", "inner"):
+                raise ValueError("Replik için geçersiz anlatım biçimi.")
+            if role_id == "N" and mode not in (None, "narration"):
+                raise ValueError("Dış anlatıcı yalnız narration kipinde konuşabilir.")
             direction = direction.strip()
             if len(direction) > 175:
                 raise ValueError("Bir repliğin oyunculuk yönergesi 175 karakteri aşıyor.")
@@ -323,15 +358,20 @@ Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık v
 Oyuncu dağılımı oyun boyunca sabit. Yeni kadrolarda varsayılan sesler A için Kore, B için Charon,
 N için Schedar. Geri dönen karakterin sesi adıyla eşleştirilir.
 cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
-Her repliğin character alanında bu adı birebir kullan. Anlatıcı için "Anlatıcı" yaz.
+Her repliğin character alanında bu adı birebir kullan. Yalnız bağımsız dış ses için "Anlatıcı" yaz.
+Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
+anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.
+Her replikte perspective seç. Dinleyiciye aktarılan anı için narration, o an karşısındakine
+verdiği tepki için scene, yalnız kendi duyduğu düşünce için inner kullan. Anlatıdan sahneye
+geçişte karakter aynı kalsın. İç düşünceye başka biri yanıt veremez. Kimin neyi gördüğünü
+ve kimin soru sorduğunu kaynakla karşılaştır. Yalnız kaynakta geçen ortamlara efekt seç.
 Anlatıcı ile sahne içindeki karakterlerin tonunu birbirinden belirgin biçimde ayır: Anlatıcı
 dinleyiciye dışarıdan seslenen bir hikâye anlatıcısı tavrıyla konuşur ama tekdüze okumaz; yağmurda
 dingin ve alçak, telaşta sıkı ve gergin, hüzünde yumuşak ve ağır olacak biçimde ses tonu ve temposu
 olayın havasına göre şekil alır. Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi
 anlatı ekleri söylemez; ortamı veya geçişi kurup sözü sahneye bırakır. Anlatıcıdan karaktere geçerken
 pause_ms değerini genellikle 300–550 arasında tut ki dinleyici geçişi duysun.
-Karakterler dinleyiciye değil, doğrudan sahnenin içindeki karşısındaki kişiye (ya da o an kendi
-kendine) konuşur; tonları anlatıcının dış sesinden ayrılır ve olayın duygusuna göre anlık değişir.
+scene kipinde karakterler doğrudan sahnedeki kişiye konuşur. Olayın duygusuna göre tepki verirler.
 Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız insan sesinin duyulur oyunculuk
 yönergesi olsun (ton, tempo, nefes, yakınlık, gerilim, yumuşama, vurgu) ve ikinci tekil emir kipiyle
 yazılsın ("okur", "söyler", "vurgular", "yumuşar", "banka oturur", "ufka bakar" gibi üçüncü tekil
@@ -352,7 +392,8 @@ ikisinin de bildiği şeyleri tekrar söyletme.
 Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi
 her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
 Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa
-önceki repliğin pause_ms değerini 0–250 arasında tut. İçine kapanma ve susma anlarını ayrıca zamanla.
+önceki repliğin pause_ms değerini 0–250 arasında tut. Akıcı konuşmalarda iki ila dört kısa cevabı
+art arda kur. İçine kapanma ve susma anlarını ayrıca zamanla.
 
 ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
 sahnelerde harbor kullanabilirsin. Uygun ortam yoksa none kullan. before alanı
@@ -371,8 +412,9 @@ Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya
 
 
 def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING,
-          cast_context="", validate=None) -> dict:
-    base_guide = acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending) + cast_context
+          cast_context="", validate=None, narrator="") -> dict:
+    base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
+                  + cast_context + narrator_guide(narrator))
     guide = base_guide
     for attempt in range(3):
         script = request_json(model, guide, story, _SCRIPT_SCHEMA)
@@ -380,6 +422,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
             raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")
         try:
             prepared = _prepare_performances(script)
+            check_narrator(prepared, narrator)
             _check_direction_variety(prepared)
             if validate:
                 validate(prepared)

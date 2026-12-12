@@ -194,7 +194,8 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                 for line_num, line in enumerate(scene["lines"], 1):
                     cue = line["before"]
                     role = line.get("speaker", "N")
-                    active, silent = (narrator, dialogue) if role == "N" else (dialogue, narrator)
+                    close = role == "N" or line.get("perspective") in ("narration", "inner")
+                    active, silent = (narrator, dialogue) if close else (dialogue, narrator)
                     path = audio_dir / f"{scene_num:02d}-{line_num:02d}.pcm"
                     size = path.stat().st_size
                     if size < 2 or size % 2:

@@ -74,14 +74,40 @@ def render_preview(scenes, state, output):
     return path
 
 
+_PERSPECTIVES = {
+    "narration": "Dinleyiciye yakından, hatırlayarak anlat.",
+    "inner": "İçinden düşün, alçak ve net söyle.",
+    "scene": "Karşındaki kişiye anlık tepki ver.",
+}
+
+
+def directed_lines(lines):
+    """Keep the actor's baseline while changing addressee and distance."""
+    result = []
+    for source in lines:
+        line = dict(source)
+        mode = line.get("perspective")
+        if mode in _PERSPECTIVES and line["speaker"] != "N":
+            note = _PERSPECTIVES[mode] + " " + line["direction"]
+            line["direction"] = note if len(note) <= 250 else note[:249].rsplit(" ", 1)[0] + "."
+        if result:
+            previous = result[-1]
+            if (previous.get("perspective") or "scene") != (mode or "scene"):
+                previous["pause_ms"] = max(320, previous["pause_ms"])
+        result.append(line)
+    return result
+
+
 def recording_scenes(script, model):
     format_id = script.get("recording_format")
-    if format_id not in ("dialogue-v1", "dialogue-v2") or not model.startswith("gemini-3.8-"):
-        return script["scenes"]
-    max_turns = 4 if format_id == "dialogue-v2" else 2
+    grouped = format_id in ("dialogue-v1", "dialogue-v2") and model.startswith("gemini-3.8-")
+    max_turns = (4 if format_id == "dialogue-v2" else 2) if grouped else 1
+    # Never re-index the recordings of a previously approved production.
+    modern = script.get("take_policy") == "scene-v1"
+    gap_limit = 400 if modern else 250
     scenes = []
     for scene in script["scenes"]:
-        lines = scene["lines"]
+        lines = directed_lines(scene["lines"]) if modern else scene["lines"]
         takes = []
         i = 0
         while i < len(lines):
@@ -92,7 +118,9 @@ def recording_scenes(script, model):
                 previous = turns[-1]
                 length += 1 + len(following["text"])
                 if ({previous["speaker"], following["speaker"]} != {"A", "B"}
-                        or previous["pause_ms"] > 250 or following["before"] != "none" or length > 450):
+                        or previous.get("perspective") in ("inner", "narration")
+                        or following.get("perspective") in ("inner", "narration")
+                        or previous["pause_ms"] > gap_limit or following["before"] != "none" or length > 450):
                     break
                 turns.append(following)
             if len(turns) > 1:
@@ -187,7 +215,7 @@ def show_plan(story_file, minutes, auto_split):
 
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
-        episode=1, ending="Otomatik", series="", auto_split=False):
+        episode=1, ending="Otomatik", series="", auto_split=False, narrator=""):
     stories = (ROOT / "stories").resolve()
     source = story_path(story_file)
     book = source.read_text(encoding="utf-8-sig")
@@ -197,6 +225,11 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     restoring = (resume or preview) and any(state.glob("*.json"))
     if restoring:
         auto_split = split_mode.is_file() and split_mode.read_text(encoding="ascii") == "auto-v1"
+        saved_name = state / "narrator.txt"
+        narrator = saved_name.read_text(encoding="utf-8") if saved_name.is_file() else ""
+    narrator = narrator.strip()
+    if len(narrator) > 75 or (narrator and not narrator.isprintable()):
+        raise ValueError("Anlatıcı için tek satırda yalnız karakterin adını girin.")
     story, continues = select_episode(book, episode, minutes, ending, auto_split=auto_split)
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     writer_model = os.environ.get("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
@@ -205,6 +238,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     output.mkdir(parents=True, exist_ok=True)
     store = CastStore(ROOT, series.strip() or source.relative_to(stories).with_suffix("").as_posix())
     ending_key = ["serial-ending-v1"] if continues else []
+    if narrator:
+        ending_key.extend(["narrator-v1", narrator])
     script_path = state / (identity("series-script-v1", store.file, story, minutes, writer_model, *ending_key) + ".json")
     for old_key, old_model in (("groq-script-v1", writer_model), ("script-v1", text_model)):
         if script_path.exists() or script_path.with_suffix(".draft.json").exists():
@@ -225,19 +260,23 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     else:
         if not restoring:
             save(split_mode, b"auto-v1" if auto_split else b"manual")
+            save(state / "narrator.txt", narrator.encode())
         snapshot = store.load()
         context = cast_hint(snapshot[0])
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
         if minutes in (15, 20):
-            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context)
+            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context, narrator)
         else:
             script = adapt(story, minutes, writer_model, ending_guide, context,
-                           validate=lambda item: valid_script(item, minutes))
+                           validate=lambda item: valid_script(item, minutes), narrator=narrator)
         valid_script(script, minutes)
         if minutes in (15, 20) or continues or episode > 1:
             script["episode"] = {"number": episode, "target_minutes": minutes,
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
+            script["take_policy"] = "scene-v1"
+            if narrator:
+                script["narrated_by"] = narrator
             script["series_cast"] = store.file
             script["series_cast_pending"] = True
             save(script_path, json.dumps(script, ensure_ascii=False).encode())
@@ -336,6 +375,7 @@ if __name__ == "__main__":
     parser.add_argument("--episode", type=int, default=1)
     parser.add_argument("--ending", choices=ENDINGS, default="Otomatik")
     parser.add_argument("--series", default="", help="Ayrı dosyalardaki bölümler için ortak seri adı")
+    parser.add_argument("--narrator", default=os.getenv("PILOT_NARRATOR", ""), help="Olayları anlatan karakter")
     parser.add_argument("--qa", choices=("kelime", "teknik"), default="kelime")
     parser.add_argument("--state", type=Path, default=Path("pilot-state"))
     parser.add_argument("--output", type=Path, default=Path("output"))
@@ -350,4 +390,4 @@ if __name__ == "__main__":
     else:
         print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
                   resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending,
-                  series=args.series, auto_split=args.auto_split))
+                  series=args.series, auto_split=args.auto_split, narrator=args.narrator))

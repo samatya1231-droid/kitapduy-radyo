@@ -3,7 +3,8 @@ import json
 import re
 from bisect import bisect_right
 
-from pilot_gemini import _SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide
+from pilot_gemini import (_SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide,
+                          check_narrator, narrator_guide)
 from pilot_writer import request_json
 
 DURATIONS = (2, 3, 5, 15, 20)
@@ -108,10 +109,10 @@ def save_draft(path, plan, scenes):
     tmp.replace(path)
 
 
-def long_script(source, minutes, model, ending, draft_path, validate, cast_context=""):
+def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator=""):
     count = 5 if minutes == 15 else 6
     words = round(minutes * 110 / count)
-    guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending) + cast_context
+    guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending) + cast_context + narrator_guide(narrator)
     cast_schema = _SCRIPT_SCHEMA["properties"]["cast"]
     plan_schema = {"type": "object", "required": ["title", "cast", "beats"], "properties": {
         "title": {"type": "string"}, "cast": cast_schema,
@@ -130,6 +131,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 or not all(isinstance(b, str) and b.strip() for b in plan["beats"])):
             raise ValueError("Senaryo planı istenen sahne sayısını veya başlığı içermiyor.")
         _prepare_performances({"cast": plan.get("cast"), "scenes": []})
+        if narrator and narrator.casefold() not in {r["name"].strip().casefold() for r in plan["cast"].values()}:
+            raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
         save_draft(draft_path, plan, scenes)
     schema = {"type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS)}
@@ -145,6 +148,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
                                    ending if index == count - 1 else "Sonraki sahneye alan bırak.",
                                    scene_words=words)
+        if narrator:
+            scene_guide += (narrator_guide(narrator) if index == 0 else
+                            f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")
         brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {words} konuşulan "
                  "sözcük, en fazla 32 replik kullan. Örneğin 20–24 repliğe ortalama 15–17 sözcük dağıt. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
@@ -159,6 +165,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                     raise ValueError("Sahne 1–32 replik içermeli.")
                 raw["id"] = f"scene-{index + 1:02d}"
                 piece = _prepare_performances({"title": plan["title"], "cast": plan["cast"], "scenes": [raw]})
+                if narrator and (index == 0 or any(line.get("perspective") == "narration" or line["speaker"] == "N"
+                                                   for line in raw["lines"])):
+                    check_narrator(piece, narrator)
                 validate(piece)
                 actual = sum(len(line["text"].split()) for line in raw["lines"])
                 if index == count - 1:

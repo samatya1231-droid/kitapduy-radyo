@@ -2,6 +2,19 @@
 
 Groq kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, efektleri ekler ve miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
 
+## Günlük radyo serisi
+
+**Actions → Günlük radyo serisi → Run workflow** üzerinden ana dalı seç. **Başlat** ilk bölümü hemen dener. Sonraki çalıştırmalar Türkiye saatiyle her gün 11.17 için planlanır. GitHub işleri gecikebilir. Günlük akış tek kitap ve takvim günü başına tek bölüm denemesiyle çalışır. Her bölüm kelime denetiminden geçer.
+
+1. Önce **Radyo tiyatrosu → Bölüm planını göster** ile hedef süreyi seçip bölüm sayısını kontrol et.
+2. **Günlük radyo serisi → Başlat** seç. Aynı dosya, süre ve bölümleme ayarlarını kullan. İlk üretilecek bölümü yaz. Kitabın içinde anlatan karakter varsa **Hikâyeyi anlatan karakter** alanına kadrodaki adını gir. Örneğin Sherlock öyküsünde Watson yazabilirsin. Bu alan boşsa bakış açısını senarist seçer.
+3. **Durumu göster** ses üretmeden son durumu verir. **Duraklat** sonraki denemeleri durdurur. **Sürdür** kayıtlı ayarlarla devam eder. Aynı gün deneme yapıldıysa ertesi günü bekler. **Kapat** mevcut seriyi sonlandırır. Yeni kitap başlatmadan önce etkin serinin bitmesini bekle veya kapat.
+4. Tamamlanan bölümün **Artifacts** alanından MP3 ve senaryoyu yedi gün içinde indir. Günlük çalışma yalnızca bu iki dosya yüklenince sıradaki bölüm numarasına geçer. Finalden sonra yeni ses üretilmez.
+
+Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele alınır. Oyun metni, onaylı kayıtlar ve döküm bekleyen sesler GitHub önbelleğinden geri alınır. Önbellek kalıcı arşiv değildir. Önceden kaydedilen ara veriler kaybolursa, dosya değişirse veya kalite denetimi aşılamazsa seri duraklar. İlk durumda kaybı kontrol edip gerekirse **Kapat** ve ilgili bölümden **Başlat** kullan. Kaynağı değiştirirsen bölüm sınırlarını yeniden kontrol et.
+
+`radyo-gunluk.json` seçilen dosyayı, ayarları, bölüm numarasını ve sonucun durumunu saklar. Depo herkese açıksa bu bilgiler, eklediğin metin ve çalıştırma çıktıları da paylaşılır. Otomasyon mevcut Groq ve Gemini hesaplarını kullanır. Başka bir hizmete yayın yapmaz.
+
 ## İlk pilot
 
 1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`) seslendirme ve döküm için kullanılır. İsteğe bağlı `OPENROUTER_API_KEY` tanımlıysa **Bağlantı testi** bu anahtarı da doğrular. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
@@ -48,6 +61,8 @@ Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. B�
 **Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, model ve denetim ayarları önceki üretimle eşleşmeli. Başlangıçtan itibaren art arda onaylı replikler yeni miksle birleştirilir. Önizleme ilk eksik replikte veya yaklaşık 90 saniyelik konuşmadan sonra replik sonunda biter. Ortam, efektler ve duraklamalar süreye eklenir. **Artifacts** içindeki `onizleme.mp3` dinleme kopyasıdır. Bu işlem Gemini veya Groq isteği göndermez.
 
 Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındakinden beklediği tepki tarif edilir. Anlatıcı dinleyiciye dönük ayrı bir dış anlatıcı sesiyle (varsayılan `Schedar`) ve olayın havasına göre şekillenen bir tonla devreye girer; mikste de anlatıcıya yakın ve sıcak bir stüdyo tınısı, sahne içi karakterlere ise mekân hissi verilir. İskele ve kıyı sahnelerinde dalga sesli bir ortam da seçilebilir. Ses miksinde her oyuncu için ortak bir seviye düzeltmesi uygulanır, böylece fısıltı ve normal konuşma arasındaki fark korunur. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülerek yaklaşık −16 LUFS hedefiyle hazırlanır.
+
+Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok dört replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
 ## Ses ve tekrar deneme
 

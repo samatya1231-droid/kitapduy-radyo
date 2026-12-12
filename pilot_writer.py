@@ -10,6 +10,10 @@ from email.utils import parsedate_to_datetime
 DEFAULT_SCRIPT_MODEL = "openai/gpt-oss-120b"
 
 
+class QuotaPause(RuntimeError):
+    """The daily runner can safely wait until its next slot without skipping the episode."""
+
+
 def _reset_seconds(value):
     if not isinstance(value, str) or not value.strip():
         return None
@@ -108,13 +112,15 @@ def request_json(model, guide, source, schema):
                     delay = seconds
                     break
             if not math.isfinite(delay) or delay > 900:
-                raise RuntimeError(f"Groq senaryo hizmeti daha sonra yeniden deneme istiyor ({reason}).")
+                error = QuotaPause if reason == "HTTP 429" else RuntimeError
+                raise error(f"Groq senaryo hizmeti daha sonra yeniden deneme istiyor ({reason}).")
         except (OSError, http.client.HTTPException):
             reason = "bağlantı veya yanıt zaman aşımı"
         finally:
             conn.close()
         if attempt == len(waits):
-            raise RuntimeError(f"Groq senaryo isteği tamamlanamadı ({reason}).")
+            error = QuotaPause if reason == "HTTP 429" else RuntimeError
+            raise error(f"Groq senaryo isteği tamamlanamadı ({reason}).")
         delay = max(waits[attempt], delay)
         print(f"Groq senaryo isteği: {reason}. {delay:g} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(delay)

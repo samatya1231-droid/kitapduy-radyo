@@ -44,15 +44,18 @@ def cast_hint(roster):
             "Yeni bir kişi için ayrı bir ad kullan. Kayıtlı adlar: " + json.dumps(names, ensure_ascii=False))
 
 
-class CastStore:
-    def __init__(self, root, series):
-        self.file = cast_file(series)
+class ProjectState:
+    """Versioned GitHub Contents JSON, with a locked local equivalent for offline tests."""
+    def __init__(self, root, filename, validate, message):
+        self.file = filename
+        self.validate = validate
+        self.message = message
         self.local = root / self.file
         self.token = os.environ.get("PILOT_CAST_TOKEN")
         self.branch = os.environ.get("PILOT_CAST_BRANCH")
         self.repo = os.environ.get("GITHUB_REPOSITORY")
         if (self.branch or self.token) and not (self.branch and self.token and self.repo):
-            raise ValueError("GitHub seri kadrosu için depo yazma yetkisi gerekli.")
+            raise ValueError("GitHub kaydı için depo yazma yetkisi gerekli.")
 
     def _request(self, method, payload=None):
         url = f"https://api.github.com/repos/{self.repo}/contents/{quote(self.file)}"
@@ -72,20 +75,21 @@ class CastStore:
                 with error:
                     if error.code == 404:
                         return None, None
-                    raise RuntimeError(f"GitHub seri kadrosunu okuyamadı (HTTP {error.code}).") from None
+                    raise RuntimeError(f"GitHub {self.file} dosyasını okuyamadı (HTTP {error.code}).") from None
             roster, version = json.loads(base64.b64decode(item["content"])), item["sha"]
         else:
             if not self.local.is_file():
                 return None, None
             version = self.local.read_bytes()
             roster = json.loads(version)
-        validate_roster(roster)
+        self.validate(roster)
         return roster, version
 
     def commit(self, roster, version):
+        self.validate(roster)
         data = (json.dumps(roster, ensure_ascii=False, indent=2) + "\n").encode()
         if self.branch:
-            payload = {"message": "Seri oyuncu kadrosunu kaydet: " + self.file, "branch": self.branch,
+            payload = {"message": self.message + self.file, "branch": self.branch,
                        "content": base64.b64encode(data).decode("ascii")}
             if version:
                 payload["sha"] = version
@@ -95,7 +99,7 @@ class CastStore:
                 with error:
                     if error.code in (409, 422):
                         return False
-                    raise RuntimeError(f"Seri kadrosu GitHub'a kaydedilemedi (HTTP {error.code}).") from None
+                    raise RuntimeError(f"{self.file} GitHub'a kaydedilemedi (HTTP {error.code}).") from None
         else:
             self.local.parent.mkdir(parents=True, exist_ok=True)
             # The operating system releases this lock even if a local run is interrupted.
@@ -113,6 +117,11 @@ class CastStore:
                     tmp.write(data)
                 Path(tmp.name).replace(self.local)
         return True
+
+
+class CastStore(ProjectState):
+    def __init__(self, root, series):
+        super().__init__(root, cast_file(series), validate_roster, "Seri oyuncu kadrosunu kaydet: ")
 
 
 def validate_roster(roster):
