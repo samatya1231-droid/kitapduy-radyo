@@ -132,6 +132,25 @@ class GroqTest(unittest.TestCase):
             self.assertIn(self.pcm, call.kwargs["body"])
             self.assertNotIn(b"vapur", call.kwargs["body"])
 
+    def test_prepared_recording_blind_review_uses_same_audio_and_preserves_negation(self):
+        def hearing(words):
+            return {"candidates": [{"content": {"parts": [{"text": words}]}}]}
+        token = qa.gemini_only.set(True)
+        self.addCleanup(qa.gemini_only.reset, token)
+        self.gemini.side_effect = [hearing("Noktuna aldın"), hearing("Notunu aldım")]
+        qa.verify(self.pcm, "Notunu aldım", qa.DEFAULT_TEXT_MODEL, second_opinion=True)
+        a, b = self.gemini.call_args_list
+        self.assertEqual((a.args[0], b.args[0]), (qa.TRANSCRIPT_MODELS[1], qa.DEFAULT_TEXT_MODEL))
+        prompt, audio = a.args[1]["contents"][0]["parts"]
+        prompt2, audio2 = b.args[1]["contents"][0]["parts"]
+        self.assertEqual(audio, audio2)
+        self.assertNotEqual(prompt, prompt2)
+        self.assertNotIn("notunu", str((prompt,prompt2)).lower())
+        self.https.assert_not_called()
+        self.gemini.side_effect = [hearing("Unutuyordur"), hearing("Unutuyordur")]
+        with self.assertRaises(qa.QualityMismatch):
+            qa.verify(self.pcm, "Unutmuyordur", qa.DEFAULT_TEXT_MODEL, second_opinion=True)
+
     def test_inflected_years_keep_the_suffix_and_exact_number(self):
         phrase = "Bin dokuz yüz üçün eylül ayıydı."
         for heard in ("1903'ün", "1903’ün", "1903ün"):

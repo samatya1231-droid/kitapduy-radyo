@@ -15,7 +15,7 @@ import uuid
 import wave
 from contextvars import ContextVar
 
-from pilot_gemini import generate_content
+from pilot_gemini import DEFAULT_TEXT_MODEL, TRANSCRIPT_MODELS, generate_content
 
 
 class QualityMismatch(RuntimeError):
@@ -172,15 +172,24 @@ def _transcript(wav, model):
         except _GroqUnavailable as error:
             _groq_retry_at = time.monotonic() + error.cooldown
             print(f"Groq ses dökümü kullanılamıyor ({error}). Kelime kontrolü Gemini ile sürüyor.", flush=True)
+    # Start with the faster transcriber on prepared shows. Keep the configured
+    # default as a blind second opinion and respect explicit custom models.
+    if gemini_only.get() and model == DEFAULT_TEXT_MODEL:
+        model = TRANSCRIPT_MODELS[1]
     return _gemini_transcript(wav, model), "gemini"
 
 
-def _gemini_transcript(wav, model):
+def _gemini_transcript(wav, model, *, review=False):
+    instruction = ("Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
+                   "tamamlama veya düzeltme. Tekrarları koru. Giriş, yorum veya "
+                   "konuşmacı etiketi ekleme. Hiç konuşma duyulmuyorsa [SES YOK] yaz.")
+    if review:
+        instruction = ("Türkçe konuşmayı kelimesi kelimesine yazıya geçir. Kişi ve olumsuzluk "
+                       "eklerini dikkatle dinle. Söylenmeyen hiçbir şeyi ekleme, hataları "
+                       "düzeltme. İsim etiketi veya açıklama yazma. Sessizlik için [SES YOK] yaz.")
     response = generate_content(model, {
         "contents": [{"role": "user", "parts": [
-            {"text": "Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
-                     "tamamlama veya düzeltme. Tekrarları koru. Giriş, yorum veya "
-                     "konuşmacı etiketi ekleme. Hiç konuşma duyulmuyorsa [SES YOK] yaz."},
+            {"text": instruction},
             {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}},
         ]}],
         "generationConfig": {"temperature": 0},
@@ -217,7 +226,15 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
     try:
         _compare_transcript(text, transcript)
     except QualityMismatch as mismatch:
-        if not second_opinion or provider != "groq":
+        if not second_opinion:
+            raise
+        if provider == "gemini" and gemini_only.get():
+            print("Döküm farklı. Aynı ses, metin paylaşılmadan tekrar denetleniyor.", flush=True)
+            # If transcription is unavailable, propagate the provider error so
+            # verify_take preserves pending PCM instead of synthesizing again.
+            second = _gemini_transcript(audio, model, review=True)
+            return _compare_transcript(text, second)
+        if provider != "groq":
             raise
         print("Döküm farklı. Aynı kayıt ikinci hizmetle kontrol ediliyor.", flush=True)
         try:

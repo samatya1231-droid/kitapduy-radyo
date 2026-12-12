@@ -121,7 +121,7 @@ def _request(model, data, key, *, script=False, has_backup=False):
     )
     request.add_unredirected_header("x-goog-api-key", key)
     delays = (15, 30, 60, 120) if script else (2, 4)
-    timeout = 240 if script else 120
+    timeout = 240 if script else (30 if has_backup and model in TRANSCRIPT_MODELS else 120)
     max_wait = 180 if script else 20
     for attempt in range(len(delays) + 1):
         wait = 0
