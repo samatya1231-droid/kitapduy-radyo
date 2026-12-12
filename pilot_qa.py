@@ -137,23 +137,29 @@ def _spoken_integer(match):
         words.append("sıfır")
     if match["ordinal"]:
         words[-1] = _ORDINAL[words[-1]]
+    suffix = match["suffix"]
+    if suffix:
+        if words[-1] == "dört" and suffix[0] in "aeıioöuü":
+            words[-1] = "dörd"
+        words[-1] += suffix
     return " ".join(words)
 
 
 # Keep dates, times, decimal fractions, identifiers and leading zeroes intact.
 _INTEGER = re.compile(
-    r"(?<!\w)(?<!\d[.,:/-])(?P<number>0|[1-9][0-9]{0,14})(?!\w|[.,:/-]\d)"
+    r"(?<!\w)(?<!\d[.,:/-])(?P<number>0|[1-9][0-9]{0,14})"
+    r"(?:'?(?P<suffix>n?[ıiuü]n|[dt][ae]n?|y?[aeıiuü]|yl[ae]))?(?!\w|[.,:/-]\d)"
     r"(?P<ordinal>\.(?=\s+(?:bölüm|zil|kat|sıra|sayfa|cilt|gün|yıl|kez|sınıf|yüzyıl)\w*\b))?")
 
 
 def _words(text):
     text = unicodedata.normalize("NFKC", text)
     text = text.translate(str.maketrans({"I": "ı", "İ": "i", "’": "'", "ʼ": "'"})).lower()
-    text = text.translate(str.maketrans({"â": "a", "î": "i", "û": "u", "'": ""}))
+    text = text.translate(str.maketrans({"â": "a", "î": "i", "û": "u"}))
     # Preserve numeric signs and percentages, which change the spoken text.
     text = re.sub(r"(?<!\w)[−-](?=\d)", " eksi ", text)
     text = re.sub(r"\+(?=\d)", " artı ", text).replace("%", " yüzde ")
-    text = _INTEGER.sub(_spoken_integer, text)
+    text = _INTEGER.sub(_spoken_integer, text).replace("'", "")
     return re.findall(r"[^\W_]+", text)
 
 

@@ -132,6 +132,18 @@ class GroqTest(unittest.TestCase):
             self.assertIn(self.pcm, call.kwargs["body"])
             self.assertNotIn(b"vapur", call.kwargs["body"])
 
+    def test_inflected_years_keep_the_suffix_and_exact_number(self):
+        phrase = "Bin dokuz yüz üçün eylül ayıydı."
+        for heard in ("1903'ün", "1903’ün", "1903ün"):
+            qa._compare_transcript(phrase, heard + " eylül ayıydı.")
+        qa._compare_transcript("İki bin dördün", "2004'ün")
+        qa._compare_transcript("Bin dokuz yüz üçte", "1903'te")
+        for heard in ("1903", "1904'ün", "1903'ten", "01903'ün", "1903'ün son"):
+            with self.assertRaises(qa.QualityMismatch):
+                qa._compare_transcript(phrase, heard + " eylül ayıydı.")
+        with self.assertRaises(qa.QualityMismatch):
+            qa._compare_transcript("Birinci sınıf", "1'in sınıf")
+
     def test_turkish_numbers_match_without_a_second_request(self):
         self.response.read.return_value = json.dumps({"text": "32 yıldır son vapur."}).encode()
         qa.verify(self.pcm, "Otuz iki yıldır son vapur.", "test", second_opinion=True)
