@@ -162,7 +162,7 @@ def _request(model, data, key, *, script=False, has_backup=False):
     )
     request.add_unredirected_header("x-goog-api-key", key)
     delays = (15, 30, 60, 120) if script else (2, 4)
-    timeout = 240 if script else (30 if has_backup and model in TRANSCRIPT_MODELS else 120)
+    timeout = 240 if script else (60 if has_backup and model in TRANSCRIPT_MODELS else 120)
     max_wait = 180 if script else 20
     for attempt in range(len(delays) + 1):
         wait = 0
@@ -237,7 +237,9 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
     models = compatible_models(model, transcription=transcription)
     routes = [(slot, key, candidate) for slot, key in slots for candidate in models]
     # Prefer the last successful voice on subsequent lines. No key material in logs/cache.
-    active = _active_models.get(model)
+    # A failed second opinion may use the first recognizer temporarily. Return
+    # to the requested recognizer as soon as its own cooldown expires.
+    active = _active_models.get(model) if audio else None
     if active:
         routes.sort(key=lambda r: (r[0] != active[0], r[0] == active[0] and r[2] != active[1]))
     for window in range(3):
@@ -267,7 +269,8 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
                             _quota_models.discard(other)
                 print(f"Anahtar #{slot} · {error} Sıradaki uygun seçenek kontrol ediliyor.", flush=True)
                 continue
-            _active_models[model] = pair
+            if audio:
+                _active_models[model] = pair
             _quota_models.discard(pair)
             return result
 

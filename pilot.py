@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -138,12 +139,32 @@ def recording_scenes(script, model):
     return scenes
 
 
-def clear_delivery(direction):
+def clear_delivery(direction, cue="Bu kez sözcükleri birbirine bağlamadan, doğal ve net söyle."):
     # Keep the actor's baseline, then give the replacement take a specific diction cue.
-    cue = "Bu kez sözcükleri birbirine bağlamadan, doğal ve net söyle."
     if len(direction) + 1 + len(cue) > 250:
-        direction = direction.partition(". ")[0][:248 - len(cue)].rstrip(".,") + "."
+        direction = direction[:248 - len(cue)].rsplit(" ", 1)[0].rstrip(".,") + "."
     return direction + " " + cue
+
+
+def solo_direction(turns, index, retry):
+    """Keep the reference of a short echo question when the actors record separately."""
+    turn = turns[index]
+    direction = turn["direction"]
+    if index and turn["text"].rstrip().endswith("?"):
+        words = re.findall(r"[^\W\d_]+", turn["text"])
+        if 1 <= len(words) <= 5:
+            previous = turns[index - 1]["text"]
+            for word in reversed(words):
+                if not 4 <= len(word) <= 25 or not re.search(rf"\b{word}\b", previous, re.I):
+                    continue
+                cue = f"Karşındakinin «{word}» sözünü yakalayıp ona geri sor."
+                vowel = re.search("[aeıioöuü]", word.translate(str.maketrans("Iİ", "ıi")).lower())
+                if vowel and retry:
+                    cue += f" İlk hecedeki «{vowel.group()}» sesini acele etmeden net söyle."
+                elif retry:
+                    cue += " Yavaş ve net söyle."
+                return clear_delivery(direction, cue)
+    return clear_delivery(direction) if retry else direction
 
 
 def verify_take(pcm, text, text_model, word_check, pending):
@@ -172,7 +193,7 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
             pending = path.with_suffix(".pending")
             for attempt in range(2):
                 print(f"{slot} ayrı replik {index + 1}/{len(turns)} (deneme {attempt + 1}).", flush=True)
-                direction = clear_delivery(turn["direction"]) if attempt else turn["direction"]
+                direction = solo_direction(turns, index, retry=bool(attempt))
                 pcm = (pending.read_bytes() if pending.is_file() else
                        speak(turn["text"], direction, voices[turn["speaker"]], voice_model))
                 try:

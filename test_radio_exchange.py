@@ -5,10 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from pilot import VOICES, clear_delivery, recording_scenes, recover_exchange
+from pilot import VOICES, clear_delivery, recording_scenes, recover_exchange, solo_direction
 from pilot_gemini import DEFAULT_TTS_MODEL, speak_dialogue
 from pilot_mix import _dialogue_bounds
-from pilot_qa import QualityMismatch
+from pilot_qa import QualityMismatch, _compare_transcript
 
 
 class ExchangeTest(unittest.TestCase):
@@ -92,6 +92,19 @@ class ExchangeTest(unittest.TestCase):
             self.assertEqual(speak.call_args_list[1].args[2:], speak.call_args_list[2].args[2:])
             self.assertTrue(all(call.kwargs["second_opinion"] for call in check.call_args_list))
             self.assertEqual(len(list(Path(tmp).glob("*.ok"))), 2)
+
+    def test_short_reply_keeps_the_previous_reference_without_weakening_qa(self):
+        turns = [{**self.first, "text": "Bir köpeği ne kadar iyi tanırsın?"},
+                 {**self.second, "text": "Hangi köpeği?", "direction": "Şaşır. " * 35}]
+        note = solo_direction(turns, 1, retry=False)
+        clearer = solo_direction(turns, 1, retry=True)
+        self.assertIn("«köpeği»", note)
+        self.assertIn("«ö»", clearer)
+        self.assertLessEqual(max(len(note), len(clearer)), 250)
+        self.assertEqual(turns[1]["text"], "Hangi köpeği?")
+        with self.assertRaises(QualityMismatch):
+            _compare_transcript(turns[1]["text"], "Hangi küpeyi?")
+        self.assertEqual(solo_direction(turns, 0, retry=False), turns[0]["direction"])
 
     def test_retake_keeps_baseline_and_fits_voice_request(self):
         for direction in ("Sakin konuş. " + "Heyecanlan. " * 19, "A" * 250):

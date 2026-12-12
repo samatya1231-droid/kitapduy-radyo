@@ -141,6 +141,15 @@ class GeminiKeysTest(unittest.TestCase):
         self.assertEqual(self.models_used(), [*gemini.TRANSCRIPT_MODELS, gemini.DEFAULT_TTS_MODEL])
         self.sleep.assert_not_called()
 
+    def test_transcript_reviewer_recovers_after_temporary_failure(self):
+        self.http.side_effect = [failure(503), success(), success(), success()]
+        with patch.object(gemini.time, "monotonic", return_value=1) as clock:
+            for second in (1, 8, 20):
+                clock.return_value = second
+                gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, {"contents": []}, transcription=True)
+        review, fast = gemini.TRANSCRIPT_MODELS
+        self.assertEqual(self.models_used(), [review, fast, fast, review])
+
     def test_transcription_uses_identical_audio_on_service_outage(self):
         self.http.side_effect = [failure(503), success()]
         payload = {"contents": [{"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "YQ=="}}]}]}
