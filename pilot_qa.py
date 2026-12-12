@@ -186,7 +186,8 @@ def _gemini_transcript(wav, model, *, review=False):
     if review:
         instruction = ("Türkçe konuşmayı kelimesi kelimesine yazıya geçir. Kişi ve olumsuzluk "
                        "eklerini dikkatle dinle. Söylenmeyen hiçbir şeyi ekleme, hataları "
-                       "düzeltme. İsim etiketi veya açıklama yazma. Sessizlik için [SES YOK] yaz.")
+                       "düzeltme. Konuşmacı adı veya açıklama ekleme. Duraklamalara etiket koyma. "
+                       "Yalnız kaydın tamamında konuşma yoksa [SES YOK] yaz.")
     response = generate_content(model, {
         "contents": [{"role": "user", "parts": [
             {"text": instruction},
@@ -202,7 +203,10 @@ def _gemini_transcript(wav, model, *, review=False):
         raise RuntimeError("Ses kontrol servisi kullanılabilir döküm döndürmedi.") from exc
     if not transcript:
         raise RuntimeError("Ses kontrol servisi boş döküm döndürdü.")
-    return transcript
+    # The requested bracketed silence marker sometimes surrounds spoken lines.
+    # Keep literal spoken words ("ses yok") and reject a wholly silent recording.
+    spoken = re.sub(r"\[SES YOK\]", " ", transcript, flags=re.IGNORECASE).strip()
+    return spoken or "[SES YOK]"
 
 
 def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second_opinion=False) -> None:

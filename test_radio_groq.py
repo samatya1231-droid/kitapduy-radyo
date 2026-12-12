@@ -151,6 +151,20 @@ class GroqTest(unittest.TestCase):
         with self.assertRaises(qa.QualityMismatch):
             qa.verify(self.pcm, "Unutmuyordur", qa.DEFAULT_TEXT_MODEL, second_opinion=True)
 
+    def test_only_bracketed_silence_is_metadata(self):
+        token = qa.gemini_only.set(True)
+        self.addCleanup(qa.gemini_only.reset, token)
+        for transcript, correct in (("[SES YOK] Notunu aldım. [SES YOK]", True),
+                                    ("Notunu aldım. Ses yok.", False),
+                                    ("Notunu [SES YOK]", False), ("[SES YOK]", False)):
+            with self.subTest(transcript=transcript):
+                self.gemini.return_value = {"candidates": [{"content": {"parts": [{"text": transcript}]}}]}
+                if correct:
+                    qa.verify(self.pcm, "Notunu aldım", "test")
+                else:
+                    with self.assertRaises(qa.QualityMismatch):
+                        qa.verify(self.pcm, "Notunu aldım", "test")
+
     def test_inflected_years_keep_the_suffix_and_exact_number(self):
         phrase = "Bin dokuz yüz üçün eylül ayıydı."
         for heard in ("1903'ün", "1903’ün", "1903ün"):
