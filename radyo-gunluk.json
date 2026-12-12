@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "active",
+  "status": "paused",
   "session": "48995119493",
   "story": "sherlocl1.bölüm.txt",
   "minutes": 2,
@@ -13,5 +13,5 @@
   "checkpoint": false,
   "last_day": "2026-12-12",
   "run_id": "48995119493",
-  "result": "çalışıyor"
+  "result": "kontrol gerekli"
 }
