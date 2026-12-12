@@ -4,13 +4,13 @@
   "actors": [
     {
       "name": "Holmes",
-      "voice": "Kore",
-      "delivery": "düşünceli, hafif aksanlı"
+      "voice": "Orus",
+      "delivery": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş."
     },
     {
       "name": "Watson",
       "voice": "Charon",
-      "delivery": "çabuk, alçak sesli"
+      "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru."
     }
   ]
 }

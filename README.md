@@ -58,7 +58,9 @@ Birinci bölümün kaynak metni burada.
 2. **Otomatik** kapanışta, dosyada sırada bir bölüm varsa senaryo bir olayı sonuca bağlar ve sonraki gelişmenin sonucunu merak ettiren anda keser. Son bölümde öykünün finalini oynar. Her bölüm ayrı dosyadaysa bölüm numarasını **1** bırak ve ara bölümler için **Devamı var**, son bölüm için **Final** seç.
 3. Aynı dosyadan sonraki bölümü üretirken bölüm numarasını artır ve **Önceki üretim numarası** alanını boş bırak. Bu alan yarım kalan çalışmayı sürdürmek veya önizlemek içindir. Sürdürürken aynı dosya, bölüm, süre, kapanış ve denetimi seç.
 
-İlk seslendirmeden önce karakterlerin adları, sesleri, temel söyleyişleri, anlatıcının sesi ve ses modeli depodaki `kadrolar/` klasörüne kaydedilir. Sonraki bölümlerde bir karakter farklı sırada konuşsa veya birkaç bölüm sonra dönse de kendi sesiyle devam eder. Replikteki duygu ve vurgu sahneye göre değişebilir. Son Vapur için Derya (Kore) ve Kemal (Charon) ilk uzun bölümün kadrosundan alındı.
+İlk seslendirmeden önce karakterlerin adları, sesleri, temel söyleyişleri, anlatıcının sesi ve ses modeli depodaki `kadrolar/` klasörüne kaydedilir. Sonraki bölümlerde bir karakter farklı sırada konuşsa veya birkaç bölüm sonra dönse de kendi sesiyle devam eder. Replikteki duygu ve vurgu sahneye göre değişebilir.
+
+Yeni bir karaktere ses seçerken senaryodaki `voice_type` kullanılır. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Belirsiz roller (`unknown`) ve eski senaryolar için boşta olan varsayılan sesler kullanılır. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
 
 Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.
 

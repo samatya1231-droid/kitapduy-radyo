@@ -163,6 +163,7 @@ class PreparedTest(unittest.TestCase):
             self.assertFalse(pilot_qa.gemini_only.get())
             data = json.loads((daily.OUTPUT / "senaryo.json").read_text(encoding="utf8"))
             self.assertEqual(data["narrated_by"], "Watson")
+            self.assertEqual(data["recording"]["voices"]["A"], "Orus")
             self.assertEqual(data["recording"]["voices"]["B"], "Charon")
             self.assertEqual(data["episode"]["number"], 1)
             daily.finish(self.store, job, "ready", True, False)

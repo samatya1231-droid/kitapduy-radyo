@@ -48,15 +48,16 @@ _SCENE_FIELDS = {
 }
 _CAST_ROLE = {
     "type": "object",
-    "properties": {"name": {"type": "string"}, "delivery": {"type": "string", "maxLength": 65}},
-    "required": ["name", "delivery"],
+    "properties": {"name": {"type": "string"}, "delivery": {"type": "string", "maxLength": 65},
+                   "voice_type": {"type": "string", "enum": ["male", "female", "unknown"]}},
+    "required": ["name", "delivery", "voice_type"],
 }
 _SCRIPT_SCHEMA = {
     "type": "object",
     "required": ["title", "cast", "scenes"],
     "properties": {
         "title": {"type": "string"},
-        "cast": {"type": "object", "properties": {"A": _CAST_ROLE, "B": _CAST_ROLE},
+        "cast": {"type": "object", "properties": {"A": _CAST_ROLE, "B": _CAST_ROLE, "C": _CAST_ROLE},
                  "required": ["A"]},
         "scenes": {"type": "array", "items": {
             "type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS),
@@ -351,6 +352,8 @@ def _prepare_performances(script):
                 or not isinstance(role.get("name"), str) or not role["name"].strip()
                 or not isinstance(role.get("delivery"), str) or not role["delivery"].strip()):
             raise ValueError("Karaktere ad ve bir temel söyleyiş verilmeli.")
+        if role.get("voice_type", "unknown") not in _CAST_ROLE["properties"]["voice_type"]["enum"]:
+            raise ValueError("Oyuncu ses türü male, female veya unknown olmalı.")
         delivery[speaker] = role["delivery"].strip()
         name = role["name"].strip()
         if name.casefold() in {value.casefold() for value in roles} or len(delivery[speaker]) > 65:
@@ -421,9 +424,16 @@ Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değiş
 kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için kısa bir N anlatımı kullan.
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
 
-Oyuncu dağılımı oyun boyunca sabit. Yeni kadrolarda varsayılan sesler A için Kore, B için Charon,
-N için Schedar. Geri dönen karakterin sesi adıyla eşleştirilir.
-cast alanında A ve kullanılıyorsa B için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
+Sahneyi kaynakta geçen somut bir eylemle aç. Her sahnede biri bir şey istesin, karşısındakinin
+tepkisi onu taktik değiştirmeye zorlasın. İlişkiyi anlatmak yerine kısa bir atışmada duyur.
+Karakterlere ayrı cümle ritimleri ver. Metindeki mizahı, olay sırasını ve ipuçlarını koru.
+Merak uyandırmak için yeni kanıt, suç, tehdit veya olay uydurma.
+
+Oyuncu dağılımı oyun boyunca sabit. Bağımsız dış ses N için Schedar kullanılır.
+cast içinde A ve kullanılıyorsa B ile C için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
+Her karakterin voice_type alanını kaynak metindeki kişiye göre seç. Erkek sesi için male,
+kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A, B ve C harfleri cinsiyet belirtmez.
+İki erkek veya iki kadın karşılıklı konuşabilir. Geri dönen karakterin sesi adıyla eşleştirilir.
 Her repliğin character alanında bu adı birebir kullan. Yalnız bağımsız dış ses için "Anlatıcı" yaz.
 Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
 anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.

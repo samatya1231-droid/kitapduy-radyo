@@ -35,10 +35,19 @@ class WriterTest(unittest.TestCase):
         from pilot_gemini import _SCRIPT_SCHEMA
         schema = writer._strict_schema(_SCRIPT_SCHEMA)
         cast = schema["properties"]["cast"]
-        self.assertEqual(cast["required"], ["A", "B"])
-        actor, missing = cast["properties"]["B"]["anyOf"]
-        self.assertFalse(actor["additionalProperties"])
-        self.assertEqual(missing, {"type": "null"})
+        self.assertEqual(cast["required"], ["A", "B", "C"])
+        for slot in ("B", "C"):
+            actor, missing = cast["properties"][slot]["anyOf"]
+            self.assertFalse(actor["additionalProperties"])
+            self.assertIn("voice_type", actor["required"])
+            self.assertEqual(missing, {"type": "null"})
+
+    def test_unfilled_roles_are_removed_before_casting(self):
+        response = Mock(status=200)
+        response.read.return_value = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps({"cast": {"A": {"name": "Watson"}, "B": None, "C": None}})}}]}).encode()
+        self.conn.return_value.getresponse.return_value = response
+        self.assertEqual(writer.request_json(*self.args)["cast"], {"A": {"name": "Watson"}})
 
     def test_provider_json_failure_retries_as_normal_chat_on_groq(self):
         rejected = Mock(status=400)

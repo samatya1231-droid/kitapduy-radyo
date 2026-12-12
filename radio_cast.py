@@ -15,6 +15,13 @@ from urllib.request import Request, urlopen
 from pilot_gemini import VOICES
 
 
+# Cast a new character once, then keep the named voice across episodes.
+VOICE_POOLS = {
+    "male": ("Orus", "Charon", "Fenrir", "Iapetus", "Puck", "Sadaltager"),
+    "female": ("Kore", "Leda", "Zephyr", "Aoede", "Gacrux", "Sulafat"),
+}
+
+
 class RecordingConflict(ValueError):
     """A recorded episode already has a different historical cast."""
 
@@ -160,15 +167,29 @@ def bind_cast(script, roster, default_model, *, recorded=False):
     voices = {"N": roster["narrator"]}
     replacements = {}
     names_in_episode = set()
-    for slot, role in sorted(script["cast"].items()):
+    # Give known roles first choice. Old scripts without voice_type keep their slot preferences.
+    ordered = sorted(script["cast"].items(), key=lambda item: (
+        item[1].get("voice_type", "unknown") == "unknown", item[0]))
+    for slot, role in ordered:
         key = name_key(role["name"])
         if key in names_in_episode:
             raise ValueError("Aynı karakter bölümde iki oyuncuya atanmış.")
         names_in_episode.add(key)
         actor = by_name.get(key)
+        kind = role.get("voice_type", "unknown")
+        if kind != "unknown" and kind not in VOICE_POOLS:
+            raise ValueError("Geçersiz oyuncu ses türü.")
+        if actor and not recorded and kind in VOICE_POOLS and any(
+                actor["voice"] in pool for label, pool in VOICE_POOLS.items() if label != kind):
+            raise ValueError(f"{actor['name']} için seçilen ses türü kayıtlı kadroyla çelişiyor. Kadroyu kontrol edin.")
         if actor is None:
-            pool = (defaults[slot], "Kore", "Charon", "Leda", "Orus", "Zephyr", "Fenrir", "Schedar",
-                    "Puck", "Aoede", "Gacrux", "Sulafat", "Sadaltager")
+            if recorded:
+                pool = (defaults[slot],)
+            elif kind in VOICE_POOLS:
+                pool = VOICE_POOLS[kind]
+            else:
+                pool = (defaults[slot], "Kore", "Charon", "Leda", "Orus", "Zephyr", "Fenrir", "Schedar",
+                        "Puck", "Aoede", "Gacrux", "Sulafat", "Sadaltager", "Iapetus")
             voice = next((v for v in pool if v not in used), None)
             if not voice:
                 raise ValueError("Seride yeni karakter için atanabilecek ayrı bir ses kalmadı.")

@@ -7,15 +7,18 @@
   "cast": {
     "A": {
       "name": "Holmes",
-      "delivery": "düşünceli, hafif aksanlı"
+      "delivery": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş.",
+      "voice_type": "male"
     },
     "B": {
       "name": "Watson",
-      "delivery": "çabuk, alçak sesli"
+      "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru.",
+      "voice_type": "male"
     },
     "C": {
       "name": "Bennett",
-      "delivery": "Genç, ölçülü konuş. Heyecanlanınca kısa soluk al."
+      "delivery": "Genç, ölçülü konuş. Heyecanlanınca kısa soluk al.",
+      "voice_type": "male"
     }
   },
   "episodes": [
@@ -27,106 +30,154 @@
           "ambience": "room",
           "lines": [
             {
-              "character": "Watson",
-              "perspective": "narration",
+              "character": "Holmes",
+              "perspective": "scene",
               "before": "paper",
-              "pause_ms": 450,
-              "direction": "İlk sözü bir sır verir gibi söyle. Son cümlede yılların ağırlığı duyulsun.",
-              "text": "Bu kâğıdın kat yerleri artık yırtılıyor. Yirmi yıldır ne zaman şu teneke kutuyu açsam, elime önce bu gelir. İki satır. Altında dostumun imzası. O iki satır yüzünden bir pazar akşamı, önümdeki yemeği soğumaya bırakıp evden çıktım."
+              "pause_ms": 610,
+              "direction": "İlk cümlede acele et. Bir an düşün. İkinciyi son derece makul bir ricada bulunur gibi bitir.",
+              "text": "Müsaitsen hemen gel, Watson. Müsait değilsen... yine gel."
             },
             {
               "character": "Watson",
               "perspective": "narration",
               "before": "none",
-              "pause_ms": 520,
-              "direction": "Dudaklarında küçük bir gülümsemeyle başla, notu okurken iki cümle arasına bir nefes koy.",
-              "text": "Bin dokuz yüz üçün eylül ayıydı. Holmes, o akşam bana şöyle yazmıştı. Müsaitsen hemen gel. Müsait değilsen de gel."
+              "pause_ms": 500,
+              "direction": "Cümleye hafif bir gülümsemeyle gir. Son soruyu eski dostunu iyi tanıyan birine takılır gibi sor.",
+              "text": "Şu iki satırı ne zaman okusam, dostumun sesini duyarım. İmza yerine iki harf. Zaten böyle bir notu Sherlock Holmes’tan başka kim yazabilirdi ki?"
             },
             {
               "character": "Watson",
               "perspective": "narration",
               "before": "none",
-              "pause_ms": 620,
-              "direction": "Şimdi biraz ağırlaş. Söylentilerden söz ederken sesini kıs, son kararı net söyle.",
-              "text": "Profesör hakkında Londra'da neler söylenmedi ki... Holmes daha o zaman yazmamı istemişti. İzin ancak şimdi çıktı. Bazı isimleri hâlâ saklamam gerekiyor. İnsanların bir başkasının hayatı hakkında ne kadar kolay hüküm verdiklerini o zaman öğrendim. Oysa bütün o söylentilerin nasıl başladığını anlamak için benimle o akşama, Baker Caddesi'ne dönmeniz yeter."
+              "pause_ms": 750,
+              "direction": "Londra’daki dedikoduya duyduğun kızgınlığı belli et. İzni anarken rahatla. Son cümleyi açık, kararlı bir tonda bitir.",
+              "text": "Yirmi yılı aşkın bir süre, Londra’da Profesör Presbury hakkında söylenmedik söz kalmadı. Bense işin aslını biliyordum. Yazmıştım da. Ne var ki yazdıklarım, bu küçük notla birlikte, teneke kutumda kilitli kaldı. Ancak şimdi anlatmama izin verdiler. O da her şeyi değil."
             }
           ]
         },
         {
-          "id": "koltuk",
+          "id": "baker",
           "ambience": "room",
           "lines": [
             {
               "character": "Watson",
-              "perspective": "scene",
+              "perspective": "narration",
               "before": "footsteps",
-              "pause_ms": 850,
-              "direction": "Kapı aralığından içeri seslen, biraz soluklan, karşılık bekle.",
-              "text": "Holmes? Notunu aldım. Ne oldu, bir yere mi gidiyoruz?"
+              "pause_ms": 380,
+              "direction": "Anıyı gözünün önüne getir. Adresi söylerken biraz hızlan, pipoya gelince eski bir tanıdığı selamlar gibi yumuşa.",
+              "text": "Bin dokuz yüz üçün eylülünde, bir pazar akşamıydı. Baker Caddesi’ndeki eski evimize vardığımda Holmes koltuğuna büzülmüş, dizlerini çenesine çekmişti. Dişlerinin arasında o kapkara pipo."
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 1200,
+              "direction": "İçeri girer girmez arkadaşına seslen. Cevap gelmeyince son soruda merakını artır.",
+              "text": "İyi akşamlar, Holmes. Notunu aldım. Ne oldu?"
             },
             {
               "character": "Watson",
               "perspective": "narration",
               "before": "none",
-              "pause_ms": 530,
-              "direction": "Muzipçe yakın, sonra eski dostunu gözünde canlandırıp yavaşla.",
-              "text": "Piposu ağzında, dizlerini çenesine çekmişti. Pencerenin önünde kemanı, dirseğinin dibinde tütün kesesi duruyordu. Bir kere bile başını kaldırmadı. Şapkam elimde öylece kaldım. Eskiden bu evde benim de bir odam vardı. O gece kendi koltuğuma oturmaya bile çekindim."
+              "pause_ms": 390,
+              "direction": "İlk iki cümleyi kısa kes. Yarım saati şaşkın bir sitemle vurgula. Sonunda merakla bekle.",
+              "text": "Cevap yok. Saatime baktım. Bir daha baktığımda tam yarım saat geçmişti. Nihayet başını kaldırdı. Eliyle her zamanki koltuğumu gösterdi."
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 150,
+              "direction": "Az önce fark etmiş gibi içten, rahat bir sevinçle karşıla.",
+              "text": "Evine hoş geldin, sevgili Watson."
             },
             {
               "character": "Watson",
-              "perspective": "inner",
+              "perspective": "scene",
               "before": "none",
-              "pause_ms": 610,
-              "direction": "Kendi kendine, belli belirsiz bir sabırsızlıkla, fısıltıya kaçmadan düşün.",
-              "text": "Meğer bunun içinmiş bütün o acele."
+              "pause_ms": 140,
+              "direction": "Sabrını koru, kırgınlığını nazik bir alaya dönüştür.",
+              "text": "Telaşa lüzum yokmuş demek."
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 140,
+              "direction": "İtirazı ciddiye al, dostunu hemen ikna etmeye çalış.",
+              "text": "Olur mu hiç? Tam vaktinde geldin."
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 580,
+              "direction": "Gülümsemeyi bırak. Yarım saatin üstüne bas.",
+              "text": "Yarım saattir tek kelime etmedin."
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 160,
+              "direction": "Dostuna kendi silahıyla karşılık ver. İkinci cümleyi bir kanıt sunar gibi söyle.",
+              "text": "Sen de etmedin. Yalnız iki defa saatine baktın."
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 140,
+              "direction": "Lafın altında kalma. Cevabı hemen iste.",
+              "text": "Beni bunun için mi çağırdın?"
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 150,
+              "direction": "Şakadan bir anda konuya dön. Son cümleyi samimi bir rica gibi söyle.",
+              "text": "Hayır. Bir fikrim var. Nerede yanıldığımı bulmanı istiyorum."
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "before": "none",
+              "pause_ms": 500,
+              "direction": "Ciddiyetini hiç bozmadan dostunun açığını yakala.",
+              "text": "Bunun için önce fikrini söylemen gerekecek."
             },
             {
               "character": "Watson",
               "perspective": "narration",
               "before": "none",
               "pause_ms": 440,
-              "direction": "Kendinle alay et, son iki kelimeyi özellikle dingin söyle.",
-              "text": "Sonraları anladım. Bir fikri bana anlatırken itiraz etmemi beklerdi. Ben ne kadar geç anlarsam, o da meseleyi o kadar çabuk çözerdi. O akşam ilk sözü söylemesi yarım saat sürdü."
+              "direction": "Dinleyiciye dön. Kendinle biraz eğlen. Son cümlede dostuna duyduğun hayranlığı belli et.",
+              "text": "İşte bizim ortaklığımız. Ben onun aklının biley taşıydım. Bazen tek bir itirazım yeterdi. Beni haksız çıkarmaya uğraşırken kendi yanılgısını buluverirdi."
             },
             {
               "character": "Holmes",
               "perspective": "scene",
               "before": "none",
-              "pause_ms": 230,
-              "direction": "Düşünceden yeni sıyrılmış gibi, yarım bir özürle sıcak karşıla.",
-              "text": "Ah, Watson. İyi ki geldin. Otursana, koltuğun boş."
+              "pause_ms": 300,
+              "direction": "Sanki basit bir muayene sorusu soruyorsun. Sonunda cevabı gerçekten bekle.",
+              "text": "Söyle bakalım, Watson. Hiç görmediğin bir adamın nasıl biri olduğunu öğrenmek istesen, kime sorardın?"
             },
             {
               "character": "Watson",
               "perspective": "scene",
               "before": "none",
-              "pause_ms": 200,
-              "direction": "Tanıdık bir sitemle, cevabını beklemeden üstele.",
-              "text": "Fark ettim. Peki, bu kadar acil olan ne?"
-            },
-            {
-              "character": "Holmes",
-              "perspective": "scene",
-              "before": "none",
-              "pause_ms": 310,
-              "direction": "Bir kelime arar gibi dur, ardından son derece ciddi ol.",
-              "text": "Sana bir şey soracağım. Sence bir köpeği, yalnızca ona bakarak ne kadar iyi tanıyabilirsin?"
-            },
-            {
-              "character": "Watson",
-              "perspective": "scene",
-              "before": "none",
-              "pause_ms": 330,
-              "direction": "Şaşırıp kısa bir itirazla karşılık ver.",
-              "text": "Hangi köpeği?"
+              "pause_ms": 150,
+              "direction": "Cevabın kolaylığına şaşır. Biraz temkinli bitir.",
+              "text": "Onu en iyi tanıyana, elbette."
             },
             {
               "character": "Holmes",
               "perspective": "scene",
               "before": "none",
               "pause_ms": 1100,
-              "direction": "Alçalarak, cevabın tuhaflığını açıklamadan bırak.",
-              "text": "Sahibini senden benden iyi tanıyan bir köpeği."
+              "direction": "İlk sözde cevabı onayla. Sonra dostuna bir bilmece bırak. Kısa bir bekleyişten sonra son kelimeyi berrak ve sakin sor.",
+              "text": "Güzel. Peki, ya o evde adamı en iyi tanıyan... köpeğiyse?"
             }
           ]
         }

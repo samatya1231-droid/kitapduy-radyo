@@ -22,6 +22,38 @@ def drama(names, delivery):
 
 
 class SeriesTests(unittest.TestCase):
+    def test_cast_by_role_and_not_position(self):
+        def typed(names, kinds):
+            script = drama(names, "Sakin konuş.")
+            for role, kind in zip(script["cast"].values(), kinds):
+                role["voice_type"] = kind
+            return pilot_gemini._prepare_performances(script)
+
+        first, roster = bind_cast(typed(["Holmes", "Watson"], ["male", "male"]), None, "model")
+        self.assertEqual(first["recording"]["voices"], {"A": "Orus", "B": "Charon", "N": "Schedar"})
+        second, roster = bind_cast(typed(["Watson", "Holmes"], ["male", "male"]), roster, "model")
+        self.assertEqual(second["recording"]["voices"]["B"], "Orus")
+        third, _ = bind_cast(typed(["Bennett", "Edith"], ["male", "female"]), roster, "model")
+        self.assertEqual(third["recording"]["voices"]["A"], "Fenrir")
+        self.assertEqual(third["recording"]["voices"]["B"], "Kore")
+        with self.assertRaisesRegex(ValueError, "çelişiyor"):
+            bind_cast(typed(["Holmes"], ["female"]), roster, "model")
+        with self.assertRaisesRegex(ValueError, "ses türü"):
+            typed(["Holmes"], ["Orus"])
+
+    def test_known_roles_get_priority_and_never_spill_into_wrong_pool(self):
+        from radio_cast import VOICE_POOLS
+        script = drama(["Yolcu", "Edith"], "Sakin konuş.")
+        script["cast"]["B"]["voice_type"] = "female"
+        script = pilot_gemini._prepare_performances(script)
+        play, _ = bind_cast(script, None, "model")
+        self.assertEqual(play["recording"]["voices"]["B"], "Kore")
+        full = {"model": "model", "narrator": "Schedar", "actors": [
+            {"name": f"Rol {i}", "voice": voice, "delivery": "Kısa konuş."}
+            for i, voice in enumerate(VOICE_POOLS["female"])]}
+        with self.assertRaisesRegex(ValueError, "ayrı bir ses kalmadı"):
+            bind_cast(script, full, "model")
+
     def test_separate_runners_files_role_order_model_and_newcomer(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

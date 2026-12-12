@@ -1,23 +1,8 @@
 {
-  "adaptation": "6765bd02ddcd7798cb93db97c6ddac90ad6cdb092d394b339dac36e7dcec8155",
+  "adaptation": "ed7c3384a92ff08a31406f4536cb8cfd508739d2ec61bff377a378f52c322820",
   "actors": {
     "Watson": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru.",
-    "Holmes": "Düşünceli, sakin ve kendinden emin konuş. Aksanın hafif kalsın."
+    "Holmes": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş."
   },
-  "episodes": {
-    "1": [
-      "İlk cümleye doğrudan gir. Yirmi yılı tart. İki satırdan sonra bir an dur. Sonra o akşama dön.",
-      "Tarihi açık söyle. Mektubun ikinci cümlesinde dostunun kuru mizahını duyur.",
-      "Söylentilere itiraz eder gibi başla. İzin çıktığında kısa dur. Baker Caddesi'ne dönerken anlatı canlansın.",
-      "İçeri girip dostuna doğal tonda seslen. Son soruda cevabını bekle.",
-      "Dostunun dalgınlığına hafifçe gülümse. Eski odanı anınca ritmin yavaşlasın.",
-      "O kadar acele ettiğine kendi kendine gül. Kısa bir sitem duyulsun.",
-      "Kendinle hafifçe eğlen. Yarım saati vurgulamadan hemen önce bir an dur.",
-      "Düşünceden sıyrıl. Watson'ı yeni fark etmiş gibi içtenlikle karşıla.",
-      "Dostuna hafifçe sitem et. Merakına yenilip soruyu hemen sor.",
-      "Önce dostunun dikkatini topla. Sonra gündelik bir meseleyi sorar gibi ciddileş.",
-      "Şaşkınlığını kısa bir soruyla belli et. İlk hecedeki ö sesini net söyle.",
-      "Bir ipucunu sonunda açıklamaya karar vermiş gibi, tane tane ve kararlı bitir."
-    ]
-  }
+  "episodes": {}
 }

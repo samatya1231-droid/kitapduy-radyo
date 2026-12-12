@@ -158,6 +158,8 @@ def request_json(model, guide, source, schema):
     if not isinstance(result, dict):
         raise RuntimeError("Groq senaryo yanıtı bir JSON nesnesi olmalı.")
     cast = result.get("cast")
-    if isinstance(cast, dict) and cast.get("B") is None:
-        cast.pop("B", None)
+    if isinstance(cast, dict):
+        for slot in ("B", "C"):
+            if cast.get(slot) is None:
+                cast.pop(slot, None)
     return result
