@@ -98,7 +98,10 @@ def prepare(store, action, options, today, run_id):
     if queue["status"] != "active":
         emit("Etkin seri yok. Ses isteği gönderilmedi.")
         return
-    if queue.get("last_day") == today:
+    # Only a deliberate resume may retry an interrupted job today. Never open
+    # the next episode early or re-submit a request rejected for quota.
+    retry_failed = action == "Sürdür" and queue.get("result") == "kontrol gerekli"
+    if queue.get("last_day") == today and not retry_failed:
         if action == "Sürdür":
             update(store, queue, version)
         emit("Bugünkü deneme yapıldı. Sıradaki deneme yarın.")

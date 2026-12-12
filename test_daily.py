@@ -61,6 +61,23 @@ class DailyTest(unittest.TestCase):
         self.assertIsNone(self.prepare("schedule", 4))
         self.assertEqual(self.store.load()[0]["status"], "done")
 
+    def test_only_manual_resume_of_failed_episode_can_retry_today(self):
+        first = self.prepare("Başlat")
+        daily.finish(self.store, first, "error", False, False)
+        self.assertIsNone(self.prepare("schedule"))
+        retry = self.prepare("Sürdür")
+        self.assertEqual((retry["episode"], retry["session"]), (1, first["session"]))
+        daily.finish(self.store, retry, "quota", False, True)
+        self.prepare("Duraklat")
+        self.assertIsNone(self.prepare("Sürdür"))
+        self.assertIsNone(self.prepare("schedule"))
+        tomorrow = self.prepare("schedule", 2)
+        self.assertTrue(tomorrow["checkpoint"])
+        daily.finish(self.store, tomorrow, "ready", True, False)
+        self.prepare("Duraklat", 2)
+        self.assertIsNone(self.prepare("Sürdür", 2))
+        self.assertEqual(self.prepare("schedule", 3)["episode"], 2)
+
     def test_missing_upload_or_checkpoint_never_resynthesizes_approved_work(self):
         job = self.prepare("Başlat")
         daily.finish(self.store, job, "ready", False, True)

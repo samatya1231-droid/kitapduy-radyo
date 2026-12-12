@@ -53,6 +53,38 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(a["messages"][-1], b["messages"][-1])
         self.assertIn('"type":"object"', b["messages"][0]["content"])
 
+    def test_generic_bad_request_falls_back_once_without_disclosing_details(self):
+        rejected = Mock(status=400)
+        rejected.read.return_value = b'{"error":{"type":"invalid_request_error","message":"private"}}'
+        rejected.getheader.side_effect = {"x-ratelimit-reset-tokens": "1m30s"}.get
+        self.conn.return_value.getresponse.return_value = rejected
+        with self.assertRaisesRegex(RuntimeError, "HTTP 400, invalid_request_error") as exc:
+            writer.request_json(*self.args)
+        self.assertNotIn("private", str(exc.exception))
+        self.sleep.assert_called_once_with(90)
+        a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
+        self.assertEqual(a["messages"][1], b["messages"][1])
+        self.assertEqual(a["model"], b["model"])
+        self.assertNotIn("response_format", b)
+        self.assertNotIn("reasoning_effort", b)
+
+    def test_access_error_is_not_retried_and_unsupported_effort_keeps_schema(self):
+        blocked = Mock(status=400)
+        blocked.read.return_value = b'{"error":{"message":"Organization restricted"}}'
+        self.conn.return_value.getresponse.return_value = blocked
+        with self.assertRaisesRegex(RuntimeError, "access_restricted"):
+            writer.request_json(*self.args)
+        self.sleep.assert_not_called()
+        unsupported = Mock(status=400)
+        unsupported.read.return_value = b'{"error":{"message":"reasoning_effort is unsupported"}}'
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        self.conn.return_value.getresponse.side_effect = [unsupported, ok]
+        self.assertEqual(writer.request_json(*self.args), {})
+        request = json.loads(self.conn.return_value.request.call_args.kwargs["body"])
+        self.assertIn("response_format", request)
+        self.assertNotIn("reasoning_effort", request)
+
     def test_large_request_lowers_budget_without_changing_story(self):
         success = Mock(status=200)
         success.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'

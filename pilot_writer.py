@@ -45,6 +45,30 @@ def _strict_schema(schema):
     return {"type": kind, "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
+def _request_issue(raw):
+    """Only return fixed labels. Provider messages can echo the source or credentials."""
+    try:
+        error = json.loads(raw)["error"]
+    except (ValueError, KeyError, TypeError):
+        return "unknown"
+    if not isinstance(error, dict):
+        return "unknown"
+    code = error.get("code")
+    message = str(error.get("message", "")).lower()
+    if code in ("model_not_found", "model_decommissioned", "invalid_api_key", "organization_restricted"):
+        return code
+    if any(s in message for s in ("denied", "not allowed", "restricted", "decommission", "not permitted",
+                                  "api key", "safety", "policy", "blocked", "unauthorized", "not have access")):
+        return "access_restricted"
+    if "reasoning_effort" in message:
+        return "reasoning_effort"
+    if code == "json_validate_failed" or any(s in message for s in ("schema", "response_format", "json mode")):
+        return "json_validate_failed"
+    if not code or code == "invalid_request_error":
+        return "invalid_request_error"
+    return "unknown"
+
+
 def request_json(model, guide, source, schema):
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if not key or not key.isascii() or not key.isprintable():
@@ -90,16 +114,16 @@ def request_json(model, guide, source, schema):
             elif res.status in (408, 429, 498, 500, 502, 503, 504):
                 reason = f"HTTP {res.status}"
             else:
-                reason = f"HTTP {res.status}"
-                try:
-                    code = json.loads(res.read(256_000)).get("error", {}).get("code")
-                except (ValueError, AttributeError):
-                    code = None
-                if code in ("json_validate_failed", "invalid_request_error", "model_not_found", "model_decommissioned"):
-                    reason += f", {code}"
-                if (res.status == 400 and code == "json_validate_failed" and "response_format" in payload
-                        and attempt < len(waits)):
+                code = _request_issue(res.read(256_000))
+                reason = f"HTTP {res.status}, {code}"
+                retry_400 = res.status == 400 and attempt < len(waits)
+                if retry_400 and code == "reasoning_effort" and "reasoning_effort" in payload:
+                    del payload["reasoning_effort"]
+                elif (retry_400 and code in ("json_validate_failed", "invalid_request_error")
+                      and "response_format" in payload):
                     del payload["response_format"]
+                    if code == "invalid_request_error":
+                        payload.pop("reasoning_effort", None)
                     payload["messages"][0]["content"] = (guide + "\nYalnız bu şemaya uyan JSON döndür.\n"
                         + json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
                     print("Groq şemalı yanıtı tamamlayamadı. Aynı modelin normal metin yanıtı "
