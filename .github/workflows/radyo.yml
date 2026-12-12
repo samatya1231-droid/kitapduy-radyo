@@ -50,6 +50,10 @@ on:
         description: Seri adı (ayrı dosyalardaki bölümlerde aynı adı gir, tek dosyada boş bırak)
         type: string
         required: false
+      anlatan:
+        description: Hikâyeyi anlatan karakter (isteğe bağlı, örneğin Watson)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -63,6 +67,7 @@ jobs:
       PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
       PILOT_AUTO_SPLIT: ${{ inputs.otomatik_bol && 'true' || 'false' }}
       SERIES: ${{ inputs.seri }}
+      PILOT_NARRATOR: ${{ inputs.anlatan }}
     timeout-minutes: ${{ (inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
     steps:
       - uses: actions/checkout@v4
@@ -195,7 +200,7 @@ jobs:
           path: output/senaryo.json
           retention-days: 7
       - name: Başarısız çalıştırmayı sürdürebilmek için ara kayıtları sakla
-        if: failure() && inputs.islem == 'Pilot üret' && hashFiles('pilot-state/*.json') != ''
+        if: (failure() || cancelled()) && inputs.islem == 'Pilot üret' && hashFiles('pilot-state/*.json') != ''
         uses: actions/cache/save@v4
         with:
           path: pilot-state
