@@ -83,16 +83,60 @@ _PERSPECTIVES = {
     "inner": "İçinden düşün, alçak ve net söyle.",
     "scene": "Karşındaki kişiye anlık tepki ver.",
 }
-TAKE_POLICY = "scene-v2"
+TAKE_POLICY = "scene-v3"
 
 
-def _performance_note(line, previous):
+def apply_studio_notes(script, source, episode):
+    """Apply direction once to a new recording. Keep the locked script and roster intact."""
+    if not script.get("adaptation"):
+        return
+    path = ROOT / source.with_suffix(".yorum.json").name
+    if not path.is_file():
+        return
+    notes = json.loads(path.read_text(encoding="utf-8-sig"))
+    if notes.get("adaptation") != script["adaptation"]:
+        raise ValueError("Oyunculuk notları güncel uyarlamayla eşleşmiyor.")
+    parts = notes["episodes"].get(str(episode))
+    lines = [line for scene in script["scenes"] for line in scene["lines"]]
+    if parts is not None and len(parts) != len(lines):
+        raise ValueError("Oyunculuk notları replik sırasıyla eşleşmiyor.")
+    for index, line in enumerate(lines):
+        slot = line["speaker"]
+        if slot == "N":
+            continue
+        baseline = script["cast"][slot]["delivery"].strip().rstrip(".") + ". "
+        if not line["direction"].startswith(baseline):
+            raise ValueError("Oyuncu temel söyleyişi bulunamadı.")
+        delivery = notes["actors"].get(line["character"], baseline.strip())
+        intention = parts[index] if parts is not None else line["direction"][len(baseline):]
+        if not (isinstance(delivery, str) and 0 < len(delivery.strip()) <= 65
+                and isinstance(intention, str) and 0 < len(intention.strip()) <= 175):
+            raise ValueError("Oyunculuk notu boş veya fazla uzun.")
+        line["direction"] = delivery.strip() + " " + intention.strip()
+    script["performance"] = {k: v for k, v in notes["actors"].items()
+                             if any(line["character"] == k for line in lines)}
+
+
+def _performance_note(line, previous, *, projected=False):
     """Give a playable response cue without putting any dialogue in the style field."""
     mode = "narration" if line["speaker"] == "N" else line.get("perspective", "scene")
     prior = (previous or {}).get("perspective", "scene")
     if previous and previous["speaker"] == "N":
         prior = "narration"
-    if mode == "narration":
+    if projected and mode == "narration":
+        # Keep a fully voiced delivery even when an old script asks for secrecy.
+        action = "Ses rengini koru. Olayı dinleyiciye normal konuşma gücünde, dolgun ve açık anlat."
+        clauses = re.split(r"(?<=[.!?])\s+", line["direction"])
+        quiet = r"fısıld|fısılt|sesini kıs|sesini alçalt|alçak ses|sır ver|sır paylaş|kulağına|nefesli ses"
+        for part in clauses:
+            if not re.search(quiet, part, re.I) and len(action) + len(part) < 250:
+                action += " " + part
+        if len(action) <= 193:
+            action += " Vurguyu sözcükte kur. Cümle sonlarını net bitir."
+        return action
+    if projected and mode == "inner":
+        action = "Kendine cevap verir gibi düşün. Sesin net ve dolu kalsın."
+    elif mode == "narration":
         action = ("Az önceki anı tek bir dinleyiciyle paylaş." if previous and prior != mode
                   else "Tek bir dinleyiciye anını anlat. Cümleleri birbirine bağla.")
     elif mode == "inner":
@@ -120,14 +164,14 @@ def _performance_note(line, previous):
     return direction
 
 
-def directed_lines(lines, *, responsive=False):
+def directed_lines(lines, *, responsive=False, projected=False):
     """Keep the actor's baseline while changing addressee and distance."""
     result = []
     for source in lines:
         line = dict(source)
         mode = line.get("perspective")
         if responsive:
-            line["direction"] = _performance_note(line, result[-1] if result else None)
+            line["direction"] = _performance_note(line, result[-1] if result else None, projected=projected)
         elif mode in _PERSPECTIVES and line["speaker"] != "N":
             note = _PERSPECTIVES[mode] + " " + line["direction"]
             line["direction"] = note if len(note) <= 250 else note[:249].rsplit(" ", 1)[0] + "."
@@ -145,11 +189,12 @@ def recording_scenes(script, model):
     max_turns = (4 if format_id == "dialogue-v2" else 2) if grouped else 1
     # Never re-index the recordings of a previously approved production.
     policy = script.get("take_policy")
-    modern = policy in ("scene-v1", TAKE_POLICY)
+    modern = policy in ("scene-v1", "scene-v2", TAKE_POLICY)
     gap_limit = 400 if modern else 250
     scenes = []
     for scene in script["scenes"]:
-        lines = directed_lines(scene["lines"], responsive=policy == TAKE_POLICY) if modern else scene["lines"]
+        lines = (directed_lines(scene["lines"], responsive=policy != "scene-v1", projected=policy == TAKE_POLICY)
+                 if modern else scene["lines"])
         takes = []
         i = 0
         while i < len(lines):
@@ -355,6 +400,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             snapshot = store.load()
         pending = script.pop("series_cast_pending", False)
         script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
+        if pending and script.get("take_policy") == TAKE_POLICY:
+            apply_studio_notes(script, source, episode)
     if not preview:
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
     voices = VOICES

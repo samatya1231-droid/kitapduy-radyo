@@ -22,6 +22,8 @@ class PreparedTest(unittest.TestCase):
         self.story = "sherlocl1.bölüm.txt"
         self.adaptation = self.root / Path(self.story).with_suffix(".radio.json")
         shutil.copyfile(pilot.ROOT / self.adaptation.name, self.adaptation)
+        notes = Path(self.story).with_suffix(".yorum.json")
+        shutil.copyfile(pilot.ROOT / notes, self.root / notes)
         for directory in ("stories", "kadrolar"):
             shutil.copytree(pilot.ROOT / directory, self.root / directory)
         self.enterContext(patch.dict(os.environ, {"PILOT_CAST_TOKEN": "", "PILOT_CAST_BRANCH": "",
@@ -35,6 +37,26 @@ class PreparedTest(unittest.TestCase):
 
     def start(self):
         return daily.prepare(self.store, "Başlat", self.opts, "2026-12-12", "333")
+
+    def test_new_recording_projects_narration_and_keeps_character_and_dialogue(self):
+        job = self.start()
+        script = daily.prepared_episode(job)
+        script["take_policy"] = pilot.TAKE_POLICY
+        prior = [line["text"] for scene in script["scenes"] for line in scene["lines"]]
+        pilot.apply_studio_notes(script, Path(self.story), 1)
+        scenes = pilot.recording_scenes(script, pilot.DEFAULT_TTS_MODEL)
+        turns = [line for scene in scenes for take in scene["lines"] for line in take.get("turns", [take])]
+        self.assertEqual(prior, [line["text"] for line in turns])
+        self.assertEqual({l["speaker"] for l in turns if l["character"] == "Watson"}, {"B"})
+        for line in turns:
+            self.assertLessEqual(len(line["direction"]), 250)
+            self.assertNotRegex(line["direction"], r"alçak ses|sır ver|sesini kıs|fısılt")
+            if line["perspective"] == "narration":
+                self.assertIn("normal konuşma gücünde", line["direction"])
+                self.assertIn("Olgun, tok", line["direction"])
+        script["adaptation"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "eşleşmiyor"):
+            pilot.apply_studio_notes(script, Path(self.story), 1)
 
     def test_isolated_retake_preserves_release_and_never_opens_next_episode(self):
         def request(action, run_id):

@@ -125,7 +125,7 @@ class DailyTest(unittest.TestCase):
             self.assertIn("dinleyiciye", solo.call_args_list[0].args[1])
             self.assertIn("karşındaki", pair.call_args.args[0][0]["direction"])
             self.assertIn("karşılık ver", pair.call_args.args[0][1]["direction"])
-            self.assertIn("kendine", solo.call_args_list[1].args[1])
+            self.assertIn("kendine", solo.call_args_list[1].args[1].lower())
             script = json.loads((daily.OUTPUT / "senaryo.json").read_text(encoding="utf8"))
             self.assertEqual(script["narrated_by"], "Watson")
             self.assertEqual(script["episode"]["ending"], "Devamı var")

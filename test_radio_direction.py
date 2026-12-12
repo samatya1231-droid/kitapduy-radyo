@@ -7,6 +7,20 @@ import pilot
 
 
 class DirectionTests(unittest.TestCase):
+    def test_narration_ignores_whisper_cues_but_dialogue_and_cached_takes_keep_them(self):
+        line = dict(speaker="A", perspective="narration", text="Bir sır vereceğim.",
+                    direction="Alçak sesle fısılda. Son sözcüğü vurgula.", before="none", pause_ms=230)
+        script = dict(take_policy="scene-v2", scenes=[dict(lines=[line])])
+        def delivered():
+            return pilot.recording_scenes(script, gemini.DEFAULT_TTS_MODEL)[0]["lines"][0]
+        self.assertIn("fısılda", delivered()["direction"])
+        script["take_policy"] = pilot.TAKE_POLICY
+        self.assertNotIn("fısılda", delivered()["direction"])
+        self.assertIn("Son sözcüğü vurgula.", delivered()["direction"])
+        self.assertEqual(delivered()["text"], line["text"])
+        line["perspective"] = "scene"
+        self.assertIn("fısılda", delivered()["direction"])
+
     def test_performance_carries_intent_across_perspectives_and_answers(self):
         lines = [dict(speaker=actor, perspective=mode, text=text,
                       direction="Dingin. Kararsızlığını hissettir.", pause_ms=160, before="none")

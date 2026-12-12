@@ -432,7 +432,10 @@ verdiği tepki için scene, yalnız kendi duyduğu düşünce için inner kullan
 geçişte karakter aynı kalsın. İç düşünceye başka biri yanıt veremez. Kimin neyi gördüğünü
 ve kimin soru sorduğunu kaynakla karşılaştır. Yalnız kaynakta geçen ortamlara efekt seç.
 Anlatıcı ile sahne içindeki karakterlerin tonunu muhatap ve niyet belirlesin. Aynı oyuncu anlatıdan
-konuşmaya geçtiğinde yaşını, aksanını ve ses rengini korur. Dinleyiciye baş başa bir anı aktarır.
+konuşmaya geçtiğinde yaşını, aksanını ve ses rengini korur. Anlatıcı dinleyiciye yaşadığı
+bir olayı açık, dolgun ve doğal konuşma sesiyle aktarır. Anlatımda sesini kısma veya fısıltı
+yönergesi verme. Gerilimi kısa bir durakla, cümlenin ritmiyle ve seçili kelime vurgusuyla kur.
+Anlatıcının temel söyleyişini kısık ya da soluklu bir ses üzerine kurma. Sözcük sonları net duyulsun.
 Sahneye döndüğünde karşısındaki kişiye tepki verir. Sesinin ritmi olayın havasına göre şekil alır.
 Sahne içinde her cevabı önceki sözün etkisiyle başlat. Oyuncuya somut bir amaç ver. Örneğin bir
 sırrı saklarken söze rahat girip son kelimeyi tartabilir. Her cümleyi aynı heyecanla bitirme.

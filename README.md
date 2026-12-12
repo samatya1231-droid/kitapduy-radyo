@@ -74,6 +74,12 @@ Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı
 
 Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok dört replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
+## Anlatım ve oyunculuk notları
+
+Yeni kayıtlarda anlatıcı normal konuşma gücünü korur. Gerilimi duraklama, tempo ve sözcük vurgusuyla aktarır. Öykünün gerektirdiği bir fısıltı, sahnedeki karakterin konuşmasında kullanılabilir.
+
+Hazır senaryoda isteğe bağlı `*.yorum.json` dosyası kullanabilirsin. Örnek olarak [Sherlock oyunculuk notlarına](sherlocl1.bölüm.yorum.json) bak. `adaptation` değeri kayıtlı uyarlamayla eşleşmelidir. `actors` bölümünde oyuncu adlarına temel söyleyişler, `episodes` bölümünde ise her bölüm için replik sırasına göre kısa yönergeler yer alır. Kayıt başladığında notlar sabitlenir. Senaryodaki sözcükler, karakter sesleri ve önceki kayıtlar korunur.
+
 ## Son bölümü tek başına yeniden kaydetme
 
 Hazır senaryolu günlük seride önce **Duraklat**, ardından **Son bölümü yeniden kaydet** seç. Bu işlem son tamamlanan bölümün metnini ve kadrosunu koruyarak yeni sesler üretir. Bölüm numarası, asıl kayıt ve sıradaki bölüm değişmez. Yeni sürüm kendi çalıştırmasının **Artifacts** bölümüne kaydedilir.
