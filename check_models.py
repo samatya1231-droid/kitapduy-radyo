@@ -4,7 +4,7 @@ import json
 import os
 from urllib.parse import quote
 
-from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, compatible_models
+from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, compatible_models, configured_keys
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 
 
@@ -38,27 +38,19 @@ def main():
     text = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     writer = os.environ.get("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
     tts = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
-    primary = os.environ.get("GEMINI_API_KEY", "").strip()
-    secondary = os.environ.get("GEMINI_API_KEY_2", "").strip()
-    tertiary = os.environ.get("GEMINI_API_KEY_3", "").strip()
+    keys = configured_keys()
     groq = os.environ.get("GROQ_API_KEY", "").strip()
     openrouter = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    if not (primary or secondary or tertiary):
+    if not keys:
         raise SystemExit("Gemini anahtarı tanımlı değil.")
     if not groq:
         raise SystemExit("Senaryo için GROQ_API_KEY tanımlı değil.")
     ok = True
-    speech_key = primary or secondary or tertiary
-    text_key = secondary or primary or tertiary
-    for model in compatible_models(tts):
-        ok = check_google("Gemini ses", speech_key, model) and ok
-    for model in compatible_models(text, transcription=True):
-        ok = check_google("Gemini döküm", text_key, model) and ok
-    if tertiary and tertiary not in (speech_key, text_key):
-        for model in compatible_models(tts):
-            ok = check_google("Gemini 3. anahtar ses", tertiary, model) and ok
-        for model in compatible_models(text, transcription=True):
-            ok = check_google("Gemini 3. anahtar döküm", tertiary, model) and ok
+    for slot, key in keys:
+        for kind, models in (("ses", compatible_models(tts)),
+                             ("döküm", compatible_models(text, transcription=True))):
+            access = [check_google(f"Gemini #{slot} {kind}", key, name) for name in models]
+            ok = any(access) and ok
     catalog = metadata("Groq model listesi", "api.groq.com", "/openai/v1/models",
                        {"Authorization": "Bearer " + groq})
     active = {item.get("id") for item in catalog.get("data", []) if isinstance(item, dict) and item.get("active", True)}

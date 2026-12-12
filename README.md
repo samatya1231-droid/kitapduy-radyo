@@ -25,7 +25,7 @@ Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele al�
 
 ## İlk pilot
 
-1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`) seslendirme ve döküm için kullanılır. İsteğe bağlı `OPENROUTER_API_KEY` tanımlıysa **Bağlantı testi** bu anahtarı da doğrular. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
+1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEY_4`) seslendirme ve döküm için kullanılır. İsteğe bağlı `OPENROUTER_API_KEY` tanımlıysa **Bağlantı testi** bu anahtarı da doğrular. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 
@@ -74,11 +74,13 @@ Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyi
 
 ## Ses ve tekrar deneme
 
-Gemini 3.8 Flash TTS kota sınırı bildirirse aynı replik, aynı karakter sesleri ve oyunculuk yönergeleriyle Gemini 3.8 Flash-Lite TTS'e gönderilir. Üretim, başarılı olan modelle devam eder. İki model de kısa süreli sınırdaysa sistem ilk uygun zamanı bekleyerek en fazla iki kez yeniden dener. Günlük kotası biten model o çalıştırmada tekrar denenmez. İki model de kullanılamıyorsa onaylanmış kayıtlar sonraki çalıştırmada kullanılabilir.
+Seslendirmede sistem ilk anahtarda sırasıyla Gemini 3.8 Flash TTS, 3.8 Flash-Lite TTS, 3.1 Flash TTS Preview ve 2.5 Flash Preview TTS modellerini dener. Kota hatası alan bir modelden sonra aynı anahtarda sıradaki uygun modele, seçenekler tükenince bir sonraki anahtara geçer. Boş veya aynı değeri taşıyan anahtarlar tekrarlanmaz. 2.5 Pro Preview TTS ücretli olduğundan otomatik yedeklere dahil değildir.
 
-Bir sonraki çalıştırma serinin kayıtlı ana modeliyle başlar. Flash-Lite ana model olarak seçilmişse yedeği Flash olur. Model geçişi sırasında oyuncunun sesi ve temel söyleyişi korunur, tonlamada küçük farklılıklar olabilir. Gerçekten kullanılan modeli Actions günlüğündeki **Ses modeli** satırında görebilirsin.
+Kısa süreli sınırda tüm seçenekler bekliyorsa en erken uygun zamanda en fazla iki kez yeniden denenir. Günlük kotası biten anahtar ve model çifti o çalıştırmada tekrar denenmez. Tüm seçenekler kota nedeniyle tükenirse günlük seri onaylı kayıtları saklayıp ertesi gün devam eder. Önceki gün kota bekleyen seri **Sürdür** ile de başlatılabilir. Aynı Google projesinin anahtarları kota paylaşır.
 
-Groq döküm isteğini reddederse aynı ses Gemini ile doğrulanır. Gemini dökümünde kota dolduğunda veya servis geçici olarak yanıt veremediğinde 3.8 Flash ile 3.5 Flash-Lite arasında geçiş yapılır. Bu geçiş oyuncuların ses modelinden bağımsızdır. Döküm hizmetlerine ulaşılamazsa bekleyen ses saklanır. Sonraki çalıştırmada aynı kayıt yeniden denetlenir ve ancak kontrolden geçince mikse girer.
+Üretim son başarılı anahtar ve modelle sürer. Bir sonraki çalıştırma serinin kayıtlı ana modeliyle başlar. Karakterin ses adı ve oyunculuk yönergesi korunur. Model değişirse tonlamada küçük farklar olabilir. Actions günlüğünde **Ses modeli** satırı, denenen modeli ve anahtar sırasını gösterir. Anahtarın kendisi kaydedilmez.
+
+Groq döküm isteğini reddederse aynı ses Gemini ile doğrulanır. Gemini dökümünde önce ikinci anahtar, ardından birinci, üçüncü ve dördüncü anahtar kullanılır. Kota dolduğunda her anahtarda 3.8 Flash ve 3.5 Flash-Lite modelleri değerlendirilir. Döküm seçimi oyuncuların ses modelinden bağımsızdır. Döküm hizmetlerine ulaşılamazsa bekleyen ses saklanır. Sonraki çalıştırmada aynı kayıt yeniden denetlenir ve ancak kontrolden geçince mikse girer.
 
 Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses modeli senaryoyla birlikte kaydedilir. Böylece oyuna başka bir gün devam ettiğinde aynı oyuncu ayarları kullanılır. İki karakterin art arda gelen kısa karşılıklı konuşmaları en fazla dört replik ve toplam 450 karakter olacak şekilde tek kayıtta oynanır. Anlatıcı, bir efekt veya belirgin bir susma gerektiğinde yeni kayıt başlar. Eski oyunlar önceki kayıt düzeniyle sürdürülebilir.
 

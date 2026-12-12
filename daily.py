@@ -122,8 +122,9 @@ def prepare(store, action, options, today, run_id):
         emit("Günlük üretim devre dışı.")
         return
     elif action == "Sürdür":
-        if queue["status"] != "paused":
-            raise ValueError("Yalnızca duraklatılmış seri sürdürülebilir.")
+        if queue["status"] != "paused" and not (
+                queue["status"] == "active" and queue.get("result") == "kota bekleniyor"):
+            raise ValueError("Yalnızca duraklatılmış veya kota bekleyen seri sürdürülebilir.")
         queue["status"] = "active"
     elif action != "schedule":
         raise ValueError("Geçersiz günlük işlem.")

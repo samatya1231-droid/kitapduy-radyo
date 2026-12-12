@@ -18,12 +18,14 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
-TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts")
+PREVIEW_TTS = ("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
+TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts", *PREVIEW_TTS)
+PRO_TTS = "gemini-2.5-pro-preview-tts"
 TRANSCRIPT_MODELS = (DEFAULT_TEXT_MODEL, "gemini-3.5-flash-lite")
 VOICES = {"A": "Kore", "B": "Charon", "N": "Schedar"}
 NARRATOR_DELIVERY = "Dinleyiciye dönük dış anlatıcı tonuyla, olayın havasına uyarak."
 
-_KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")
+_KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4")
 _unusable_keys = set()
 # A runner handles one production. Keep its successful model across dialogue and solo takes.
 _model_retry_at = {}
@@ -77,9 +79,48 @@ class _ModelBackoff(RuntimeError):
 
 def compatible_models(primary, *, transcription=False):
     models = TRANSCRIPT_MODELS if transcription else TTS_MODELS
+    # Pro has no free tier. Never select it implicitly on an ordinary failover.
+    if not transcription and primary == PRO_TTS:
+        return (PRO_TTS, *models)
     if primary not in models:
         return (primary,)
     return (primary,) + tuple(model for model in models if model != primary)
+
+
+def configured_keys(*, audio=True):
+    order = (1, 2, 3, 4) if audio else (2, 1, 3, 4)
+    unique = {}
+    for slot in order:
+        key = os.environ.get(_KEY_NAMES[slot - 1], "").strip()
+        if re.fullmatch(r"[!-~]+", key):
+            unique.setdefault(key, slot)
+    return [(slot, key) for key, slot in unique.items()]
+
+
+def _voice_payload(model, payload):
+    """3.8 has per-turn metadata. Preview models use a text script and prebuilt voices."""
+    if model not in (*PREVIEW_TTS, PRO_TTS):
+        return payload
+    config = payload["generationConfig"]
+    speech = config.get("speechConfig")
+    if not speech:
+        return payload
+    parts = payload["contents"][0]["parts"]
+    multi = speech.get("multiSpeakerVoiceConfig")
+    if multi:
+        assignments = [{"speaker": entry["speaker"], "voiceConfig": {
+            "prebuiltVoiceConfig": {"voiceName": entry["voiceConfig"]["voice"]}}}
+            for entry in multi["speakerVoiceConfigs"]]
+        speech = {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": assignments}}
+        lines = [p["speechMetadata"]["speaker"] + ": " + p["text"] for p in parts]
+    else:
+        lines = [p["text"] for p in parts]
+    notes = [f'{n}. {p["speechMetadata"]["style"]}' for n, p in enumerate(parts, 1)]
+    prompt = ("Türkçe radyo oyunu. Yalnız METİN kısmını aynen seslendir. Replik numaralarını, "
+              "oyuncu etiketlerini ve yönetmen notlarını okuma.\nYönetmen notları\n"
+              + "\n".join(notes) + "\nMETİN\n" + "\n".join(lines))
+    return {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {**config, "speechConfig": speech}}
 
 
 def _error_details(error):
@@ -142,6 +183,8 @@ def _request(model, data, key, *, script=False, has_backup=False):
             )):
                 raise _InvalidKey from None
             wait = _provider_delay(retry_header, details)
+            if status == 404 and has_backup:
+                raise _ModelBackoff(f"{model}: HTTP 404. Model bulunamadı.", float("inf")) from None
             if status == 429:
                 ids = [str(v.get("quotaId", "")).lower() for item in details
                        if item.get("@type") == "type.googleapis.com/google.rpc.QuotaFailure"
@@ -187,55 +230,77 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
     if not (audio or transcription) or len(compatible_models(model, transcription=transcription)) == 1:
         return _generate_one(model, payload)
 
-    # A quota belongs to the model/project. Keep the same key, speech settings and exact take.
-    label = "Döküm" if transcription else "Ses"
+    label = "Ses" if audio else "Döküm"
+    slots = configured_keys(audio=audio)
+    if not slots:
+        raise RuntimeError("GitHub Actions için geçerli bir Gemini anahtarı bulunamadı.")
+    models = compatible_models(model, transcription=transcription)
+    routes = [(slot, key, candidate) for slot, key in slots for candidate in models]
+    # Prefer the last successful voice on subsequent lines. No key material in logs/cache.
+    active = _active_models.get(model)
+    if active:
+        routes.sort(key=lambda r: (r[0] != active[0], r[0] == active[0] and r[2] != active[1]))
     for window in range(3):
-        candidates = compatible_models(_active_models.get(model, model), transcription=transcription)
-        for candidate in candidates:
-            if _model_retry_at.get(candidate, 0) > time.monotonic():
+        for slot, key, candidate in routes:
+            pair = (slot, candidate)
+            if key in _unusable_keys or _model_retry_at.get(pair, 0) > time.monotonic():
                 continue
-            print(f"{label} modeli: {candidate}", flush=True)
+            print(f"{label} modeli: {candidate} · anahtar #{slot}", flush=True)
             try:
-                result = _generate_one(candidate, payload, has_backup=True)
-            except _ModelBackoff as error:
-                _model_retry_at[candidate] = time.monotonic() + error.cooldown
-                if error.quota:
-                    _quota_models.add(candidate)
-                else:
-                    _quota_models.discard(candidate)
-                print(f"{error} Diğer {label.lower()} modeli kontrol ediliyor.", flush=True)
+                request = _voice_payload(candidate, payload) if audio else payload
+                result = _generate_one(candidate, request, has_backup=True, credential=key)
+            except _InvalidKey:
+                _unusable_keys.add(key)
+                print(f"Anahtar #{slot} geçersiz. Diğer anahtar kontrol ediliyor.", flush=True)
                 continue
-            _active_models[model] = candidate
+            except _ModelBackoff as error:
+                until = time.monotonic() + error.cooldown
+                if error.quota:
+                    _model_retry_at[pair] = until
+                    _quota_models.add(pair)
+                else:
+                    # A model outage is not fixed by changing the credential.
+                    for number, _ in slots:
+                        other = (number, candidate)
+                        if other not in _quota_models or _model_retry_at.get(other, 0) <= time.monotonic():
+                            _model_retry_at[other] = until
+                            _quota_models.discard(other)
+                print(f"Anahtar #{slot} · {error} Sıradaki uygun seçenek kontrol ediliyor.", flush=True)
+                continue
+            _active_models[model] = pair
+            _quota_models.discard(pair)
             return result
 
-        earliest = min(_model_retry_at[candidate] for candidate in candidates)
-        pause = max(0, earliest - time.monotonic())
+        pending = [(slot, candidate) for slot, key, candidate in routes if key not in _unusable_keys]
+        if not pending:
+            raise RuntimeError("Yapılandırılan Gemini anahtarlarıyla kimlik doğrulanamadı.")
+        pause = max(0, min(_model_retry_at[p] for p in pending) - time.monotonic())
         if window == 2 or pause > 120:
-            error = QuotaPause if any(c in _quota_models for c in candidates) else RuntimeError
-            raise error(f"İki Gemini {label.lower()} modeli de şu an kullanılamıyor. "
+            error = QuotaPause if any(p in _quota_models for p in pending) else RuntimeError
+            raise error(f"Gemini {label.lower()} seçenekleri şu an kullanılamıyor. "
                         "Onaylı kayıtlarla daha sonra devam edilebilir.")
-        print(f"İki {label.lower()} modeli de beklemede. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
+        print(f"{label} seçenekleri beklemede. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(pause)
 
 
-def _generate_one(model, payload, *, has_backup=False):
+def _generate_one(model, payload, *, has_backup=False, credential=None):
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Geçersiz Gemini model kimliği.")
-    keys = [os.environ.get(name, "").strip() for name in _KEY_NAMES]
-    if "AUDIO" not in payload.get("generationConfig", {}).get("responseModalities", ()):
-        # Prefer the second credential for adaptation and Gemini transcription.
-        keys[0], keys[1] = keys[1], keys[0]
-    if not any(keys):
+    audio = "AUDIO" in payload.get("generationConfig", {}).get("responseModalities", ())
+    keys = [credential] if credential else [key for _, key in configured_keys(audio=audio)]
+    if not keys:
         raise RuntimeError("GitHub Actions secret GEMINI_API_KEY bulunamadı.")
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    for key in dict.fromkeys(keys):
-        if key in _unusable_keys or not re.fullmatch(r"[!-~]+", key):
+    for key in keys:
+        if key in _unusable_keys:
             continue
         try:
             script = payload.get("generationConfig", {}).get("responseMimeType") == "application/json"
             result = _request(model, data, key, script=script, has_backup=has_backup)
             break
         except _InvalidKey:
+            if credential:
+                raise
             _unusable_keys.add(key)
     else:
         raise RuntimeError(f"{model}: Yapılandırılan Gemini anahtarlarıyla kimlik doğrulanamadı.")

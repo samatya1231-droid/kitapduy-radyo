@@ -159,11 +159,20 @@ class DailyTest(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "fake"}), \
                 patch.object(gemini, "_model_retry_at", {}), patch.object(gemini, "_quota_models", set()), \
                 patch.object(gemini, "_active_models", {}), patch.object(gemini, "urlopen") as http:
-            http.side_effect = [failure(429, quota_id="PerDay") for _ in range(2)]
+            http.side_effect = [failure(429, quota_id="PerDay") for _ in gemini.TTS_MODELS]
             with self.assertRaises(QuotaPause):
                 gemini.generate_content(gemini.DEFAULT_TTS_MODEL, payload)
-            self.assertEqual(http.call_count, 2)
+            self.assertEqual(http.call_count, len(gemini.TTS_MODELS))
             http.side_effect = failure(403)
             with self.assertRaisesRegex(RuntimeError, "403") as exc:
                 gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, {})
             self.assertNotIsInstance(exc.exception, QuotaPause)
+
+    def test_active_quota_resume_only_on_a_new_day(self):
+        job = self.prepare("Başlat")
+        daily.finish(self.store, job, "quota", False, True)
+        self.assertIsNone(self.prepare("Sürdür"))
+        resumed = self.prepare("Sürdür", 2)
+        self.assertEqual(resumed["episode"], 1)
+        self.assertTrue(resumed["checkpoint"])
+        self.assertIsNone(self.prepare("schedule", 2))
