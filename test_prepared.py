@@ -36,6 +36,44 @@ class PreparedTest(unittest.TestCase):
     def start(self):
         return daily.prepare(self.store, "Başlat", self.opts, "2026-12-12", "333")
 
+    def test_isolated_retake_preserves_release_and_never_opens_next_episode(self):
+        def request(action, run_id):
+            return daily.prepare(self.store, action, self.opts, "2026-12-13", run_id)
+        first = self.start()
+        daily.finish(self.store, first, "ready", True, False)
+        with self.assertRaises(ValueError):
+            request(daily.RETAKE, "334")
+        request("Duraklat", "335")
+        original = self.store.load()[0]
+        job = request(daily.RETAKE, "336")
+        self.assertEqual((job["episode"], job["session"], job["checkpoint"]), (1, "336", False))
+        self.assertEqual(daily.prepared_episode(job), daily.prepared_episode(first))
+        daily.finish(self.store, job, "quota", False, True)
+        self.assertIsNone(request("schedule", "336"))
+        resumed = request("schedule", "337")
+        self.assertEqual((resumed["session"], resumed["episode"], resumed["checkpoint"]), ("336", 1, True))
+        with self.assertRaises(RuntimeError):
+            daily.finish(self.store, job, "ready", True, False)
+        daily.finish(self.store, resumed, "ready", True, False)
+        self.assertIsNone(daily.prepare(self.store, "schedule", self.opts, "2026-12-14", "338"))
+        saved = self.store.load()[0]
+        self.assertEqual(saved.pop("retake")["artifact_run"], "337")
+        self.assertEqual(saved, original)
+        fresh = request(daily.RETAKE, "339")
+        self.assertEqual((fresh["session"], fresh["checkpoint"]), ("339", False))
+        daily.finish(self.store, fresh, "quota", False, True)
+        request("Duraklat", "340")
+        self.assertIsNone(request("schedule", "341"))
+
+    def test_isolated_retake_requires_the_previously_locked_script(self):
+        first = self.start()
+        daily.finish(self.store, first, "ready", True, False)
+        daily.prepare(self.store, "Duraklat", self.opts, "2026-12-13", "334")
+        self.adaptation.write_text("{}", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "değişti"):
+            daily.prepare(self.store, daily.RETAKE, self.opts, "2026-12-13", "335")
+        self.assertNotIn("retake", self.store.load()[0])
+
     def test_source_and_cast_boundaries_for_all_four_episodes(self):
         first = self.start()
         self.assertEqual(first["count"], 4)

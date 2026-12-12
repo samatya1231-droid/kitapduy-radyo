@@ -74,6 +74,12 @@ Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı
 
 Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok dört replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
+## Son bölümü tek başına yeniden kaydetme
+
+Hazır senaryolu günlük seride önce **Duraklat**, ardından **Son bölümü yeniden kaydet** seç. Bu işlem son tamamlanan bölümün metnini ve kadrosunu koruyarak yeni sesler üretir. Bölüm numarası, asıl kayıt ve sıradaki bölüm değişmez. Yeni sürüm kendi çalıştırmasının **Artifacts** bölümüne kaydedilir.
+
+Kota dolarsa sonraki zamanlanmış deneme yalnızca bu kaydı sürdürür. Bu denemeyi de durdurmak için **Duraklat** seç. Kelime kontrolünde takılan bir kayda aynı işlemle devam edebilirsin. Yeni kayıt tamamlandığında seri duraklatılmış kalır. **Sürdür** sıradaki bölümü etkinleştirir.
+
 ## Ses ve tekrar deneme
 
 Yeni serilerde varsayılan ses modeli Gemini 3.8 Flash TTS. Önceden başlayan seriler kendi kadro dosyalarındaki ses modelini kullanır. Kota hatasında aynı model, aynı ses, aynı oyunculuk notu ve aynı replik sıradaki anahtarla denenir. Dört anahtar desteklenir. Boş veya tekrarlı anahtarlar atlanır. Ses modeli otomatik değişmez. Günlük üretimin tamamlanması birden çok güne yayılabilir.

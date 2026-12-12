@@ -196,6 +196,10 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                             _silence(dialogue, lead)
                             _silence(narrator, lead)
                         source.seek(start)
+                        first_frame = dialogue.tell() // 2
+                        print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
+                              f"{first_frame/SAMPLE_RATE:.3f}–{(first_frame + size//2)/SAMPLE_RATE:.3f} sn",
+                              flush=True)
                         _write_dialogue(source, active, gains.get(role, 1), size)
                         _silence(silent, size // 2)
                     _silence(effects, size // 2 - tail)

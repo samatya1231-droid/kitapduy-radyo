@@ -8,7 +8,7 @@ on:
       islem:
         description: İşlem (aşağıdaki ayarlar yalnız Başlat için)
         type: choice
-        options: [Durumu göster, Başlat, Duraklat, Sürdür, Kapat]
+        options: [Durumu göster, Başlat, Duraklat, Son bölümü yeniden kaydet, Sürdür, Kapat]
         required: true
         default: Durumu göster
       oyku:

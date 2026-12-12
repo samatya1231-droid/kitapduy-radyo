@@ -17,6 +17,7 @@ QUEUE = "radyo-gunluk.json"
 STATE = Path("pilot-state")
 OUTPUT = Path("output")
 JOB = Path(".daily-job.json")
+RETAKE = "Son bölümü yeniden kaydet"
 
 
 def emit(text):
@@ -88,6 +89,34 @@ def update(store, queue, version):
         raise RuntimeError("Günlük seri eşzamanlı değişti. Yeni kayıt korunuyor.")
 
 
+def retake_job(queue):
+    # Only the job sees the retake's cursor. The series stays paused at its
+    # original position and the first release keeps its own artifact and cache.
+    return {**queue, **queue["retake"], "isolated": True}
+
+
+def prepare_retake(store, queue, version, run_id, today):
+    episode = queue.get("last_completed")
+    if queue["status"] != "paused" or not episode or not queue.get("adaptation"):
+        raise ValueError("Önce hazır senaryolu seriyi duraklatın. Son tamamlanan bölüm kullanılacak.")
+    if check_plan(queue["story"], queue["minutes"], queue["split"]) != (queue["count"], queue["plan"]):
+        raise ValueError("Kaynak metin değişti. Tekrar kaydı başlatılmadı.")
+    previous = queue.get("retake", {})
+    if previous.get("episode") != episode or previous.get("result") == "tamamlandı":
+        if previous.get("run_id") == run_id:
+            emit("Bu kayıt zaten tamamlandı.")
+            return
+        previous = dict(session=run_id, episode=episode, checkpoint=False)
+    queue["retake"] = dict(previous, run_id=run_id, last_day=today, result="çalışıyor")
+    job = retake_job(queue)
+    validate(job)
+    if not prepared_episode(job):
+        raise ValueError("Özgün senaryo bulunamadı.")
+    update(store, queue, version)
+    emit(f"Yalnızca {episode}. bölüm yeniden kaydediliyor. Günlük seri duraklatıldı.")
+    return job
+
+
 def prepare(store, action, options, today, run_id):
     queue, version = store.load()
     if action == "Başlat":
@@ -114,10 +143,18 @@ def prepare(store, action, options, today, run_id):
     elif action == "Durumu göster":
         emit(f"Seri durumu **{queue['status']}** · Bölüm {queue['episode']}/{queue['count']} · "
              f"Son sonuç {queue.get('result', 'bekleniyor')}.")
+        if queue.get("retake"):
+            emit(f"Tekrar kaydı · Bölüm {queue['retake']['episode']} · {queue['retake']['result']}")
         return
+    elif action == RETAKE or (action == "schedule" and queue["status"] == "paused"
+                              and queue.get("retake", {}).get("result") == "kota bekleniyor"
+                              and queue["retake"]["run_id"] != run_id):
+        return prepare_retake(store, queue, version, run_id, today)
     elif action in ("Duraklat", "Kapat"):
         if queue["status"] in ("active", "paused"):
             queue["status"] = "paused" if action == "Duraklat" else "closed"
+            if queue.get("retake", {}).get("result") == "kota bekleniyor":
+                queue["retake"]["result"] = "duraklatıldı"
             update(store, queue, version)
         emit("Günlük üretim devre dışı.")
         return
@@ -126,6 +163,8 @@ def prepare(store, action, options, today, run_id):
                 queue["status"] == "active" and queue.get("result") == "kota bekleniyor"):
             raise ValueError("Yalnızca duraklatılmış veya kota bekleyen seri sürdürülebilir.")
         queue["status"] = "active"
+        if queue.get("retake", {}).get("result") == "kota bekleniyor":
+            queue["retake"]["result"] = "duraklatıldı"
     elif action != "schedule":
         raise ValueError("Geçersiz günlük işlem.")
 
@@ -180,6 +219,19 @@ def produce(queue):
 
 def finish(store, job, result, uploaded, checkpoint):
     queue, version = store.load()
+    if job.get("isolated"):
+        if not queue.get("retake") or job != retake_job(queue) or queue["status"] != "paused":
+            raise RuntimeError("Tekrar kaydı değişti. Seri ilerletilmedi.")
+        take = queue["retake"]
+        if result == "ready" and uploaded:
+            take.update(checkpoint=False, result="tamamlandı", artifact_run=job["run_id"])
+            emit("Yeni kayıt hazır. Günlük seri duraklatılmış durumda.")
+        else:
+            take["checkpoint"] = take["checkpoint"] or checkpoint
+            take["result"] = "kota bekleniyor" if result == "quota" else "kontrol gerekli"
+            emit(f"Tekrar kaydı · {take['result']}. Günlük seri duraklatılmış durumda.")
+        update(store, queue, version)
+        return
     if job != queue:
         raise RuntimeError("Seri durumu değişmiş. Bölüm ilerletilmedi.")
     if result == "ready" and uploaded:
@@ -214,8 +266,9 @@ def main(stage):
         queue = prepare(store, env["ACTION"], env, today, env["GITHUB_RUN_ID"])
         if queue:
             JOB.write_text(json.dumps(queue, ensure_ascii=False), encoding="utf-8")
+            scope = "retake" if queue.get("isolated") else "daily"
             output(run="yes", episode=queue["episode"],
-                   prefix=f"radyo-daily-v1-{queue['session']}-{queue['episode']}-")
+                   prefix=f"radyo-{scope}-v1-{queue['session']}-{queue['episode']}-")
     elif stage == "finish":
         saved = env.get("SAVED") == "success"
         checkpoint = any(STATE.glob("*.json"))
