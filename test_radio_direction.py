@@ -3,9 +3,45 @@ import unittest
 from unittest.mock import patch
 
 import pilot_gemini as gemini
+import pilot
 
 
 class DirectionTests(unittest.TestCase):
+    def test_performance_carries_intent_across_perspectives_and_answers(self):
+        lines = [dict(speaker=actor, perspective=mode, text=text,
+                      direction="Dingin. Kararsızlığını hissettir.", pause_ms=160, before="none")
+                 for actor, mode, text in (("B","narration","Dün gece kapıdaydım."),
+                                           ("A","scene","Beni neden bekledin?"),
+                                           ("B","scene","Döneceğini biliyordum."),
+                                           ("B","inner","Öyle mi?"),
+                                           ("B","narration","O zaman anladım."))]
+        made = pilot.directed_lines(lines, responsive=True)
+        self.assertEqual([v["text"] for v in made], [v["text"] for v in lines])
+        for old, new in zip(lines, made):
+            self.assertTrue(new["direction"].startswith(old["direction"]))
+            self.assertIn("Ses rengini koru", new["direction"])
+            self.assertLessEqual(len(new["direction"]), 250)
+        self.assertIn("dinleyiciye", made[0]["direction"])
+        self.assertIn("o ana dön", made[1]["direction"])
+        self.assertIn("Soruyu", made[2]["direction"])
+        self.assertNotIn("bekledin", made[2]["direction"])
+        self.assertIn("kendine", made[3]["direction"])
+        self.assertIn("paylaş", made[4]["direction"])
+        self.assertEqual([v["pause_ms"] for v in made], [320, 160, 320, 320, 160])
+        self.assertTrue(all(v["pause_ms"] == 160 for v in lines))
+        lines[0]["direction"] = "A" * 249
+        self.assertEqual(pilot.directed_lines(lines, responsive=True)[0]["direction"], "A" * 249)
+
+    def test_cached_scene_policy_keeps_old_direction_and_cue_boundaries(self):
+        lines = [dict(text="Burada mısın?", direction="Dingin.", speaker="B", pause_ms=150,
+                      before="none", perspective="scene")]
+        script = dict(take_policy="scene-v1", scenes=[dict(lines=lines)])
+        old = pilot.recording_scenes(script, gemini.DEFAULT_TTS_MODEL)
+        self.assertEqual(old[0]["lines"][0]["direction"], "Karşındaki kişiye anlık tepki ver. Dingin.")
+        script["take_policy"] = pilot.TAKE_POLICY
+        new = pilot.recording_scenes(script, gemini.DEFAULT_TTS_MODEL)
+        self.assertIn("Ses rengini koru", new[0]["lines"][0]["direction"])
+
     def test_one_adaptation_supplies_actor_continuity_to_separate_tts_calls(self):
         cast = {"A": {"name": "Bekçi", "delivery": "Kelimelerin arasını açık bırak."},
                 "B": {"name": "İsimsiz yolcu", "delivery": "Söze süratle gir."}}

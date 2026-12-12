@@ -19,7 +19,6 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
 PREVIEW_TTS = ("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
-TTS_MODELS = (DEFAULT_TTS_MODEL, "gemini-3.8-flash-lite-tts", *PREVIEW_TTS)
 PRO_TTS = "gemini-2.5-pro-preview-tts"
 TRANSCRIPT_MODELS = (DEFAULT_TEXT_MODEL, "gemini-3.5-flash-lite")
 VOICES = {"A": "Kore", "B": "Charon", "N": "Schedar"}
@@ -27,7 +26,7 @@ NARRATOR_DELIVERY = "Dinleyiciye dönük dış anlatıcı tonuyla, olayın havas
 
 _KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4")
 _unusable_keys = set()
-# A runner handles one production. Keep its successful model across dialogue and solo takes.
+# Keep the last working key for this model across dialogue and solo takes.
 _model_retry_at = {}
 _quota_models = set()
 _active_models = {}
@@ -78,13 +77,11 @@ class _ModelBackoff(RuntimeError):
 
 
 def compatible_models(primary, *, transcription=False):
-    models = TRANSCRIPT_MODELS if transcription else TTS_MODELS
-    # Pro has no free tier. Never select it implicitly on an ordinary failover.
-    if not transcription and primary == PRO_TTS:
-        return (PRO_TTS, *models)
-    if primary not in models:
+    # Only transcription may change models. All takes use the series' recorded
+    # voice engine, even when the credential changes or a dialogue is split.
+    if not transcription or primary not in TRANSCRIPT_MODELS:
         return (primary,)
-    return (primary,) + tuple(model for model in models if model != primary)
+    return (primary,) + tuple(name for name in TRANSCRIPT_MODELS if name != primary)
 
 
 def configured_keys(*, audio=True):
@@ -227,14 +224,14 @@ def _request(model, data, key, *, script=False, has_backup=False):
 
 def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
     audio = "AUDIO" in payload.get("generationConfig", {}).get("responseModalities", ())
-    if not (audio or transcription) or len(compatible_models(model, transcription=transcription)) == 1:
+    if not (audio or transcription):
         return _generate_one(model, payload)
 
     label = "Ses" if audio else "Döküm"
     slots = configured_keys(audio=audio)
     if not slots:
         raise RuntimeError("GitHub Actions için geçerli bir Gemini anahtarı bulunamadı.")
-    models = compatible_models(model, transcription=transcription)
+    models = compatible_models(model, transcription=transcription and not audio)
     routes = [(slot, key, candidate) for slot, key in slots for candidate in models]
     # Prefer the last successful voice on subsequent lines. No key material in logs/cache.
     # A failed second opinion may use the first recognizer temporarily. Return
@@ -280,7 +277,8 @@ def generate_content(model: str, payload: dict, *, transcription=False) -> dict:
         pause = max(0, min(_model_retry_at[p] for p in pending) - time.monotonic())
         if window == 2 or pause > 120:
             error = QuotaPause if any(p in _quota_models for p in pending) else RuntimeError
-            raise error(f"Gemini {label.lower()} seçenekleri şu an kullanılamıyor. "
+            reason = f"Sabit ses modeli {model}" if audio else "Gemini döküm hizmeti"
+            raise error(f"{reason} şu an kullanılamıyor. "
                         "Onaylı kayıtlarla daha sonra devam edilebilir.")
         print(f"{label} seçenekleri beklemede. {pause:.1f} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(pause)
@@ -433,18 +431,24 @@ Her replikte perspective seç. Dinleyiciye aktarılan anı için narration, o an
 verdiği tepki için scene, yalnız kendi duyduğu düşünce için inner kullan. Anlatıdan sahneye
 geçişte karakter aynı kalsın. İç düşünceye başka biri yanıt veremez. Kimin neyi gördüğünü
 ve kimin soru sorduğunu kaynakla karşılaştır. Yalnız kaynakta geçen ortamlara efekt seç.
-Anlatıcı ile sahne içindeki karakterlerin tonunu birbirinden belirgin biçimde ayır: Anlatıcı
-dinleyiciye dışarıdan seslenen bir hikâye anlatıcısı tavrıyla konuşur ama tekdüze okumaz; yağmurda
-dingin ve alçak, telaşta sıkı ve gergin, hüzünde yumuşak ve ağır olacak biçimde ses tonu ve temposu
-olayın havasına göre şekil alır. Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi
-anlatı ekleri söylemez; ortamı veya geçişi kurup sözü sahneye bırakır. Anlatıcıdan karaktere geçerken
+Anlatıcı ile sahne içindeki karakterlerin tonunu muhatap ve niyet belirlesin. Aynı oyuncu anlatıdan
+konuşmaya geçtiğinde yaşını, aksanını ve ses rengini korur. Dinleyiciye baş başa bir anı aktarır.
+Sahneye döndüğünde karşısındaki kişiye tepki verir. Sesinin ritmi olayın havasına göre şekil alır.
+Sahne içinde her cevabı önceki sözün etkisiyle başlat. Oyuncuya somut bir amaç ver. Örneğin bir
+sırrı saklarken söze rahat girip son kelimeyi tartabilir. Her cümleyi aynı heyecanla bitirme.
+Bir soru veya itirafın karşı tarafta bıraktığı etkiyi kısa, anlamlı bir duraklamayla duyur.
+Kısa bir itirazda beklemeyi kısalt. Uzun duraklamayı bir karar veya fark ediş anına sakla.
+Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi anlatı ekleri söylemez.
+Ortamı veya geçişi kurup sözü sahneye bırakır. Anlatıcıdan karaktere geçerken
 pause_ms değerini genellikle 300–550 arasında tut ki dinleyici geçişi duysun.
 scene kipinde karakterler doğrudan sahnedeki kişiye konuşur. Olayın duygusuna göre tepki verirler.
 Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız insan sesinin duyulur oyunculuk
 yönergesi olsun (ton, tempo, nefes, yakınlık, gerilim, yumuşama, vurgu) ve ikinci tekil emir kipiyle
 yazılsın ("okur", "söyler", "vurgular", "yumuşar", "banka oturur", "ufka bakar" gibi üçüncü tekil
 fiiller ve görsel sahne tasviri yazma). Yağmur, rüzgâr, zil, motor gibi ses efekti ekleme veya
-efektli ton talimatı da yazma (efektler yalnız ambience ve before alanındadır). Tınıyı, yaşı, aksanı
+efektli ton talimatı da yazma (efektler yalnız ambience ve before alanındadır). Aynı yerde kalan
+sahnelerde ambience değerini koru. Yalnız gerçekten duyulacak bir hareket için before seç.
+Hareketi sesinden anlayabiliyorsak anlatıcıya tekrar söyletme. Tınıyı, yaşı, aksanı
 veya ses perdesini her replikte yeniden tarif etme.
 Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
 koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Ayrımı karakterin ne istediğinden ve nasıl

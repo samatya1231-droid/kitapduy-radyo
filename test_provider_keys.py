@@ -48,7 +48,7 @@ class GeminiKeysTest(unittest.TestCase):
     def models_used(self):
         return [call.args[0].full_url.split("/models/")[1].split(":")[0] for call in self.http.call_args_list]
 
-    def test_daily_quota_replays_the_same_dialogue_and_keeps_the_new_model_for_solo(self):
+    def test_daily_quota_replays_identical_dialogue_and_keeps_model_for_solo(self):
         pcm = bytes(64)
         part = {"inlineData": {"mimeType": "audio/l16", "data": base64.b64encode(pcm).decode()}}
         response = json.dumps({"candidates": [{"finishReason": "STOP", "content": {"parts": [part]}}]}).encode()
@@ -61,45 +61,43 @@ class GeminiKeysTest(unittest.TestCase):
         first, second, solo = [call.args[0] for call in self.http.call_args_list]
         self.assertEqual(first.data, second.data)
         self.assertIn(b"Kore", solo.data)
-        self.assertEqual(self.models_used(), ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
-                                             "gemini-3.8-flash-lite-tts"])
-        self.assertEqual(self.keys_used(), ["first-test-key"] * 3)
+        self.assertEqual(self.models_used(), [gemini.DEFAULT_TTS_MODEL] * 3)
+        self.assertEqual(self.keys_used(), ["first-test-key", "backup-test-key", "backup-test-key"])
         self.sleep.assert_not_called()
 
     def test_all_daily_quotas_stop_and_do_not_retry_or_affect_transcription(self):
         payload = {"generationConfig": {"responseModalities": ["AUDIO"]}}
-        expected = list(gemini.TTS_MODELS) * 2
+        expected = [gemini.DEFAULT_TTS_MODEL] * 2
         self.http.side_effect = [failure(429, quota_id="RequestsPerDay") for _ in expected] + [success()]
         for _ in range(2):
             with self.assertRaises(gemini.QuotaPause):
                 gemini.generate_content(gemini.DEFAULT_TTS_MODEL, payload)
         gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, {})
         self.assertEqual(self.models_used(), [*expected, gemini.DEFAULT_TEXT_MODEL])
-        self.assertEqual(self.keys_used()[:-1], ["first-test-key"] * 4 + ["backup-test-key"] * 4)
+        self.assertEqual(self.keys_used()[:-1], ["first-test-key", "backup-test-key"])
         self.sleep.assert_not_called()
 
-    def test_short_limits_switch_immediately_then_wait_for_first_available_model(self):
-        flash, lite = gemini.TTS_MODELS[:2]
-        self.enterContext(patch.object(gemini, "TTS_MODELS", (flash, lite)))
-        self.enterContext(patch.dict(gemini.os.environ, {"GEMINI_API_KEY_3": ""}))
+    def test_short_limits_wait_for_first_available_key_on_recorded_model(self):
+        lite = "gemini-3.8-flash-lite-tts"
         self.http.side_effect = [failure(429, retry="32", quota_id="RequestsPerMinute"),
                                  failure(429, delay="5.5s", quota_id="RequestsPerMinute"), success()]
         with patch.object(gemini.time, "monotonic", return_value=10) as clock:
             self.sleep.side_effect = lambda seconds: setattr(clock, "return_value", clock.return_value + seconds)
             gemini.generate_content(lite, {"generationConfig": {"responseModalities": ["AUDIO"]}})
-        self.assertEqual(self.models_used(), [lite, flash, flash])
+        self.assertEqual(self.models_used(), [lite] * 3)
+        self.assertEqual(self.keys_used(), ["first-test-key", "backup-test-key", "backup-test-key"])
         self.sleep.assert_called_once_with(5.5)
 
     def test_four_key_order_and_voice_continuity_after_the_last_switch(self):
         env = dict(zip(gemini._KEY_NAMES, ("first", "second", "third", "fourth")))
         with patch.dict(gemini.os.environ, env, clear=True):
-            self.http.side_effect = [failure(429, quota_id="RequestsPerDay") for _ in range(12)] + [
+            self.http.side_effect = [failure(429, quota_id="RequestsPerDay") for _ in range(3)] + [
                 success(), success()]
             with patch.object(gemini, "_pcm", return_value=b"bytes"):
                 for _ in range(2):
                     gemini.speak("Notunu aldım.", "Sakin söyle.", "Charon")
-            self.assertEqual(self.keys_used(), ["first"]*4 + ["second"]*4 + ["third"]*4 + ["fourth"]*2)
-            self.assertEqual(self.models_used(), list(gemini.TTS_MODELS)*3 + [gemini.DEFAULT_TTS_MODEL]*2)
+            self.assertEqual(self.keys_used(), ["first", "second", "third", "fourth", "fourth"])
+            self.assertEqual(self.models_used(), [gemini.DEFAULT_TTS_MODEL]*5)
             self.assertNotIn(gemini.PRO_TTS, self.models_used())
             for call in self.http.call_args_list:
                 body = call.args[0].data.decode()
@@ -107,13 +105,25 @@ class GeminiKeysTest(unittest.TestCase):
                 self.assertIn("Charon", body)
                 self.assertIn("Sakin söyle.", body)
 
+    def test_exhaustion_pauses_instead_of_recasting_actor_on_another_model(self):
+        env = dict(zip(gemini._KEY_NAMES, ("first", "second", "third", "fourth")))
+        with patch.dict(gemini.os.environ, env, clear=True):
+            self.http.side_effect = [failure(429, quota_id="RequestsPerDay") for _ in range(4)]
+            for _ in range(2):
+                with self.assertRaisesRegex(gemini.QuotaPause, "Sabit ses modeli"):
+                    gemini.speak("Bugün yağmur var.", "Sakin.", "Charon")
+        self.assertEqual(self.keys_used(), list(env.values()))
+        self.assertEqual(self.models_used(), [gemini.DEFAULT_TTS_MODEL] * 4)
+        self.assertEqual(len({c.args[0].data for c in self.http.call_args_list}), 1)
+        self.sleep.assert_not_called()
+
     def test_legacy_dialogue_uses_two_real_speaker_voices(self):
-        self.http.side_effect = [failure(429, quota_id="RequestsPerDay"), failure(429, quota_id="RequestsPerDay"),
-                                 failure(404), success()]
+        self.http.side_effect = [failure(429, quota_id="RequestsPerDay"), success()]
         turns = [{"speaker": "B", "text": "Geldin mi?", "direction": "Yavaş sor."},
                  {"speaker": "A", "text": "Evet.", "direction": "Sakin yanıtla."}]
         with patch.object(gemini, "_pcm"):
-            gemini.speak_dialogue(turns, gemini.VOICES)
+            gemini.speak_dialogue(turns, gemini.VOICES, gemini.PREVIEW_TTS[1])
+        self.assertEqual(self.models_used(), [gemini.PREVIEW_TTS[1]] * 2)
         req = json.loads(self.http.call_args.args[0].data)
         self.assertNotIn("speechMetadata", str(req))
         self.assertIn("B: Geldin mi?\nA: Evet.", req["contents"][0]["parts"][0]["text"])
@@ -306,7 +316,7 @@ class CheckModelsTest(unittest.TestCase):
             check_models.main()
         gemini_keys = [header["x-goog-api-key"] for _, host, _, header in calls
                        if host == "generativelanguage.googleapis.com"]
-        self.assertEqual(gemini_keys, ["AQ.only-key"] * (len(gemini.TTS_MODELS) + len(gemini.TRANSCRIPT_MODELS)))
+        self.assertEqual(gemini_keys, ["AQ.only-key"] * (1 + len(gemini.TRANSCRIPT_MODELS)))
         self.assertFalse(any(host == "openrouter.ai" for _, host, _, _ in calls))
 
     def test_invalid_third_gemini_or_openrouter_key_fails_check(self):

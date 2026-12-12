@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pilot import ROOT, recording_scenes
+from pilot import ROOT, TAKE_POLICY, recording_scenes
 from pilot_gemini import DEFAULT_TEXT_MODEL, _prepare_performances, speak_dialogue
 from pilot_mix import render
 from pilot_qa import verify
@@ -28,6 +28,7 @@ def rehearse(output):
     cast = {"B": actors["Kemal"], "A": actors["Derya"]}
     voices = {slot: actor["voice"] for slot, actor in cast.items()}
     script = _prepare_performances({"cast": cast, "scenes": [{"ambience": "harbor", "lines": lines}]})
+    script["take_policy"] = TAKE_POLICY
     model = roster["model"]
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     scenes = recording_scenes(script, model)

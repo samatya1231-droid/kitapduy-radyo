@@ -122,9 +122,10 @@ class DailyTest(unittest.TestCase):
             self.assertEqual(solo.call_count, 2)
             self.assertEqual(pair.call_count, 2)
             self.assertEqual(solo.call_args_list[0].args[2], pair.call_args.args[1]["B"])
-            self.assertIn("Dinleyiciye", solo.call_args_list[0].args[1])
-            self.assertIn("Karşındaki", pair.call_args.args[0][1]["direction"])
-            self.assertIn("İçinden", solo.call_args_list[1].args[1])
+            self.assertIn("dinleyiciye", solo.call_args_list[0].args[1])
+            self.assertIn("karşındaki", pair.call_args.args[0][0]["direction"])
+            self.assertIn("karşılık ver", pair.call_args.args[0][1]["direction"])
+            self.assertIn("kendine", solo.call_args_list[1].args[1])
             script = json.loads((daily.OUTPUT / "senaryo.json").read_text(encoding="utf8"))
             self.assertEqual(script["narrated_by"], "Watson")
             self.assertEqual(script["episode"]["ending"], "Devamı var")
@@ -159,10 +160,10 @@ class DailyTest(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "fake"}), \
                 patch.object(gemini, "_model_retry_at", {}), patch.object(gemini, "_quota_models", set()), \
                 patch.object(gemini, "_active_models", {}), patch.object(gemini, "urlopen") as http:
-            http.side_effect = [failure(429, quota_id="PerDay") for _ in gemini.TTS_MODELS]
+            http.side_effect = [failure(429, quota_id="PerDay")]
             with self.assertRaises(QuotaPause):
                 gemini.generate_content(gemini.DEFAULT_TTS_MODEL, payload)
-            self.assertEqual(http.call_count, len(gemini.TTS_MODELS))
+            self.assertEqual(http.call_count, 1)
             http.side_effect = failure(403)
             with self.assertRaisesRegex(RuntimeError, "403") as exc:
                 gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, {})

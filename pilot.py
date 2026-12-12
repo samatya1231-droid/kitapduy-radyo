@@ -83,15 +83,52 @@ _PERSPECTIVES = {
     "inner": "İçinden düşün, alçak ve net söyle.",
     "scene": "Karşındaki kişiye anlık tepki ver.",
 }
+TAKE_POLICY = "scene-v2"
 
 
-def directed_lines(lines):
+def _performance_note(line, previous):
+    """Give a playable response cue without putting any dialogue in the style field."""
+    mode = "narration" if line["speaker"] == "N" else line.get("perspective", "scene")
+    prior = (previous or {}).get("perspective", "scene")
+    if previous and previous["speaker"] == "N":
+        prior = "narration"
+    if mode == "narration":
+        action = ("Az önceki anı tek bir dinleyiciyle paylaş." if previous and prior != mode
+                  else "Tek bir dinleyiciye anını anlat. Cümleleri birbirine bağla.")
+    elif mode == "inner":
+        action = "Düşünceyi kendine saklar gibi hafif ve net söyle."
+    elif previous and prior != "scene":
+        action = "Anıdan o ana dön. Şimdi karşındaki kişiye seslen."
+    elif previous and previous["speaker"] != line["speaker"]:
+        last = previous["text"].rstrip().rstrip('”»"')
+        if last.endswith("?"):
+            action = "Soruyu az önce duydun. Cevabı o anda buluyormuş gibi konuş."
+        elif last.endswith(("…", "...")):
+            action = "Karşındakinin yarım bıraktığı düşünceye karşılık ver."
+        else:
+            action = "Son duyduğun sözün etkisiyle karşılık ver."
+    elif previous:
+        action = "Önceki düşüncenin ritmini koruyarak devam et."
+    else:
+        action = "Karşındaki kişiye doğal bir konuşma tonuyla seslen."
+    # The stored delivery and the scene-specific intention must stay intact.
+    direction = line["direction"]
+    for note in (f"Ses rengini koru. {action} Yalnız temiz, yankısız konuşma.",
+                 action, "Ses rengini koru."):
+        if len(direction) + len(note) < 250:
+            return direction + " " + note
+    return direction
+
+
+def directed_lines(lines, *, responsive=False):
     """Keep the actor's baseline while changing addressee and distance."""
     result = []
     for source in lines:
         line = dict(source)
         mode = line.get("perspective")
-        if mode in _PERSPECTIVES and line["speaker"] != "N":
+        if responsive:
+            line["direction"] = _performance_note(line, result[-1] if result else None)
+        elif mode in _PERSPECTIVES and line["speaker"] != "N":
             note = _PERSPECTIVES[mode] + " " + line["direction"]
             line["direction"] = note if len(note) <= 250 else note[:249].rsplit(" ", 1)[0] + "."
         if result:
@@ -107,11 +144,12 @@ def recording_scenes(script, model):
     grouped = format_id in ("dialogue-v1", "dialogue-v2") and model.startswith("gemini-3.8-")
     max_turns = (4 if format_id == "dialogue-v2" else 2) if grouped else 1
     # Never re-index the recordings of a previously approved production.
-    modern = script.get("take_policy") == "scene-v1"
+    policy = script.get("take_policy")
+    modern = policy in ("scene-v1", TAKE_POLICY)
     gap_limit = 400 if modern else 250
     scenes = []
     for scene in script["scenes"]:
-        lines = directed_lines(scene["lines"]) if modern else scene["lines"]
+        lines = directed_lines(scene["lines"], responsive=policy == TAKE_POLICY) if modern else scene["lines"]
         takes = []
         i = 0
         while i < len(lines):
@@ -306,7 +344,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["episode"] = {"number": episode, "target_minutes": minutes,
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
-            script["take_policy"] = "scene-v1"
+            script["take_policy"] = TAKE_POLICY
             if narrator:
                 script["narrated_by"] = narrator
             script["series_cast"] = store.file

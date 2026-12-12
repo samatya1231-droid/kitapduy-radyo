@@ -42,7 +42,10 @@ class SeriesTests(unittest.TestCase):
                     pilot.run(filename + ".txt", 2, False, root / f"state-{i}", out, series="mektup" if i else "")
                 if i:
                     self.assertIn("Ayşe", writer.call_args.args[1])
-                heard.append([(c.args[1], c.args[2], c.args[3]) for c in tts.call_args_list])
+                # The character keeps their delivery, voice and model across
+                # episodes even as the preceding question changes their intent.
+                heard.append([(c.args[1].partition(" Ses rengini koru.")[0], c.args[2], c.args[3])
+                              for c in tts.call_args_list])
                 if i == 1:
                     data = json.loads((out / "senaryo.json").read_text(encoding="utf-8"))
                     self.assertEqual(data["scenes"][0]["lines"][1]["character"], "Ayşe")
@@ -121,7 +124,8 @@ class SeriesTests(unittest.TestCase):
             self.assertEqual(model, "gemini-3.8-flash-tts")
             self.assertEqual([(line["character"], voices[line["speaker"]]) for line in turns[:2]],
                              [("Cem", "Charon"), ("Ayşe", "Kore")])
-            self.assertTrue(all(line["direction"] == "Sakin. Kapıya bak." for line in turns))
+            self.assertTrue(all(line["direction"].startswith("Sakin. Kapıya bak.") for line in turns))
+            self.assertNotEqual(turns[0]["direction"], turns[1]["direction"])
 
     def test_github_storage_create_read_update_and_permission_failure(self):
         roster = {"model": "test", "narrator": "Aoede", "actors": []}

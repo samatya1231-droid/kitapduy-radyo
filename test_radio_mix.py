@@ -9,7 +9,7 @@ from array import array
 import tempfile
 import unittest
 
-from pilot_mix import SAMPLE_RATE, _ambience, _cast_gains, render
+from pilot_mix import SAMPLE_RATE, _room_track, _read_cue, _cast_gains, render
 
 
 def tone(path, level, seconds=2):
@@ -23,7 +23,7 @@ def tone(path, level, seconds=2):
 class MixTest(unittest.TestCase):
     def test_harbor_has_swell_and_exact_scene_length(self):
         with tempfile.TemporaryFile("w+b") as bed:
-            _ambience(shutil.which("ffmpeg"), bed, "harbor", 10 * SAMPLE_RATE, 3)
+            _room_track(shutil.which("ffmpeg"), bed, [("harbor", 10 * SAMPLE_RATE)])
             self.assertEqual(bed.tell(), 10 * SAMPLE_RATE * 2)
             bed.seek(0)
             samples = array("h", bed.read())
@@ -31,6 +31,32 @@ class MixTest(unittest.TestCase):
                 samples.byteswap()
             powers = [sum(x*x for x in samples[i*SAMPLE_RATE:(i+1)*SAMPLE_RATE]) for i in range(1, 9)]
             self.assertGreater(10 * math.log10(max(powers)/min(powers)), 4)
+
+    def test_same_room_is_continuous_and_location_change_keeps_exact_time(self):
+        def track(locations):
+            with tempfile.TemporaryFile("w+b") as bed:
+                _room_track(shutil.which("ffmpeg"), bed, locations)
+                self.assertEqual(bed.tell(), sum(n for _, n in locations)*2)
+                bed.seek(0)
+                return bed.read()
+        n = 8 * SAMPLE_RATE + 911
+        self.assertEqual(track([("room", n), ("room", n)]), track([("room", 2*n)]))
+        mixed = track([("room", n), ("station", n), ("none", n), ("rain", 4*n)])
+        self.assertTrue(any(mixed[2*n-800:2*n+800]))
+        self.assertFalse(any(mixed[5*n-800:5*n+800]))
+        with self.assertRaises(ValueError):
+            track([("../test", n)])
+
+    def test_edited_foley_has_headroom_and_room_for_speech(self):
+        from pilot_mix import CUE_TAIL
+        for name, tail in CUE_TAIL.items():
+            values = array("h", _read_cue(name))
+            if sys.byteorder != "little":
+                values.byteswap()
+            self.assertGreater(len(values), tail*SAMPLE_RATE)
+            self.assertGreater(max(map(abs, values)), 2200)
+            self.assertLess(max(map(abs, values)), 7400)
+            self.assertLess(abs(values[-1]), 5)
 
     def test_role_gain_reduces_mismatch_without_flattening_quiet_line(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -89,7 +115,7 @@ class MixTest(unittest.TestCase):
             self.assertLess(duck_db, -2)
             self.assertGreater(duck_db, -12)
 
-    def test_narrator_and_character_have_distinct_acoustic_perspective(self):
+    def test_actor_remains_recognizable_while_switching_perspective(self):
         def dual_tone(path, seconds=2):
             values = array("h", (
                 round(32767 * 0.14 * (
@@ -105,8 +131,8 @@ class MixTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             scenes = [{"ambience": "none", "lines": [
-                {"speaker": "N", "before": "none", "pause_ms": 500},
-                {"speaker": "A", "before": "none", "pause_ms": 200},
+                {"speaker": "B", "perspective": "narration", "before": "none", "pause_ms": 500},
+                {"speaker": "B", "perspective": "scene", "before": "none", "pause_ms": 200},
             ]}]
             dual_tone(d / "01-01.pcm", seconds=2)
             dual_tone(d / "01-02.pcm", seconds=2)
@@ -127,8 +153,10 @@ class MixTest(unittest.TestCase):
             # Narrator plays ~0.25s..2.25s, character plays ~2.75s..4.75s.
             narr_ratio = band_power(190, 0.7, 1.8) / band_power(2800, 0.7, 1.8)
             char_ratio = band_power(190, 3.2, 4.3) / band_power(2800, 3.2, 4.3)
-            # Narrator should be measurably warmer (higher 190 Hz / 2800 Hz ratio) than character.
-            self.assertGreater(10 * math.log10(narr_ratio / char_ratio), 2.5)
+            # Direct address is slightly warmer, with no dramatic jump in timbre.
+            warmth = 10 * math.log10(narr_ratio / char_ratio)
+            self.assertGreater(warmth, 0.3)
+            self.assertLess(warmth, 1.5)
 
     def test_single_stem_scenes_and_shared_ab_take_render_cleanly(self):
         for label, lines in (

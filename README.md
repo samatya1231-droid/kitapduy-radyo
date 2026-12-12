@@ -68,17 +68,19 @@ Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. B�
 
 **Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, model ve denetim ayarları önceki üretimle eşleşmeli. Başlangıçtan itibaren art arda onaylı replikler yeni miksle birleştirilir. Önizleme ilk eksik replikte veya yaklaşık 90 saniyelik konuşmadan sonra replik sonunda biter. Ortam, efektler ve duraklamalar süreye eklenir. **Artifacts** içindeki `onizleme.mp3` dinleme kopyasıdır. Bu işlem Gemini veya Groq isteği göndermez.
 
-Yeni senaryolarda oyuncuların temel söyleyişi ve her replikte karşısındakinden beklediği tepki tarif edilir. Anlatıcı dinleyiciye dönük ayrı bir dış anlatıcı sesiyle (varsayılan `Schedar`) ve olayın havasına göre şekillenen bir tonla devreye girer; mikste de anlatıcıya yakın ve sıcak bir stüdyo tınısı, sahne içi karakterlere ise mekân hissi verilir. İskele ve kıyı sahnelerinde dalga sesli bir ortam da seçilebilir. Ses miksinde her oyuncu için ortak bir seviye düzeltmesi uygulanır, böylece fısıltı ve normal konuşma arasındaki fark korunur. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülerek yaklaşık −16 LUFS hedefiyle hazırlanır.
+Yeni bölümlerde karakterin temel söyleyişi sabit kalır. Oyuncu, son sözü kimin söylediğine ve yarım kalan bir düşünceye ya da bir soruya karşılık verip vermediğine göre kısa bir yönlendirme alır. Replik metni değişmez. Seslendirme için verilen yönergeler konuşma metninden ayrı tutulur.
+
+Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı, konuşanın dinleyiciye mi yoksa sahnedeki kişiye mi seslendiğini hissettirir. Diyaloğa yapay yankı eklenmez. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülür ve yaklaşık −16 LUFS hedeflenir.
 
 Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok dört replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
 ## Ses ve tekrar deneme
 
-Seslendirmede sistem ilk anahtarda sırasıyla Gemini 3.8 Flash TTS, 3.8 Flash-Lite TTS, 3.1 Flash TTS Preview ve 2.5 Flash Preview TTS modellerini dener. Kota hatası alan bir modelden sonra aynı anahtarda sıradaki uygun modele, seçenekler tükenince bir sonraki anahtara geçer. Boş veya aynı değeri taşıyan anahtarlar tekrarlanmaz. 2.5 Pro Preview TTS ücretli olduğundan otomatik yedeklere dahil değildir.
+Yeni serilerde varsayılan ses modeli Gemini 3.8 Flash TTS. Önceden başlayan seriler kendi kadro dosyalarındaki ses modelini kullanır. Kota hatasında aynı model, aynı ses, aynı oyunculuk notu ve aynı replik sıradaki anahtarla denenir. Dört anahtar desteklenir. Boş veya tekrarlı anahtarlar atlanır. Ses modeli otomatik değişmez. Günlük üretimin tamamlanması birden çok güne yayılabilir.
 
 Kısa süreli sınırda tüm seçenekler bekliyorsa en erken uygun zamanda en fazla iki kez yeniden denenir. Günlük kotası biten anahtar ve model çifti o çalıştırmada tekrar denenmez. Tüm seçenekler kota nedeniyle tükenirse günlük seri onaylı kayıtları saklayıp ertesi gün devam eder. Önceki gün kota bekleyen seri **Sürdür** ile de başlatılabilir. Aynı Google projesinin anahtarları kota paylaşır.
 
-Üretim son başarılı anahtar ve modelle sürer. Bir sonraki çalıştırma serinin kayıtlı ana modeliyle başlar. Karakterin ses adı ve oyunculuk yönergesi korunur. Model değişirse tonlamada küçük farklar olabilir. Actions günlüğünde **Ses modeli** satırı, denenen modeli ve anahtar sırasını gösterir. Anahtarın kendisi kaydedilmez.
+Sonraki replikte öncelik çalışan anahtardadır. Actions günlüğündeki **Ses modeli** satırında modelin adı ve anahtarın sıra numarası görünür. Anahtarın kendisi kaydedilmez. Sabit model ve karakter sesi, ayrı kayıtlarda tını farklılıkları olasılığını azaltır. Eski kayıtlar yeniden seslendirilmez.
 
 Groq döküm isteğini reddederse aynı ses Gemini ile doğrulanır. Gemini dökümünde önce ikinci anahtar, ardından birinci, üçüncü ve dördüncü anahtar kullanılır. Kota dolduğunda her anahtarda 3.8 Flash ve 3.5 Flash-Lite modelleri değerlendirilir. Döküm seçimi oyuncuların ses modelinden bağımsızdır. Döküm hizmetlerine ulaşılamazsa bekleyen ses saklanır. Sonraki çalıştırmada aynı kayıt yeniden denetlenir ve ancak kontrolden geçince mikse girer.
 
@@ -88,7 +90,9 @@ Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses model
 
 Groq dökümü replikle uyuşmazsa aynı ses bir kez de Gemini ile kontrol edilir. Gemini yanıt veremezse ikinci kontrolü Groq Whisper Turbo yapar. Dökümlerden birinin metni doğrulaması gerekir. Ortak kayıt kontrolden geçmezse oyuncular ayrı ayrı seslendirilir. Ayrı kayıtta her replik için en fazla iki deneme yapılır. İkinci denemede oyuncudan sözcükleri daha net söylemesi istenir. Onaylanan replikler saklanır. Oyunculuk provasında kelime kontrolünden onay alamayan kaydı dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
 
-İki oyuncunun ve anlatıcının sesleri oyun boyunca sabittir. Zil, kapı tıklaması, ayak sesi, kâğıt hışırtısı ve ortam sesleri çalıştırıcıda sentezlenir. Efektler gerçek replik sürelerine göre senaryodaki konuma yerleştirilir. Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneğinde her repliğin sesi Türkçe döküm için Groq Whisper’a gönderilir ve döküm senaryoyla karşılaştırılır. Groq anahtarı yoksa veya Groq kotası dolmuşsa dökümü Gemini yapar. Sözcük uyuşmazlığında o replik bir kez yeniden üretilir. Döküm, kullanılan sağlayıcının kotasından harcar.
+[Ses kayıtları ve kaynakları](audio/README.md) depoda yer alır. Kâğıt hışırtısı, ahşap zeminde adımlar, zil ve kapı vuruşları gerçek kayıtlardan hazırlanmıştır. Aynı mekânda ortam sesi, sahneler arasında kesintisiz sürer. Ortam değişiminde 1,6 saniyeye kadar yumuşak geçiş uygulanır. Efektler repliklerin gerçek sürelerine göre konumlandırılır.
+
+Her denetim kaydın boş, bozuk veya aşırı kısa olup olmadığına bakar. **Kelime** seçeneğinde ses dökümü senaryoyla karşılaştırılır. Hazır Sherlock uyarlaması bu işlem için Gemini kullanır. Diğer oyunlarda önce Groq Whisper denenir. Kelime farkı doğrulanırsa ilgili replik yeniden kaydedilir. Döküm isteği kullanılan hizmetin kotasından harcar.
 
 **Bağlantı testi** seçeneği teknik testleri çalıştırır, ardından Google ve Groq’tan ilgili modellerin bilgilerini ister. Anahtarları kontrol ederken öykü veya ses göndermez.
 
