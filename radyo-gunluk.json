@@ -20,9 +20,10 @@
   "retake": {
     "session": "49033008835",
     "episode": 1,
-    "checkpoint": true,
+    "checkpoint": false,
     "run_id": "49085083582",
     "last_day": "2026-12-13",
-    "result": "çalışıyor"
+    "result": "tamamlandı",
+    "artifact_run": "49085083582"
   }
 }
