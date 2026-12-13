@@ -86,6 +86,8 @@ Hazır senaryoda isteğe bağlı `*.yorum.json` dosyası kullanabilirsin. Örnek
 
 Hazır senaryolu günlük seride önce **Duraklat**, ardından **Son bölümü yeniden kaydet** seç. Bu işlem son tamamlanan bölümün metnini ve kadrosunu koruyarak yeni sesler üretir. Bölüm numarası, asıl kayıt ve sıradaki bölüm değişmez. Yeni sürüm kendi çalıştırmasının **Artifacts** bölümüne kaydedilir.
 
+Kota beklerken **Günlük radyo serisi → Ara kaydı dinle** seçeneğiyle baştan itibaren onaylanan repliklerin yaklaşık ilk 90 saniyesini dinleyebilirsin. Duraklatılmış seride varsa son tekrar kaydı kullanılır. Bu işlem yeni ses üretmez, sırayı değiştirmez ve ara kayıtların üzerine yazmaz. **Artifacts** altında `radyo-onizleme` ile başlayan dosyayı indir.
+
 Kota dolarsa sonraki zamanlanmış deneme yalnızca bu kaydı sürdürür. Bu denemeyi de durdurmak için **Duraklat** seç. Kelime kontrolünde takılan bir kayda aynı işlemle devam edebilirsin. Yeni kayıt tamamlandığında seri duraklatılmış kalır. **Sürdür** sıradaki bölümü etkinleştirir.
 
 ## Ses ve tekrar deneme

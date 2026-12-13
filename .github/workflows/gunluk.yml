@@ -8,7 +8,7 @@ on:
       islem:
         description: İşlem (aşağıdaki ayarlar yalnız Başlat için)
         type: choice
-        options: [Durumu göster, Başlat, Duraklat, Son bölümü yeniden kaydet, Sürdür, Kapat]
+        options: [Durumu göster, Ara kaydı dinle, Başlat, Duraklat, Son bölümü yeniden kaydet, Sürdür, Kapat]
         required: true
         default: Durumu göster
       oyku:
@@ -66,19 +66,33 @@ jobs:
           NARRATOR: ${{ inputs.anlatan }}
         run: python3 -B daily.py prepare
       - name: Bölümün son ara kaydını yükle
-        if: steps.plan.outputs.run == 'yes'
+        if: steps.plan.outputs.run == 'yes' || steps.plan.outputs.run == 'preview'
         uses: actions/cache/restore@v4
         with:
           path: pilot-state
           key: ${{ steps.plan.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ steps.plan.outputs.prefix }}
       - name: Ses araçlarını hazırla
-        if: steps.plan.outputs.run == 'yes'
+        if: steps.plan.outputs.run == 'yes' || steps.plan.outputs.run == 'preview'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
+      - name: Onaylı başlangıcı kota kullanmadan dinlemeye hazırla
+        if: steps.plan.outputs.run == 'preview'
+        env:
+          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
+          PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
+        run: python3 -B daily.py preview
+      - name: Yalnızca dinleme kopyasını kaydet
+        if: steps.plan.outputs.run == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: radyo-onizleme-${{ steps.plan.outputs.episode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/onizleme.mp3
+          retention-days: 7
+          if-no-files-found: error
       - name: Yalnızca sıradaki bölümü seslendir ve doğrula
         id: record
         if: steps.plan.outputs.run == 'yes'

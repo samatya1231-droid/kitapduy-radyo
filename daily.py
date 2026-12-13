@@ -18,6 +18,7 @@ STATE = Path("pilot-state")
 OUTPUT = Path("output")
 JOB = Path(".daily-job.json")
 RETAKE = "Son bölümü yeniden kaydet"
+PREVIEW = "Ara kaydı dinle"
 
 
 def emit(text):
@@ -140,6 +141,14 @@ def prepare(store, action, options, today, run_id):
     elif not queue:
         emit("Kayıtlı günlük seri yok. Ses isteği gönderilmedi.")
         return
+    elif action == PREVIEW:
+        job = queue
+        if queue["status"] == "paused" and queue.get("retake", {}).get("checkpoint"):
+            job = retake_job(queue)
+        if job["status"] not in ("active", "paused") or not job["checkpoint"]:
+            raise ValueError("Dinlenebilecek bir ara kayıt bulunamadı.")
+        validate(job)
+        return {**job, "preview": True}
     elif action == "Durumu göster":
         emit(f"Seri durumu **{queue['status']}** · Bölüm {queue['episode']}/{queue['count']} · "
              f"Son sonuç {queue.get('result', 'bekleniyor')}.")
@@ -192,8 +201,20 @@ def prepare(store, action, options, today, run_id):
     return queue
 
 
+def preview(queue):
+    """Read only the contiguous, verified takes. No calls to the writer, TTS or STT."""
+    validate(queue)
+    if not queue.get("preview") or not queue["checkpoint"] or not any(STATE.glob("*.json")):
+        raise ValueError("Önizleme için kayıtlı senaryo gerekli.")
+    return pilot.run(queue["story"], queue["minutes"], True, STATE, OUTPUT, preview=True,
+                     episode=queue["episode"], auto_split=queue["split"], narrator=queue["narrator"],
+                     series=queue["series"], prepared=prepared_episode(queue) if queue.get("adaptation") else None)
+
+
 def produce(queue):
     validate(queue)
+    if queue.get("preview"):
+        raise ValueError("Önizlemede yeni ses üretilemez.")
     restored = any(STATE.glob("*.json"))
     if queue["checkpoint"] and not restored:
         raise RuntimeError("Önceki ara kayıt bulunamadı. Yeniden ücretli ses üretimi başlatılmadı.")
@@ -255,6 +276,9 @@ def finish(store, job, result, uploaded, checkpoint):
 
 def main(stage):
     env = os.environ
+    if stage == "preview":
+        preview(json.loads(JOB.read_text(encoding="utf-8")))
+        return
     if stage == "produce":
         output(result=produce(json.loads(JOB.read_text(encoding="utf-8"))))
         return
@@ -267,7 +291,7 @@ def main(stage):
         if queue:
             JOB.write_text(json.dumps(queue, ensure_ascii=False), encoding="utf-8")
             scope = "retake" if queue.get("isolated") else "daily"
-            output(run="yes", episode=queue["episode"],
+            output(run="preview" if queue.get("preview") else "yes", episode=queue["episode"],
                    prefix=f"radyo-{scope}-v1-{queue['session']}-{queue['episode']}-")
     elif stage == "finish":
         saved = env.get("SAVED") == "success"

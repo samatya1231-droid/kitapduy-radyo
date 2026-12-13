@@ -137,6 +137,30 @@ class PreparedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pilot_gemini.speak_dialogue(lines + [dict(lines[0], speaker="B")], voices)
 
+    def test_preview_isolated_retake_is_read_only_and_uses_no_keys(self):
+        first = self.start()
+        daily.finish(self.store, first, "ready", True, False)
+        daily.prepare(self.store, "Duraklat", self.opts, "2026-12-13", "334")
+        with self.assertRaisesRegex(ValueError, "ara kayıt"):
+            daily.prepare(self.store, daily.PREVIEW, {}, "2026-12-13", "335")
+        job = daily.prepare(self.store, daily.RETAKE, self.opts, "2026-12-13", "336")
+        with patch.object(pilot, "speak", side_effect=[b"01", QuotaPause("429")]), patch.object(pilot, "verify"):
+            self.assertEqual(daily.produce(job), "quota")
+        daily.finish(self.store, job, "quota", False, True)
+        saved = self.store.load()
+        before = {p: p.read_bytes() for p in daily.STATE.iterdir()}
+        preview = daily.prepare(self.store, daily.PREVIEW, {}, "2026-12-13", "337")
+        self.assertEqual((preview["episode"], preview["session"]), (1, "336"))
+        with self.assertRaisesRegex(ValueError, "üretilemez"):
+            daily.produce(preview)
+        with patch.object(pilot, "render_preview", return_value="preview") as render, \
+                patch.object(pilot, "speak", side_effect=AssertionError("TTS")), \
+                patch.object(pilot, "verify", side_effect=AssertionError("STT")):
+            self.assertEqual(daily.preview(preview), "preview")
+            self.assertEqual(len(render.call_args.args[0][0]["lines"]), 1)
+        self.assertEqual(self.store.load(), saved)
+        self.assertEqual({p: p.read_bytes() for p in daily.STATE.iterdir()}, before)
+
     def test_quota_and_resume_avoid_groq_and_keep_approved_recording(self):
         def render(scenes, state, out):
             (out / "pilot.mp3").write_bytes(b"offline")
