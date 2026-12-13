@@ -48,5 +48,14 @@
         }
       }
     }
+  },
+  "previous": {
+    "episode": 1,
+    "title": "Son Vapur",
+    "ending": [
+      "Kemal: İçimden bir şey fısıldıyor… gemi son kez gidecek, biz de onunla birlikte.",
+      "Derya: Annemin mayasını bir daha unutmamasını söylemek yerine, bu anı saklayalım."
+    ],
+    "notes": "Derya yağmurlu iskelede kâğıt torbası ve maya taşıyor, Kemal bank altını kontrol eder. Derya torbayı açıp maya bulur, Kemal mektup olduğunu anlar. İkisi kavanozu yakalar, maya taşımaktan vazgeçer, vapurun son seferinde gizli bir mesaj bulur ve birlikte vapura biner."
   }
 }
