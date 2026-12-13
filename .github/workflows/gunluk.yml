@@ -82,6 +82,7 @@ jobs:
       - name: Onaylı başlangıcı kota kullanmadan dinlemeye hazırla
         if: steps.plan.outputs.run == 'preview'
         env:
+          PILOT_CAST_BRANCH: ''
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
         run: python3 -B daily.py preview
