@@ -1,4 +1,4 @@
-"""Generate structured Turkish radio scripts using the project's Groq account."""
+"""Generate structured Turkish radio scripts using Groq or OpenRouter."""
 import http.client
 import json
 import math
@@ -8,10 +8,66 @@ import time
 from email.utils import parsedate_to_datetime
 
 DEFAULT_SCRIPT_MODEL = "openai/gpt-oss-120b"
+DEFAULT_OPENROUTER_MODEL = "openai/gpt-oss-120b"
+DEFAULT_REASONING_EFFORT = "medium"
+_REASONING_LEVELS = ("low", "medium", "high")
+_OPENROUTER_REFERER = "https://github.com/samatya1231-droid/kitapduy-radyo"
+_OPENROUTER_TITLE = "KitapDuy Radyo"
+_FALLBACK_CODES = frozenset({
+    "organization_restricted",
+    "access_restricted",
+    "invalid_api_key",
+    "model_not_found",
+    "model_decommissioned",
+})
 
 
 class QuotaPause(RuntimeError):
     """The daily runner can safely wait until its next slot without skipping the episode."""
+
+
+class _FallbackableError(RuntimeError):
+    """Provider failure eligible for automatic fallback to OpenRouter when configured."""
+
+
+def _valid_key(name):
+    key = os.environ.get(name, "").strip()
+    return key if key and key.isascii() and key.isprintable() else ""
+
+
+def script_provider():
+    provider = os.environ.get("PILOT_SCRIPT_PROVIDER", "").strip().lower() or "auto"
+    if provider not in ("auto", "groq", "openrouter"):
+        raise ValueError("Geçersiz PILOT_SCRIPT_PROVIDER seçimi. auto, groq veya openrouter kullanın.")
+    return provider
+
+
+def openrouter_model(model="", *, provider="auto"):
+    explicit = os.environ.get("PILOT_OPENROUTER_MODEL", "").strip()
+    if explicit:
+        return explicit
+    if provider == "openrouter":
+        env_model = os.environ.get("PILOT_SCRIPT_MODEL", "").strip()
+        candidate = (model or "").strip()
+        if env_model and "/" in env_model and (not candidate or candidate == DEFAULT_SCRIPT_MODEL):
+            return env_model
+        if "/" in candidate:
+            return candidate
+    return DEFAULT_OPENROUTER_MODEL
+
+
+def _reasoning_effort(model):
+    base = (model or "").strip().split(":", 1)[0].removeprefix("openai/")
+    if not base.startswith("gpt-oss-"):
+        return None
+    configured = os.environ.get("PILOT_REASONING_EFFORT", "").strip().lower()
+    if not configured:
+        return DEFAULT_REASONING_EFFORT
+    if configured in ("none", "off", "false", "0"):
+        return None
+    if configured in _REASONING_LEVELS:
+        return configured
+    raise ValueError("Geçersiz PILOT_REASONING_EFFORT seçimi. low, medium, high veya off kullanın.")
 
 
 def _reset_seconds(value):
@@ -31,7 +87,7 @@ def _reset_seconds(value):
 
 
 def _strict_schema(schema):
-    """Groq's strict decoder requires closed objects and explicit nullable fields."""
+    """Strict structured decoders require closed objects and explicit nullable fields."""
     kind = schema["type"]
     if kind == "array":
         return {"type": kind, "items": _strict_schema(schema["items"])}
@@ -55,24 +111,92 @@ def _request_issue(raw):
         return "unknown"
     code = error.get("code")
     message = str(error.get("message", "")).lower()
+    meta = error.get("metadata")
+    meta_raw = str(meta.get("raw", "")).lower() if isinstance(meta, dict) else ""
+    detail = f"{message} {meta_raw}"
     if code in ("model_not_found", "model_decommissioned", "invalid_api_key", "organization_restricted"):
         return code
-    if any(s in message for s in ("denied", "not allowed", "restricted", "decommission", "not permitted",
-                                  "api key", "safety", "policy", "blocked", "unauthorized", "not have access")):
+    if any(s in detail for s in ("denied", "not allowed", "restricted", "decommission", "not permitted",
+                                 "api key", "safety", "policy", "blocked", "unauthorized", "not have access",
+                                 "insufficient credits", "moderation")):
         return "access_restricted"
-    if "reasoning_effort" in message:
+    if "reasoning_effort" in detail:
         return "reasoning_effort"
-    if code == "json_validate_failed" or any(s in message for s in ("schema", "response_format", "json mode")):
+    if code == "json_validate_failed" or any(s in detail for s in (
+            "schema", "response_format", "json mode", "json_object",
+            "structured output", "structured_output", "requested parameters")):
         return "json_validate_failed"
-    if not code or code == "invalid_request_error":
+    if not code or code in ("invalid_request_error", 400, 422):
         return "invalid_request_error"
     return "unknown"
 
 
-def request_json(model, guide, source, schema):
-    key = os.environ.get("GROQ_API_KEY", "").strip()
-    if not key or not key.isascii() or not key.isprintable():
-        raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY gerekli.")
+def _extract_json(content):
+    if not isinstance(content, str):
+        raise ValueError("content must be text")
+    text = content.strip()
+    if text.startswith("```") and text.endswith("```"):
+        stripped = re.sub(r"^```(?:json)?[ \t]*\r?\n", "", text, count=1, flags=re.I)
+        if stripped != text:
+            text = stripped[:-3].strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    fenced = re.search(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n?```", text, re.S | re.I)
+    if fenced:
+        try:
+            return json.loads(fenced.group(1).strip())
+        except ValueError:
+            pass
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            obj, _ = decoder.raw_decode(text, start)
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+        start = text.find("{", start + 1)
+    raise ValueError("no JSON object found")
+
+
+def _downgrade_format(provider_name, label, payload, guide, schema, code):
+    schema_prompt = (guide + "\nYalnız bu şemaya uyan JSON döndür.\n"
+                     + json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
+    if provider_name == "openrouter" and payload["response_format"].get("type") == "json_schema":
+        payload["response_format"] = {"type": "json_object"}
+        if code == "invalid_request_error":
+            payload.pop("reasoning_effort", None)
+        payload["messages"][0]["content"] = schema_prompt
+        print("OpenRouter sıkı şemalı yanıtı reddetti. Düz JSON kipinde yeniden denenecek.", flush=True)
+        return
+    del payload["response_format"]
+    if code == "invalid_request_error":
+        payload.pop("reasoning_effort", None)
+    payload["messages"][0]["content"] = schema_prompt
+    print(f"{label} şemalı yanıtı tamamlayamadı. Aynı modelin normal metin yanıtı "
+          "yerel senaryo denetiminden geçirilecek.", flush=True)
+
+
+def _request_provider(provider_name, model, key, guide, source, schema):
+    if provider_name == "openrouter":
+        label = "OpenRouter"
+        host = "openrouter.ai"
+        path = "/api/v1/chat/completions"
+        headers = {
+            "Authorization": "Bearer " + key,
+            "Content-Type": "application/json",
+            "HTTP-Referer": _OPENROUTER_REFERER,
+            "X-Title": _OPENROUTER_TITLE,
+        }
+    else:
+        label = "Groq"
+        host = "api.groq.com"
+        path = "/openai/v1/chat/completions"
+        headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": guide}, {"role": "user", "content": source}],
@@ -80,34 +204,58 @@ def request_json(model, guide, source, schema):
             "name": "radio_script", "strict": True, "schema": _strict_schema(schema)}},
         "max_completion_tokens": 2500 if "beats" in schema.get("properties", {}) else min(5500, 4500 + len(source) // 12),
     }
-    if model.removeprefix("openai/").startswith("gpt-oss-"):
-        payload["reasoning_effort"] = "low"
-    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
-    print(f"Senaryo yazarı: Groq ({model}).", flush=True)
+    effort = _reasoning_effort(model)
+    if effort:
+        payload["reasoning_effort"] = effort
+    print(f"Senaryo yazarı: {label} ({model}).", flush=True)
     waits = (15, 45, 90)
+    choice = None
     for attempt in range(len(waits) + 1):
-        conn = http.client.HTTPSConnection("api.groq.com", timeout=240)
+        conn = http.client.HTTPSConnection(host, timeout=240)
         delay = 0
         try:
-            conn.request("POST", "/openai/v1/chat/completions",
+            conn.request("POST", path,
                          body=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers=headers)
             res = conn.getresponse()
             if res.status == 200:
                 raw = res.read(2_000_001)
                 if len(raw) > 2_000_000:
-                    raise RuntimeError("Groq senaryo yanıtı beklenen boyutu aşıyor.")
+                    raise RuntimeError(f"{label} senaryo yanıtı beklenen boyutu aşıyor.")
                 try:
-                    choice = json.loads(raw)["choices"][0]
-                    finish = choice["finish_reason"]
-                except (ValueError, KeyError, IndexError, TypeError):
-                    raise RuntimeError("Groq senaryo yanıt biçimi geçersiz.") from None
-                if finish == "stop":
-                    break
-                if finish != "length":
-                    raise RuntimeError("Groq senaryo çıktısını tamamlamadı.")
-                reason = "yanıt uzunluk sınırı"
-                payload["max_completion_tokens"] = max(payload["max_completion_tokens"], 5500)
-                payload["messages"][0]["content"] += "\nSözcük hedefini koru. Yönergeleri kısa tut, JSON dışında metin yazma."
+                    body = json.loads(raw)
+                except ValueError:
+                    raise RuntimeError(f"{label} senaryo yanıt biçimi geçersiz.") from None
+                if isinstance(body, dict) and "error" in body and "choices" not in body:
+                    code = _request_issue(raw)
+                    reason = f"HTTP 200, {code}"
+                    if attempt < len(waits) and code == "reasoning_effort" and "reasoning_effort" in payload:
+                        del payload["reasoning_effort"]
+                    elif (attempt < len(waits) and code in ("json_validate_failed", "invalid_request_error")
+                          and "response_format" in payload):
+                        _downgrade_format(provider_name, label, payload, guide, schema, code)
+                    elif code in _FALLBACK_CODES:
+                        raise _FallbackableError(f"{label} senaryo isteği reddedildi ({reason}).")
+                else:
+                    try:
+                        choice = body["choices"][0]
+                        finish = choice["finish_reason"]
+                    except (KeyError, IndexError, TypeError):
+                        raise RuntimeError(f"{label} senaryo yanıt biçimi geçersiz.") from None
+                    if finish == "stop":
+                        break
+                    if finish != "length":
+                        raise RuntimeError(f"{label} senaryo çıktısını tamamlamadı.")
+                    reason = "yanıt uzunluk sınırı"
+                    if payload.get("reasoning_effort") == "high":
+                        payload["reasoning_effort"] = "medium"
+                    elif payload.get("reasoning_effort") == "medium":
+                        payload["reasoning_effort"] = "low"
+                    elif "reasoning_effort" in payload:
+                        del payload["reasoning_effort"]
+                    payload["max_completion_tokens"] = min(8000, max(payload["max_completion_tokens"] + 1000, 5500))
+                    note = "\nSözcük hedefini koru. Yönergeleri kısa tut, JSON dışında metin yazma."
+                    if note not in payload["messages"][0]["content"]:
+                        payload["messages"][0]["content"] += note
             elif res.status == 413 and payload["max_completion_tokens"] > 4500:
                 reason = "HTTP 413"
                 payload["max_completion_tokens"] = 4500
@@ -116,50 +264,78 @@ def request_json(model, guide, source, schema):
             else:
                 code = _request_issue(res.read(256_000))
                 reason = f"HTTP {res.status}, {code}"
-                retry_400 = res.status == 400 and attempt < len(waits)
-                if retry_400 and code == "reasoning_effort" and "reasoning_effort" in payload:
+                retry_bad_request = res.status in (400, 422) and attempt < len(waits)
+                retry_or_schema = (provider_name == "openrouter" and res.status == 404
+                                   and code == "json_validate_failed" and attempt < len(waits))
+                if retry_bad_request and code == "reasoning_effort" and "reasoning_effort" in payload:
                     del payload["reasoning_effort"]
-                elif (retry_400 and code in ("json_validate_failed", "invalid_request_error")
+                elif ((retry_bad_request or retry_or_schema)
+                      and code in ("json_validate_failed", "invalid_request_error")
                       and "response_format" in payload):
-                    del payload["response_format"]
-                    if code == "invalid_request_error":
-                        payload.pop("reasoning_effort", None)
-                    payload["messages"][0]["content"] = (guide + "\nYalnız bu şemaya uyan JSON döndür.\n"
-                        + json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
-                    print("Groq şemalı yanıtı tamamlayamadı. Aynı modelin normal metin yanıtı "
-                          "yerel senaryo denetiminden geçirilecek.", flush=True)
+                    _downgrade_format(provider_name, label, payload, guide, schema, code)
                 else:
-                    raise RuntimeError(f"Groq senaryo isteği reddedildi ({reason}).")
+                    error = (_FallbackableError if (res.status in (401, 402, 403) or code in _FALLBACK_CODES)
+                             else RuntimeError)
+                    raise error(f"{label} senaryo isteği reddedildi ({reason}).")
             for name in ("Retry-After", "x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
                 seconds = _reset_seconds(res.getheader(name))
                 if seconds is not None:
                     delay = seconds
                     break
             if not math.isfinite(delay) or delay > 900:
-                error = QuotaPause if reason == "HTTP 429" else RuntimeError
-                raise error(f"Groq senaryo hizmeti daha sonra yeniden deneme istiyor ({reason}).")
+                error = QuotaPause if reason == "HTTP 429" else _FallbackableError
+                raise error(f"{label} senaryo hizmeti daha sonra yeniden deneme istiyor ({reason}).")
         except (OSError, http.client.HTTPException):
             reason = "bağlantı veya yanıt zaman aşımı"
         finally:
             conn.close()
         if attempt == len(waits):
-            error = QuotaPause if reason == "HTTP 429" else RuntimeError
-            raise error(f"Groq senaryo isteği tamamlanamadı ({reason}).")
+            error = QuotaPause if reason == "HTTP 429" else _FallbackableError
+            raise error(f"{label} senaryo isteği tamamlanamadı ({reason}).")
         delay = max(waits[attempt], delay)
-        print(f"Groq senaryo isteği: {reason}. {delay:g} saniye sonra yeniden denenecek.", flush=True)
+        print(f"{label} senaryo isteği: {reason}. {delay:g} saniye sonra yeniden denenecek.", flush=True)
         time.sleep(delay)
     try:
-        content = choice["message"]["content"].strip()
-        if content.startswith(("```json\n", "```\n")) and content.endswith("```"):
-            content = content.split("\n", 1)[1][:-3]
-        result = json.loads(content)
+        result = _extract_json(choice["message"]["content"])
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
-        raise RuntimeError("Groq senaryo yanıtı geçerli JSON içermiyor.") from None
+        raise RuntimeError(f"{label} senaryo yanıtı geçerli JSON içermiyor.") from None
     if not isinstance(result, dict):
-        raise RuntimeError("Groq senaryo yanıtı bir JSON nesnesi olmalı.")
+        raise RuntimeError(f"{label} senaryo yanıtı bir JSON nesnesi olmalı.")
     cast = result.get("cast")
     if isinstance(cast, dict):
         for slot in ("B", "C"):
             if cast.get(slot) is None:
                 cast.pop(slot, None)
     return result
+
+
+def request_json(model, guide, source, schema):
+    provider = script_provider()
+    groq_key = _valid_key("GROQ_API_KEY")
+    openrouter_key = _valid_key("OPENROUTER_API_KEY")
+
+    if provider == "openrouter":
+        if not openrouter_key:
+            raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir OPENROUTER_API_KEY gerekli.")
+        return _request_provider("openrouter", openrouter_model(model, provider="openrouter"),
+                                 openrouter_key, guide, source, schema)
+
+    if provider == "groq":
+        if not groq_key:
+            raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY gerekli.")
+        return _request_provider("groq", model, groq_key, guide, source, schema)
+
+    if not groq_key:
+        if openrouter_key:
+            return _request_provider("openrouter", openrouter_model(model, provider="auto"),
+                                     openrouter_key, guide, source, schema)
+        raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY veya OPENROUTER_API_KEY gerekli.")
+
+    try:
+        return _request_provider("groq", model, groq_key, guide, source, schema)
+    except (QuotaPause, _FallbackableError) as exc:
+        if not openrouter_key:
+            raise
+        print(f"Groq kullanılamıyor ({exc}). OpenRouter yedeğine geçiliyor.", flush=True)
+        return _request_provider("openrouter", openrouter_model(model, provider="auto"),
+                                 openrouter_key, guide, source, schema)

@@ -3,17 +3,20 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import re
+import sys
+from array import array
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pilot_gemini import (DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FINAL_ENDING, SERIAL_ENDING,
                           VOICES, adapt, speak, speak_dialogue)
-from pilot_mix import _dialogue_bounds, render
+from pilot_mix import _apply_edge_fades, _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
-from radio_cast import CastStore, cast_hint, persist_cast
+from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import EVENTS, THEMES, continuity, settings, story_guide
 from radio_episode import DURATIONS, ENDINGS, long_script, select_episode, source_limit, source_sections
 
@@ -57,7 +60,7 @@ def valid_script(script, minutes=3):
             count += 1
             if (not isinstance(line, dict) or line.get("speaker") not in speakers
                     or line.get("before") not in CUES
-                    or type(line.get("pause_ms")) is not int or not 0 <= line["pause_ms"] <= 1500
+                    or type(line.get("pause_ms")) is not int or not -250 <= line["pause_ms"] <= 1500
                     or not isinstance(line.get("text"), str) or not 1 <= len(line["text"].strip()) <= 450
                     or len(line["text"]) > 450 or not isinstance(line.get("direction"), str)
                     or len(line["direction"]) > 250):
@@ -126,14 +129,15 @@ def _performance_note(line, previous, *, projected=False):
         prior = "narration"
     if projected and mode == "narration":
         # Keep a fully voiced delivery even when an old script asks for secrecy.
-        action = "Ses rengini koru. Olayı dinleyiciye normal konuşma gücünde, dolgun ve açık anlat."
+        action = "Ses rengini koru. Mikrofona yakın, dinleyiciye sıcak, dolgun ve normal konuşma gücünde anlat."
         clauses = re.split(r"(?<=[.!?])\s+", line["direction"])
         quiet = r"fısıld|fısılt|sesini kıs|sesini alçalt|alçak ses|sır ver|sır paylaş|kulağına|nefesli ses"
         for part in clauses:
             if not re.search(quiet, part, re.I) and len(action) + len(part) < 250:
                 action += " " + part
-        if len(action) <= 193:
-            action += " Vurguyu sözcükte kur. Cümle sonlarını net bitir."
+        tail = " Cümle aralarında doğal nefes ve olaya göre şekillenen duygu kırılımı bırak."
+        if len(action) + len(tail) <= 250:
+            action += tail
         return action
     if projected and mode == "inner":
         action = "Kendine cevap verir gibi düşün. Sesin net ve dolu kalsın."
@@ -170,12 +174,18 @@ def narration_direction(line):
     clauses = re.split(r"(?<=[.!?])\s+", line["direction"])
     quiet = r"fısıld|fısılt|sesini kıs|sesini alçalt|alçak ses|sır ver|sır paylaş|kulağına|nefesli ses"
     instruction = " ".join(s for s in clauses if not re.search(quiet, s, re.I))
-    for cue in ("Ses rengini koru ve dinleyiciye normal konuşma gücünde, açık ve dolgun anlat.",
-                "Dinleyiciye normal konuşma gücünde anlat.", "normal konuşma gücünde"):
+    for cue in (
+        "Mikrofona yakın, dinleyiciye sıcak, dolgun, telaşsız ve normal konuşma gücünde anlat; "
+        "cümle aralarında doğal nefes ve olaya göre şekillenen duygu kırılımı bırak.",
+        "Mikrofona yakın, dinleyiciye sıcak, dolgun, normal konuşma gücünde anlat; doğal nefes bırak.",
+        "Mikrofona yakın, dinleyiciye sıcak, dolgun, normal konuşma gücünde anlat.",
+        "Sıcak, dinleyiciye normal konuşma gücünde anlat.",
+        "normal konuşma gücünde",
+    ):
         if len(instruction) + len(cue) < 250:
-            return cue + " " + instruction
+            return (cue + " " + instruction).strip()
     # Long actor baselines can be shortened, but never cut a scene direction in half.
-    return "Açık anlat. " + instruction[-235:].split(" ", 1)[-1]
+    return "Mikrofona yakın, sıcak ve dolgun anlat. " + instruction[-208:].split(" ", 1)[-1]
 
 
 def directed_lines(lines, *, responsive=False, projected=False, studio=False):
@@ -232,6 +242,7 @@ def recording_scenes(script, model):
                         or previous.get("perspective") in ("inner", "narration")
                         or following.get("perspective") in ("inner", "narration")
                         or previous.get("after", "none") != "none"
+                        or previous["pause_ms"] < 0
                         or previous["pause_ms"] > gap_limit or following["before"] != "none" or length > 450):
                     break
                 turns.append(following)
@@ -312,6 +323,66 @@ def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_c
     return coach.select(slot, pcm, lines, record_verified)
 
 
+def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_000) -> bytes:
+    """Tighten excessive internal dead pauses (>=420 ms, < -44 dBFS) in rapid banter takes.
+
+    Only runs for multi-turn dialogue takes where every internal turn requested
+    pause_ms <= 250. Preserves breaths by keeping ~200 ms of valley with a 15 ms
+    half-cosine crossfade across the trimmed middle.
+    """
+    if not turns or len(turns) < 2 or not pcm or len(pcm) % 2:
+        return pcm
+    if any(t.get("pause_ms", 0) > 250 for t in turns[:-1]):
+        return pcm
+    win = sample_rate // 50  # 20 ms (480 frames at 24 kHz)
+    min_valley_wins = math.ceil(420 / 20)  # 21 windows = 420 ms
+    n_wins = (len(pcm) // 2) // win
+    if n_wins < min_valley_wins + 2:
+        return pcm
+    samples = array("h", pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    threshold_sq = (32768.0 * (10.0 ** (-44.0 / 20.0))) ** 2
+    quiet = []
+    for w in range(n_wins):
+        off = w * win
+        window = samples[off:off + win]
+        quiet.append((sum(x * x for x in window) / win) < threshold_sq)
+    valleys = []
+    idx = 0
+    while idx < n_wins:
+        if not quiet[idx]:
+            idx += 1
+            continue
+        end_idx = idx
+        while end_idx < n_wins and quiet[end_idx]:
+            end_idx += 1
+        if idx > 0 and end_idx < n_wins and (end_idx - idx) >= min_valley_wins:
+            valleys.append((idx * win, end_idx * win))
+        idx = end_idx
+    if not valleys:
+        return pcm
+    target_frames = round(0.200 * sample_rate)
+    xfade_frames = round(0.015 * sample_rate)
+    left_pure = (target_frames - xfade_frames) // 2
+    right_pure = target_frames - xfade_frames - left_pure
+    out = array("h")
+    pos = 0
+    for v_start, v_end in valleys:
+        out.extend(samples[pos:v_start + left_pure])
+        left_fade = v_start + left_pure
+        right_fade = v_end - right_pure - xfade_frames
+        for k in range(xfade_frames):
+            w_in = 0.5 * (1.0 - math.cos(math.pi * (k + 0.5) / xfade_frames))
+            blended = round(samples[left_fade + k] * (1.0 - w_in) + samples[right_fade + k] * w_in)
+            out.append(max(-32768, min(32767, blended)))
+        pos = v_end - right_pure
+    out.extend(samples[pos:])
+    if sys.byteorder != "little":
+        out.byteswap()
+    return out.tobytes()
+
+
 def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices, coach=None):
     """Keep each verified turn if the rest of the exchange needs a retake."""
     parts, spans = [], []
@@ -340,14 +411,26 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
             save(receipt, hashlib.sha256(pcm).hexdigest().encode("ascii"))
         if coach:
             coach.learn(pcm, [turn])
-        start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
+        lead_tight = index > 0 and turns[index - 1]["pause_ms"] <= 60
+        tail_tight = index + 1 < len(turns) and turns[index]["pause_ms"] <= 60
+        start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm), lead_tight=lead_tight, tail_tight=tail_tight)
+        chunk = pcm[start:end]
+        if (lead_tight and start > 0) or (tail_tight and end < len(pcm)):
+            chunk_samples = array("h", chunk)
+            if sys.byteorder != "little":
+                chunk_samples.byteswap()
+            _apply_edge_fades(chunk_samples, fade_in=lead_tight and start > 0,
+                              fade_out=tail_tight and end < len(pcm))
+            if sys.byteorder != "little":
+                chunk_samples.byteswap()
+            chunk = chunk_samples.tobytes()
         if index:
-            parts.append(bytes(48 * turns[index - 1]["pause_ms"]))
+            parts.append(bytes(48 * max(0, turns[index - 1]["pause_ms"])))
             cursor += len(parts[-1]) // 2
-        end_frame = cursor + (end-start)//2
+        end_frame = cursor + len(chunk) // 2
         spans.append([cursor, end_frame])
         cursor = end_frame
-        parts.append(pcm[start:end])
+        parts.append(chunk)
     audio = b"".join(parts)
     save(state / (slot + ".spans"), json.dumps({
         "sha256": hashlib.sha256(audio).hexdigest(), "frames": spans}).encode())
@@ -384,7 +467,8 @@ def show_plan(story_file, minutes, auto_split):
 
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
-        episode=1, ending="Otomatik", series="", auto_split=False, narrator="", prepared=None):
+        episode=1, ending="Otomatik", series="", auto_split=False, narrator="", prepared=None,
+        isolated=False):
     stories = (ROOT / "stories").resolve()
     source = story_path(story_file)
     book = source.read_text(encoding="utf-8-sig")
@@ -478,7 +562,17 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if loaded:
             snapshot = store.load()
         pending = script.pop("series_cast_pending", False)
-        script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
+        if isolated:
+            try:
+                bound, _ = bind_cast(script, snapshot[0], voice_model, recorded=not pending)
+                script = {**bound, "series_cast": store.file}
+            except RecordingConflict:
+                if "series_cast" in script:
+                    raise
+                print("Bu eski bölüm kendi kayıtlı oyuncularıyla sürdürülüyor. Sonraki bölümler seri kadrosunu kullanacak.",
+                      flush=True)
+        else:
+            script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
         if pending and script.get("take_policy") in ("scene-v3", "scene-v4", TAKE_POLICY):
             apply_studio_notes(script, source, episode)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
@@ -581,18 +675,20 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     if not attempt and not joint_retry.exists():
                         pcm = choose_take(coach, slot, pcm, turns or [line], voices, voice_model, text_model, word_check)
                     coach.learn(pcm, turns or [line])
+                if turns:
+                    pcm = tighten_dialogue_pauses(pcm, turns)
                 save(pcm_file, pcm)
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                 break
     if preview:
         return render_preview(prefix, state, output)
     result = render(scenes, state, output)
-    if coach and word_check and (output / "pilot.mp3").is_file():
+    if not isolated and coach and word_check and (output / "pilot.mp3").is_file():
         try:
             coach.persist(store)
         except (OSError, RuntimeError):
             print("Ses profilleri kaydedilemedi. Tamamlanan MP3 korundu.", flush=True)
-    if script.get("continuity") and (output / "pilot.mp3").is_file():
+    if not isolated and script.get("continuity") and (output / "pilot.mp3").is_file():
         for _ in range(3):
             roster, version = store.load()
             if not roster or roster.get("previous", {}).get("episode", 0) > episode:
@@ -627,6 +723,7 @@ if __name__ == "__main__":
     parser.add_argument("--auto-split", action="store_true", default=os.getenv("PILOT_AUTO_SPLIT") == "true",
                         help="Ayraçsız kitabı hedef süreye göre böl")
     parser.add_argument("--plan-only", action="store_true", help="API çağırmadan bölüm planını göster")
+    parser.add_argument("--isolated", action="store_true", help="Paylaşılan seri dosyalarını değiştirmeden çalıştır")
     args = parser.parse_args()
     if args.plan_only:
         show_plan(args.story, args.minutes, args.auto_split)
@@ -638,4 +735,5 @@ if __name__ == "__main__":
             print("Onaylı hazır senaryo kullanılacak.", flush=True)
         print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
                   resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending,
-                  series=args.series, auto_split=args.auto_split, narrator=args.narrator, prepared=prepared))
+                  series=args.series, auto_split=args.auto_split, narrator=args.narrator, prepared=prepared,
+                  isolated=args.isolated))

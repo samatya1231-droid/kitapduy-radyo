@@ -47,6 +47,14 @@ jobs:
           name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired==false and (.name|test("^radyo-(pilotu|bolum-[0-9]+)-[0-9]+-[0-9]+$")))] | sort_by(.id) | last.name // empty')
           if [[ -z "$name" ]]; then echo "Onaylı bölüm dosyası bulunamadı veya süresi doldu."; exit 1; fi
           gh run download "$SOURCE" -n "$name" -D output
+          if [[ ! -f output/dry_voices.flac && -f output/output/dry_voices.flac ]]; then
+            mv output/output/dry_voices.flac output/dry_voices.flac
+          fi
+          if [[ -f output/dry_voices.flac ]]; then
+            echo "Kuru ses kanalı (dry_voices.flac) indirildi."
+          else
+            echo "Kuru ses kanalı yok; eski kayıt uyumluluğuyla pilot.mp3 kullanılacak."
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -56,7 +64,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-          python -m pip install --disable-pip-version-check numpy==2.3.5 praat-parselmouth==0.4.7
+          python -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Müzik, efekt, konuşmacı kontrolü ve zaman çizelgesi
         run: python -B radio_studio.py --archive "$SOURCE" --theme "$THEME" --gain "$GAIN"
       - uses: actions/upload-artifact@v4
@@ -68,6 +76,7 @@ jobs:
             output/radyo.mp3
             output/dinle.html
             output/pilot.mp3
+            output/dry_voices.flac
             output/senaryo.json
             output/zamanlama.json
             output/kontrol.json

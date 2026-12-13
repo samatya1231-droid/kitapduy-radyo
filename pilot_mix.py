@@ -23,14 +23,31 @@ AMBIENCE = {"room", "rain", "station", "harbor"}
 CUE_TAIL = {"bell": .86, "knock": .18, "footsteps": .21, "paper": .18}
 
 
+def _shared_speakers(scenes):
+    """Return speaker slots that actually participate in a multi-speaker turns take."""
+    shared = set()
+    for scene in scenes:
+        for line in scene["lines"]:
+            turns = line.get("turns") or ()
+            speakers = {turn["speaker"] for turn in turns if turn.get("speaker")}
+            if len(speakers) > 1:
+                shared.update(speakers)
+    return shared
+
+
+def _is_shared_take(line):
+    turns = line.get("turns") or ()
+    return len({turn["speaker"] for turn in turns if turn.get("speaker")}) > 1
+
+
 def _cast_gains(scenes, audio_dir):
     """Balance recurring voices, applying one conservative gain to each entire role."""
     windows, peaks = {}, {}
-    shared_dialogue = any(line.get("turns") for scene in scenes for line in scene["lines"])
+    shared_speakers = _shared_speakers(scenes)
     for sn, scene in enumerate(scenes, 1):
         for ln, line in enumerate(scene["lines"], 1):
-            role = line.get("speaker", "N")
-            if shared_dialogue and role in ("A", "B", "C"):
+            role = "AB" if _is_shared_take(line) else line.get("speaker", "N")
+            if role in shared_speakers:
                 role = "AB"
             levels = windows.setdefault(role, [])
             with (audio_dir / f"{sn:02d}-{ln:02d}.pcm").open("rb") as src:
@@ -53,16 +70,22 @@ def _cast_gains(scenes, audio_dir):
         db = max(-4, min(4, (center - level) * .65))
         gain = 10 ** (db / 20)
         gains[role] = min(gain, max(1, 32767 / peaks[role]))
-    if shared_dialogue:
-        gains["A"] = gains["B"] = gains["C"] = gains.get("AB", 1.0)
+    if shared_speakers:
+        ab_gain = gains.get("AB", 1.0)
+        for speaker in shared_speakers:
+            gains[speaker] = ab_gain
     return gains
 
 
-def _dialogue_bounds(source, size):
-    """Remove only extended near-digital silence at the ends, preserving breaths."""
+def _dialogue_bounds(source, size, *, lead_tight=False, tail_tight=False):
+    """Remove extended near-digital silence at the ends, preserving breaths.
+
+    When an adjacent pause is tight (<= 60 ms), retain only 20 ms (2 blocks)
+    instead of 80/120 ms so rapid back-and-forth exchanges stay crisp.
+    """
     block_bytes = SAMPLE_RATE // 100 * 2
     pads = []
-    for backwards in (False, True):
+    for backwards, tight in ((False, lead_tight), (True, tail_tight)):
         quiet = 0
         while quiet + block_bytes <= size:
             source.seek(size - quiet - block_bytes if backwards else quiet)
@@ -72,27 +95,181 @@ def _dialogue_bounds(source, size):
             if max(window) > 12 or min(window) < -12:
                 break
             quiet += block_bytes
-        keep = 12 if backwards else 8
-        pads.append(quiet - keep * block_bytes if quiet >= 22 * block_bytes else 0)
+        if tight:
+            keep = 2
+            pads.append(quiet - keep * block_bytes if quiet > keep * block_bytes else 0)
+        else:
+            keep = 12 if backwards else 8
+            pads.append(quiet - keep * block_bytes if quiet >= 22 * block_bytes else 0)
     return (pads[0], size - pads[1]) if sum(pads) < size else (0, size)
 
 
-def _write_dialogue(source, stream, gain, remaining):
-    while remaining:
-        block = source.read(min(remaining, 64 * 1024))
-        if not block:
-            raise ValueError("Ses dosyası miks sırasında kısaldı.")
-        remaining -= len(block)
-        if gain == 1:
-            stream.write(block)
-            continue
-        samples = array("h", block)
+def _soft_clip(value: int) -> int:
+    """Keep normal int16 samples bit-exact and gently saturate peaks above 30000."""
+    if -30000 <= value <= 30000:
+        return value
+    sign = 1 if value > 0 else -1
+    excess = abs(value) - 30000
+    return sign * min(32767, round(30000 + 2767 * math.tanh(excess / 2767.0)))
+
+
+def _apply_edge_fades(samples, *, fade_in=False, fade_out=False, fade_ms=8):
+    """Apply smooth half-cosine edge fades at tightened cut boundaries."""
+    n = len(samples)
+    fade = min(n // 2, round(fade_ms * SAMPLE_RATE / 1000))
+    if fade <= 0:
+        return
+    if fade_in:
+        for i in range(fade):
+            w = 0.5 * (1.0 - math.cos(math.pi * i / fade))
+            samples[i] = round(samples[i] * w)
+    if fade_out:
+        for i in range(fade):
+            w = 0.5 * (1.0 - math.cos(math.pi * i / fade))
+            samples[n - 1 - i] = round(samples[n - 1 - i] * w)
+
+
+def _line_speakers(line):
+    """Return (opening_speaker, closing_speaker) for a solo line or multi-turn take."""
+    turns = line.get("turns")
+    if turns:
+        return turns[0].get("speaker", "N"), turns[-1].get("speaker", "N")
+    speaker = line.get("speaker", "N")
+    return speaker, speaker
+
+
+def _effective_pauses(lines):
+    """Validate pause_ms (-250..5000) and clamp negative pauses unless speakers differ."""
+    pauses = []
+    for idx, line in enumerate(lines):
+        pause_ms = line["pause_ms"]
+        if type(pause_ms) is not int or not -250 <= pause_ms <= 5000:
+            raise ValueError(f"Geçersiz duraklama: {pause_ms!r}")
+        if pause_ms < 0:
+            if idx + 1 >= len(lines):
+                pause_ms = 0
+            else:
+                _, prev_speaker = _line_speakers(line)
+                next_speaker, _ = _line_speakers(lines[idx + 1])
+                if prev_speaker == next_speaker:
+                    pause_ms = 0
+        pauses.append(pause_ms)
+    return pauses
+
+
+class _Stem:
+    """Seekable 16-bit mono PCM stem supporting sample-accurate overlaps."""
+
+    def __init__(self, path):
+        self.path = path
+        self.file = path.open("w+b")
+        self.frames = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.file.close()
+
+    def pad_to(self, target_frames):
+        if target_frames > self.frames:
+            self.file.seek(self.frames * 2)
+            _silence(self.file, target_frames - self.frames)
+            self.frames = target_frames
+
+    def fade_region(self, start_frame, end_frame, *, target_db=-2.0, ramp_ms=15):
+        """Gently attenuate an overlapped tail to target_db with a smooth onset ramp."""
+        start_frame = max(0, start_frame)
+        end_frame = min(self.frames, end_frame)
+        count = end_frame - start_frame
+        if count <= 0:
+            return
+        self.file.seek(start_frame * 2)
+        samples = array("h", self.file.read(count * 2))
         if sys.byteorder != "little":
             samples.byteswap()
-        result = array("h", (round(x * gain) for x in samples))
+        target_gain = 10 ** (target_db / 20.0)
+        ramp = max(1, min(count, round(ramp_ms * SAMPLE_RATE / 1000)))
+        for i in range(count):
+            if i < ramp:
+                t = 0.5 * (1.0 - math.cos(math.pi * i / ramp))
+                factor = 1.0 + (target_gain - 1.0) * t
+            else:
+                factor = target_gain
+            samples[i] = round(samples[i] * factor)
         if sys.byteorder != "little":
-            result.byteswap()
-        stream.write(result.tobytes())
+            samples.byteswap()
+        self.file.seek(start_frame * 2)
+        self.file.write(samples.tobytes())
+
+    def mix_pcm(self, start_frame, pcm_bytes, *, gain=1.0, fade_in=False, fade_out=False):
+        if not pcm_bytes:
+            return
+        if start_frame > self.frames:
+            self.pad_to(start_frame)
+        n = len(pcm_bytes) // 2
+        overlap = min(n, max(0, self.frames - start_frame))
+        if overlap == 0 and gain == 1 and not fade_in and not fade_out:
+            self.file.seek(start_frame * 2)
+            self.file.write(pcm_bytes)
+            self.frames = max(self.frames, start_frame + n)
+            return
+        samples = array("h", pcm_bytes)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        if gain != 1:
+            for i in range(n):
+                samples[i] = _soft_clip(round(samples[i] * gain))
+        if fade_in or fade_out:
+            _apply_edge_fades(samples, fade_in=fade_in, fade_out=fade_out)
+        if overlap > 0:
+            self.file.seek(start_frame * 2)
+            existing = array("h", self.file.read(overlap * 2))
+            if sys.byteorder != "little":
+                existing.byteswap()
+            for i in range(overlap):
+                samples[i] = _soft_clip(existing[i] + samples[i])
+        if sys.byteorder != "little":
+            samples.byteswap()
+        self.file.seek(start_frame * 2)
+        self.file.write(samples.tobytes())
+        self.frames = max(self.frames, start_frame + n)
+
+
+def _write_dry_voices(ffmpeg, dialogue_path, narrator_path, work):
+    """Combine dialogue + narrator stems sample-for-sample and encode 24 kHz mono 16-bit FLAC."""
+    dry_pcm = work / "dry_voices.pcm"
+    with dialogue_path.open("rb") as d_src, narrator_path.open("rb") as n_src, dry_pcm.open("wb") as dst:
+        while True:
+            d_raw = d_src.read(len(SILENCE))
+            n_raw = n_src.read(len(SILENCE))
+            if not d_raw and not n_raw:
+                break
+            if len(d_raw) != len(n_raw):
+                raise RuntimeError("Miks kanallarının süreleri uyuşmuyor.")
+            zero = SILENCE[:len(d_raw)]
+            if d_raw == zero:
+                dst.write(n_raw)
+            elif n_raw == zero:
+                dst.write(d_raw)
+            else:
+                d_samples = array("h", d_raw)
+                n_samples = array("h", n_raw)
+                if sys.byteorder != "little":
+                    d_samples.byteswap()
+                    n_samples.byteswap()
+                mixed = array("h", (_soft_clip(a + b) for a, b in zip(d_samples, n_samples)))
+                if sys.byteorder != "little":
+                    mixed.byteswap()
+                dst.write(mixed.tobytes())
+    staged = work / "dry_voices.flac"
+    subprocess.run(
+        [ffmpeg, "-nostdin", "-v", "error", "-y",
+         "-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", str(dry_pcm),
+         "-c:a", "flac", "-sample_fmt", "s16", str(staged)],
+        check=True,
+    )
+    return staged
 
 
 def _silence(stream, frames):
@@ -168,70 +345,95 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
     with TemporaryDirectory(dir=output_dir) as temp:
         work = Path(temp)
         stems = [work / (name + ".pcm") for name in ("dialogue", "narrator", "effects", "ambience")]
-        with (stems[0].open("wb") as dialogue, stems[1].open("wb") as narrator,
-              stems[2].open("wb") as effects, stems[3].open("wb", buffering=0) as bed):
+        with (_Stem(stems[0]) as dialogue, _Stem(stems[1]) as narrator,
+              _Stem(stems[2]) as effects, stems[3].open("wb", buffering=0) as bed):
             for scene_num, scene in enumerate(scenes, 1):
-                if not scene["lines"]:
+                lines = scene["lines"]
+                if not lines:
                     raise ValueError(f"{scene_num}. sahnede replik yok.")
-                scene_start = dialogue.tell()
-                _silence(dialogue, SAMPLE_RATE // 4)
-                _silence(narrator, SAMPLE_RATE // 4)
-                _silence(effects, SAMPLE_RATE // 4)
-                for line_num, line in enumerate(scene["lines"], 1):
+                pauses = _effective_pauses(lines)
+                scene_start = dialogue.frames
+                cursor = scene_start + SAMPLE_RATE // 4
+                prev_start = prev_end = cursor
+                prev_stem = None
+                for idx, line in enumerate(lines):
+                    line_num = idx + 1
                     cue = line["before"]
                     role = line.get("speaker", "N")
+                    gain_role = "AB" if _is_shared_take(line) else role
                     close = role == "N" or line.get("perspective") in ("narration", "inner")
-                    active, silent = (narrator, dialogue) if close else (dialogue, narrator)
+                    active = narrator if close else dialogue
                     path = audio_dir / f"{scene_num:02d}-{line_num:02d}.pcm"
-                    size = path.stat().st_size
-                    if size < 2 or size % 2:
+                    raw_size = path.stat().st_size
+                    if raw_size < 2 or raw_size % 2:
                         raise ValueError(f"Geçersiz PCM repliği: {path.name}")
+                    prev_pause = pauses[idx - 1] if idx > 0 else None
+                    cur_pause = pauses[idx]
+                    lead_tight = idx > 0 and cue == "none" and prev_pause <= 60
+                    tail_tight = idx + 1 < len(lines) and lines[idx + 1]["before"] == "none" and cur_pause <= 60
                     with path.open("rb") as source:
-                        start, end = _dialogue_bounds(source, size)
+                        start, end = _dialogue_bounds(source, raw_size,
+                                                      lead_tight=lead_tight, tail_tight=tail_tight)
                         size = end - start
-                        tail = 0
+                        source.seek(start)
+                        pcm_bytes = source.read(size)
+                        if len(pcm_bytes) != size:
+                            raise ValueError("Ses dosyası miks sırasında kısaldı.")
+                    line_frames = size // 2
+                    if idx > 0 and prev_pause < 0:
+                        requested = abs(prev_pause) * SAMPLE_RATE // 1000
+                        overlap = min(requested, max(0, prev_end - prev_start - 1))
+                        first_frame = prev_end - overlap
                         if cue != "none":
                             recording = cues[cue]
-                            tail = min(size // 2, round(CUE_TAIL[cue] * SAMPLE_RATE))
-                            effects.write(recording)
+                            tail = min(line_frames, round(CUE_TAIL[cue] * SAMPLE_RATE))
                             lead = len(recording) // 2 - tail
-                            _silence(dialogue, lead)
-                            _silence(narrator, lead)
-                        source.seek(start)
-                        first_frame = dialogue.tell() // 2
-                        turns = line.get("turns", [line])
-                        spans = path.with_suffix(".spans")
-                        bounds = []
-                        if len(turns) > 1 and spans.is_file():
-                            saved = json.loads(spans.read_text(encoding="utf-8"))
-                            if hashlib.sha256(path.read_bytes()).hexdigest() == saved["sha256"]:
-                                bounds = [[first_frame + max(0, a - start//2),
-                                           first_frame + min(size//2, b - start//2)]
-                                          for a, b in saved["frames"]]
-                        timeline.append({"scene": scene_num, "take": line_num,
-                                         "start": first_frame, "end": first_frame + size//2,
-                                         "count": len(turns), "bounds": bounds})
-                        print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
-                              f"{first_frame/SAMPLE_RATE:.3f}–{(first_frame + size//2)/SAMPLE_RATE:.3f} sn",
-                              flush=True)
-                        _write_dialogue(source, active, gains.get(role, 1), size)
-                        _silence(silent, size // 2)
-                    _silence(effects, size // 2 - tail)
-                    pause_ms = line["pause_ms"]
-                    if type(pause_ms) is not int or not 0 <= pause_ms <= 5000:
-                        raise ValueError(f"Geçersiz duraklama: {pause_ms!r}")
-                    pause = pause_ms * SAMPLE_RATE // 1000
-                    _silence(dialogue, pause)
-                    _silence(narrator, pause)
-                    _silence(effects, pause)
-                _silence(dialogue, SAMPLE_RATE // 4)
-                _silence(narrator, SAMPLE_RATE // 4)
-                _silence(effects, SAMPLE_RATE // 4)
-                frames = (dialogue.tell() - scene_start) // 2
-                locations.append((scene["ambience"], frames))
+                            effects.mix_pcm(max(scene_start, first_frame - lead), recording)
+                        if overlap > 0 and prev_stem is not None:
+                            prev_stem.fade_region(first_frame, prev_end, target_db=-2.0)
+                    else:
+                        if cue != "none":
+                            recording = cues[cue]
+                            tail = min(line_frames, round(CUE_TAIL[cue] * SAMPLE_RATE))
+                            lead = len(recording) // 2 - tail
+                            effects.mix_pcm(cursor, recording)
+                            first_frame = cursor + lead
+                        else:
+                            first_frame = cursor
+                    end_frame = first_frame + line_frames
+                    turns = line.get("turns", [line])
+                    spans = path.with_suffix(".spans")
+                    bounds = []
+                    if len(turns) > 1 and spans.is_file():
+                        saved = json.loads(spans.read_text(encoding="utf-8"))
+                        if hashlib.sha256(path.read_bytes()).hexdigest() == saved["sha256"]:
+                            bounds = [[first_frame + max(0, a - start // 2),
+                                       first_frame + min(line_frames, b - start // 2)]
+                                      for a, b in saved["frames"]]
+                    timeline.append({
+                        "scene": scene_num, "take": line_num,
+                        "start": first_frame, "end": end_frame,
+                        "start_ms": round(1000 * first_frame / SAMPLE_RATE),
+                        "end_ms": round(1000 * end_frame / SAMPLE_RATE),
+                        "count": len(turns), "bounds": bounds,
+                    })
+                    print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
+                          f"{first_frame/SAMPLE_RATE:.3f}–{end_frame/SAMPLE_RATE:.3f} sn",
+                          flush=True)
+                    active.mix_pcm(first_frame, pcm_bytes, gain=gains.get(gain_role, 1),
+                                   fade_in=lead_tight, fade_out=tail_tight)
+                    tail_end = max(prev_end, end_frame) if (idx > 0 and prev_pause < 0) else end_frame
+                    cursor = tail_end + (cur_pause * SAMPLE_RATE // 1000 if cur_pause > 0 else 0)
+                    prev_start, prev_end, prev_stem = first_frame, end_frame, active
+                scene_end = max(cursor, dialogue.frames, narrator.frames, effects.frames) + SAMPLE_RATE // 4
+                dialogue.pad_to(scene_end)
+                narrator.pad_to(scene_end)
+                effects.pad_to(scene_end)
+                locations.append((scene["ambience"], scene_end - scene_start))
             _room_track(ffmpeg, bed, locations)
         if len({stem.stat().st_size for stem in stems}) != 1:
             raise RuntimeError("Miks kanallarının süreleri uyuşmuyor.")
+        dry_staged = _write_dry_voices(ffmpeg, stems[0], stems[1], work)
 
         inputs = []
         for stem in stems:
@@ -268,10 +470,15 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
              "-map", "[a]", "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "160k", str(staged)],
             check=True,
         )
-        metadata = {"sample_rate": SAMPLE_RATE, "takes": timeline,
-                    "sha256": hashlib.sha256(staged.read_bytes()).hexdigest()}
+        metadata = {
+            "sample_rate": SAMPLE_RATE,
+            "takes": timeline,
+            "sha256": hashlib.sha256(staged.read_bytes()).hexdigest(),
+            "dry_voices_sha256": hashlib.sha256(dry_staged.read_bytes()).hexdigest(),
+        }
         script = output_dir / "senaryo.json"
         if script.is_file():
             metadata["script_sha256"] = hashlib.sha256(script.read_bytes()).hexdigest()
+        dry_staged.replace(output_dir / "dry_voices.flac")
         (output_dir / "kayitlar.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         return staged.replace(output_dir / "pilot.mp3")

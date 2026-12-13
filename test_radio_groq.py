@@ -6,8 +6,10 @@ import unittest
 from contextlib import redirect_stdout
 from email import policy
 from email.parser import BytesParser
+from pathlib import Path
 from unittest.mock import patch
 
+import check_models
 import pilot_qa as qa
 
 
@@ -201,3 +203,87 @@ class GroqTest(unittest.TestCase):
                             ("Otuz iki", "-32"), ("Otuz iki", "032"), ("Otuz iki", "3,2")):
             with self.assertRaises(qa.QualityMismatch):
                 qa._compare_transcript(text, heard)
+
+
+class OpenRouterModelsAndWorkflowTest(unittest.TestCase):
+    def _mock_metadata(self, *, or_models=None, groq_models=None):
+        calls = []
+        or_list = [{"id": name} for name in (or_models if or_models is not None else ["openai/gpt-oss-120b"])]
+        groq_list = [{"id": name, "active": True} for name in (
+            groq_models if groq_models is not None else ["openai/gpt-oss-120b", "whisper-large-v3", "whisper-large-v3-turbo"]
+        )]
+
+        def fake(slot, host, path, header):
+            calls.append((slot, host, path, header))
+            if host == "generativelanguage.googleapis.com":
+                return {"name": "models/" + path.rsplit("/", 1)[-1]}
+            if host == "api.groq.com":
+                return {"data": groq_list}
+            if host == "openrouter.ai":
+                if path == "/api/v1/key":
+                    return {"data": {"label": "ok"}}
+                if path == "/api/v1/models":
+                    return {"data": or_list}
+            return {}
+
+        return calls, fake
+
+    def test_check_models_supports_openrouter_without_groq_key(self):
+        calls, fake = self._mock_metadata(or_models=["openai/gpt-oss-120b"])
+        env = {"GEMINI_API_KEY": "g-1", "OPENROUTER_API_KEY": "or-key"}
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake), redirect_stdout(io.StringIO()):
+            check_models.main()
+        or_paths = [path for _, host, path, _ in calls if host == "openrouter.ai"]
+        self.assertEqual(or_paths, ["/api/v1/key", "/api/v1/models"])
+        self.assertFalse(any(host == "api.groq.com" for _, host, _, _ in calls))
+
+    def test_check_models_verifies_explicit_openrouter_model_and_fails_when_absent(self):
+        calls, fake = self._mock_metadata(or_models=["anthropic/claude-sonnet-4"])
+        env = {
+            "GEMINI_API_KEY": "g-1",
+            "GROQ_API_KEY": "gsk-restricted",
+            "OPENROUTER_API_KEY": "or-key",
+            "PILOT_SCRIPT_PROVIDER": "openrouter",
+            "PILOT_OPENROUTER_MODEL": "anthropic/claude-sonnet-4",
+        }
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake), redirect_stdout(io.StringIO()):
+            check_models.main()
+        self.assertIn(("OpenRouter model listesi", "openrouter.ai", "/api/v1/models", {"Authorization": "Bearer or-key"}), calls)
+
+        _, fake_missing = self._mock_metadata(or_models=["openai/gpt-oss-120b"])
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake_missing), redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as exc:
+                check_models.main()
+        self.assertEqual(exc.exception.code, 1)
+
+    def test_check_models_falls_back_to_openrouter_model_when_groq_writer_unavailable(self):
+        calls, fake = self._mock_metadata(
+            groq_models=["whisper-large-v3", "whisper-large-v3-turbo"],
+            or_models=["openai/gpt-oss-120b"],
+        )
+        env = {"GEMINI_API_KEY": "g-1", "GROQ_API_KEY": "gsk-ok", "OPENROUTER_API_KEY": "or-key"}
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake), redirect_stdout(io.StringIO()):
+            check_models.main()
+        or_paths = [path for _, host, path, _ in calls if host == "openrouter.ai"]
+        self.assertEqual(or_paths, ["/api/v1/key", "/api/v1/models"])
+
+    def test_requirements_and_workflow_plumbing(self):
+        root = Path(__file__).resolve().parent
+        reqs = (root / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("numpy==2.3.5", reqs)
+        self.assertIn("praat-parselmouth==0.4.7", reqs)
+        for name in ("radyo.yml", "gunluk.yml", "studyo.yml"):
+            text = (root / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            self.assertIn("--no-cache-dir -r requirements.txt", text, name)
+            self.assertNotIn("numpy==2.3.5", text, name)
+            self.assertNotIn("praat-parselmouth==0.4.7", text, name)
+            self.assertIn("output/dry_voices.flac", text, name)
+        for name in ("radyo.yml", "gunluk.yml"):
+            text = (root / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            self.assertIn("OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}", text, name)
+            self.assertIn("PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}", text, name)
+            self.assertIn("PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}", text, name)

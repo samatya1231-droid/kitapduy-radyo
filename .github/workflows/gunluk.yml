@@ -86,7 +86,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-          python3 -m pip install --disable-pip-version-check numpy==2.3.5
+          python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Onaylı başlangıcı kota kullanmadan dinlemeye hazırla
         if: steps.plan.outputs.run == 'preview'
         env:
@@ -112,7 +112,10 @@ jobs:
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
+          PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
+          PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
         run: timeout --kill-after=20s 165m python3 -B daily.py produce
@@ -124,6 +127,7 @@ jobs:
           name: radyo-bolum-${{ steps.plan.outputs.episode }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             output/pilot.mp3
+            output/dry_voices.flac
             output/senaryo.json
             output/kayitlar.json
           retention-days: 7

@@ -1,9 +1,70 @@
-"""Conservative studio corrections on isolated, timed dialogue only."""
+"""Studio perspective shaping, room reflections, and conservative voice corrections."""
 
 import numpy as np
 
 from radio_score import SR
 from radio_voice import profile, difference
+
+AMBIENCE_TO_SPACE = {
+    "room": "wood_room",
+    "station": "stone_corridor",
+    "rain": "exterior_open",
+    "harbor": "harbor_open",
+}
+
+# Distinct stereo early-reflection tap profiles: (delay_seconds, left_gain, right_gain)
+SPACE_TAPS = {
+    "wood_room": (
+        (0.009, 0.075, 0.038),
+        (0.016, 0.034, 0.072),
+        (0.024, -0.042, 0.026),
+        (0.033, 0.022, -0.035),
+    ),
+    "stone_corridor": (
+        (0.016, 0.105, 0.062),
+        (0.029, 0.058, 0.098),
+        (0.047, -0.064, 0.052),
+        (0.068, 0.042, -0.054),
+        (0.092, -0.028, 0.031),
+    ),
+    "exterior_open": (
+        (0.034, 0.052, 0.042),
+        (0.058, -0.020, 0.024),
+    ),
+    "harbor_open": (
+        (0.054, 0.044, 0.050),
+        (0.086, 0.025, -0.022),
+    ),
+    "small_cabin": (
+        (0.004, 0.068, 0.048),
+        (0.008, 0.042, 0.065),
+        (0.013, -0.034, -0.028),
+    ),
+    "telephone": (
+        (0.005, 0.024, 0.024),
+    ),
+}
+
+SPACE_LPF_HZ = {
+    "wood_room": 4200.0,
+    "stone_corridor": 6200.0,
+    "exterior_open": 3600.0,
+    "harbor_open": 3200.0,
+    "small_cabin": 3000.0,
+    "telephone": 3100.0,
+}
+
+_PARSELMOUTH_WARNED = False
+
+
+def resolve_space(row):
+    """Map explicit scene.space or infer physical acoustic space from ambience."""
+    if row.get("mode", "scene") in ("narration", "inner"):
+        return "none"
+    explicit = row.get("space")
+    if explicit in SPACE_TAPS or explicit == "none":
+        return explicit
+    return AMBIENCE_TO_SPACE.get(row.get("ambience"), "wood_room")
 
 
 def local_references(rows):
@@ -11,25 +72,38 @@ def local_references(rows):
     groups = {}
     for r in rows:
         m = r["measure"]
-        if (r["boundary"] != "tahmini" and m and "pitch" in m and m["level"] > -39
-                and m["silence_s"] <= 1.9 and r["words"] >= 3):
+        if (
+            r["boundary"] != "tahmini"
+            and m
+            and "pitch" in m
+            and m["level"] > -39
+            and m["silence_s"] <= 1.9
+            and r["words"] >= 3
+        ):
             groups.setdefault((r["name"], r["mode"]), []).append(m)
     return {key: profile(v) for key, v in groups.items() if len(v) >= 2}
 
 
 def shift_pitch(w, step):
     # Pitch-synchronous overlap-add keeps the original duration and formants.
-    import parselmouth as pm
-    from parselmouth.praat import call
+    global _PARSELMOUTH_WARNED
+    try:
+        import parselmouth as pm
+        from parselmouth.praat import call
+    except ImportError:
+        if not _PARSELMOUTH_WARNED:
+            print("Uyarı: praat-parselmouth bulunamadı; perde düzeltmesi atlanıyor.", flush=True)
+            _PARSELMOUTH_WARNED = True
+        return None
 
     pad = SR // 10
     snd = pm.Sound(np.pad(w, pad), SR)
     try:
-        obj = call(snd, "To Manipulation", .01, 70., 350.)
+        obj = call(snd, "To Manipulation", 0.01, 70.0, 350.0)
         tier = call(obj, "Extract pitch tier")
         call(tier, "Multiply frequencies", 0, snd.duration, 2 ** (step / 12))
         call([tier, obj], "Replace pitch tier")
-        result = call(obj, "Get resynthesis (overlap-add)").values[0][pad:pad+len(w)]
+        result = call(obj, "Get resynthesis (overlap-add)").values[0][pad : pad + len(w)]
     except pm.PraatError:
         return None
     if result.shape != w.shape or not np.isfinite(result).all() or np.max(abs(result)) < 1e-5:
@@ -40,51 +114,120 @@ def shift_pitch(w, step):
 def match(w, measured, target):
     # Preserve inflection. Do not try to move an octave error or recast a different speaker.
     p, c = difference(target, measured)
-    step = 0.
+    step = 0.0
     corrected = w
     if 1.1 < abs(p) <= 5.5 and c < 5:
-        shift = -np.sign(p) * min(1.35, .43 * (abs(p) - .9))
+        shift = -np.sign(p) * min(1.35, 0.43 * (abs(p) - 0.9))
         candidate = shift_pitch(w, shift)
         if candidate is not None:
             corrected, step = candidate, float(shift)
-    gains = np.clip(.48 * np.subtract(target["color"], measured["color"]), -1.85, 1.85)
+    gains = np.clip(0.48 * np.subtract(target["color"], measured["color"]), -1.85, 1.85)
     padded = np.pad(corrected, (1200, 1200))
-    freq = np.fft.rfftfreq(len(padded), 1/SR)
-    curve = np.interp(np.log(np.maximum(1, freq)), np.log([65, 190, 420, 770, 1300, 2140, 3400, 7500]),
-                      np.r_[0, gains, 0])
+    freq = np.fft.rfftfreq(len(padded), 1 / SR)
+    curve = np.interp(
+        np.log(np.maximum(1, freq)),
+        np.log([65, 190, 420, 770, 1300, 2140, 3400, 7500]),
+        np.r_[0, gains, 0],
+    )
     result = np.fft.irfft(np.fft.rfft(padded) * 10 ** (curve / 20), n=len(padded))[1200:-1200]
-    result *= np.sqrt(np.mean(w*w) / max(1e-10, np.mean(result*result)))
+    result *= np.sqrt(np.mean(w * w) / max(1e-10, np.mean(result * result)))
     return result, {"semitones": round(step, 2), "eq_db": gains.round(2).tolist()}
 
 
+def _fft_eq(signal, knots_hz, gains_db):
+    n = len(signal)
+    if n < 8:
+        return signal.copy()
+    pad = min(512, n)
+    padded = np.pad(signal, (pad, pad), mode="constant")
+    n_fft = 1 << len(padded).bit_length()
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR)
+    eq_db = np.interp(np.log(np.maximum(12.0, freqs)), np.log(knots_hz), gains_db)
+    response = 10.0 ** (eq_db / 20.0)
+    response[0] = 0.0
+    filtered = np.fft.irfft(np.fft.rfft(padded, n_fft) * response, n_fft)[pad : pad + n]
+    return filtered
+
+
+def shape_perspective(w, mode, space="wood_room"):
+    """Apply close-mic 1st-person EQ (75 Hz HPF + warmth) vs physical scene EQ (120 Hz HPF + presence)."""
+    if mode in ("narration", "inner"):
+        # 75 Hz HPF (zero boost <75 Hz), +1.8 dB @ 150 Hz proximity, -0.9 dB @ 2.9 kHz, +1.1 dB @ 9.5 kHz air.
+        knots = [18.0, 42.0, 75.0, 96.0, 150.0, 230.0, 420.0, 1400.0, 2900.0, 5200.0, 9500.0, 11600.0]
+        gains = [-26.0, -13.0, -3.0, 0.0, 1.8, 1.35, 0.0, 0.0, -0.9, 0.0, 1.1, 0.4]
+        return _fft_eq(w, knots, gains)
+    if space == "telephone":
+        # 320-3300 Hz handset bandpass + mild transducer saturation.
+        knots = [40.0, 160.0, 320.0, 550.0, 1200.0, 2200.0, 3300.0, 4800.0, 8000.0, 11500.0]
+        gains = [-36.0, -18.0, -3.0, 0.4, 1.8, 2.2, -3.0, -18.0, -34.0, -40.0]
+        band = _fft_eq(w, knots, gains)
+        return np.tanh(1.35 * band) / 1.18
+    # Scene dialogue: 120 Hz HPF pulls speaker off close-mic into room/street, +1.4 dB @ 2.8 kHz presence.
+    knots = [20.0, 60.0, 120.0, 195.0, 900.0, 2800.0, 5400.0, 9500.0, 11600.0]
+    gains = [-28.0, -14.5, -3.0, 0.0, 0.15, 1.4, 0.35, -1.1, -2.5]
+    return _fft_eq(w, knots, gains)
+
+
+def _damp_reflections(w, cutoff_hz):
+    knots = [25.0, 110.0, cutoff_hz * 0.65, cutoff_hz, min(11500.0, cutoff_hz * 1.85), 11800.0]
+    gains = [-12.0, 0.0, 0.0, -3.0, -14.0, -24.0]
+    return _fft_eq(w, knots, gains)
+
+
 def direct(stereo, rows, locked):
+    """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     positions = {}
+    out = stereo.astype(np.float64, copy=True)
+
     for row in rows:
-        m = row["measure"]
-        key = row["name"], row["mode"]
-        if row["mode"] == "scene":
-            positions.setdefault(key[0], (-.09, .09, -.045, .045)[len(positions) % 4])
-        if row["boundary"] == "tahmini":
-            # Never apply speaker-specific DSP across a guessed change of actor.
+        mode = row.get("mode", "scene")
+        name = row["name"]
+        key = (name, mode)
+        if mode == "scene":
+            positions.setdefault(name, (-0.11, 0.11, -0.055, 0.055)[len(positions) % 4])
+
+        a = max(0, int(row.get("start_frame", 0)))
+        b = min(len(stereo), int(row.get("end_frame", len(stereo))))
+        if b - a < 8:
             continue
-        a, b = row["start_frame"], row["end_frame"]
+
+        # Always read from the untouched input stereo so earlier reflections never feed PSOLA or EQ.
         mono = stereo[a:b].mean(axis=1, dtype=np.float64)
         spoken = mono
-        if key in refs and m and "pitch" in m and m["level"] > -39:
+        m = row.get("measure")
+        if row.get("boundary") != "tahmini" and key in refs and m and "pitch" in m and m["level"] > -39:
             spoken, changes = match(mono, m, refs[key])
             row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
-        t = np.arange(len(mono))
-        env = np.sin(np.clip(np.minimum(t, t[-1]-t) / (.035 * SR), 0, 1) * np.pi/2)**2
-        pan = positions.get(key[0], 0) if row["mode"] == "scene" else 0
-        stereo[a:b] += env[:, None] * (spoken[:, None] * np.sqrt([1-pan, 1+pan]) - mono[:, None])
-        if row.get("ambience") != "room" or row["mode"] != "scene":
+
+        space = resolve_space(row)
+        shaped = shape_perspective(spoken, mode, space)
+
+        t = np.arange(len(mono), dtype=np.float64)
+        ramp = max(1.0, min(0.035 * SR, len(mono) / 4.0))
+        env = np.sin(np.clip(np.minimum(t, (len(mono) - 1) - t) / ramp, 0.0, 1.0) * (np.pi / 2.0)) ** 2
+
+        if mode == "scene":
+            pan = positions.get(name, 0.0) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
+        else:
+            pan = 0.0
+        gains = np.sqrt([1.0 - pan, 1.0 + pan])
+        out[a:b] += env[:, None] * (shaped[:, None] * gains - stereo[a:b])
+
+        if mode != "scene" or space == "none":
             continue
-        # Quiet, short early reflections in interiors. No competing delayed syllables.
-        for delay, left, right in [(.012, .052, .025), (.019, .017, .048), (.031, -.026, -.019)]:
-            start = a + round(delay * SR)
-            n = min(len(stereo)-start, len(spoken))
+
+        wet_source = _damp_reflections(shaped * env, SPACE_LPF_HZ.get(space, 4200.0))
+        for delay_s, left_g, right_g in SPACE_TAPS.get(space, SPACE_TAPS["wood_room"]):
+            at = a + round(delay_s * SR)
+            if at >= len(out):
+                continue
+            n = min(len(out) - at, len(wet_source))
             if n > 0:
-                stereo[start:start+n] += (spoken[:n]*env[:n])[:, None] * np.array([left, right])
-    return [{"name": key[0], "mode": key[1], "source": "seri" if key in locked else "bölüm", **ref}
-            for key, ref in refs.items()]
+                out[at : at + n] += wet_source[:n, None] * np.array([left_g, right_g], dtype=np.float64)
+
+    stereo[:] = out.astype(stereo.dtype, copy=False)
+    return [
+        {"name": key[0], "mode": key[1], "source": "seri" if key in locked else "bölüm", **ref}
+        for key, ref in refs.items()
+    ]

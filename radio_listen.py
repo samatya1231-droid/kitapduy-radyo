@@ -83,14 +83,17 @@ def distance(a, b):
 
 
 def review(rows, profiles=None):
-    """Only a non-overlapping solo take can establish a character's reference."""
+    """Only a non-overlapping solo take can establish a character's (name, mode) reference."""
     reference, warnings = {}, []
     for r in rows:
         m = r["measure"]
+        key = (r["name"], r.get("mode", "scene"))
         if m and "pitch" in m and r["boundary"] != "tahmini":
-            reference.setdefault(r["name"], r)
+            reference.setdefault(key, r)
     for r in rows:
         m = r["measure"]
+        mode = r.get("mode", "scene")
+        key = (r["name"], mode)
         notes = []
         if not m:
             notes.append("Ölçüm için çok kısa.")
@@ -101,13 +104,13 @@ def review(rows, profiles=None):
                 notes.append("Hızlı konuşma. Sözcük sonlarını dinle.")
             if m["level"] < -39:
                 notes.append("Konuşma düzeyi düşük.")
-            ref = reference.get(r["name"])
-            anchor = (profiles or {}).get((r["name"], r.get("mode", "scene")))
+            ref = reference.get(key)
+            anchor = (profiles or {}).get(key)
             if (anchor or ref) and "pitch" in m and (anchor or r is not ref):
                 target = anchor or ref["measure"]
                 d = distance(target, m)
                 r["pitch_delta"] = round(float(12 * np.log2(m["pitch"] / target["pitch"])), 2)
-                other = [(distance(s["measure"], m), n) for n, s in reference.items() if n != r["name"]]
+                other = [(distance(s["measure"], m), k[0]) for k, s in reference.items() if k[0] != r["name"]]
                 if other and d > 6 and min(other)[0] + 2.4 < d:
                     notes.append("Tını başka bir role yaklaştı. Konuşan kişiyi dinleyerek kontrol et.")
                 elif d > 5.7 or abs(r["pitch_delta"]) > 3.4:
@@ -120,6 +123,7 @@ def review(rows, profiles=None):
                 r["comparison"] = "karşılaştırıldı"
         if notes:
             warnings.append({"line": r["line"], "start_ms": r["start_ms"], "notes": notes})
+
     # A representative line is a listening shortcut. The comparison itself uses the full profile.
     def closeness(r):
         key = (r["name"], r.get("mode", "scene"))
@@ -128,7 +132,12 @@ def review(rows, profiles=None):
         return distance(profiles[key], r["measure"])
 
     for r in rows:
+        key = (r["name"], r.get("mode", "scene"))
         if r["boundary"] != "tahmini" and r["measure"] and "pitch" in r["measure"]:
-            if closeness(r) < closeness(reference[r["name"]]):
-                reference[r["name"]] = r
-    return {"references": {n: r["line"] for n, r in reference.items()}, "listen": warnings}
+            if closeness(r) < closeness(reference[key]):
+                reference[key] = r
+    labels = {
+        (name if mode == "scene" else f"{name}:{mode}"): r["line"]
+        for (name, mode), r in reference.items()
+    }
+    return {"references": labels, "listen": warnings}

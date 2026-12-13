@@ -1,14 +1,22 @@
 import base64
+import hashlib
 import io
+import json
+import math
+import sys
 import unittest
+from array import array
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from pilot import VOICES, clear_delivery, recording_scenes, recover_exchange, solo_direction
+import pilot
+from pilot import (VOICES, _performance_note, clear_delivery, narration_direction, recording_scenes,
+                   recover_exchange, solo_direction, tighten_dialogue_pauses, valid_script)
 from pilot_gemini import DEFAULT_TTS_MODEL, speak_dialogue
-from pilot_mix import _dialogue_bounds
+from pilot_mix import SAMPLE_RATE, _dialogue_bounds
 from pilot_qa import QualityMismatch, _compare_transcript
+from radio_cast import CastStore, persist_cast
 
 
 class ExchangeTest(unittest.TestCase):
@@ -126,3 +134,213 @@ class ExchangeTest(unittest.TestCase):
             self.assertEqual(check.call_count, 3)
             self.assertEqual(speak.call_count, 2)
             self.assertFalse(list(Path(tmp).glob("*.pending")))
+
+    def test_valid_script_negative_pause_and_recording_scenes_splits_overlap(self):
+        def make_script(pause_ms):
+            return {
+                "title": "Karşılık",
+                "recording_format": "dialogue-v2",
+                "take_policy": pilot.TAKE_POLICY,
+                "scenes": [{
+                    "id": "scene-01",
+                    "ambience": "room",
+                    "lines": [
+                        {"speaker": "A", "perspective": "scene", "text": "Valla görmedik.",
+                         "direction": "Telaşla savun.", "before": "none", "pause_ms": pause_ms},
+                        {"speaker": "B", "perspective": "scene", "text": "Görmedik!",
+                         "direction": "Sözünü kes.", "before": "none", "pause_ms": 200},
+                    ],
+                }],
+            }
+
+        for ok_pause in (-250, -120, 0, 1500):
+            valid_script(make_script(ok_pause))
+        for bad_pause in (-251, 1501, 2500, True):
+            with self.assertRaises(ValueError):
+                valid_script(make_script(bad_pause))
+
+        # Negative pause_ms must keep consecutive lines in separate takes so pilot_mix can overlap them.
+        takes = recording_scenes(make_script(-180), DEFAULT_TTS_MODEL)[0]["lines"]
+        self.assertEqual(len(takes), 2)
+        self.assertEqual(takes[0]["pause_ms"], -180)
+        self.assertNotIn("turns", takes[0])
+
+    def test_tighten_dialogue_pauses_trims_long_dead_valleys_and_preserves_breaths(self):
+        def sine_pcm(amp, ms, freq=260):
+            frames = round(SAMPLE_RATE * ms / 1000)
+            vals = array("h", (round(amp * math.sin(2 * math.pi * freq * i / SAMPLE_RATE)) for i in range(frames)))
+            if sys.byteorder != "little":
+                vals.byteswap()
+            return vals.tobytes()
+
+        speech_a = sine_pcm(9000, 400, freq=220)
+        speech_b = sine_pcm(8500, 400, freq=340)
+        dead_680 = bytes(round(SAMPLE_RATE * 0.680) * 2)
+        turns_fast = [
+            {"speaker": "A", "pause_ms": 120, "text": "Valla görmedik."},
+            {"speaker": "B", "pause_ms": 650, "text": "Görmedik!"},
+        ]
+
+        # 1) Long internal silence valley (>=420 ms, < -44 dBFS) is trimmed cleanly to 200 ms.
+        raw = speech_a + dead_680 + speech_b
+        tightened = tighten_dialogue_pauses(raw, turns_fast)
+        self.assertEqual(len(tightened) // 2, round(SAMPLE_RATE * (0.400 + 0.200 + 0.400)))
+        self.assertEqual(tightened[:len(speech_a)], speech_a)
+        self.assertEqual(tightened[-len(speech_b):], speech_b)
+
+        # 2) Low room-floor valley crossfades smoothly with zero clipping or jump.
+        floor_680 = sine_pcm(30, 680, freq=90)  # well below -44 dBFS (RMS ~21 < 206.75)
+        tightened_floor = tighten_dialogue_pauses(speech_a + floor_680 + speech_b, turns_fast)
+        self.assertEqual(len(tightened_floor) // 2, round(SAMPLE_RATE * 1.000))
+        out_samples = array("h", tightened_floor)
+        if sys.byteorder != "little":
+            out_samples.byteswap()
+        self.assertLessEqual(max(abs(x) for x in out_samples), 32767)
+
+        # 3) An audible breath inside a 500 ms gap breaks the quiet run (<420 ms) and is preserved untouched.
+        breath = sine_pcm(450, 120, freq=180)  # ~-37 dBFS RMS (~318 > 206.75)
+        gap_with_breath = bytes(round(SAMPLE_RATE * 0.190) * 2) + breath + bytes(round(SAMPLE_RATE * 0.190) * 2)
+        raw_breath = speech_a + gap_with_breath + speech_b
+        self.assertEqual(tighten_dialogue_pauses(raw_breath, turns_fast), raw_breath)
+
+        # 4) If any internal turn asks for pause_ms > 250, do not touch the dramatic pause.
+        turns_dramatic = [
+            {"speaker": "A", "pause_ms": 300, "text": "Bekle."},
+            {"speaker": "B", "pause_ms": 100, "text": "Neden?"},
+        ]
+        self.assertEqual(tighten_dialogue_pauses(raw, turns_dramatic), raw)
+
+        # 5) Leading and trailing dead silence are never trimmed by internal valley tightening.
+        edges = dead_680 + speech_a + dead_680
+        self.assertEqual(tighten_dialogue_pauses(edges, turns_fast), edges)
+
+        # 6) Integrated check: pilot.run() applies tighten_dialogue_pauses after verified speak_dialogue.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stories").mkdir()
+            (root / "stories" / "banter.txt").write_text("Kısa diyalog.", encoding="utf-8")
+            state, out = root / "state", root / "out"
+            script = {
+                "title": "Atışma",
+                "recording_format": "dialogue-v2",
+                "cast": {
+                    "A": {"name": "Ali", "delivery": "Hızlı konuş.", "voice_type": "male"},
+                    "B": {"name": "Ece", "delivery": "Keskin konuş.", "voice_type": "female"},
+                },
+                "scenes": [{
+                    "id": "scene-01",
+                    "ambience": "room",
+                    "lines": [
+                        {"speaker": "A", "character": "Ali", "perspective": "scene",
+                         "text": "Valla görmedik.", "direction": "Hızlı konuş. Savun.",
+                         "before": "none", "pause_ms": 120},
+                        {"speaker": "B", "character": "Ece", "perspective": "scene",
+                         "text": "Görmedik!", "direction": "Keskin konuş. İtiraz et.",
+                         "before": "none", "pause_ms": 400},
+                    ],
+                }],
+            }
+            with patch.object(pilot, "ROOT", root), \
+                    patch.dict(pilot.os.environ, {"PILOT_TTS_MODEL": DEFAULT_TTS_MODEL}), \
+                    patch.object(pilot, "adapt", return_value=script), \
+                    patch.object(pilot, "speak_dialogue", return_value=raw), \
+                    patch.object(pilot, "verify"), \
+                    patch.object(pilot, "render", return_value=out / "pilot.mp3"):
+                pilot.run("banter.txt", 2, False, state, out, isolated=True)
+            saved_pcm = (state / "01-01.pcm").read_bytes()
+            self.assertEqual(saved_pcm, tightened)
+            receipt = (state / "01-01.ok").read_text(encoding="ascii")
+            self.assertTrue(receipt.endswith(hashlib.sha256(saved_pcm).hexdigest()))
+
+    def test_warm_noir_narration_direction_and_projected_note(self):
+        short_line = {
+            "speaker": "B", "perspective": "narration", "text": "O gece yağmur dinmedi.",
+            "direction": "Alçak sesle fısılda. Kendi kendine hatırla.",
+        }
+        note = narration_direction(short_line)
+        self.assertLessEqual(len(note), 250)
+        self.assertNotIn("fısılda", note)
+        self.assertNotIn("Cümle sonlarını net bitir", note)
+        self.assertIn("Mikrofona yakın", note)
+        self.assertIn("dinleyiciye", note)
+        self.assertIn("sıcak", note)
+        self.assertIn("dolgun", note)
+        self.assertIn("doğal nefes", note)
+        self.assertIn("duygu kırılımı", note)
+        self.assertIn("normal konuşma gücünde", note)
+        self.assertIn("Kendi kendine hatırla.", note)
+
+        long_line = {
+            "speaker": "B", "perspective": "narration", "text": "Uzun bir hatıra.",
+            "direction": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru. "
+                         "Londra'daki dedikoduya duyduğun kızgınlığı belli et. "
+                         "İzni anarken rahatla. Son cümleyi açık, kararlı bir tonda bitir.",
+        }
+        long_note = narration_direction(long_line)
+        self.assertLessEqual(len(long_note), 250)
+        self.assertIn("Mikrofona yakın", long_note)
+        self.assertIn("Olgun, tok", long_note)
+        self.assertIn("Son cümleyi açık, kararlı", long_note)
+
+        projected_note = _performance_note(short_line, None, projected=True)
+        self.assertLessEqual(len(projected_note), 250)
+        self.assertNotIn("fısılda", projected_note)
+        self.assertNotIn("Cümle sonlarını net bitir", projected_note)
+        self.assertIn("Mikrofona yakın", projected_note)
+        self.assertIn("doğal nefes", projected_note)
+
+    def test_isolated_run_preserves_shared_series_cast_and_continuity(self):
+        pcm = array("h", (round(5000 * math.sin(2 * math.pi * 220 * i / SAMPLE_RATE))
+                          for i in range(SAMPLE_RATE // 2)))
+        if sys.byteorder != "little":
+            pcm.byteswap()
+        pcm_bytes = pcm.tobytes()
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stories").mkdir()
+            (root / "stories" / "dizi.txt").write_text("Gece yarısı.", encoding="utf-8")
+            script = {
+                "title": "Gece",
+                "recording_format": "dialogue-v2",
+                "continuity": "Anahtar masada kaldı.",
+                "cast": {
+                    "A": {"name": "Kemal", "delivery": "Sakin konuş.", "voice_type": "male"},
+                },
+                "scenes": [{
+                    "id": "scene-01",
+                    "ambience": "room",
+                    "lines": [
+                        {"speaker": "A", "character": "Kemal", "perspective": "scene",
+                         "text": "Kim var orada?", "direction": "Sakin konuş. Kapıya dön.",
+                         "before": "none", "pause_ms": 200},
+                    ],
+                }],
+            }
+            # 1) Fresh series: isolated=True never creates kadrolar/dizi.json or calls store.commit.
+            state1, out1 = root / "state1", root / "out1"
+            with patch.object(pilot, "ROOT", root), \
+                    patch.object(pilot, "adapt", return_value=json.loads(json.dumps(script))), \
+                    patch.object(pilot, "speak", return_value=pcm_bytes), \
+                    patch.object(pilot, "verify"), \
+                    patch.object(CastStore, "commit", side_effect=AssertionError("commit called")) as commit:
+                mp3 = pilot.run("dizi.txt", 2, False, state1, out1, isolated=True)
+                commit.assert_not_called()
+            self.assertTrue(mp3.is_file())
+            self.assertTrue((out1 / "dry_voices.flac").is_file())
+            self.assertFalse((root / "kadrolar" / "dizi.json").exists())
+
+            # 2) Existing series roster: isolated=True reads existing voices without mutating continuity/profiles.
+            store = CastStore(root, "dizi")
+            persist_cast(store, json.loads(json.dumps(script)), DEFAULT_TTS_MODEL, store.load(), recorded=False)
+            roster_before = (root / "kadrolar" / "dizi.json").read_text(encoding="utf-8")
+            state2, out2 = root / "state2", root / "out2"
+            with patch.object(pilot, "ROOT", root), \
+                    patch.object(pilot, "adapt", return_value=json.loads(json.dumps(script))), \
+                    patch.object(pilot, "speak", return_value=pcm_bytes) as speak_call, \
+                    patch.object(pilot, "verify"), \
+                    patch.object(CastStore, "commit", side_effect=AssertionError("commit called")) as commit:
+                pilot.run("dizi.txt", 2, True, state2, out2, isolated=True)
+                commit.assert_not_called()
+                self.assertEqual(speak_call.call_args.args[2], "Orus")
+            self.assertEqual((root / "kadrolar" / "dizi.json").read_text(encoding="utf-8"), roster_before)

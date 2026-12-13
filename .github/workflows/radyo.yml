@@ -93,12 +93,9 @@ jobs:
         if: inputs.islem != 'Bölüm planını göster'
         with:
           python-version: '3.12'
-      - name: Ses tutarlılığı ölçümünü hazırla
+      - name: Python bağımlılıklarını hazırla
         if: inputs.islem != 'Bölüm planını göster'
-        run: python3 -m pip install --disable-pip-version-check numpy==2.3.5
-      - name: Stüdyo testlerini hazırla
-        if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi' || inputs.islem == 'Son Vapur oyunculuk provası'
-        run: python3 -m pip install --disable-pip-version-check praat-parselmouth==0.4.7
+        run: python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Kurulum testi
         if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi' || inputs.islem == 'Son Vapur oyunculuk provası'
         run: python3 -B -m unittest -v
@@ -137,6 +134,8 @@ jobs:
           GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
+          PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: python3 -B check_models.py
@@ -184,6 +183,9 @@ jobs:
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
+          PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
           STORY: ${{ inputs.oyku }}
@@ -206,6 +208,7 @@ jobs:
           name: radyo-pilotu-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             output/pilot.mp3
+            output/dry_voices.flac
             output/senaryo.json
             output/kayitlar.json
           retention-days: 7

@@ -1,6 +1,8 @@
+import io
 import json
 import os
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
 import pilot_writer as writer
@@ -8,7 +10,14 @@ import pilot_writer as writer
 
 class WriterTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {"GROQ_API_KEY": "test-only"}))
+        self.enterContext(patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-only",
+            "OPENROUTER_API_KEY": "",
+            "PILOT_SCRIPT_PROVIDER": "",
+            "PILOT_OPENROUTER_MODEL": "",
+            "PILOT_SCRIPT_MODEL": "",
+            "PILOT_REASONING_EFFORT": "",
+        }))
         self.conn = self.enterContext(patch.object(writer.http.client, "HTTPSConnection"))
         self.sleep = self.enterContext(patch.object(writer.time, "sleep"))
         self.args = ("openai/gpt-oss-120b", "Sahne yaz", "Öykü", {"type": "object"})
@@ -102,7 +111,7 @@ class WriterTest(unittest.TestCase):
         a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
         self.assertEqual((a["max_completion_tokens"], b["max_completion_tokens"]), (5500, 4500))
         self.assertEqual(a["messages"], b["messages"])
-        self.assertEqual(a["reasoning_effort"], "low")
+        self.assertEqual(a["reasoning_effort"], "medium")
 
     def test_length_honors_reset_and_other_models_omit_reasoning(self):
         short = Mock(status=200)
@@ -125,3 +134,170 @@ class WriterTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "HTTP 302"):
             writer.request_json(*self.args)
         self.conn.assert_called_once()
+
+    def test_openrouter_fallback_on_organization_restricted(self):
+        blocked = Mock(status=400)
+        blocked.read.return_value = b'{"error":{"code":"organization_restricted","message":"secret-org-detail"}}'
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{\\"title\\":\\"Yedek\\"}"}}]}'
+        self.conn.return_value.getresponse.side_effect = [blocked, ok]
+        output = io.StringIO()
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-test-key"}), redirect_stdout(output):
+            result = writer.request_json(*self.args)
+        self.assertEqual(result, {"title": "Yedek"})
+        self.sleep.assert_not_called()
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["api.groq.com", "openrouter.ai"])
+        first, second = self.conn.return_value.request.call_args_list
+        self.assertEqual(first.args, ("POST", "/openai/v1/chat/completions"))
+        self.assertEqual(second.args, ("POST", "/api/v1/chat/completions"))
+        self.assertEqual(second.kwargs["headers"]["Authorization"], "Bearer or-test-key")
+        self.assertEqual(second.kwargs["headers"]["HTTP-Referer"], "https://github.com/samatya1231-droid/kitapduy-radyo")
+        self.assertEqual(second.kwargs["headers"]["X-Title"], "KitapDuy Radyo")
+        self.assertEqual(json.loads(second.kwargs["body"])["model"], "openai/gpt-oss-120b")
+        logged = output.getvalue()
+        for sensitive in ("secret-org-detail", "test-only", "or-test-key"):
+            self.assertNotIn(sensitive, logged)
+
+    def test_openrouter_fallback_on_auth_and_exhausted_retries_but_not_redirect(self):
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{\\"ok\\":true}"}}]}'
+        for status in (401, 403):
+            with self.subTest(status=status):
+                self.conn.reset_mock()
+                self.sleep.reset_mock()
+                denied = Mock(status=status)
+                denied.read.return_value = b"raw-forbidden-text"
+                self.conn.return_value.getresponse.side_effect = [denied, ok]
+                with patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-test-key"}):
+                    self.assertEqual(writer.request_json(*self.args), {"ok": True})
+                self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["api.groq.com", "openrouter.ai"])
+                self.sleep.assert_not_called()
+
+        self.conn.reset_mock()
+        self.sleep.reset_mock()
+        outage = Mock(status=503)
+        self.conn.return_value.getresponse.side_effect = [outage, outage, outage, outage, ok]
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-test-key"}):
+            self.assertEqual(writer.request_json(*self.args), {"ok": True})
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list],
+                         ["api.groq.com"] * 4 + ["openrouter.ai"])
+
+        self.conn.reset_mock()
+        self.sleep.reset_mock()
+        redirect = Mock(status=302)
+        redirect.read.return_value = b""
+        self.conn.return_value.getresponse.side_effect = None
+        self.conn.return_value.getresponse.return_value = redirect
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-test-key"}), self.assertRaisesRegex(RuntimeError, "HTTP 302"):
+            writer.request_json(*self.args)
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["api.groq.com"])
+
+    def test_missing_groq_uses_openrouter_directly_with_default_or_override_model(self):
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        self.conn.return_value.getresponse.return_value = ok
+        with patch.dict(os.environ, {"GROQ_API_KEY": "", "OPENROUTER_API_KEY": "or-only"}):
+            self.assertEqual(writer.request_json("llama-3.3-70b-versatile", *self.args[1:]), {})
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["openrouter.ai"])
+        payload = json.loads(self.conn.return_value.request.call_args.kwargs["body"])
+        self.assertEqual(payload["model"], "openai/gpt-oss-120b")
+        self.assertEqual(payload["reasoning_effort"], "medium")
+
+        self.conn.reset_mock()
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "",
+            "OPENROUTER_API_KEY": "or-only",
+            "PILOT_OPENROUTER_MODEL": "google/gemini-2.5-pro",
+        }):
+            self.assertEqual(writer.request_json(*self.args), {})
+        payload = json.loads(self.conn.return_value.request.call_args.kwargs["body"])
+        self.assertEqual(payload["model"], "google/gemini-2.5-pro")
+        self.assertNotIn("reasoning_effort", payload)
+
+    def test_explicit_openrouter_provider_skips_groq_and_accepts_qualified_script_model(self):
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{\\"scene\\":1}"}}]}'
+        self.conn.return_value.getresponse.return_value = ok
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "groq-ignored",
+            "OPENROUTER_API_KEY": "or-primary",
+            "PILOT_SCRIPT_PROVIDER": "openrouter",
+            "PILOT_SCRIPT_MODEL": "anthropic/claude-sonnet-4",
+        }):
+            self.assertEqual(writer.request_json(*self.args), {"scene": 1})
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["openrouter.ai"])
+        payload = json.loads(self.conn.return_value.request.call_args.kwargs["body"])
+        self.assertEqual(payload["model"], "anthropic/claude-sonnet-4")
+
+        self.conn.reset_mock()
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "groq-ignored",
+            "OPENROUTER_API_KEY": "",
+            "PILOT_SCRIPT_PROVIDER": "openrouter",
+        }), self.assertRaisesRegex(RuntimeError, "OPENROUTER_API_KEY"):
+            writer.request_json(*self.args)
+        self.conn.assert_not_called()
+
+    def test_groq_only_isolation_when_openrouter_unset_or_provider_forced_groq(self):
+        blocked = Mock(status=400)
+        blocked.read.return_value = b'{"error":{"code":"organization_restricted","message":"restricted"}}'
+        self.conn.return_value.getresponse.return_value = blocked
+        with self.assertRaisesRegex(RuntimeError, "organization_restricted"):
+            writer.request_json(*self.args)
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["api.groq.com"])
+
+        self.conn.reset_mock()
+        with patch.dict(os.environ, {
+            "OPENROUTER_API_KEY": "or-unused",
+            "PILOT_SCRIPT_PROVIDER": "groq",
+        }), self.assertRaisesRegex(RuntimeError, "organization_restricted"):
+            writer.request_json(*self.args)
+        self.assertEqual([c.args[0] for c in self.conn.call_args_list], ["api.groq.com"])
+
+    def test_openrouter_strict_schema_falls_back_to_plain_json_and_fence_extraction(self):
+        reject_strict = Mock(status=400)
+        reject_strict.read.return_value = (
+            b'{"error":{"code":400,"message":"Provider returned error",'
+            b'"metadata":{"raw":"json_schema structured output unsupported; secret-or-leak"}}}'
+        )
+        reject_json_obj = Mock(status=404)
+        reject_json_obj.read.return_value = (
+            b'{"error":{"code":404,"message":"No endpoints found that can handle the requested parameters"}}'
+        )
+        fenced_ok = Mock(status=200)
+        fenced_ok.read.return_value = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+            "content": "İşte yanıt:\n```json\n{\"title\":\"Son Vapur\"}\n```\n"}}]}).encode("utf-8")
+        self.conn.return_value.getresponse.side_effect = [reject_strict, reject_json_obj, fenced_ok]
+        output = io.StringIO()
+        with patch.dict(os.environ, {
+            "OPENROUTER_API_KEY": "or-schema-key",
+            "PILOT_SCRIPT_PROVIDER": "openrouter",
+        }), redirect_stdout(output):
+            result = writer.request_json(*self.args)
+        self.assertEqual(result, {"title": "Son Vapur"})
+        p1, p2, p3 = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
+        self.assertEqual(p1["response_format"]["type"], "json_schema")
+        self.assertEqual(p2["response_format"], {"type": "json_object"})
+        self.assertNotIn("response_format", p3)
+        self.assertIn('"type":"object"', p2["messages"][0]["content"])
+        self.assertNotIn("secret-or-leak", output.getvalue())
+        self.assertNotIn("or-schema-key", output.getvalue())
+
+    def test_reasoning_effort_stepdown_on_length_and_env_override(self):
+        short = Mock(status=200)
+        short.read.return_value = b'{"choices":[{"finish_reason":"length"}]}'
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        self.conn.return_value.getresponse.side_effect = [short, ok]
+        self.assertEqual(writer.request_json(*self.args), {})
+        a, b = [json.loads(c.kwargs["body"]) for c in self.conn.return_value.request.call_args_list]
+        self.assertEqual(a["reasoning_effort"], "medium")
+        self.assertEqual(b["reasoning_effort"], "low")
+        self.assertGreater(b["max_completion_tokens"], a["max_completion_tokens"])
+
+        self.conn.reset_mock()
+        self.conn.return_value.getresponse.side_effect = None
+        self.conn.return_value.getresponse.return_value = ok
+        with patch.dict(os.environ, {"PILOT_REASONING_EFFORT": "off"}):
+            self.assertEqual(writer.request_json(*self.args), {})
+        self.assertNotIn("reasoning_effort", json.loads(self.conn.return_value.request.call_args.kwargs["body"]))
