@@ -13,5 +13,40 @@
       "delivery": "Tereddütle dinle, sözün ağırlığını taşırken iç çekerek yanıtla."
     }
   ],
-  "theme": "polisiye"
+  "theme": "polisiye",
+  "voice_profiles": {
+    "model": "gemini-3.8-flash-tts",
+    "voices": {
+      "Schedar": {
+        "name": "Anlatıcı",
+        "narration": {
+          "pitch": 118.2,
+          "color": [
+            18.08,
+            12.04,
+            -4.36,
+            -5.31,
+            -9.86,
+            -10.77
+          ],
+          "samples": 3
+        }
+      },
+      "Kore": {
+        "name": "Derya",
+        "scene": {
+          "pitch": 206.9,
+          "color": [
+            17.6,
+            15.72,
+            0.72,
+            -8.08,
+            -13.69,
+            -14.14
+          ],
+          "samples": 3
+        }
+      }
+    }
+  }
 }
