@@ -1,0 +1,58 @@
+name: Hikâye listesini güncelle
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'stories/**'
+      - 'sync_stories.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hikaye-listesi
+  cancel-in-progress: false
+
+jobs:
+  menu:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          ssh-key: ${{ secrets.STORY_SYNC_KEY }}
+          persist-credentials: ${{ secrets.STORY_SYNC_KEY != '' }}
+      - name: İki hikâye menüsünü yenile
+        id: menu
+        env:
+          CAN_PUSH: ${{ secrets.STORY_SYNC_KEY != '' }}
+        run: |
+          python3 -B sync_stories.py
+          python3 -B sync_stories.py --check
+          files=(.github/workflows/gunluk.yml .github/workflows/radyo.yml)
+          if git diff --quiet -- "${files[@]}"; then
+            echo "Hikâye listeleri güncel." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$CAN_PUSH" == "true" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- "${files[@]}"
+            git commit -m "TXT hikâye seçeneklerini yenile" -- "${files[@]}"
+            git push origin HEAD:main
+            echo "Her iki hikâye listesi yenilendi. Açık olan Actions sayfasını yenileyin." >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --binary -- "${files[@]}" > hikaye-listesi.patch
+            echo "patch=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::STORY_SYNC_KEY ayarlanmadığı için liste değişiklikleri kaydedilmedi."
+            echo "Liste hazır. Otomatik kayıt için STORY_SYNC_KEY gerekir. Yetkili bir kullanıcı indirilen yamayı da uygulayabilir." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Liste güncellemesini indirilebilir yap
+        if: steps.menu.outputs.patch == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hikaye-listesi
+          path: hikaye-listesi.patch
+          retention-days: 7
+          if-no-files-found: error

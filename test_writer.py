@@ -13,6 +13,7 @@ class WriterTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {
             "GROQ_API_KEY": "test-only",
             "OPENROUTER_API_KEY": "",
+            "OPENROUTER_API_KEY_2": "",
             "PILOT_SCRIPT_PROVIDER": "",
             "PILOT_OPENROUTER_MODEL": "",
             "PILOT_SCRIPT_MODEL": "",
@@ -146,6 +147,47 @@ class WriterTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "HTTP 302"):
             writer.request_json(*self.args)
         self.conn.assert_called_once()
+
+    def test_openrouter_second_key_after_auth_credit_or_quota_failure(self):
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        for status in (401, 402, 429):
+            with self.subTest(status=status), patch.dict(os.environ, {
+                    "PILOT_SCRIPT_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "private-first",
+                    "OPENROUTER_API_KEY_2": "private-backup"}):
+                self.conn.reset_mock()
+                first = Mock(status=status)
+                first.getheader.return_value = "3600"
+                first.read.return_value = b"private-error"
+                self.conn.return_value.getresponse.side_effect = [first, ok]
+                log = io.StringIO()
+                with redirect_stdout(log):
+                    self.assertEqual(writer.request_json(*self.args), {})
+                self.assertNotIn("private", log.getvalue())
+                calls = self.conn.return_value.request.call_args_list
+                self.assertEqual([call.kwargs["headers"]["Authorization"] for call in calls],
+                                 ["Bearer private-first", "Bearer private-backup"])
+                self.assertEqual(calls[0].kwargs["body"], calls[1].kwargs["body"])
+
+    def test_openrouter_backup_works_alone_and_duplicates_are_ignored(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY_2": "backup", "GROQ_API_KEY": ""}), \
+                patch.object(writer, "_request_provider", return_value={}) as request:
+            self.assertEqual(writer.request_json(*self.args), {})
+            self.assertEqual(request.call_args.args[2], "backup")
+            os.environ["OPENROUTER_API_KEY"] = " backup "
+            self.assertEqual(writer.openrouter_keys(), ["backup"])
+
+    def test_openrouter_does_not_switch_for_policy_block_or_invalid_output(self):
+        with patch.dict(os.environ, {"PILOT_SCRIPT_PROVIDER": "openrouter",
+                                     "OPENROUTER_API_KEY": "first", "OPENROUTER_API_KEY_2": "backup"}):
+            for status in (403, 200):
+                self.conn.reset_mock()
+                rejected = Mock(status=status)
+                rejected.read.return_value = b"invalid"
+                self.conn.return_value.getresponse.return_value = rejected
+                with self.assertRaises(RuntimeError):
+                    writer.request_json(*self.args)
+                self.conn.assert_called_once()
 
     def test_openrouter_fallback_on_organization_restricted(self):
         blocked = Mock(status=400)

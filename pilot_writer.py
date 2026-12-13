@@ -32,6 +32,10 @@ class _FallbackableError(RuntimeError):
     """Provider failure eligible for automatic fallback to OpenRouter when configured."""
 
 
+class _KeyError(_FallbackableError):
+    """The credential was rejected or has no remaining credit."""
+
+
 _groq_restricted = ContextVar("groq_restricted", default=None)
 
 
@@ -48,6 +52,11 @@ def writing_session():
 def _valid_key(name):
     key = os.environ.get(name, "").strip()
     return key if key and key.isascii() and key.isprintable() else ""
+
+
+def openrouter_keys():
+    keys = (_valid_key(name) for name in ("OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2"))
+    return list(dict.fromkeys(key for key in keys if key))
 
 
 def script_provider():
@@ -254,6 +263,8 @@ def _request_provider(provider_name, model, key, guide, source, schema):
                     elif (attempt < len(waits) and code in ("json_validate_failed", "invalid_request_error")
                           and "response_format" in payload):
                         _downgrade_format(provider_name, label, payload, guide, schema, code)
+                    elif code == "invalid_api_key":
+                        raise _KeyError(f"{label} senaryo isteği reddedildi ({reason}).")
                     elif code in _FALLBACK_CODES:
                         raise _FallbackableError(f"{label} senaryo isteği reddedildi ({reason}).")
                 else:
@@ -298,8 +309,12 @@ def _request_provider(provider_name, model, key, guide, source, schema):
                       and "response_format" in payload):
                     _downgrade_format(provider_name, label, payload, guide, schema, code)
                 else:
-                    error = (_FallbackableError if (res.status in (401, 402, 403) or code in _FALLBACK_CODES)
-                             else RuntimeError)
+                    if res.status in (401, 402) or code == "invalid_api_key":
+                        error = _KeyError
+                    elif res.status == 403 or code in _FALLBACK_CODES:
+                        error = _FallbackableError
+                    else:
+                        error = RuntimeError
                     raise error(f"{label} senaryo isteği reddedildi ({reason}).")
             for name in ("Retry-After", "x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
                 seconds = _reset_seconds(res.getheader(name))
@@ -333,33 +348,40 @@ def _request_provider(provider_name, model, key, guide, source, schema):
     return result
 
 
+def _request_openrouter(model, keys, guide, source, schema):
+    for index, key in enumerate(keys):
+        try:
+            return _request_provider("openrouter", model, key, guide, source, schema)
+        except (_KeyError, QuotaPause):
+            if index + 1 == len(keys):
+                raise
+            print("OpenRouter anahtarı veya kotası kullanılamıyor. Yedek anahtar deneniyor.", flush=True)
+
+
 def request_json(model, guide, source, schema):
     provider = script_provider()
     groq_key = _valid_key("GROQ_API_KEY")
-    openrouter_key = _valid_key("OPENROUTER_API_KEY")
+    keys = openrouter_keys()
 
     if provider == "openrouter":
-        if not openrouter_key:
+        if not keys:
             raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir OPENROUTER_API_KEY gerekli.")
-        return _request_provider("openrouter", openrouter_model(model, provider="openrouter"),
-                                 openrouter_key, guide, source, schema)
+        return _request_openrouter(openrouter_model(model, provider=provider), keys, guide, source, schema)
 
     if provider == "groq":
         if not groq_key:
             raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY gerekli.")
         return _request_provider("groq", model, groq_key, guide, source, schema)
 
-    if not groq_key or (openrouter_key and _groq_restricted.get()):
-        if openrouter_key:
-            return _request_provider("openrouter", openrouter_model(model, provider="auto"),
-                                     openrouter_key, guide, source, schema)
+    if not groq_key or (keys and _groq_restricted.get()):
+        if keys:
+            return _request_openrouter(openrouter_model(model), keys, guide, source, schema)
         raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY veya OPENROUTER_API_KEY gerekli.")
 
     try:
         return _request_provider("groq", model, groq_key, guide, source, schema)
     except (QuotaPause, _FallbackableError) as exc:
-        if not openrouter_key:
+        if not keys:
             raise
         print(f"Groq kullanılamıyor ({exc}). OpenRouter yedeğine geçiliyor.", flush=True)
-        return _request_provider("openrouter", openrouter_model(model, provider="auto"),
-                                 openrouter_key, guide, source, schema)
+        return _request_openrouter(openrouter_model(model), keys, guide, source, schema)

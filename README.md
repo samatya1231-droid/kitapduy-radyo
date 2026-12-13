@@ -81,7 +81,11 @@ Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele al�
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 
-Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan bir UTF-8 `.txt` dosyası koy ve başlatırken dosya adını yaz. 2, 3 ve 5 dakikalık oyunlarda seçilen kaynak bölüm en fazla 16.000 karakter olabilir.
+Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan UTF-8 kodlu bir `.txt` dosyası koy. **Günlük radyo serisi → Başlat** veya **Radyo tiyatrosu** ekranında **Hikâye seç (stories)** listesinden dosyayı seç. Günlük seriyi sürdürürken kayıtlı hikâye kullanılır. 2, 3 ve 5 dakikalık oyunlarda seçilen kaynak bölüm en fazla 16.000 karakter olabilir.
+
+**Hikâye listesini güncelle** iş akışı `main` dalındaki `stories/` değiştiğinde alt klasörler dahil tüm TXT adlarını tarar. Her iki menüye yazabilmesi için depoya özel yazma yetkili deploy key'in özel kısmı `STORY_SYNC_KEY` adlı Actions secret olarak ayarlanmalıdır. Anahtar yoksa güncelleme indirilebilir bir yama olarak hazırlanır. Yerelde de `python3 -B sync_stories.py` ile iki menüyü güncelleyip değişiklikleri hikâyeyle birlikte gönderebilirsin. İşlem bittikten sonra açık Actions sayfasını yenile.
+
+İkinci bir OpenRouter anahtarını `OPENROUTER_API_KEY_2` adlı Actions secret olarak ekleyebilirsin. İlk anahtar geçersizse, kredisi biterse veya kota beklemesi aynı istek için yapılan denemeleri aşarsa senarist yedek anahtarı dener. **Bağlantı testi** kayıtlı anahtarları ayrı ayrı denetler. İki anahtar aynı hesaba bağlıysa ortak bir sınıra takılabilir.
 
 ### Senaryo denetimi
 
@@ -92,7 +96,7 @@ Kayıtlı oyuncuların temel söyleyişi kadrodan alınır. Dış anlatıcıya a
 ## Kitabı otomatik bölümleme
 
 1. Tek bir UTF-8 metin dosyasını `stories/` klasörüne koy. Herkese açık depolardaki kaynak metinler de herkese açıktır.
-2. **Actions → Radyo tiyatrosu → Run workflow → Bölüm planını göster** seç. Dosya adını ve hedef süreyi gir. **Ayraçsız kitabı hedef süreye göre böl** açık kalsın. Özet ekranında bölüm sayısı, kaynak sözcük ve karakter sayıları ile otomatik kapanışlar görünür. Bu işlem Groq ve Gemini kullanmaz.
+2. **Actions → Radyo tiyatrosu → Run workflow → Bölüm planını göster** seç. Hikâyeyi ve hedef süreyi listeden seç. **Ayraçsız kitabı hedef süreye göre böl** açık kalsın. Özet ekranında bölüm sayısı, kaynak sözcük ve karakter sayıları ile otomatik kapanışlar görünür. Bu işlem Groq ve Gemini kullanmaz.
 3. **Pilot üret** seçip aynı dosya ve süreyle istediğin bölüm numarasını gir. Her çalıştırma tek bölüm üretir. Sonraki bölümlerde dosyayı, süreyi ve bölümleme ayarını aynı tut. Bunlardan birini değiştirirsen sınırlar kayabilir. Kitabı tek oyun olarak uyarlamak için otomatik bölümlemeyi kapatabilirsin.
 4. Yarım kalan bir kayda devam etmek için aynı bölüm bilgileriyle **Önceki üretim numarası** gir. Önbellekteki bölümleme ayarı kullanılır. Eski kayıtlarda yalnızca elle koyulan bölüm ayraçları geçerlidir.
 

@@ -5,7 +5,7 @@ import os
 from urllib.parse import quote
 
 from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, compatible_models, configured_keys
-from pilot_writer import DEFAULT_SCRIPT_MODEL, openrouter_model, script_provider
+from pilot_writer import DEFAULT_SCRIPT_MODEL, openrouter_keys, openrouter_model, script_provider
 
 
 def metadata(slot, host, path, header):
@@ -57,7 +57,7 @@ def main():
     tts = os.environ.get("PILOT_TTS_MODEL") or DEFAULT_TTS_MODEL
     keys = configured_keys()
     groq = os.environ.get("GROQ_API_KEY", "").strip()
-    openrouter = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    openrouter = openrouter_keys()
     or_model = openrouter_model(writer, provider=provider)
     explicit_or_model = bool(os.environ.get("PILOT_OPENROUTER_MODEL", "").strip())
     if not keys:
@@ -92,15 +92,20 @@ def main():
                 continue
             ok = found and ok
     if openrouter:
-        info = metadata("OpenRouter anahtarı", "openrouter.ai", "/api/v1/key",
-                        {"Authorization": "Bearer " + openrouter})
-        or_ok = isinstance(info.get("data"), dict)
-        print("OpenRouter anahtarı: " + ("doğrulandı" if or_ok else "doğrulanamadı"), flush=True)
-        ok = or_ok and ok
+        working = []
+        for index, key in enumerate(openrouter, 1):
+            label = f"OpenRouter anahtarı #{index}"
+            info = metadata(label, "openrouter.ai", "/api/v1/key",
+                            {"Authorization": "Bearer " + key})
+            valid = isinstance(info.get("data"), dict)
+            print(label + (": doğrulandı" if valid else ": doğrulanamadı"), flush=True)
+            if valid:
+                working.append(key)
+        ok = bool(working) and ok
         verify_or_model = (provider == "openrouter" or not groq or explicit_or_model
                            or (provider != "groq" and not groq_writer_ok))
-        if verify_or_model:
-            ok = check_openrouter_model(openrouter, or_model) and ok
+        if verify_or_model and working:
+            ok = check_openrouter_model(working[0], or_model) and ok
     if not ok:
         raise SystemExit(1)
 

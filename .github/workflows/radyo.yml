@@ -11,9 +11,14 @@ on:
         default: Pilot üret
         required: true
       oyku:
-        description: stories klasöründeki metnin dosya adı
-        type: string
-        default: son-vapur.txt
+        description: Hikâye seç (stories)
+        type: choice
+        # stories:begin
+        default: "son-vapur.txt"
+        options:
+          - "son-vapur.txt"
+          - "sherlocl1.bölüm.txt"
+        # stories:end
         required: true
       dakika:
         description: Hedef süre (yaklaşık dakika)
@@ -81,7 +86,7 @@ jobs:
         env:
           STORY: ${{ inputs.oyku }}
           MINUTES: ${{ inputs.dakika }}
-        run: python3 -B pilot.py --story "$STORY" --minutes "$MINUTES" --plan-only
+        run: python3 -B pilot.py --story="$STORY" --minutes "$MINUTES" --plan-only
       - name: Ses araçlarını hazırla
         if: inputs.islem != 'Bölüm planını göster'
         run: |
@@ -134,6 +139,7 @@ jobs:
           GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}
           PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
           PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
@@ -164,7 +170,7 @@ jobs:
           QA: ${{ inputs.denetim }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B pilot.py --story "$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview
+        run: python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview
       - name: Dinleme kopyasını indirilebilir yap
         if: inputs.islem == 'Kayıttan önizle'
         uses: actions/upload-artifact@v4
@@ -184,6 +190,7 @@ jobs:
           GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}
           PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
           PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TWO_STAGE: ${{ vars.PILOT_TWO_STAGE }}
@@ -201,7 +208,7 @@ jobs:
           if [[ -n "$PREVIOUS_RUN" ]]; then args+=(--resume); fi
           budget=50m
           if [[ "$MINUTES" == 15 || "$MINUTES" == 20 ]]; then budget=165m; fi
-          timeout --kill-after=20s "$budget" python3 -B pilot.py --story "$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
+          timeout --kill-after=20s "$budget" python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
       - name: MP3 ve senaryoyu indirilebilir yap
         id: publish
         if: inputs.islem == 'Pilot üret'

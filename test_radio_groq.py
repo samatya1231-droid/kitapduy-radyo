@@ -271,6 +271,16 @@ class OpenRouterModelsAndWorkflowTest(unittest.TestCase):
         or_paths = [path for _, host, path, _ in calls if host == "openrouter.ai"]
         self.assertEqual(or_paths, ["/api/v1/key", "/api/v1/models"])
 
+    def test_each_openrouter_key_is_checked_but_model_catalog_only_once(self):
+        calls, fake = self._mock_metadata()
+        env = {"GEMINI_API_KEY": "g-1", "OPENROUTER_API_KEY": "first", "OPENROUTER_API_KEY_2": "backup"}
+        with patch.dict(check_models.os.environ, env, clear=True), patch.object(
+                check_models, "metadata", side_effect=fake), redirect_stdout(io.StringIO()):
+            check_models.main()
+        self.assertEqual([(p, h["Authorization"]) for _, host, p, h in calls if host == "openrouter.ai"],
+                         [("/api/v1/key", "Bearer first"), ("/api/v1/key", "Bearer backup"),
+                          ("/api/v1/models", "Bearer first")])
+
     def test_requirements_and_workflow_plumbing(self):
         root = Path(__file__).resolve().parent
         reqs = (root / "requirements.txt").read_text(encoding="utf-8")
@@ -285,5 +295,7 @@ class OpenRouterModelsAndWorkflowTest(unittest.TestCase):
         for name in ("radyo.yml", "gunluk.yml"):
             text = (root / ".github" / "workflows" / name).read_text(encoding="utf-8")
             self.assertIn("OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}", text, name)
+            self.assertEqual(text.count("OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}"),
+                             text.count("OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}"), name)
             self.assertIn("PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}", text, name)
             self.assertIn("PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}", text, name)
