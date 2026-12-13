@@ -187,6 +187,7 @@ jobs:
           PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
           PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TWO_STAGE: ${{ vars.PILOT_TWO_STAGE }}
+          PILOT_REASONING_EFFORT: ${{ vars.PILOT_REASONING_EFFORT }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
           STORY: ${{ inputs.oyku }}

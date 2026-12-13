@@ -4,9 +4,9 @@ import re
 from bisect import bisect_right
 
 from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
-                          _prepare_performances, acting_guide, check_narrator, narrator_guide)
+                          _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
 from radio_profiles import THEMES, align_cast, name_key
-from pilot_writer import request_json
+from pilot_writer import request_json, writing_session
 
 DURATIONS = (2, 3, 5, 15, 20)
 ENDINGS = ("Otomatik", "Devamı var", "Final")
@@ -222,6 +222,7 @@ def scene_sources(source, count):
     return chunks
 
 
+@writing_session()
 def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None):
     count = 5 if minutes == 15 else 6
     words = round(minutes * 110 / count)
@@ -251,7 +252,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             raise ValueError("Senaryo planı istenen sahne sayısını veya başlığı içermiyor.")
         if "theme" in plan and plan.get("theme") not in THEMES:
             raise ValueError("Senaryo müzik teması geçersiz.")
-        align_cast(plan, roster)
+        normalize_draft_cast(plan, roster)
         _prepare_performances({"cast": plan.get("cast"), "scenes": []})
         if narrator and name_key(narrator) not in {name_key(r["name"]) for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")

@@ -83,6 +83,12 @@ Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele al�
 
 Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan bir UTF-8 `.txt` dosyası koy ve başlatırken dosya adını yaz. 2, 3 ve 5 dakikalık oyunlarda seçilen kaynak bölüm en fazla 16.000 karakter olabilir.
 
+### Senaryo denetimi
+
+Otomatik seçimde Groq `organization_restricted` döndürürse ve OpenRouter tanımlıysa aynı senaryonun kalan taslakları OpenRouter ile yazılır. Yeni bir üretimde Groq yeniden denenir. Bu ayar seslendirme sağlayıcısını değiştirmez. OpenRouter üzerinden tam kısa senaryo yazılırken GPT-OSS için varsayılan düşünme düzeyi `low` olur. İstersen Actions değişkeni `PILOT_REASONING_EFFORT` ile `low`, `medium`, `high` veya `off` seçebilirsin.
+
+Kayıtlı oyuncuların temel söyleyişi kadrodan alınır. Dış anlatıcıya ayrı bir oyuncu yuvası ayırma. Yeni oyuncunun `delivery` alanı en çok 65 karakter olmalı. Daha uzun bir açıklamanın ilk tam cümlesi bu sınıra uyuyorsa sistem onu kullanır. Bu işlem replik metnini değiştirmez. Çakışan oyuncular ve uzun yönergeler ayrı hatalar olarak bildirilir. Senaryo tamamlanmadan duran ve ara kayıt oluşturmayan bir pilot için **Pilot üret** seçip önceki çalıştırma numarasını boş bırak.
+
 ## Kitabı otomatik bölümleme
 
 1. Tek bir UTF-8 metin dosyasını `stories/` klasörüne koy. Herkese açık depolardaki kaynak metinler de herkese açıktır.

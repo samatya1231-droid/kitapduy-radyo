@@ -14,7 +14,7 @@ from http.client import IncompleteRead, RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json
+from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import EVENTS, THEMES, actor_index, align_cast, name_key
 
 
@@ -470,6 +470,48 @@ def check_narrator(script, name):
         raise ValueError("Anlatımı seçilen karakter kendi adıyla ve narration kipinde yapmalı.")
 
 
+def normalize_draft_cast(script, roster):
+    """Repair generated casting metadata only, before validating or caching the script."""
+    align_cast(script, roster)
+    cast = script.get("cast")
+    if not isinstance(cast, dict):
+        return
+    known = {name_key(actor["name"]): actor for actor in (roster or {}).get("actors", [])}
+    external_lead = False
+    for slot, role in list(cast.items()):
+        if slot not in CAST_SLOTS or not isinstance(role, dict) or not isinstance(role.get("name"), str):
+            continue
+        key = name_key(role["name"])
+        if key == name_key("Anlatıcı"):
+            # The external narrator has a dedicated N slot. The line and perspective
+            # checks below still reject dialogue assigned to that narrator.
+            del cast[slot]
+            external_lead |= slot == "A"
+            continue
+        if key in known:
+            # bind_cast will use this exact delivery and persona. A discarded draft
+            # description must not cause a full rewrite or change a recurring voice.
+            actor = known[key]
+            role["delivery"] = actor["delivery"]
+            if actor.get("vocal_persona"):
+                role["vocal_persona"] = actor["vocal_persona"]
+            else:
+                role.pop("vocal_persona", None)
+        elif isinstance(role.get("delivery"), str):
+            delivery = " ".join(role["delivery"].split())
+            if len(delivery) > 65:
+                # Keep a complete instruction. Do not clip a negation mid-sentence.
+                first = re.split(r"(?<=[.!?])\s+", delivery, maxsplit=1)[0]
+                if 0 < len(first) <= 65:
+                    delivery = first
+            role["delivery"] = delivery
+    if external_lead:
+        for slot in CAST_SLOTS[1:]:
+            if isinstance(cast.get(slot), dict):
+                cast["A"] = cast.pop(slot)
+                break
+
+
 def _prepare_performances(script):
     """Store the complete acting instruction once, before a new script is cached."""
     cast = script.get("cast")
@@ -514,8 +556,14 @@ def _prepare_performances(script):
         personas[speaker] = vocal_persona
         name = role["name"].strip()
         key = name_key(name)
-        if not key or key in roles or len(delivery[speaker]) > 65:
-            raise ValueError("Karakter adı benzersiz ve temel söyleyiş en çok 65 karakter olmalı.")
+        if key in roles:
+            if roles[key] == "N":
+                raise ValueError(f"Karakter adı benzersiz olmalı. {speaker} yuvasına dış anlatıcıyı ekleme.")
+            raise ValueError(f"Karakter adı benzersiz olmalı. {roles[key]} ve {speaker} aynı kişiye ait. "
+                             "Bu kişi için tek yuva kullan.")
+        if len(delivery[speaker]) > 65:
+            raise ValueError(f"{speaker} oyuncusunun delivery alanı {len(delivery[speaker])} karakter. "
+                             "En çok 65 karakterlik tek bir kısa cümle yaz.")
         roles[key] = speaker
         canonical[key] = name
 
@@ -626,6 +674,8 @@ soruyu uydurma bir sonla kapatma. continuity alanına kronoloji, kimin ne bildi�
 ipuçlarını özetle. theme alanına türe uygun tek bir müzik seç. Yalnız şemada istenen alanları ver.
 
 Oyuncu dağılımı oyun boyunca sabit. Bağımsız dış ses N için Schedar kullanılır.
+Bağımsız Anlatıcı cast listesine girmez. Onu yalnız repliklerde character="Anlatıcı",
+perspective="narration" olarak göster. Her oyuncuya tek yuva ayır. Kullanılmayan yuvalar null olsun.
 cast içinde A ve kullanılıyorsa B–F yuvaları (en çok 6 karakter) için name alanına kaynakta geçen adı
 veya adsız kişinin rolünü yaz. Her karakterin voice_type alanını kaynak metindeki kişiye göre seç.
 Erkek sesi için male, kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A–F harfleri
@@ -721,12 +771,26 @@ def _short_plan_guide(target_minutes, ending, cast_context="", narrator=""):
     )
 
 
+@writing_session()
 def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING,
           cast_context="", validate=None, narrator="", roster=None,
           two_stage: bool | None = None) -> dict:
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
                   + cast_context + narrator_guide(narrator))
+    if validate:
+        source_text = story
+        if story.startswith("{"):
+            try:
+                section = json.loads(story).get("uyarlanacak_metin")
+                if isinstance(section, str):
+                    source_text = section
+            except (AttributeError, ValueError):
+                pass
+        minimum = min(int(len(source_text.split()) * .45), 75 * target_minutes)
+        maximum = 140 * target_minutes
+        base_guide += (f"\nYalnızca repliklerin text alanlarını say. Toplam {minimum}–{maximum} sözcük "
+                       "aralığını koru. Oyuncu başına delivery alanına tek kısa cümle yaz (en çok 65 karakter).")
     stage_source = story
     if use_two_stage:
         plan_guide = _short_plan_guide(target_minutes, ending, cast_context=cast_context, narrator=narrator)
@@ -745,35 +809,28 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
             "sound_bridge ve emotional_turn kararlarına bağlı kalarak tam diyalogları ve "
             "during/before/after foley koreografisini yaz."
         )
-    guide = base_guide
+    corrections = []
     for attempt in range(3):
+        guide = "\n".join([base_guide, *corrections])
         script = request_json(model, guide, stage_source, _SCRIPT_SCHEMA)
-        if not isinstance(script, dict) or not isinstance(script.get("scenes"), list) or not script["scenes"]:
-            raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")
         try:
-            align_cast(script, roster)
+            if not isinstance(script, dict) or not isinstance(script.get("scenes"), list) or not script["scenes"]:
+                raise ValueError("Senaryo kullanılabilir bir sahne listesi içermiyor.")
+            normalize_draft_cast(script, roster)
             prepared = _prepare_performances(script)
             check_narrator(prepared, narrator)
             _check_direction_variety(prepared)
             if validate:
                 validate(prepared)
-                # Do not stretch a short source into invented material.
                 words = sum(len(line["text"].split()) for scene in prepared["scenes"] for line in scene["lines"])
-                source_text = story
-                if story.startswith("{"):
-                    try:
-                        source_text = json.loads(story).get("uyarlanacak_metin", story)
-                    except (AttributeError, ValueError):
-                        pass
-                minimum = min(int(len(source_text.split()) * .45), 75 * target_minutes)
-                if not minimum <= words <= 140 * target_minutes:
-                    raise ValueError(f"Toplam {words} sözcük var. {minimum}–{140*target_minutes} arasında kal.")
+                if not minimum <= words <= maximum:
+                    raise ValueError(f"Toplam {words} sözcük var. {minimum}–{maximum} arasında kal.")
             return prepared
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             if attempt == 2:
                 raise
             print(f"Senaryo düzeltme gerektiriyor (taslak {attempt + 1}): {exc}", flush=True)
-            guide = base_guide + f"\nÖnceki taslak şu nedenle reddedildi; düzelterek yeniden yaz: {exc}"
+            corrections.append(f"{attempt + 1}. taslaktaki şu hatayı tekrarlama. {exc}")
 
 
 def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL) -> bytes:

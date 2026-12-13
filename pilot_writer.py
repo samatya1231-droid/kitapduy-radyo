@@ -5,6 +5,8 @@ import math
 import os
 import re
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from email.utils import parsedate_to_datetime
 
 DEFAULT_SCRIPT_MODEL = "openai/gpt-oss-120b"
@@ -28,6 +30,19 @@ class QuotaPause(RuntimeError):
 
 class _FallbackableError(RuntimeError):
     """Provider failure eligible for automatic fallback to OpenRouter when configured."""
+
+
+_groq_restricted = ContextVar("groq_restricted", default=None)
+
+
+@contextmanager
+def writing_session():
+    """Forget provider failures at the end of this script, including after exceptions."""
+    token = _groq_restricted.set(False)
+    try:
+        yield
+    finally:
+        _groq_restricted.reset(token)
 
 
 def _valid_key(name):
@@ -92,7 +107,7 @@ def _strict_schema(schema):
     if kind == "array":
         return {"type": kind, "items": _strict_schema(schema["items"])}
     if kind != "object":
-        return {k: schema[k] for k in ("type", "enum") if k in schema}
+        return {k: schema[k] for k in ("type", "enum", "maxLength") if k in schema}
     required = schema.get("required", [])
     fields = {}
     for name, field in schema.get("properties", {}).items():
@@ -205,6 +220,12 @@ def _request_provider(provider_name, model, key, guide, source, schema):
         "max_completion_tokens": 2500 if "beats" in schema.get("properties", {}) else min(5500, 4500 + len(source) // 12),
     }
     effort = _reasoning_effort(model)
+    # A complete play carries dialogue, direction, foley and music for every line.
+    # Leave more of the existing completion budget for the JSON on the fallback path.
+    if (provider_name == "openrouter" and effort == "medium"
+            and not os.environ.get("PILOT_REASONING_EFFORT", "").strip()
+            and "cast" in schema.get("properties", {}) and "scenes" in schema["properties"]):
+        effort = "low"
     if effort:
         payload["reasoning_effort"] = effort
     print(f"Senaryo yazarı: {label} ({model}).", flush=True)
@@ -264,6 +285,9 @@ def _request_provider(provider_name, model, key, guide, source, schema):
             else:
                 code = _request_issue(res.read(256_000))
                 reason = f"HTTP {res.status}, {code}"
+                if (provider_name == "groq" and code == "organization_restricted"
+                        and _groq_restricted.get() is not None):
+                    _groq_restricted.set(True)
                 retry_bad_request = res.status in (400, 422) and attempt < len(waits)
                 retry_or_schema = (provider_name == "openrouter" and res.status == 404
                                    and code == "json_validate_failed" and attempt < len(waits))
@@ -325,7 +349,7 @@ def request_json(model, guide, source, schema):
             raise RuntimeError("Senaryo yazımı için GitHub Actions'ta geçerli bir GROQ_API_KEY gerekli.")
         return _request_provider("groq", model, groq_key, guide, source, schema)
 
-    if not groq_key:
+    if not groq_key or (openrouter_key and _groq_restricted.get()):
         if openrouter_key:
             return _request_provider("openrouter", openrouter_model(model, provider="auto"),
                                      openrouter_key, guide, source, schema)
