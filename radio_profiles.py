@@ -27,7 +27,48 @@ EVENTS = (
     "steps",
     "chime",
     "tap",
+    "bell",
+    "knock",
+    "footsteps",
+    "paper",
+    "steps_wood",
+    "steps_gravel",
+    "steps_corridor",
+    "keys_jingle",
+    "lock_click",
+    "handle_rattle",
+    "door_creak_open",
+    "elevator_ding",
+    "elevator_ride",
+    "light_switch",
+    "drawer_wood",
+    "desk_rummage",
+    "chair_sit",
+    "pages_rapid",
+    "page_single",
+    "glass_set",
+    "outside_walk",
 )
+DURING_CONTINUOUS_EVENTS = (
+    "steps_corridor",
+    "steps_gravel",
+    "steps_wood",
+    "outside_walk",
+    "elevator_ride",
+    "desk_rummage",
+    "steps",
+    "footsteps",
+    "running",
+    "stairs",
+    "fire",
+    "wind",
+    "waves",
+    "train",
+)
+DURING_PUNCTUATED_EVENTS = tuple(
+    name for name in EVENTS[1:] if name not in DURING_CONTINUOUS_EVENTS
+)
+CUE_SLOTS = ("before", "during", "after")
 _TITLES = re.compile(r"^(?:(?:dr|doktor|prof|profesör|bay|bayan|mr|mrs|ms|miss|sir)\.?\s+)+")
 
 
@@ -74,14 +115,69 @@ def align_cast(script, roster):
                     line["character"] = match["name"]
 
 
-def settings(source):
-    path = source.with_suffix(".yapim.json")
-    data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+def validate_production_settings(data):
     if not isinstance(data, dict) or type(data.get("complete", True)) is not bool:
         raise ValueError("Yapım ayarlarında complete bir mantıksal değer olmalı.")
     if data.get("theme", "dram") not in THEMES:
         raise ValueError("Geçersiz müzik teması.")
+    episodes = data.get("episodes")
+    if episodes is not None:
+        if not isinstance(episodes, dict):
+            raise ValueError("Yapım ayarlarında episodes bir sözlük olmalı.")
+        for ep_cfg in episodes.values():
+            if not isinstance(ep_cfg, dict):
+                raise ValueError("Bölüm yapım notları geçersiz.")
+            events = ep_cfg.get("events", [])
+            if not isinstance(events, list):
+                raise ValueError("Yapım efekt listesi geçersiz.")
+            for cue in events:
+                if (
+                    not isinstance(cue, dict)
+                    or type(cue.get("scene")) is not int
+                    or cue["scene"] < 1
+                    or type(cue.get("line")) is not int
+                    or cue["line"] < 1
+                    or ("text" in cue and not isinstance(cue["text"], str))
+                ):
+                    raise ValueError("Yapım efekt satırı geçersiz.")
+                slots = [slot for slot in CUE_SLOTS if slot in cue]
+                if not slots or any(cue[slot] not in EVENTS for slot in slots):
+                    raise ValueError("Geçersiz yapım efekti.")
     return data
+
+
+def settings(source):
+    source = source if hasattr(source, "with_suffix") else None
+    if source is None:
+        raise ValueError("Geçersiz yapım kaynağı.")
+    path = source if source.name.endswith(".yapim.json") else source.with_suffix(".yapim.json")
+    data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+    return validate_production_settings(data)
+
+
+def apply_production_cues(script, config, episode=None):
+    """Apply optional before/during/after overrides from a *.yapim.json dictionary."""
+    if not config:
+        return script
+    validate_production_settings(config)
+    if "adaptation" in config and script.get("adaptation") != config["adaptation"]:
+        raise ValueError("Yapım notları bu kayda ait değil.")
+    if "theme" in config:
+        script["theme"] = config["theme"]
+    ep_num = episode if episode is not None else (script.get("episode") or {}).get("number", 1)
+    notes = (config.get("episodes") or {}).get(str(ep_num), {})
+    scenes = script.get("scenes") or []
+    for cue in notes.get("events", []):
+        sc_idx, ln_idx = cue["scene"] - 1, cue["line"] - 1
+        if not (0 <= sc_idx < len(scenes)) or not (0 <= ln_idx < len(scenes[sc_idx].get("lines", ()))):
+            raise ValueError("Hareket işareti sahne veya replik aralığı dışında.")
+        line = scenes[sc_idx]["lines"][ln_idx]
+        if "text" in cue and line.get("text") != cue["text"]:
+            raise ValueError("Hareket işareti eşleşmiyor.")
+        for slot in CUE_SLOTS:
+            if slot in cue:
+                line[slot] = cue[slot]
+    return script
 
 
 def continuity(script, number):

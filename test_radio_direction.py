@@ -170,3 +170,324 @@ class DirectionTests(unittest.TestCase):
         actor = {"name": "Kemal", "delivery": "Sakin konuş."}
         with self.assertRaisesRegex(ValueError, "benzersiz"):
             gemini._prepare_performances({"cast": {"A": actor, "B": dict(actor)}, "scenes": []})
+
+    def test_vocal_persona_injected_into_tts_style_within_250_budget(self):
+        persona = "Kırk beş yaşında, hafif Karadeniz ritmli, tok ve deneyimli bariton"
+        base_delivery = "Ölçülü konuş, kelimeleri tart."
+        short_dir = "Şüpheyle kapıya bak, sesini alçaltma."
+        medium_dir = "Karşısındakinin sözünü tartarak " + "dikkatlice " * 11 + "sor."
+        max_delivery = "A" * 64 + "."
+        max_persona = "Kırk beş yaşında, hafif Karadeniz ritmli, tok ve yorgun, acele etmeden konuşan deneyimli adam."
+        max_dir = "Kelimeleri tek tek tartıp " + "sabırla " * 18 + "sor."
+        self.assertEqual(len(max_delivery), 65)
+        self.assertLessEqual(len(max_persona), 95)
+        self.assertLessEqual(len(max_dir), 175)
+
+        script = {
+            "title": "Kişilik",
+            "cast": {
+                "A": {"name": "Nevzat", "delivery": base_delivery, "vocal_persona": persona},
+                "B": {"name": "Rıza", "delivery": max_delivery, "vocal_persona": max_persona},
+            },
+            "scenes": [{"lines": [
+                {"character": "Nevzat", "text": "Kim o?", "direction": short_dir},
+                {"character": "Nevzat", "text": "Neden geldin?", "direction": medium_dir},
+                {"character": "Rıza", "text": "Söyleyemem.", "direction": max_dir},
+            ]}],
+        }
+        prepared = gemini._prepare_performances(script)
+        l1, l2, l3 = prepared["scenes"][0]["lines"]
+
+        # 1) Comfortable budget: full delivery + full vocal_persona + full direction.
+        self.assertEqual(l1["direction"], f"{base_delivery} {persona}. {short_dir}")
+        self.assertLessEqual(len(l1["direction"]), 250)
+        self.assertEqual(gemini.extract_local_direction(l1["direction"], prepared["cast"]["A"]), short_dir)
+
+        # 2) Tight budget (>250 raw): compacts vocal_persona cleanly while preserving delivery & full direction.
+        self.assertLessEqual(len(l2["direction"]), 250)
+        self.assertTrue(l2["direction"].startswith(base_delivery + " "))
+        self.assertIn("Kırk beş yaşında", l2["direction"])
+        self.assertTrue(l2["direction"].endswith(medium_dir))
+        self.assertEqual(gemini.extract_local_direction(l2["direction"], prepared["cast"]["A"]), medium_dir)
+
+        # 3) Extreme budget (delivery 65 + direction 175): clean fallback without raising false errors.
+        self.assertLessEqual(len(l3["direction"]), 250)
+        self.assertTrue(l3["direction"].startswith(max_delivery + " "))
+        self.assertTrue(l3["direction"].endswith(max_dir))
+        self.assertEqual(gemini.extract_local_direction(l3["direction"], prepared["cast"]["B"]), max_dir)
+
+        # _check_direction_variety strips vocal_persona cleanly so identical local directions still fail.
+        gemini._check_direction_variety(prepared)
+        dup = {
+            "cast": {"A": {"name": "Nevzat", "delivery": base_delivery, "vocal_persona": persona}},
+            "scenes": [{"lines": [
+                {"character": "Nevzat", "direction": "Sertçe sor."},
+                {"character": "Nevzat", "direction": "Sertçe sor."},
+            ]}],
+        }
+        with self.assertRaisesRegex(ValueError, "tekrarlanıyor"):
+            gemini._check_direction_variety(gemini._prepare_performances(dup))
+
+        # Over-length vocal_persona (>95 chars) is rejected.
+        too_long = {"cast": {"A": {"name": "Nevzat", "delivery": base_delivery, "vocal_persona": "x" * 96}}, "scenes": []}
+        with self.assertRaisesRegex(ValueError, "95 karakter"):
+            gemini._prepare_performances(too_long)
+
+    def test_turkish_dotted_and_dotless_i_character_and_narrator_matching(self):
+        # Distinct Turkish names Irmak vs İrmak must NOT collide, while İsmail/İSMAİL/Işık/İlker fold cleanly.
+        script = {
+            "title": "İsimler",
+            "cast": {
+                "A": {"name": "İsmail", "delivery": "Sakin konuş."},
+                "B": {"name": "Işık", "delivery": "Hızlı konuş."},
+                "C": {"name": "İlker", "delivery": "Ağır konuş."},
+                "D": {"name": "Irmak", "delivery": "Sıcak konuş."},
+                "E": {"name": "İrmak", "delivery": "Keskin konuş."},
+            },
+            "scenes": [{"id": "s1", "ambience": "room", "lines": [
+                {"character": "İSMAİL", "perspective": "narration", "text": "Gece uzundu.",
+                 "direction": "Hatırlayarak anlat.", "before": "none", "pause_ms": 300},
+                {"character": "I\u0307smail", "perspective": "scene", "text": "Gel buraya.",
+                 "direction": "Kararlıca çağır.", "before": "none", "pause_ms": 150},
+                {"character": "IŞIK", "perspective": "scene", "text": "Geldim.",
+                 "direction": "Aceleyle yanıtla.", "before": "none", "pause_ms": 150},
+                {"character": "İLKER", "perspective": "scene", "text": "Bekleyin.",
+                 "direction": "Uyarırcasına seslen.", "before": "none", "pause_ms": 200},
+                {"character": "ırmak", "perspective": "scene", "text": "Kapı açık.",
+                 "direction": "Fısıldamadan bildir.", "before": "none", "pause_ms": 200},
+                {"character": "İrmak", "perspective": "scene", "text": "Görüyorum.",
+                 "direction": "Soğukkanlıca onayla.", "before": "none", "pause_ms": 200},
+            ]}],
+        }
+        prepared = gemini._prepare_performances(script)
+        lines = prepared["scenes"][0]["lines"]
+        self.assertEqual([line["speaker"] for line in lines], ["A", "A", "B", "C", "D", "E"])
+        self.assertEqual([line["character"] for line in lines], ["İsmail", "İsmail", "Işık", "İlker", "Irmak", "İrmak"])
+        gemini.check_narrator(prepared, "İsmail")
+        gemini.check_narrator(prepared, "ismail")
+        gemini.check_narrator(prepared, "I\u0307smail")
+        with self.assertRaisesRegex(ValueError, "Anlatımı"):
+            gemini.check_narrator(prepared, "Işık")
+
+        # True Turkish case duplicates (İsmail/ismail, Işık/ışık, İlker/İLKER) must be rejected.
+        for first, second in (("İsmail", "ismail"), ("Işık", "ışık"), ("İlker", "İLKER")):
+            with self.subTest(first=first, second=second), self.assertRaisesRegex(ValueError, "benzersiz"):
+                gemini._prepare_performances({
+                    "cast": {
+                        "A": {"name": first, "delivery": "Sakin konuş."},
+                        "B": {"name": second, "delivery": "Hızlı konuş."},
+                    },
+                    "scenes": [],
+                })
+
+    def test_optional_space_music_during_and_negative_pause_fields(self):
+        from radio_profiles import EVENTS
+        self.assertEqual(gemini._LINE_FIELDS["pause_ms"]["minimum"], -250)
+        self.assertEqual(gemini._LINE_FIELDS["pause_ms"]["maximum"], 1500)
+        self.assertEqual(gemini._LINE_FIELDS["during"]["enum"], list(EVENTS))
+        script = {
+            "title": "Koridor",
+            "cast": {
+                "A": {"name": "Nevzat", "delivery": "Tok konuş.", "archetype": None, "vocal_persona": None},
+                "B": {"name": "Ali", "delivery": "Çevik konuş."},
+                "C": None,
+                "D": None,
+            },
+            "scenes": [
+                {
+                    "id": "scene-01",
+                    "ambience": "station",
+                    "space": "stone_corridor",
+                    "music_mode": "pulse",
+                    "lines": [
+                        {"character": "Nevzat", "perspective": "scene", "text": "Dosyayı aç.",
+                         "direction": "Gerginlikle emret.", "before": "none", "during": "pages_rapid",
+                         "music_cue": "sting_reveal", "pause_ms": -180},
+                        {"character": "Ali", "perspective": "scene", "text": "Açtım amirim!",
+                         "direction": "Sözünü keserek bildir.", "before": "none", "during": None,
+                         "music_cue": "cut_to_silence", "pause_ms": 400},
+                    ],
+                },
+                {
+                    "id": "scene-02",
+                    "ambience": "room",
+                    "space": None,
+                    "music_mode": None,
+                    "lines": [
+                        {"character": "Nevzat", "perspective": "narration", "text": "Sonra sustuk.",
+                         "direction": "Sakin ve derin anlat.", "before": "none", "pause_ms": 500},
+                    ],
+                },
+            ],
+        }
+        prepared = gemini._prepare_performances(script)
+        pilot.valid_script(prepared)
+        self.assertEqual(set(prepared["cast"]), {"A", "B"})
+        self.assertEqual(prepared["scenes"][0]["space"], "stone_corridor")
+        self.assertEqual(prepared["scenes"][0]["music_mode"], "pulse")
+        self.assertEqual(prepared["scenes"][0]["lines"][0]["during"], "pages_rapid")
+        self.assertEqual(prepared["scenes"][0]["lines"][0]["music_cue"], "sting_reveal")
+        self.assertNotIn("space", prepared["scenes"][1])
+        self.assertNotIn("during", prepared["scenes"][0]["lines"][1])
+
+        # Invalid optional fields (including short non-EVENTS during strings) must fail validation.
+        bad_during = {
+            "title": "Hata",
+            "cast": {"A": {"name": "Ali", "delivery": "Sakin konuş."}},
+            "scenes": [{"id": "scene-01", "ambience": "room", "lines": [
+                {"character": "Ali", "text": "Gel.", "direction": "Çağır.",
+                 "before": "none", "during": "kapı gıcırtısı", "pause_ms": 200},
+            ]}],
+        }
+        with self.assertRaisesRegex(ValueError, "foley"):
+            gemini._prepare_performances(bad_during)
+        for mutate in (
+            lambda s: s["scenes"][0].__setitem__("space", "mars"),
+            lambda s: s["scenes"][0].__setitem__("music_mode", "disco"),
+            lambda s: s["scenes"][0]["lines"][0].__setitem__("music_cue", "fanfare"),
+            lambda s: s["scenes"][0]["lines"][0].__setitem__("during", "kapı gıcırtısı"),
+            lambda s: s["scenes"][0]["lines"][0].__setitem__("during", "x" * 41),
+        ):
+            bad = {
+                "title": "Hata",
+                "cast": {"A": {"name": "Ali", "delivery": "Sakin konuş."}},
+                "scenes": [{"id": "scene-01", "ambience": "room", "lines": [
+                    {"speaker": "A", "character": "Ali", "text": "Gel.", "direction": "Sakin konuş. Çağır.",
+                     "before": "none", "pause_ms": 200},
+                ]}],
+            }
+            mutate(bad)
+            with self.assertRaises(ValueError):
+                pilot.valid_script(bad)
+
+    def test_prepared_episode_yapim_applies_during_only_and_multi_slot_cues(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        pcm = bytes([150, 0]) * 2400
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stories = root / "stories"
+            stories.mkdir()
+            (stories / "dava.txt").write_text("Dosya açıldı.", encoding="utf-8")
+            yapim = {
+                "adaptation": "abc123",
+                "theme": "polisiye",
+                "episodes": {
+                    "1": {
+                        "events": [
+                            {"scene": 1, "line": 1, "text": "Dosyayı aç.", "during": "pages_rapid"},
+                            {"scene": 1, "line": 2, "text": "Tamam amirim.", "before": "paper",
+                             "during": "steps_corridor", "after": "door_close"},
+                        ],
+                    },
+                },
+            }
+            (stories / "dava.yapim.json").write_text(json.dumps(yapim, ensure_ascii=False), encoding="utf-8")
+
+            def make_prepared():
+                return {
+                    "title": "Dava",
+                    "adaptation": "abc123",
+                    "recording_format": "dialogue-v2",
+                    "cast": {"A": {"name": "Nevzat", "delivery": "Tok konuş.", "voice_type": "male"}},
+                    "scenes": [{"id": "scene-01", "ambience": "room", "lines": [
+                        {"speaker": "A", "character": "Nevzat", "perspective": "scene",
+                         "text": "Dosyayı aç.", "direction": "Tok konuş. Sertçe emret.",
+                         "before": "none", "pause_ms": 200},
+                        {"speaker": "A", "character": "Nevzat", "perspective": "scene",
+                         "text": "Tamam amirim.", "direction": "Tok konuş. Sakinleşerek onayla.",
+                         "before": "none", "pause_ms": 300},
+                    ]}],
+                }
+
+            state, out = root / "state", root / "out"
+            with patch.object(pilot, "ROOT", root), \
+                    patch.object(pilot, "speak", return_value=pcm), \
+                    patch.object(pilot, "verify"), \
+                    patch.object(pilot, "render", return_value=out / "pilot.mp3"):
+                pilot.run("dava.txt", 2, False, state, out, prepared=make_prepared(), isolated=True)
+            saved = json.loads((out / "senaryo.json").read_text(encoding="utf-8"))
+            l1, l2 = saved["scenes"][0]["lines"]
+            self.assertEqual(l1["during"], "pages_rapid")
+            self.assertNotIn("after", l1)
+            self.assertEqual((l2["before"], l2["during"], l2["after"]),
+                             ("paper", "steps_corridor", "door_close"))
+
+            # Non-CUES value on `before` in yapim.json must fail cleanly.
+            bad_yapim = {
+                "adaptation": "abc123",
+                "episodes": {"1": {"events": [
+                    {"scene": 1, "line": 1, "text": "Dosyayı aç.", "before": "door_open"},
+                ]}},
+            }
+            (stories / "dava.yapim.json").write_text(json.dumps(bad_yapim, ensure_ascii=False), encoding="utf-8")
+            with patch.object(pilot, "ROOT", root), self.assertRaisesRegex(ValueError, "Efekt işareti"):
+                pilot.run("dava.txt", 2, False, root / "state2", root / "out2",
+                          prepared=make_prepared(), isolated=True)
+
+    def test_targeted_single_word_retake_preserves_emotion_across_solo_and_joint(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        exc_word = pilot.QualityMismatch("Uyuşmuyor")
+        exc_word.expected_word = "papağan"
+        exc_word.heard_word = "babağan"
+        note = pilot.retake_direction("Tok konuş. Öfkeyle bağır.", exc_word)
+        self.assertEqual(note, "Tok konuş. Öfkeyle bağır. «papağan» sözcüğünü yutmadan, aynı duyguyla söyle.")
+        self.assertNotIn("birbirine bağlamadan", note)
+
+        # Long direction still respects the 250-char limit.
+        long_note = pilot.retake_direction("Tok konuş. " + "Heyecanlan. " * 20, exc_word)
+        self.assertLessEqual(len(long_note), 250)
+        self.assertIn("«papağan» sözcüğünü yutmadan, aynı duyguyla söyle.", long_note)
+
+        # Missing or empty-symbol expected_word falls back cleanly to generic clear_delivery.
+        exc_empty = pilot.QualityMismatch("Eksik")
+        exc_empty.expected_word = "∅"
+        self.assertIn("birbirine bağlamadan", pilot.retake_direction("Tok konuş. Sor.", exc_empty))
+        self.assertIn("birbirine bağlamadan", pilot.retake_direction("Tok konuş. Sor.", pilot.QualityMismatch("x")))
+
+        # Integrated check in recover_exchange(): retry receives the targeted single-word nudge.
+        pcm = bytes([150, 0]) * 2400
+        turns = [
+            {"speaker": "A", "text": "Papağan nerede?", "direction": "Tok konuş. Telaşla sor.", "pause_ms": 150},
+            {"speaker": "B", "text": "Kafeste.", "direction": "Sakin konuş. Yatıştır.", "pause_ms": 300},
+        ]
+        with TemporaryDirectory() as tmp, \
+                patch("pilot.speak", return_value=pcm) as speak, \
+                patch("pilot.verify", side_effect=[exc_word, None, None]):
+            pilot.recover_exchange(turns, "01-01", "sig", Path(tmp), gemini.DEFAULT_TTS_MODEL, "test", True, gemini.VOICES)
+        self.assertIn("«papağan» sözcüğünü yutmadan, aynı duyguyla söyle.", speak.call_args_list[1].args[1])
+        self.assertNotIn("birbirine bağlamadan", speak.call_args_list[1].args[1])
+
+        # Multi-turn joint_retry nudges only the turn containing the missed word.
+        joint = pilot._joint_retake_turns(turns, "papağan")
+        self.assertIn("«papağan» sözcüğünü yutmadan, aynı duyguyla söyle.", joint[0]["direction"])
+        self.assertEqual(joint[1]["direction"], turns[1]["direction"])
+
+        # Integrated check in pilot.run() solo take: retry receives the targeted single-word nudge.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stories").mkdir()
+            (root / "stories" / "tek.txt").write_text("Papağan.", encoding="utf-8")
+            script = {
+                "title": "Kafes",
+                "recording_format": "dialogue-v2",
+                "cast": {"A": {"name": "Nevzat", "delivery": "Tok konuş.", "voice_type": "male"}},
+                "scenes": [{"id": "scene-01", "ambience": "room", "lines": [
+                    {"speaker": "A", "character": "Nevzat", "perspective": "scene",
+                     "text": "Papağan nerede?", "direction": "Tok konuş. Telaşla sor.",
+                     "before": "none", "pause_ms": 200},
+                ]}],
+            }
+            with patch.object(pilot, "ROOT", root), \
+                    patch.object(pilot, "adapt", return_value=script), \
+                    patch.object(pilot, "speak", return_value=pcm) as solo_speak, \
+                    patch.object(pilot, "verify", side_effect=[exc_word, None]), \
+                    patch.object(pilot, "render", return_value=root / "out" / "pilot.mp3"):
+                pilot.run("tek.txt", 2, True, root / "state", root / "out", isolated=True)
+            self.assertEqual(solo_speak.call_count, 2)
+            self.assertIn("«papağan» sözcüğünü yutmadan, aynı duyguyla söyle.", solo_speak.call_args_list[1].args[1])
+            self.assertNotIn("birbirine bağlamadan", solo_speak.call_args_list[1].args[1])

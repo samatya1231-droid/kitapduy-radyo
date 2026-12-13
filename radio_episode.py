@@ -3,9 +3,9 @@ import json
 import re
 from bisect import bisect_right
 
-from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide,
-                          check_narrator, narrator_guide)
-from radio_profiles import align_cast
+from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
+                          _prepare_performances, acting_guide, check_narrator, narrator_guide)
+from radio_profiles import THEMES, align_cast, name_key
 from pilot_writer import request_json
 
 DURATIONS = (2, 3, 5, 15, 20)
@@ -105,6 +105,8 @@ def select_episode(book, number, minutes, ending, *, auto_split=False):
 
 
 def save_draft(path, plan, scenes):
+    if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
+        raise ValueError("Senaryo müzik teması geçersiz.")
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"plan": plan, "scenes": scenes}, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
@@ -157,6 +159,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
     if draft_path.is_file():
         draft = json.loads(draft_path.read_text(encoding="utf-8"))
         plan, scenes = draft["plan"], draft["scenes"]
+        if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
+            raise ValueError("Senaryo müzik teması geçersiz.")
         print(f"Senaryo taslağı geri yüklendi: {len(scenes)}/{count} sahne hazır.", flush=True)
     else:
         outline = json.dumps({"sıralı_sahneler": passages}, ensure_ascii=False) if "aralık" in passages[0] else source
@@ -168,13 +172,15 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 or not isinstance(plan.get("beats"), list) or len(plan["beats"]) != count
                 or not all(isinstance(b, str) and b.strip() for b in plan["beats"])):
             raise ValueError("Senaryo planı istenen sahne sayısını veya başlığı içermiyor.")
+        if "theme" in plan and plan.get("theme") not in THEMES:
+            raise ValueError("Senaryo müzik teması geçersiz.")
         align_cast(plan, roster)
         _prepare_performances({"cast": plan.get("cast"), "scenes": []})
-        if narrator and narrator.casefold() not in {r["name"].strip().casefold() for r in plan["cast"].values()}:
+        if narrator and name_key(narrator) not in {name_key(r["name"]) for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
         save_draft(draft_path, plan, scenes)
-    schema = {"type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS)}
+    schema = {"type": "object", "properties": _SCENE_FIELDS, "required": _SCENE_REQUIRED}
     for index in range(len(scenes), count):
         passage = passages[index]
         scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
@@ -203,6 +209,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 if narrator and (index == 0 or any(line.get("perspective") == "narration" or line["speaker"] == "N"
                                                    for line in raw["lines"])):
                     check_narrator(piece, narrator)
+                _check_direction_variety(piece)
                 validate(piece)
                 actual = sum(len(line["text"].split()) for line in raw["lines"])
                 if index == count - 1:

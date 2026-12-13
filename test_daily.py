@@ -177,3 +177,17 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(resumed["episode"], 1)
         self.assertTrue(resumed["checkpoint"])
         self.assertIsNone(self.prepare("schedule", 2))
+
+    def test_produce_forwards_isolated_flag_to_pilot_run(self):
+        job = self.prepare("Başlat")
+
+        def fake_run(*args, **kwargs):
+            daily.OUTPUT.mkdir(parents=True, exist_ok=True)
+            (daily.OUTPUT / "pilot.mp3").write_bytes(b"ok")
+            (daily.OUTPUT / "senaryo.json").write_text("{}", encoding="utf-8")
+
+        with patch.object(pilot, "run", side_effect=fake_run) as run:
+            self.assertEqual(daily.produce(job), "ready")
+            self.assertFalse(run.call_args.kwargs["isolated"])
+            self.assertEqual(daily.produce({**job, "isolated": True}), "ready")
+            self.assertTrue(run.call_args.kwargs["isolated"])

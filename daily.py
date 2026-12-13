@@ -173,6 +173,9 @@ def prepare(store, action, options, today, run_id):
     elif action == RETAKE or (action == "schedule" and queue["status"] == "paused"
                               and queue.get("retake", {}).get("result") == "kota bekleniyor"
                               and queue["retake"]["run_id"] != run_id):
+        if action == "schedule" and queue.get("retake", {}).get("last_day") == today:
+            emit("Bugünkü deneme yapıldı. Sıradaki deneme yarın.")
+            return
         return prepare_retake(store, queue, version, run_id, today)
     elif action in ("Duraklat", "Kapat"):
         if queue["status"] in ("active", "paused"):
@@ -240,7 +243,7 @@ def produce(queue):
     try:
         pilot.run(queue["story"], queue["minutes"], True, STATE, OUTPUT, resume=restored,
                   episode=queue["episode"], auto_split=queue["split"], narrator=queue["narrator"],
-                  series=queue["series"], prepared=prepared)
+                  series=queue["series"], prepared=prepared, isolated=bool(queue.get("isolated")))
     except QuotaPause:
         emit("Kota bekleniyor. Sonraki günlük denemede aynı bölüme devam edilecek.")
         return "quota"

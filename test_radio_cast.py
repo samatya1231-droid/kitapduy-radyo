@@ -144,9 +144,13 @@ class SeriesTests(unittest.TestCase):
                     self.assertIn("Ayşe", guide)
                     return plan
                 lines = []
+                nuances = ("Şüpheyle sor.", "Aceleyle yanıtla.", "Sesini alçaltmadan dur.",
+                           "İtiraz ederek kes.", "Yumuşayarak devam et.", "Kararlıca uyar.",
+                           "Şaşırarak dön.", "Gülümseyerek takıl.", "Gerginlikle bekle.", "Sakinleşerek bitir.")
                 for i in range(10):
                     line = raw["scenes"][0]["lines"][i % 2]
-                    lines.append({**line, "pause_ms": 100, "text": "gel " * 32})
+                    lines.append({**line, "direction": f"Kapıya bak. {nuances[i]}",
+                                  "pause_ms": 100, "text": "gel " * 32})
                 return {"ambience": "room", "lines": lines}
             with patch.object(pilot, "ROOT", root), patch.object(radio_episode, "request_json", side_effect=write), patch.object(
                     pilot, "speak_dialogue", side_effect=RuntimeError("kayıt sınırı")) as speak:
@@ -188,3 +192,187 @@ class SeriesTests(unittest.TestCase):
         for key in ("../other", "a//b", ".github/test", "/root", "a\\..\\b"):
             with self.assertRaises(ValueError):
                 cast_file(key)
+
+    def test_six_character_archetype_casting_persistence_and_multi_pair_scenes(self):
+        from pilot_mix import _cast_gains
+        from radio_cast import ARCHETYPE_POOLS, VOICE_POOLS, cast_hint, validate_roster
+
+        specs = [
+            ("A", "Nevzat", "male", "male_authority_baritone", "Ölçülü konuş.",
+             "Kırk beş yaşında, hafif yorgun, tok ve kararlı bariton."),
+            ("B", "Ali", "male", "male_young_agile", "Hızlı ve atik konuş.",
+             "Yirmi sekiz yaşında, çevik ve enerjik İstanbul ritmi."),
+            ("C", "Zeynep", "female", "female_crisp_young", "Net ve keskin konuş.",
+             "Otuz yaşında, berrak diksiyonlu, hazırcevap dedektif."),
+            ("D", "Rıza", "male", "male_rough_older", "Kısık ve kuşkulu konuş.",
+             "Altmış yaşında, hafif Karadeniz ritmli, pürüzlü yaşlı ses."),
+            ("E", "Melahat", "female", "female_warm_mature", "Sıcak ve ağırbaşlı konuş.",
+             "Elli beş yaşında, anaç, yumuşak ve sabırlı tını."),
+            ("F", "Kemal", "male", "male_crisp_adult", "Resmî ve düzenli konuş.",
+             "Kırk yaşında, ölçülü, ciddi ve düzgün telaffuzlu."),
+        ]
+        cast = {
+            slot: {
+                "name": name, "voice_type": vtype, "archetype": arch,
+                "delivery": delivery, "vocal_persona": persona, "aliases": [], "profile": "",
+            }
+            for slot, name, vtype, arch, delivery, persona in specs
+        }
+        lines = [
+            {"character": "Nevzat", "perspective": "scene", "text": "Kapıyı kim açtı?",
+             "direction": "Sorgulayarak sor.", "before": "none", "pause_ms": 120},
+            {"character": "Rıza", "perspective": "scene", "text": "Ben açtım amirim.",
+             "direction": "Tereddütle yanıtla.", "before": "none", "pause_ms": 120},
+            {"character": "Nevzat", "perspective": "scene", "text": "Saat kaçtı?",
+             "direction": "Baskıyı artır.", "before": "none", "pause_ms": 120},
+            {"character": "Zeynep", "perspective": "scene", "text": "Dosya masada yok.",
+             "direction": "Araya girerek bildir.", "before": "none", "pause_ms": 120},
+            {"character": "Nevzat", "perspective": "scene", "text": "Kim almış olabilir?",
+             "direction": "Hızlıca sorgula.", "before": "none", "pause_ms": 120},
+            {"character": "Melahat", "perspective": "scene", "text": "Çayları getirdim.",
+             "direction": "Yumuşakça seslen.", "before": "none", "pause_ms": 120},
+            {"character": "Kemal", "perspective": "scene", "text": "Sağ olun hanımefendi.",
+             "direction": "Nazikçe karşılık ver.", "before": "none", "pause_ms": 400},
+            {"character": "Ali", "perspective": "scene", "text": "Aşağıda biri bekliyor.",
+             "direction": "Nefes nefese haber ver.", "before": "footsteps", "pause_ms": 400},
+            {"character": "Anlatıcı", "perspective": "narration", "text": "Koridor sessizliğe gömüldü.",
+             "direction": "Durgun ve derin anlat.", "before": "none", "pause_ms": 400},
+        ]
+        raw = {"title": "Altı Şüpheli", "cast": cast, "scenes": [
+            {"id": "scene-01", "ambience": "room", "space": "wood_room", "music_mode": "tension", "lines": lines},
+        ]}
+        prepared = pilot_gemini._prepare_performances(raw)
+        pilot.valid_script(prepared)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CastStore(Path(tmp), "alti-supheli")
+            bound = persist_cast(store, prepared, pilot_gemini.DEFAULT_TTS_MODEL, store.load(), recorded=False)
+            roster, _ = store.load()
+            validate_roster(roster)
+            voices = bound["recording"]["voices"]
+            self.assertEqual(set(voices), {"A", "B", "C", "D", "E", "F", "N"})
+            self.assertEqual(len(set(voices.values())), 7)
+            for slot, _, _, arch, _, persona in specs:
+                self.assertIn(voices[slot], ARCHETYPE_POOLS[arch])
+                self.assertEqual(bound["cast"][slot]["archetype"], arch)
+                self.assertEqual(bound["cast"][slot]["vocal_persona"], persona)
+            hint = cast_hint(roster)
+            self.assertIn("male_rough_older", hint)
+            self.assertIn("Karadeniz ritmli", hint)
+
+            # Returning characters swapped into new slots keep locked voices and vocal_persona.
+            ep2 = {
+                "title": "İkinci Gece",
+                "cast": {
+                    "A": {"name": "Rıza", "voice_type": "male", "delivery": "Farklı taslak.", "aliases": [], "profile": ""},
+                    "D": {"name": "Melahat", "voice_type": "female", "delivery": "Başka taslak.", "aliases": [], "profile": ""},
+                },
+                "scenes": [{"id": "scene-01", "ambience": "room", "lines": [
+                    {"character": "Rıza", "perspective": "scene", "text": "Geri geldim.",
+                     "direction": "Çekinerek konuş.", "before": "none", "pause_ms": 150},
+                    {"character": "Melahat", "perspective": "scene", "text": "Hoş geldin.",
+                     "direction": "Rahatlayarak karşıla.", "before": "none", "pause_ms": 300},
+                ]}],
+            }
+            ep2_bound, _ = bind_cast(pilot_gemini._prepare_performances(ep2), roster, pilot_gemini.DEFAULT_TTS_MODEL)
+            self.assertEqual(ep2_bound["recording"]["voices"]["A"], voices["D"])
+            self.assertEqual(ep2_bound["recording"]["voices"]["D"], voices["E"])
+            self.assertIn("Karadeniz ritmli", ep2_bound["scenes"][0]["lines"][0]["direction"])
+            self.assertIn("anaç, yumuşak", ep2_bound["scenes"][0]["lines"][1]["direction"])
+
+        # recording_scenes groups A<->D, C<->A, and E<->F cleanly into 2-speaker takes.
+        bound["take_policy"] = pilot.TAKE_POLICY
+        takes = pilot.recording_scenes(bound, pilot_gemini.DEFAULT_TTS_MODEL)[0]["lines"]
+        self.assertEqual([
+            [t["speaker"] for t in take["turns"]] if "turns" in take else [take["speaker"]]
+            for take in takes
+        ], [["A", "D", "A"], ["C", "A"], ["E", "F"], ["B"], ["N"]])
+
+        # speak_dialogue accepts any 2-speaker pair inside A..F.
+        chunk = {"inlineData": {"mimeType": "audio/l16;rate=24000", "data": base64.b64encode(bytes(8)).decode()}}
+        with patch.object(pilot_gemini, "generate_content",
+                          return_value={"candidates": [{"content": {"parts": [chunk]}}]}) as tts_call:
+            pilot_gemini.speak_dialogue(takes[0]["turns"], bound["recording"]["voices"])
+        cfg = tts_call.call_args.args[1]["generationConfig"]["speechConfig"]["multiSpeakerVoiceConfig"]
+        self.assertEqual([s["speaker"] for s in cfg["speakerVoiceConfigs"]], ["A", "D"])
+
+        # pilot_mix._cast_gains keeps disjoint pair (E<->F) and solo speakers (B, N) independent of (A<->D/C<->A).
+        with tempfile.TemporaryDirectory() as tmp:
+            import math
+            import sys
+            from array import array
+            d = Path(tmp)
+            for idx, level in enumerate((0.26, 0.24, 0.04, 0.03, 0.14), 1):
+                vals = array("h", (round(32767 * level * math.sin(2 * math.pi * 220 * i / 24000)) for i in range(4800)))
+                if sys.byteorder != "little":
+                    vals.byteswap()
+                (d / f"01-{idx:02d}.pcm").write_bytes(vals.tobytes())
+            gains = _cast_gains([{"lines": takes}], d)
+            self.assertEqual(gains["A"], gains["D"])
+            self.assertEqual(gains["C"], gains["A"])
+            self.assertEqual(gains["E"], gains["F"])
+            self.assertNotEqual(gains["E"], gains["A"])
+            self.assertGreater(gains["E"], gains["A"])
+            self.assertNotEqual(gains["B"], gains["A"])
+            self.assertNotEqual(gains["N"], gains["A"])
+        self.assertGreaterEqual(len(VOICE_POOLS["male"]), 10)
+        self.assertGreaterEqual(len(VOICE_POOLS["female"]), 8)
+
+    def test_large_same_gender_ensemble_exceeding_six_never_crashes_or_spills(self):
+        from radio_cast import ARCHETYPE_POOLS, VOICE_POOLS
+
+        roster = None
+        male_voices = []
+        for batch in range(2):
+            cast = {
+                slot: {
+                    "name": f"Erkek {batch}-{idx}",
+                    "voice_type": "male",
+                    "archetype": "male_authority_baritone" if idx % 2 == 0 else "male_rough_older",
+                    "delivery": "Kısa konuş.",
+                    "aliases": [], "profile": "",
+                }
+                for idx, slot in enumerate(("A", "B", "C", "D", "E", "F"))
+            }
+            script = {"title": f"Ekip {batch}", "cast": cast, "scenes": [{"id": "s1", "ambience": "room", "lines": [
+                {"character": cast["A"]["name"], "text": "Tamam.", "direction": "Onayla.", "before": "none", "pause_ms": 200}
+            ]}]}
+            bound, roster = bind_cast(pilot_gemini._prepare_performances(script), roster, "model")
+            male_voices.extend(bound["recording"]["voices"][slot] for slot in ("A", "B", "C", "D", "E", "F"))
+        self.assertEqual(len(male_voices), 12)
+        self.assertEqual(len(set(male_voices)), 12)
+        self.assertTrue(set(male_voices) <= set(VOICE_POOLS["male"]))
+        self.assertNotIn("Schedar", male_voices)
+        self.assertIn(male_voices[0], ARCHETYPE_POOLS["male_authority_baritone"])
+        self.assertIn(male_voices[1], ARCHETYPE_POOLS["male_rough_older"])
+
+        female_roster = None
+        female_voices = []
+        for batch in range(2):
+            slots = ("A", "B", "C", "D", "E")
+            cast = {
+                slot: {
+                    "name": f"Kadın {batch}-{idx}",
+                    "voice_type": "female",
+                    "archetype": "female_warm_mature" if idx % 2 == 0 else "female_crisp_young",
+                    "delivery": "Kısa konuş.",
+                    "aliases": [], "profile": "",
+                }
+                for idx, slot in enumerate(slots)
+            }
+            script = {"title": f"Kadınlar {batch}", "cast": cast, "scenes": [{"id": "s1", "ambience": "room", "lines": [
+                {"character": cast["A"]["name"], "text": "Tamam.", "direction": "Onayla.", "before": "none", "pause_ms": 200}
+            ]}]}
+            bound, female_roster = bind_cast(pilot_gemini._prepare_performances(script), female_roster, "model")
+            female_voices.extend(bound["recording"]["voices"][slot] for slot in slots)
+        self.assertEqual(len(female_voices), 10)
+        self.assertEqual(len(set(female_voices)), 10)
+        self.assertTrue(set(female_voices) <= set(VOICE_POOLS["female"]))
+
+        # Mismatched gender and archetype must be rejected cleanly.
+        bad = {"title": "Hata", "cast": {"A": {
+            "name": "Selim", "voice_type": "male", "archetype": "female_warm_mature",
+            "delivery": "Sakin konuş.", "aliases": [], "profile": "",
+        }}, "scenes": []}
+        with self.assertRaisesRegex(ValueError, "uyumlu"):
+            pilot_gemini._prepare_performances(bad)

@@ -303,7 +303,7 @@ def _request_provider(provider_name, model, key, guide, source, schema):
         raise RuntimeError(f"{label} senaryo yanıtı bir JSON nesnesi olmalı.")
     cast = result.get("cast")
     if isinstance(cast, dict):
-        for slot in ("B", "C"):
+        for slot in ("B", "C", "D", "E", "F"):
             if cast.get(slot) is None:
                 cast.pop(slot, None)
     return result

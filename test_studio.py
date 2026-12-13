@@ -565,3 +565,466 @@ class StudioTests(unittest.TestCase):
         # Lines 1, 2, 3 have zero false drift between narration (99.5 Hz) and scene (128 Hz);
         # only Line 4 (narration jumping to 152 Hz) triggers a drift warning!
         self.assertEqual([w["line"] for w in report["listen"]], [4])
+
+    def test_expanded_foley_vocabulary_and_yapim_during_overrides(self):
+        from radio_profiles import (
+            DURING_CONTINUOUS_EVENTS,
+            DURING_PUNCTUATED_EVENTS,
+            apply_production_cues,
+            settings,
+            validate_production_settings,
+        )
+
+        self.assertEqual(EVENTS[0], "none")
+        required_events = {
+            "clock",
+            "door_open",
+            "door_close",
+            "steps",
+            "keys",
+            "pages",
+            "drawer",
+            "chair",
+            "telephone",
+            "bell",
+            "knock",
+            "footsteps",
+            "paper",
+            "steps_wood",
+            "steps_gravel",
+            "steps_corridor",
+            "keys_jingle",
+            "lock_click",
+            "handle_rattle",
+            "door_creak_open",
+            "elevator_ding",
+            "elevator_ride",
+            "light_switch",
+            "drawer_wood",
+            "desk_rummage",
+            "chair_sit",
+            "pages_rapid",
+            "page_single",
+            "glass_set",
+            "outside_walk",
+        }
+        self.assertTrue(required_events.issubset(set(EVENTS)))
+        self.assertEqual(set(DURING_CONTINUOUS_EVENTS) & set(DURING_PUNCTUATED_EVENTS), set())
+        self.assertEqual(set(DURING_CONTINUOUS_EVENTS) | set(DURING_PUNCTUATED_EVENTS), set(EVENTS[1:]))
+
+        # Existing checked-in *.yapim.json remains 100% valid.
+        checked_in = settings(ROOT / "stories" / STORY)
+        self.assertEqual(checked_in["theme"], "polisiye")
+
+        # Optional `during` alongside `before` and `after` in *.yapim.json overrides.
+        sample_script = {
+            "adaptation": "abc123",
+            "episode": {"number": 1},
+            "scenes": [
+                {
+                    "ambience": "room",
+                    "lines": [
+                        {"text": "Koridordan geçiyorum.", "before": "none", "after": "none"},
+                        {"text": "Defteri hızla karıştırdı.", "before": "none", "after": "none"},
+                    ],
+                }
+            ],
+        }
+        cfg = validate_production_settings(
+            {
+                "complete": False,
+                "theme": "gerilim",
+                "adaptation": "abc123",
+                "episodes": {
+                    "1": {
+                        "events": [
+                            {
+                                "scene": 1,
+                                "line": 1,
+                                "during": "steps_corridor",
+                                "text": "Koridordan geçiyorum.",
+                            },
+                            {
+                                "scene": 1,
+                                "line": 2,
+                                "before": "knock",
+                                "during": "pages_rapid",
+                                "after": "lock_click",
+                                "text": "Defteri hızla karıştırdı.",
+                            },
+                        ]
+                    }
+                },
+            }
+        )
+        apply_production_cues(sample_script, cfg)
+        self.assertEqual(sample_script["theme"], "gerilim")
+        self.assertEqual(sample_script["scenes"][0]["lines"][0]["during"], "steps_corridor")
+        self.assertEqual(
+            (
+                sample_script["scenes"][0]["lines"][1]["before"],
+                sample_script["scenes"][0]["lines"][1]["during"],
+                sample_script["scenes"][0]["lines"][1]["after"],
+            ),
+            ("knock", "pages_rapid", "lock_click"),
+        )
+        with self.assertRaisesRegex(ValueError, "efekt"):
+            validate_production_settings(
+                {"episodes": {"1": {"events": [{"scene": 1, "line": 1, "during": "spaceship_laser"}]}}}
+            )
+
+    def test_sfx_sample_loader_aliases_deterministic_variation_and_space_reflections(self):
+        import subprocess
+        import wave
+        import numpy as np
+        import radio_score
+
+        radio_score.clear_music_cache()
+        # 1. Alias fallback: steps_wood -> footsteps.wav, page_single -> paper.wav when audio/sfx/<name> absent.
+        with TemporaryDirectory() as empty_sfx:
+            wood = radio_score.load_sfx_sample("steps_wood", sfx_dir=empty_sfx)
+            foot = radio_score.load_sfx_sample("footsteps", sfx_dir=empty_sfx)
+            page = radio_score.load_sfx_sample("page_single", sfx_dir=empty_sfx)
+            paper = radio_score.load_sfx_sample("paper", sfx_dir=empty_sfx)
+            np.testing.assert_allclose(wood, foot)
+            np.testing.assert_allclose(page, paper)
+
+        # 2. Dedicated audio/sfx/<name>.{wav,flac} overrides alias and procedural synthesis.
+        with TemporaryDirectory() as tmp_sfx:
+            sdir = Path(tmp_sfx)
+            t = np.arange(radio_score.SR // 2, dtype=np.float32) / radio_score.SR
+            wav_pcm = (np.sin(2.0 * np.pi * 1320.0 * t) * 14000.0).astype("<i2")
+            with wave.open(str(sdir / "steps_wood.wav"), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(radio_score.SR)
+                wf.writeframes(wav_pcm.tobytes())
+
+            flac_pcm = (np.sin(2.0 * np.pi * 1980.0 * t) * 14000.0).astype("<i2")
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-f",
+                    "s16le",
+                    "-ar",
+                    str(radio_score.SR),
+                    "-ac",
+                    "1",
+                    "-i",
+                    "pipe:0",
+                    str(sdir / "pages_rapid.flac"),
+                ],
+                input=flac_pcm.tobytes(),
+                check=True,
+            )
+            custom_wood = radio_score.load_sfx_sample("steps_wood", sfx_dir=sdir)
+            custom_pages = radio_score.load_sfx_sample("pages_rapid", sfx_dir=sdir)
+            freqs = np.fft.rfftfreq(len(custom_wood), 1.0 / radio_score.SR)
+            self.assertAlmostEqual(float(freqs[int(np.argmax(np.abs(np.fft.rfft(custom_wood))))]), 1320.0, delta=4.0)
+            freqs_p = np.fft.rfftfreq(len(custom_pages), 1.0 / radio_score.SR)
+            self.assertAlmostEqual(float(freqs_p[int(np.argmax(np.abs(np.fft.rfft(custom_pages))))]), 1980.0, delta=4.0)
+
+        # 3. Procedural fallback synthesis for all 15 unbundled physical foley cues + deterministic micro-variation.
+        procedural_new = (
+            "steps_gravel",
+            "steps_corridor",
+            "keys_jingle",
+            "lock_click",
+            "handle_rattle",
+            "door_creak_open",
+            "elevator_ding",
+            "elevator_ride",
+            "light_switch",
+            "drawer_wood",
+            "desk_rummage",
+            "chair_sit",
+            "pages_rapid",
+            "glass_set",
+            "outside_walk",
+        )
+        with TemporaryDirectory() as isolated_dir:
+            for cue in procedural_new:
+                sig = radio_score.load_sfx_sample(cue, sfx_dir=isolated_dir, audio_dir=isolated_dir)
+                self.assertTrue(0.02 < float(np.max(np.abs(sig))) < 0.12, cue)
+                self.assertLess(abs(float(sig[-1])), 1e-4, cue)
+
+        for cue in ("steps_wood", "pages_rapid", "drawer_wood"):
+            base_clip = radio_score.load_sfx_sample(cue)
+            v1_a = radio_score.vary_sfx(base_clip, "Nevzat", 1, 1, cue, max_jitter_ms=0.0)
+            v1_b = radio_score.vary_sfx(base_clip, "Nevzat", 1, 1, cue, max_jitter_ms=0.0)
+            np.testing.assert_array_equal(v1_a, v1_b)
+            variants = [radio_score.vary_sfx(base_clip, "Nevzat", 1, ln, cue) for ln in range(1, 5)]
+            hashes = {hashlib.sha256(v.tobytes()).digest() for v in variants}
+            self.assertEqual(len(hashes), 4, cue)
+            for ln in range(1, 5):
+                no_pad = radio_score.vary_sfx(base_clip, "Nevzat", 1, ln, cue, max_jitter_ms=0.0)
+                ratio = len(no_pad) / len(base_clip)
+                self.assertTrue(0.94 <= ratio <= 1.06, f"{cue} ratio={ratio}")
+
+        # 4. Space matching early reflections (`wood_room`, `stone_corridor`, `exterior_open`, `harbor_open`, `small_cabin`).
+        impulse = np.zeros(round(0.05 * radio_score.SR), dtype=np.float32)
+        impulse[10:90] = 0.09 * np.hanning(80).astype(np.float32)
+        dry_left = radio_score.apply_space_to_sfx(impulse, "none", pan=-0.22)
+        dry_right = radio_score.apply_space_to_sfx(impulse, "none", pan=0.22)
+        self.assertEqual(len(dry_left), len(impulse))
+        self.assertGreater(float(np.sum(dry_left[:, 0] ** 2)), float(np.sum(dry_left[:, 1] ** 2)) * 1.35)
+        self.assertGreater(float(np.sum(dry_right[:, 1] ** 2)), float(np.sum(dry_right[:, 0] ** 2)) * 1.35)
+
+        tail_energy = {}
+        for sp in ("wood_room", "stone_corridor", "exterior_open", "harbor_open", "small_cabin"):
+            placed = radio_score.apply_space_to_sfx(impulse, sp, pan=0.22)
+            self.assertGreater(len(placed), len(impulse), sp)
+            tail = placed[len(impulse) :]
+            tail_energy[sp] = float(np.sum(tail ** 2))
+            self.assertGreater(tail_energy[sp], 1e-8, sp)
+        self.assertGreater(tail_energy["stone_corridor"], tail_energy["exterior_open"] * 2.5)
+        corridor_late = radio_score.apply_space_to_sfx(impulse, "stone_corridor", pan=0.0)[
+            len(impulse) + round(0.025 * radio_score.SR) :
+        ]
+        self.assertGreater(float(np.sum(corridor_late ** 2)), 1e-8)
+
+    def test_during_continuous_and_intra_line_valley_aligned_foley_and_zamanlama(self):
+        import numpy as np
+        from radio_score import SR
+        from radio_studio import find_speech_valleys, score
+
+        total_s = 10.2
+        total_frames = round(total_s * SR)
+        voice = np.zeros(total_frames, dtype=np.float32)
+
+        def fill_speech(t0_s, t1_s, freq=145.0, amp=0.14):
+            i0, i1 = round(t0_s * SR), round(t1_s * SR)
+            t = np.arange(i1 - i0, dtype=np.float32) / SR
+            env = np.ones_like(t)
+            f = min(round(0.015 * SR), len(t) // 4)
+            if f > 1:
+                env[:f] = np.linspace(0.0, 1.0, f, dtype=np.float32)
+                env[-f:] = env[:f][::-1]
+            voice[i0:i1] = amp * np.sin(2.0 * np.pi * freq * t) * env
+
+        # Line 1 [0.30s .. 3.70s]: continuous speech while walking down corridor (`steps_corridor`).
+        fill_speech(0.30, 3.70, freq=135.0)
+
+        # Line 2 [4.20s .. 7.20s]: clause 1 [4.20..4.70], 90 ms micro-stop [4.70..4.79] (< 160 ms, ignored!),
+        # clause 1b [4.79..5.35], 230 ms natural clause valley [5.35..5.58] (>= 200 ms!), clause 2 [5.58..7.20].
+        fill_speech(4.20, 4.70, freq=150.0)
+        fill_speech(4.79, 5.35, freq=150.0)
+        fill_speech(5.58, 7.20, freq=148.0)
+
+        # Line 3 [7.60s .. 9.40s]: unbroken speech (only an 80 ms micro-dip [8.30..8.38], no >= 160 ms valley).
+        fill_speech(7.60, 8.30, freq=160.0)
+        fill_speech(8.38, 9.40, freq=160.0)
+
+        # Verify valley detector precision directly on Line 2 and Line 3 slices.
+        l2_valleys = find_speech_valleys(voice[round(4.20 * SR) : round(7.20 * SR)], sr=SR, min_ms=160, thresh_db=-44.0)
+        self.assertEqual(len(l2_valleys), 1)
+        v0_ms = 4200 + 1000.0 * l2_valleys[0][0] / SR
+        v1_ms = 4200 + 1000.0 * l2_valleys[0][1] / SR
+        self.assertAlmostEqual(v0_ms, 5350.0, delta=18.0)
+        self.assertAlmostEqual(v1_ms, 5580.0, delta=18.0)
+        self.assertEqual(find_speech_valleys(voice[round(7.60 * SR) : round(9.40 * SR)], sr=SR), [])
+
+        stereo_voice = np.stack([voice, voice], axis=1)
+        rows = [
+            {
+                "line": 1,
+                "scene": 1,
+                "mode": "scene",
+                "space": "stone_corridor",
+                "start_frame": round(0.30 * SR),
+                "end_frame": round(3.70 * SR),
+                "start_ms": 300,
+                "end_ms": 3700,
+                "during": "steps_corridor",
+                "after": "none",
+            },
+            {
+                "line": 2,
+                "scene": 1,
+                "mode": "scene",
+                "space": "wood_room",
+                "start_frame": round(4.20 * SR),
+                "end_frame": round(7.20 * SR),
+                "start_ms": 4200,
+                "end_ms": 7200,
+                "during": "pages_rapid",
+                "after": "none",
+            },
+            {
+                "line": 3,
+                "scene": 1,
+                "mode": "scene",
+                "space": "small_cabin",
+                "start_frame": round(7.60 * SR),
+                "end_frame": round(9.40 * SR),
+                "start_ms": 7600,
+                "end_ms": 9400,
+                "during": "lock_click",
+                "after": "none",
+            },
+        ]
+        mixed, offset_ms, events = score(stereo_voice, rows, "kapali", "FoleyTest", 0, voice_mono=voice)
+        self.assertEqual(offset_ms, 0)
+        foley_only = mixed - stereo_voice
+        during_events = [e for e in events if e.get("when") == "during"]
+        self.assertEqual(len(during_events), 3)
+
+        # 1) Continuous `steps_corridor`: starts at 300 + 80 = 380 ms, runs across line to 3700 ms, stereo panned, cosine faded.
+        ev1, ev2, ev3 = during_events
+        self.assertEqual((ev1["cue"], ev1["aligned"], ev1["start_ms"], ev1["end_ms"]), ("steps_corridor", "continuous", 380, 3700))
+        seg1 = foley_only[round(0.38 * SR) : round(3.70 * SR)]
+        self.assertGreater(float(np.mean(seg1 ** 2)), 1e-7)
+        #Stereo pan != 0 -> Left and Right energy differ.
+        self.assertNotAlmostEqual(float(np.mean(seg1[:, 0] ** 2)), float(np.mean(seg1[:, 1] ** 2)), places=7)
+        # 80 ms cosine fade-in: first 12 ms energy is far gentler than steady body.
+        self.assertLess(float(np.mean(seg1[: round(0.012 * SR)] ** 2)), float(np.mean(seg1[round(0.20 * SR) : round(1.50 * SR)] ** 2)) * 0.15)
+        # Looped smoothly into the second half of the 3.4s line (longer than single 1.8s clip).
+        self.assertGreater(float(np.mean(seg1[round(2.00 * SR) : round(3.10 * SR)] ** 2)), 1e-7)
+
+        # 2) Valley-aligned `pages_rapid`: snaps cleanly into the [5350..5580 ms] >= 200 ms clause pause!
+        self.assertEqual((ev2["cue"], ev2["aligned"]), ("pages_rapid", "valley"))
+        self.assertTrue(5340 <= ev2["start_ms"] <= 5560, ev2)
+        self.assertGreater(ev2["end_ms"], ev2["start_ms"] + 120)
+        pre_valley_foley = float(np.max(np.abs(foley_only[round(4.20 * SR) : round(5.33 * SR)])))
+        in_valley_foley = float(np.sqrt(np.mean(foley_only[round(5.35 * SR) : round(5.58 * SR)] ** 2)))
+        self.assertEqual(pre_valley_foley, 0.0)
+        self.assertGreater(in_valley_foley, 0.004)
+
+        # 3) Fallback `lock_click`: no >= 160 ms valley -> subtle -9.5 dB mid-line placement.
+        self.assertEqual((ev3["cue"], ev3["aligned"]), ("lock_click", "fallback"))
+        self.assertTrue(7650 <= ev3["start_ms"] <= 9200, ev3)
+        fb_peak = float(np.max(np.abs(foley_only[round(7.60 * SR) : round(9.50 * SR)])))
+        valley_peak = float(np.max(np.abs(foley_only[round(5.35 * SR) : round(5.58 * SR)])))
+        self.assertGreater(fb_peak, 0.004)
+        self.assertLess(fb_peak, valley_peak * 0.75)
+
+    def test_end_to_end_render_studio_with_during_foley_and_yapim_override(self):
+        import subprocess
+        import numpy as np
+        import pilot_mix
+        from radio_score import SR
+        from radio_studio import audio, digest, render_studio, write
+        from test_radio_mix import tone
+
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            lines = [
+                {
+                    "character": "Nevzat",
+                    "speaker": "A",
+                    "perspective": "scene",
+                    "before": "none",
+                    "pause_ms": 350,
+                    "text": "Taş koridorun sonundaki arşiv odasına doğru sessizce yürüyorum.",
+                    "after": "none",
+                },
+                {
+                    "character": "Ali",
+                    "speaker": "B",
+                    "perspective": "scene",
+                    "before": "none",
+                    "pause_ms": 400,
+                    "text": "Başkomserim şu eski dosyaya bakın, sayfaların arasında bir mektup kalmış.",
+                    "after": "door_creak_open",
+                },
+            ]
+            tone(d / "01-01.pcm", 0.15, seconds=2.6)
+            tone(d / "01-02.pcm", 0.15, seconds=2.8)
+            scenes = [{"ambience": "station", "space": "stone_corridor", "lines": lines}]
+            write(
+                d / "senaryo.json",
+                {"title": "Koridor Arşivi", "adaptation": "lock-p1", "scenes": scenes, "theme": "polisiye"},
+            )
+            pilot_mix.render(scenes, d, d)
+
+            meta = json.loads((d / "kayitlar.json").read_text(encoding="utf8"))
+            total_frames = len(audio(d / "pilot.mp3"))
+            dry = np.zeros(total_frames, dtype=np.float32)
+
+            # Take 0: continuous spoken line; Take 1: two clauses separated by a 240 ms pause valley!
+            a0, b0 = meta["takes"][0]["start"], meta["takes"][0]["end"]
+            t0 = np.arange(b0 - a0, dtype=np.float32) / SR
+            dry[a0:b0] = 0.15 * np.sin(2.0 * np.pi * 132.0 * t0)
+
+            a1, b1 = meta["takes"][1]["start"], meta["takes"][1]["end"]
+            t1 = np.arange(b1 - a1, dtype=np.float32) / SR
+            dry[a1:b1] = 0.15 * np.sin(2.0 * np.pi * 148.0 * t1)
+            gap_start = a1 + round(1.10 * SR)
+            gap_end = gap_start + round(0.24 * SR)  # 240 ms >= 160 ms intra-line clause pause
+            dry[gap_start:gap_end] = 0.0
+
+            dry_flac = d / "dry_voices.flac"
+            pcm16 = np.clip(np.round(dry * 32767.0), -32768, 32767).astype("<i2")
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-f",
+                    "s16le",
+                    "-ar",
+                    str(SR),
+                    "-ac",
+                    "1",
+                    "-i",
+                    "pipe:0",
+                    str(dry_flac),
+                ],
+                input=pcm16.tobytes(),
+                check=True,
+            )
+            meta["dry_voices_sha256"] = digest(dry_flac)
+            meta["script_sha256"] = digest(d / "senaryo.json")
+            write(d / "kayitlar.json", meta)
+
+            # Supply `during` cue overrides via local yapim.json without touching locked senaryo.json sha256!
+            write(
+                d / "yapim.json",
+                {
+                    "complete": True,
+                    "theme": "polisiye",
+                    "adaptation": "lock-p1",
+                    "episodes": {
+                        "1": {
+                            "events": [
+                                {
+                                    "scene": 1,
+                                    "line": 1,
+                                    "during": "steps_wood",
+                                    "text": lines[0]["text"],
+                                },
+                                {
+                                    "scene": 1,
+                                    "line": 2,
+                                    "during": "pages_rapid",
+                                    "text": lines[1]["text"],
+                                },
+                            ]
+                        }
+                    },
+                },
+            )
+
+            report = render_studio(d)
+            self.assertEqual(report["source_stem"], "dry_voices.flac")
+            self.assertTrue(-19 < report["master"]["LUFS"] < -13)
+            self.assertLess(report["master"]["dBTP"], 0)
+
+            zamanlama = json.loads((d / "zamanlama.json").read_text(encoding="utf8"))
+            self.assertEqual(zamanlama["lines"][0]["during"], "steps_wood")
+            self.assertEqual(zamanlama["lines"][1]["during"], "pages_rapid")
+            during_ev = [e for e in zamanlama["events"] if e.get("when") == "during"]
+            self.assertEqual([(e["cue"], e["aligned"]) for e in during_ev], [("steps_wood", "continuous"), ("pages_rapid", "valley")])
+            offset_ms = zamanlama["offset_ms"]
+            expected_valley_start = offset_ms + round(1000 * gap_start / SR)
+            expected_valley_end = offset_ms + round(1000 * gap_end / SR)
+            self.assertTrue(
+                expected_valley_start - 15 <= during_ev[1]["start_ms"] <= expected_valley_end,
+                (during_ev[1], expected_valley_start, expected_valley_end),
+            )

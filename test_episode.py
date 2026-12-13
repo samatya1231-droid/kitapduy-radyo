@@ -8,19 +8,20 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pilot
+import pilot_writer
 import radio_episode as episode
-from pilot_gemini import FINAL_ENDING, SERIAL_ENDING
+from pilot_gemini import FINAL_ENDING, SERIAL_ENDING, _SCENE_REQUIRED
 
 
 BOOK = "Mühür kırıldı.\n=== BÖLÜM ===\nMektup açıldı."
 
 
-def scene(word_count):
+def scene(word_count, *, character="Elif", perspective="scene"):
     # Small individual lines, with enough total spoken material for a long scene.
     return {"ambience": "room", "lines": [
-        {"character": "Elif", "text": "ses " * min(30, word_count - i),
-         "before": "none", "pause_ms": 200, "direction": "Karşılık bekle."}
-        for i in range(0, word_count, 30)]}
+        {"character": character, "perspective": perspective, "text": "ses " * min(30, word_count - i),
+         "before": "none", "pause_ms": 200, "direction": f"Niyet {idx + 1} ile karşılık bekle."}
+        for idx, i in enumerate(range(0, word_count, 30))]}
 
 
 def plan(count):
@@ -191,3 +192,89 @@ class EpisodeTests(unittest.TestCase):
                     pilot.run("kitap.txt", 15, False, state, root / "out", resume=True)
             self.assertEqual([call.args[0] for call in writer.call_args_list], ["groq-model"] * 3)
             self.assertEqual(json.loads((root / "out/senaryo.json").read_text(encoding="utf-8"))["scenes"][:2], saved)
+
+    def test_long_script_matches_turkish_dotted_and_dotless_i_narrators(self):
+        for cast_name, narrator in (
+            ("İsmail", "ismail"),
+            ("İSMAİL", "İsmail"),
+            ("Işık", "ışık"),
+            ("IŞIK", "Işık"),
+            ("İlker", "ilker"),
+        ):
+            with self.subTest(cast_name=cast_name, narrator=narrator), tempfile.TemporaryDirectory() as tmp:
+                draft = Path(tmp) / "draft.json"
+                outline = {
+                    "title": "Kıyı",
+                    "theme": "dram",
+                    "cast": {"A": {"name": cast_name, "delivery": "Sakin konuş."}},
+                    "beats": [f"{i + 1}. olay" for i in range(5)],
+                }
+                scenes = [scene(330, character=cast_name, perspective="narration") for _ in range(5)]
+                with patch.object(episode, "request_json", side_effect=[outline, *scenes]):
+                    script = episode.long_script(
+                        "Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script, narrator=narrator
+                    )
+                self.assertEqual(script["theme"], "dram")
+                self.assertEqual(len(script["scenes"]), 5)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            outline = {
+                "title": "Kıyı",
+                "cast": {"A": {"name": "İsmail", "delivery": "Sakin konuş."}},
+                "beats": [f"{i + 1}. olay" for i in range(5)],
+            }
+            with patch.object(episode, "request_json", return_value=outline):
+                with self.assertRaisesRegex(ValueError, "anlatıcı"):
+                    episode.long_script(
+                        "Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script, narrator="Işık"
+                    )
+
+    def test_long_script_rejects_repeated_directions_and_retries(self):
+        monotone = {"ambience": "room", "lines": [
+            {"character": "Elif", "text": "ses " * 30,
+             "before": "none", "pause_ms": 200, "direction": "Karşılık bekle."}
+            for _ in range(11)]}
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            with patch.object(
+                episode, "request_json", side_effect=[plan(5), monotone, scene(330), *(scene(330) for _ in range(4))]
+            ) as write:
+                script = episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
+            self.assertEqual(len(script["scenes"]), 5)
+            self.assertIn("aynı direction tekrarlanıyor", write.call_args_list[2].args[1])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            with patch.object(episode, "request_json", side_effect=[plan(5), monotone, monotone, monotone]):
+                with self.assertRaisesRegex(ValueError, "direction"):
+                    episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
+
+    def test_long_script_validates_plan_theme_before_saving_draft(self):
+        for bad_theme in ("rock", "", None, 42):
+            with self.subTest(bad_theme=bad_theme), tempfile.TemporaryDirectory() as tmp:
+                draft = Path(tmp) / "draft.json"
+                bad_plan = {**plan(5), "theme": bad_theme}
+                with patch.object(episode, "request_json", return_value=bad_plan):
+                    with self.assertRaisesRegex(ValueError, "teması geçersiz"):
+                        episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
+                self.assertFalse(draft.exists())
+
+    def test_long_script_scene_schema_keeps_space_and_music_mode_optional_nullable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            nullable_scene = {**scene(330), "space": None, "music_mode": None}
+            responses = [plan(5), nullable_scene, *(scene(330) for _ in range(4))]
+            with patch.object(episode, "request_json", side_effect=responses) as write:
+                script = episode.long_script("Metin", 15, "model", FINAL_ENDING, draft, pilot.valid_script)
+            scene_schema = write.call_args_list[1].args[3]
+            self.assertEqual(scene_schema["required"], _SCENE_REQUIRED)
+            self.assertNotIn("space", scene_schema["required"])
+            self.assertNotIn("music_mode", scene_schema["required"])
+            strict = pilot_writer._strict_schema(scene_schema)["properties"]
+            for field in ("space", "music_mode"):
+                self.assertIn({"type": "null"}, strict[field]["anyOf"])
+            for field in ("id", "ambience", "lines"):
+                self.assertNotIn("anyOf", strict[field])
+            self.assertNotIn("space", script["scenes"][0])
+            self.assertNotIn("music_mode", script["scenes"][0])

@@ -11,13 +11,14 @@ from array import array
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pilot_gemini import (DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FINAL_ENDING, SERIAL_ENDING,
-                          VOICES, adapt, speak, speak_dialogue)
+from pilot_gemini import (CAST_SLOTS, DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FINAL_ENDING,
+                          MUSIC_CUES, MUSIC_MODES, SERIAL_ENDING, SPACES, VOICES, adapt,
+                          compose_direction, extract_local_direction, speak, speak_dialogue)
 from pilot_mix import _apply_edge_fades, _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
-from radio_profiles import EVENTS, THEMES, continuity, settings, story_guide
+from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide
 from radio_episode import DURATIONS, ENDINGS, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -43,12 +44,19 @@ def valid_script(script, minutes=3):
         raise ValueError("Pilot bir ila altı sahne içermeli.")
     count = 0
     ids = set()
-    speakers = set(VOICES)
-    if "C" in script.get("cast", {}):
-        speakers.add("C")
+    cast = script.get("cast")
+    if cast is not None and (not isinstance(cast, dict) or not set(cast) <= set(CAST_SLOTS)):
+        raise ValueError("Senaryoda geçersiz oyuncu yuvası var.")
+    speakers = set(VOICES) | (set(cast) if isinstance(cast, dict) else set())
     for scene in scenes:
         if not isinstance(scene, dict) or scene.get("ambience") not in AMBIENCES:
             raise ValueError("Sahne veya ortam seçimi geçersiz.")
+        space = scene.get("space")
+        if space is not None and space not in SPACES:
+            raise ValueError("Sahne akustik mekânı geçersiz.")
+        music_mode = scene.get("music_mode")
+        if music_mode is not None and music_mode not in MUSIC_MODES:
+            raise ValueError("Sahne müzik kipi geçersiz.")
         scene_id = scene.get("id")
         if not isinstance(scene_id, str) or not scene_id.strip() or scene_id in ids:
             raise ValueError("Her sahnenin ayrı bir kimliği olmalı.")
@@ -58,8 +66,12 @@ def valid_script(script, minutes=3):
             raise ValueError("Sahnede replik bulunamadı.")
         for line in lines:
             count += 1
+            during = line.get("during") if isinstance(line, dict) else None
+            music_cue = line.get("music_cue") if isinstance(line, dict) else None
             if (not isinstance(line, dict) or line.get("speaker") not in speakers
                     or line.get("before") not in CUES
+                    or (during is not None and (not isinstance(during, str) or during not in EVENTS))
+                    or (music_cue is not None and music_cue not in MUSIC_CUES)
                     or type(line.get("pause_ms")) is not int or not -250 <= line["pause_ms"] <= 1500
                     or not isinstance(line.get("text"), str) or not 1 <= len(line["text"].strip()) <= 450
                     or len(line["text"]) > 450 or not isinstance(line.get("direction"), str)
@@ -108,15 +120,16 @@ def apply_studio_notes(script, source, episode):
         slot = line["speaker"]
         if slot == "N":
             continue
-        baseline = script["cast"][slot]["delivery"].strip().rstrip(".") + ". "
+        role_cfg = script["cast"][slot]
+        baseline = role_cfg["delivery"].strip().rstrip(".") + ". "
         if not line["direction"].startswith(baseline):
             raise ValueError("Oyuncu temel söyleyişi bulunamadı.")
         delivery = notes["actors"].get(line["character"], baseline.strip())
-        intention = parts[index] if parts is not None else line["direction"][len(baseline):]
+        intention = parts[index] if parts is not None else extract_local_direction(line["direction"], role_cfg)
         if not (isinstance(delivery, str) and 0 < len(delivery.strip()) <= 65
                 and isinstance(intention, str) and 0 < len(intention.strip()) <= 175):
             raise ValueError("Oyunculuk notu boş veya fazla uzun.")
-        line["direction"] = delivery.strip() + " " + intention.strip()
+        line["direction"] = compose_direction(delivery, intention, role_cfg.get("vocal_persona", ""))
     script["performance"] = {k: v for k, v in notes["actors"].items()
                              if any(line["character"] == k for line in lines)}
 
@@ -237,7 +250,7 @@ def recording_scenes(script, model):
                 previous = turns[-1]
                 length += 1 + len(following["text"])
                 if (previous["speaker"] == following["speaker"]
-                        or not {previous["speaker"], following["speaker"]} <= {"A", "B", "C"}
+                        or not {previous["speaker"], following["speaker"]} <= set(CAST_SLOTS)
                         or (len(turns) >= 2 and following["speaker"] != turns[-2]["speaker"])
                         or previous.get("perspective") in ("inner", "narration")
                         or following.get("perspective") in ("inner", "narration")
@@ -265,7 +278,54 @@ def clear_delivery(direction, cue="Bu kez sözcükleri birbirine bağlamadan, do
     return direction + " " + cue
 
 
-def solo_direction(turns, index, retry):
+def _mismatch_target(mismatch):
+    """Extract a clean single word (or short 2-3 word span) from QualityMismatch metadata."""
+    raw = getattr(mismatch, "expected_word", "") if mismatch is not None else ""
+    if not isinstance(raw, str):
+        return ""
+    want = " ".join(raw.split()).strip("«»\"' ")
+    if not want or want == "∅":
+        return ""
+    tokens = want.split()
+    if 1 <= len(tokens) <= 3 and len(want) <= 35:
+        return want
+    return ""
+
+
+def retake_direction(direction, mismatch=None, *, expected_word=""):
+    """Prefer a targeted articulation nudge when QA identifies the missed word."""
+    want = expected_word.strip() if isinstance(expected_word, str) else ""
+    if not want:
+        want = _mismatch_target(mismatch)
+    if want and want != "∅":
+        tokens = want.split()
+        if len(tokens) == 1 and len(tokens[0]) <= 35:
+            return clear_delivery(direction, f"«{tokens[0]}» sözcüğünü yutmadan, aynı duyguyla söyle.")
+        if 2 <= len(tokens) <= 3 and len(want) <= 35:
+            return clear_delivery(direction, f"«{want}» sözlerini yutmadan, aynı duyguyla söyle.")
+    return clear_delivery(direction)
+
+
+def _contains_target(text, hint):
+    words = re.findall(r"[^\W_]+", name_key(text))
+    target = re.findall(r"[^\W_]+", name_key(hint))
+    if not target:
+        return False
+    width = len(target)
+    return any(words[i:i + width] == target for i in range(len(words) - width + 1))
+
+
+def _joint_retake_turns(turns, hint=""):
+    if hint:
+        matched = [_contains_target(t["text"], hint) for t in turns]
+        if any(matched):
+            return [{**t, "direction": retake_direction(t["direction"], expected_word=hint)} if hit else t
+                    for t, hit in zip(turns, matched)]
+        return [{**t, "direction": retake_direction(t["direction"], expected_word=hint)} for t in turns]
+    return [{**t, "direction": clear_delivery(t["direction"])} for t in turns]
+
+
+def solo_direction(turns, index, retry, mismatch=None):
     """Keep the reference of a short echo question when the actors record separately."""
     turn = turns[index]
     direction = turn["direction"]
@@ -283,7 +343,7 @@ def solo_direction(turns, index, retry):
                 elif retry:
                     cue += " Yavaş ve net söyle."
                 return clear_delivery(direction, cue)
-    return clear_delivery(direction) if retry else direction
+    return retake_direction(direction, mismatch) if retry else direction
 
 
 def verify_take(pcm, text, text_model, word_check, pending):
@@ -394,17 +454,19 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
         pcm = path.read_bytes() if path.is_file() and receipt.is_file() else b""
         if not pcm or receipt.read_text(encoding="ascii") != hashlib.sha256(pcm).hexdigest():
             pending = path.with_suffix(".pending")
+            mismatch = None
             for attempt in range(2):
                 print(f"{slot} ayrı replik {index + 1}/{len(turns)} (deneme {attempt + 1}).", flush=True)
-                direction = solo_direction(turns, index, retry=bool(attempt))
+                direction = solo_direction(turns, index, retry=bool(attempt), mismatch=mismatch)
                 pcm = (pending.read_bytes() if pending.is_file() else
                        speak(turn["text"], direction, voices[turn["speaker"]], voice_model))
                 try:
                     verify_take(pcm, turn["text"], text_model, word_check, pending)
                     break
-                except QualityMismatch:
+                except QualityMismatch as exc:
                     if attempt:
                         raise
+                    mismatch = exc
                     print("Ses kontrolü başarısız. Yalnızca bu replik yeniden kaydedilecek.", flush=True)
             pcm = choose_take(coach, slot + f"-{index}", pcm, [turn], voices, voice_model, text_model, word_check)
             save(path, pcm)
@@ -541,10 +603,15 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         notes = config.get("episodes", {}).get(str(episode), {})
         if prepared and config.get("adaptation") == script.get("adaptation"):
             for event in notes.get("events", []):
-                line = script["scenes"][event["scene"]-1]["lines"][event["line"]-1]
-                if event["after"] not in EVENTS or line["text"] != event["text"]:
+                line = script["scenes"][event["scene"] - 1]["lines"][event["line"] - 1]
+                slots = [slot for slot in CUE_SLOTS if slot in event]
+                if (not slots
+                        or ("text" in event and line["text"] != event["text"])
+                        or ("before" in event and event["before"] not in CUES)
+                        or any(event[slot] not in EVENTS for slot in slots if slot != "before")):
                     raise ValueError("Efekt işareti güncel replikle eşleşmiyor.")
-                line["after"] = event["after"]
+                for slot in slots:
+                    line[slot] = event[slot]
             if notes.get("continuity"):
                 script["continuity"] = notes["continuity"]
         valid_script(script, minutes)
@@ -639,6 +706,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             split_marker = state / (slot + "-" + signature + ".separate")
             pending = split_marker.with_suffix(".pending")
             joint_retry = split_marker.with_suffix(".joint")
+            last_mismatch = None
             for attempt in range(3 if turns and coach else 2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
                 if turns and split_marker.is_file():
@@ -653,17 +721,19 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 elif turns:
                     directed = turns
                     if joint_retry.is_file():
-                        directed = [{**t, "direction": clear_delivery(t["direction"])} for t in turns]
+                        hint = joint_retry.read_text(encoding="utf-8").strip()
+                        directed = _joint_retake_turns(turns, hint)
                     pcm = speak_dialogue(directed, voices, voice_model)
                 else:
-                    direction = clear_delivery(line["direction"]) if attempt else line["direction"]
+                    direction = retake_direction(line["direction"], last_mismatch) if attempt else line["direction"]
                     pcm = speak(line["text"], direction, voice, voice_model)
                 try:
                     verify_take(pcm, line["text"], text_model, word_check, pending)
-                except QualityMismatch:
+                except QualityMismatch as exc:
+                    last_mismatch = exc
                     if turns:
                         if coach and not joint_retry.exists():
-                            save(joint_retry, b"")
+                            save(joint_retry, _mismatch_target(exc).encode("utf-8"))
                             print("Sözler uyuşmadı. Aynı iki oyuncu birlikte bir kez daha deneyecek.", flush=True)
                             continue
                         save(split_marker, b"")

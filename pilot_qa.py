@@ -21,6 +21,11 @@ from pilot_gemini import DEFAULT_TEXT_MODEL, TRANSCRIPT_MODELS, generate_content
 class QualityMismatch(RuntimeError):
     """The recording should be regenerated."""
 
+    def __init__(self, *args, expected_word="", heard_word=""):
+        super().__init__(*args)
+        self.expected_word = expected_word
+        self.heard_word = heard_word
+
 
 class _GroqUnavailable(RuntimeError):
     def __init__(self, reason, cooldown=60):
@@ -148,19 +153,61 @@ def _spoken_integer(match):
 # Keep dates, times, decimal fractions, identifiers and leading zeroes intact.
 _INTEGER = re.compile(
     r"(?<!\w)(?<!\d[.,:/-])(?P<number>0|[1-9][0-9]{0,14})"
-    r"(?:'?(?P<suffix>n?[ıiuü]n|[dt][ae]n?|y?[aeıiuü]|yl[ae]))?(?!\w|[.,:/-]\d)"
-    r"(?P<ordinal>\.(?=\s+(?:bölüm|zil|kat|sıra|sayfa|cilt|gün|yıl|kez|sınıf|yüzyıl)\w*\b))?")
+    r"(?:"
+    r"'?(?P<suffix>n?[ıiuü]n|[dt][ae]n?|y?[aeıiuü]|yl[ae])(?!\w|[.,:/-]\d)"
+    r"|(?P<ordinal>\.(?=\s+(?:bölüm|zil|kat|sıra|sayfa|cilt|gün|yıl|kez|sınıf|yüzyıl)\w*\b))"
+    r"|(?!\w|[.,:/-]\d)"
+    r")")
+
+_VOWELS = "aeıioöuü"
+_BACK_VOWELS = "aıou"
+_VOICELESS = "fstkçşhp"
+_FOUR_WAY = {"a": "ı", "ı": "ı", "e": "i", "i": "i", "o": "u", "u": "u", "ö": "ü", "ü": "ü"}
+_VOCABLES = frozenset({
+    "hıh", "hah", "hı", "hmm", "hım", "öf", "of", "uf", "ah", "eh", "oh", "ıh", "şş", "şşş",
+})
+_STUTTER_MARK = r"(?:[-–—…]|\.{2,})"
+_STUTTER_ROOT = re.compile(
+    rf"(?=(?<!\w)(?P<frag>[a-zçğıöşü]{{1,3}})"
+    rf"(?P<sep>"
+    rf"(?:[\s,.…–—-]+(?P=frag))*\s*{_STUTTER_MARK}\s*"
+    rf"|(?:[\s,.…–—-]+(?P=frag))+[\s,.…–—-]+"
+    rf")"
+    rf"(?P<root>(?P=frag)[a-zçğıöşü]{{2,}})(?!\w))"
+)
+_COMMON_SHORT_WORDS = frozenset({
+    "o", "bu", "şu", "ne", "ve", "de", "da", "ki", "mi", "mı", "mu", "mü",
+    "ya", "bi", "bir", "ben", "sen", "biz", "siz", "ama", "hem", "ile", "ise", "idi",
+})
+
+
+def _normalize_text(text):
+    text = unicodedata.normalize("NFKC", text)
+    text = text.translate(str.maketrans({"I": "ı", "İ": "i", "’": "'", "ʼ": "'"})).lower()
+    return text.translate(str.maketrans({"â": "a", "î": "i", "û": "u"}))
 
 
 def _words(text):
-    text = unicodedata.normalize("NFKC", text)
-    text = text.translate(str.maketrans({"I": "ı", "İ": "i", "’": "'", "ʼ": "'"})).lower()
-    text = text.translate(str.maketrans({"â": "a", "î": "i", "û": "u"}))
+    text = _normalize_text(text)
     # Preserve numeric signs and percentages, which change the spoken text.
     text = re.sub(r"(?<!\w)[−-](?=\d)", " eksi ", text)
     text = re.sub(r"\+(?=\d)", " artı ", text).replace("%", " yüzde ")
     text = _INTEGER.sub(_spoken_integer, text).replace("'", "")
     return re.findall(r"[^\W_]+", text)
+
+
+def _primary_gemini_model(model):
+    # Start with the faster transcriber on prepared shows. Keep the configured
+    # default as a blind second opinion and respect explicit custom models.
+    if gemini_only.get() and model == DEFAULT_TEXT_MODEL:
+        return TRANSCRIPT_MODELS[1]
+    return model
+
+
+def _alternate_transcript_model(model, exclude_model=None):
+    if exclude_model and model == exclude_model and model in TRANSCRIPT_MODELS:
+        return next((candidate for candidate in TRANSCRIPT_MODELS if candidate != exclude_model), model)
+    return model
 
 
 def _transcript(wav, model):
@@ -172,23 +219,22 @@ def _transcript(wav, model):
         except _GroqUnavailable as error:
             _groq_retry_at = time.monotonic() + error.cooldown
             print(f"Groq ses dökümü kullanılamıyor ({error}). Kelime kontrolü Gemini ile sürüyor.", flush=True)
-    # Start with the faster transcriber on prepared shows. Keep the configured
-    # default as a blind second opinion and respect explicit custom models.
-    if gemini_only.get() and model == DEFAULT_TEXT_MODEL:
-        model = TRANSCRIPT_MODELS[1]
-    return _gemini_transcript(wav, model), "gemini"
+    return _gemini_transcript(wav, _primary_gemini_model(model)), "gemini"
 
 
-def _gemini_transcript(wav, model, *, review=False):
+def _gemini_transcript(wav, model, *, review=False, exclude_model=None):
+    selected = _alternate_transcript_model(model, exclude_model)
     instruction = ("Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
-                   "tamamlama veya düzeltme. Tekrarları koru. Giriş, yorum veya "
+                   "tamamlama veya düzeltme. Tekrarları koru. Nefes alma, iç çekme ve "
+                   "kısa boğaz/gülüş seslerini yazıya geçirme. Giriş, yorum veya "
                    "konuşmacı etiketi ekleme. Hiç konuşma duyulmuyorsa [SES YOK] yaz.")
     if review:
         instruction = ("Türkçe konuşmayı kelimesi kelimesine yazıya geçir. Kişi ve olumsuzluk "
                        "eklerini dikkatle dinle. Söylenmeyen hiçbir şeyi ekleme, hataları "
-                       "düzeltme. Konuşmacı adı veya açıklama ekleme. Duraklamalara etiket koyma. "
+                       "düzeltme. Nefes alma, iç çekme ve kısa boğaz/gülüş seslerini yazıya geçirme. "
+                       "Konuşmacı adı veya açıklama ekleme. Duraklamalara etiket koyma. "
                        "Yalnız kaydın tamamında konuşma yoksa [SES YOK] yaz.")
-    response = generate_content(model, {
+    response = generate_content(selected, {
         "contents": [{"role": "user", "parts": [
             {"text": instruction},
             {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}},
@@ -232,11 +278,12 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
     except QualityMismatch as mismatch:
         if not second_opinion:
             raise
-        if provider == "gemini" and gemini_only.get():
+        if provider == "gemini":
             print("Döküm farklı. Aynı ses, metin paylaşılmadan tekrar denetleniyor.", flush=True)
             # If transcription is unavailable, propagate the provider error so
             # verify_take preserves pending PCM instead of synthesizing again.
-            second = _gemini_transcript(audio, model, review=True)
+            first_model = _primary_gemini_model(model)
+            second = _gemini_transcript(audio, model, review=True, exclude_model=first_model)
             return _compare_transcript(text, second)
         if provider != "groq":
             raise
@@ -255,15 +302,89 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
 
 
 def _join_conditional(words):
-    """Match a separate 'ise' to its vowel-final, vowel-harmonized form only."""
+    """Join separate Turkish clitics (ise, ile, idi, imiş) to their exact harmonized form."""
     result = []
     for word in words:
-        if (word == "ise" and result and result[-1].isalpha()
-                and result[-1][-1] in "aeıioöuü"):
-            result[-1] += "ysa" if result[-1][-1] in "aıou" else "yse"
-        else:
-            result.append(word)
+        if word in ("ise", "ile", "idi", "imiş") and result and result[-1].isalpha():
+            stem = result[-1]
+            vowel = next((ch for ch in reversed(stem) if ch in _VOWELS), "")
+            if vowel and (len(stem) >= 2 or (stem == "o" and word != "ile")):
+                ends_vowel = stem[-1] in _VOWELS
+                buf = "y" if ends_vowel else ""
+                if word == "ise":
+                    result[-1] = stem + buf + ("sa" if vowel in _BACK_VOWELS else "se")
+                    continue
+                if word == "ile":
+                    result[-1] = stem + buf + ("la" if vowel in _BACK_VOWELS else "le")
+                    continue
+                if word == "idi":
+                    stop = "t" if not ends_vowel and stem[-1] in _VOICELESS else "d"
+                    result[-1] = stem + buf + stop + _FOUR_WAY[vowel]
+                    continue
+                if word == "imiş":
+                    result[-1] = stem + buf + "m" + _FOUR_WAY[vowel] + "ş"
+                    continue
+        result.append(word)
     return result
+
+
+def _stutter_roots(text):
+    """Find root words that explicitly carry a stutter pattern in the expected script."""
+    normalized = _normalize_text(text).replace("'", "")
+    roots = set()
+    for match in _STUTTER_ROOT.finditer(normalized):
+        frag = match.group("frag")
+        sep = match.group("sep")
+        root = match.group("root")
+        has_dash = any(ch in sep for ch in "-–—")
+        has_repeat = frag in re.findall(r"[a-zçğıöşü]+", sep)
+        if has_dash or has_repeat or frag not in _COMMON_SHORT_WORDS:
+            roots.add(root)
+    return roots
+
+
+def _expanded_stutter_roots(expected_text, expected_words):
+    roots = _stutter_roots(expected_text)
+    if not roots:
+        return roots
+    expanded = set(roots)
+    for idx, word in enumerate(expected_words):
+        if word in roots and idx + 1 < len(expected_words):
+            joined = _join_conditional([word, expected_words[idx + 1]])
+            if len(joined) == 1:
+                expanded.add(joined[0])
+    return expanded
+
+
+def _collapse_stutters(words, stutter_roots):
+    if not stutter_roots:
+        return words
+    result = []
+    for word in words:
+        if word in stutter_roots:
+            while result and 1 <= len(result[-1]) <= 3 and word.startswith(result[-1]):
+                result.pop()
+        result.append(word)
+    return result
+
+
+def _vocable_tolerant_match(exp, got):
+    """Allow at most 1-2 closed-set dramatic vocable edits when core words match."""
+    exp_core = [word for word in exp if word not in _VOCABLES]
+    if not exp_core:
+        return False
+    got_core = [word for word in got if word not in _VOCABLES]
+    if exp_core != got_core:
+        return False
+    diffs = 0
+    for op, a, b, c, d in difflib.SequenceMatcher(None, exp, got, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if not (all(word in _VOCABLES for word in exp[a:b])
+                and all(word in _VOCABLES for word in got[c:d])):
+            return False
+        diffs += max(b - a, d - c)
+    return diffs <= 2
 
 
 def _spoken_form(words):
@@ -282,9 +403,25 @@ def _compare_transcript(text, transcript):
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
 
     expected, heard = _words(text), _words(transcript)
-    if _spoken_form(expected) != _spoken_form(heard):
-        for op, a, b, c, d in difflib.SequenceMatcher(None, expected, heard, autojunk=False).get_opcodes():
-            if op != "equal":
-                want = " ".join(expected[a:min(b, a + 5)]) or "∅"
-                got = " ".join(heard[c:min(d, c + 5)]) or "∅"
-                raise QualityMismatch(f"Replik ile döküm uyuşmuyor. Beklenen «{want}», duyulan «{got}».")
+    stutter_roots = _expanded_stutter_roots(text, expected)
+    exp_norm = _collapse_stutters(_spoken_form(expected), stutter_roots)
+    got_norm = _collapse_stutters(_spoken_form(heard), stutter_roots)
+    if exp_norm != got_norm and not _vocable_tolerant_match(exp_norm, got_norm):
+        opcodes = [item for item in difflib.SequenceMatcher(None, exp_norm, got_norm, autojunk=False).get_opcodes()
+                   if item[0] != "equal"]
+        chosen = next(
+            (item for item in opcodes
+             if not (all(word in _VOCABLES for word in exp_norm[item[1]:item[2]])
+                     and all(word in _VOCABLES for word in got_norm[item[3]:item[4]]))),
+            opcodes[0],
+        )
+        _, a, b, c, d = chosen
+        want = " ".join(exp_norm[a:min(b, a + 5)]) or "∅"
+        got = " ".join(got_norm[c:min(d, c + 5)]) or "∅"
+        expected_word = exp_norm[a] if a < b else ""
+        heard_word = got_norm[c] if c < d else ""
+        raise QualityMismatch(
+            f"Replik ile döküm uyuşmuyor. Beklenen «{want}», duyulan «{got}».",
+            expected_word=expected_word,
+            heard_word=heard_word,
+        )

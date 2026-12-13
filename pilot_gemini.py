@@ -7,6 +7,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import wave
 from email.utils import parsedate_to_datetime
 from http.client import IncompleteRead, RemoteDisconnected
@@ -14,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json
-from radio_profiles import EVENTS, THEMES, actor_index, align_cast
+from radio_profiles import EVENTS, THEMES, actor_index, align_cast, name_key
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -22,6 +23,19 @@ DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
 PREVIEW_TTS = ("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
 PRO_TTS = "gemini-2.5-pro-preview-tts"
 TRANSCRIPT_MODELS = (DEFAULT_TEXT_MODEL, "gemini-3.5-flash-lite")
+TRANSCRIPT_TIMEOUT_COOLDOWN = 90
+CAST_SLOTS = ("A", "B", "C", "D", "E", "F")
+ARCHETYPES = (
+    "male_authority_baritone",
+    "male_crisp_adult",
+    "male_young_agile",
+    "male_rough_older",
+    "female_warm_mature",
+    "female_crisp_young",
+)
+SPACES = ("wood_room", "stone_corridor", "exterior_open", "harbor_open", "small_cabin", "telephone")
+MUSIC_MODES = ("none", "drone", "pulse", "theme", "tension")
+MUSIC_CUES = ("none", "sting_bridge", "sting_reveal", "theme_enter", "cut_to_silence")
 VOICES = {"A": "Kore", "B": "Charon", "N": "Schedar"}
 NARRATOR_DELIVERY = "Dinleyiciye dönük dış anlatıcı tonuyla, olayın havasına uyarak."
 
@@ -32,6 +46,7 @@ _model_retry_at = {}
 _quota_models = set()
 _active_models = {}
 
+_LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]
 _LINE_FIELDS = {
     "character": {"type": "string"},
     "perspective": {"type": "string", "enum": ["scene", "narration", "inner"]},
@@ -39,13 +54,18 @@ _LINE_FIELDS = {
     "direction": {"type": "string", "maxLength": 175},
     "before": {"type": "string", "enum": ["none", "bell", "knock", "footsteps", "paper"]},
     "after": {"type": "string", "enum": list(EVENTS)},
-    "pause_ms": {"type": "integer", "minimum": 0, "maximum": 1500},
+    "during": {"type": "string", "enum": list(EVENTS)},
+    "music_cue": {"type": "string", "enum": list(MUSIC_CUES)},
+    "pause_ms": {"type": "integer", "minimum": -250, "maximum": 1500},
 }
+_SCENE_REQUIRED = ["id", "ambience", "lines"]
 _SCENE_FIELDS = {
     "id": {"type": "string"},
     "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
+    "space": {"type": "string", "enum": list(SPACES)},
+    "music_mode": {"type": "string", "enum": list(MUSIC_MODES)},
     "lines": {"type": "array", "items": {
-        "type": "object", "properties": _LINE_FIELDS, "required": list(_LINE_FIELDS),
+        "type": "object", "properties": _LINE_FIELDS, "required": _LINE_REQUIRED,
     }},
 }
 _CAST_ROLE = {
@@ -53,7 +73,9 @@ _CAST_ROLE = {
     "properties": {"name": {"type": "string"}, "delivery": {"type": "string", "maxLength": 65},
                    "aliases": {"type": "array", "items": {"type": "string"}},
                    "profile": {"type": "string", "maxLength": 240},
-                   "voice_type": {"type": "string", "enum": ["male", "female", "unknown"]}},
+                   "voice_type": {"type": "string", "enum": ["male", "female", "unknown"]},
+                   "archetype": {"type": "string", "enum": list(ARCHETYPES)},
+                   "vocal_persona": {"type": "string", "maxLength": 95}},
     "required": ["name", "delivery", "voice_type", "aliases", "profile"],
 }
 _EDITOR = {"theme": {"type": "string", "enum": list(THEMES)},
@@ -64,10 +86,10 @@ _SCRIPT_SCHEMA = {
     "properties": {
         **_EDITOR,
         "title": {"type": "string"},
-        "cast": {"type": "object", "properties": {"A": _CAST_ROLE, "B": _CAST_ROLE, "C": _CAST_ROLE},
+        "cast": {"type": "object", "properties": {slot: _CAST_ROLE for slot in CAST_SLOTS},
                  "required": ["A"]},
         "scenes": {"type": "array", "items": {
-            "type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS),
+            "type": "object", "properties": _SCENE_FIELDS, "required": _SCENE_REQUIRED,
         }},
     },
 }
@@ -171,6 +193,7 @@ def _request(model, data, key, *, script=False, has_backup=False):
     max_wait = 180 if script else 20
     for attempt in range(len(delays) + 1):
         wait = 0
+        is_timeout = False
         try:
             with urlopen(request, timeout=timeout) as response:
                 return json.load(response)
@@ -217,12 +240,14 @@ def _request(model, data, key, *, script=False, has_backup=False):
                 raise RuntimeError(f"{model}: Gemini daha sonra yeniden deneme istiyor (HTTP {status}).") from None
             reason = f"servis hatası (HTTP {status})"
         except (URLError, TimeoutError, RemoteDisconnected, IncompleteRead, ConnectionResetError) as error:
-            if isinstance(getattr(error, "reason", error), TimeoutError):
+            is_timeout = isinstance(getattr(error, "reason", error), TimeoutError)
+            if is_timeout:
                 reason = f"yanıt zaman aşımı ({timeout} saniye)"
             else:
                 reason = "bağlantı hatası"
         if has_backup and (attempt == len(delays) or model in TRANSCRIPT_MODELS):
-            raise _ModelBackoff(f"{model}: {reason}.", 15) from None
+            cooldown = TRANSCRIPT_TIMEOUT_COOLDOWN if is_timeout and model in TRANSCRIPT_MODELS else 15
+            raise _ModelBackoff(f"{model}: {reason}.", cooldown) from None
         if attempt == len(delays):
             raise RuntimeError(f"{model}: {reason}, {attempt + 1} deneme tamamlanamadı.") from None
         pause = max(delays[attempt], wait or 0)
@@ -326,7 +351,84 @@ def _generate_one(model, payload, *, has_backup=False, credential=None):
 
 
 def _direction_key(text):
-    return " ".join(re.findall(r"[^\W_]+", text.translate(str.maketrans("Iİ", "ıi")).lower()))
+    normalized = unicodedata.normalize("NFC", text).translate(str.maketrans("Iİ", "ıi")).lower()
+    return " ".join(re.findall(r"[^\W_]+", normalized))
+
+
+def _compact_clause(text, budget):
+    """Fit a vocal_persona snippet cleanly inside budget characters (including trailing '.')."""
+    cleaned = " ".join(text.split()).strip().rstrip(".,;:")
+    if not cleaned or budget < 18:
+        return ""
+    if len(cleaned) + 1 <= budget:
+        return cleaned + "."
+    clipped = cleaned[:budget - 1]
+    for sep in (". ", "; ", ", "):
+        pos = clipped.rfind(sep)
+        if pos >= max(12, (budget - 1) // 2):
+            return clipped[:pos].rstrip(".,;:") + "."
+    if " " in clipped:
+        word_cut = clipped.rsplit(" ", 1)[0].rstrip(".,;:")
+        if len(word_cut) >= 12:
+            return word_cut + "."
+    return clipped.rstrip(".,;:") + "."
+
+
+def compose_direction(delivery, direction, vocal_persona="", *, limit=250):
+    """Combine actor delivery, optional vocal_persona, and per-line direction within <= limit chars."""
+    base = delivery.strip().rstrip(".") + "."
+    local = direction.strip()
+    persona = ""
+    if isinstance(vocal_persona, str) and vocal_persona.strip():
+        persona_clean = " ".join(vocal_persona.split()).strip().rstrip(".,;:")
+        if persona_clean:
+            persona = persona_clean + "."
+    if persona:
+        combined = f"{base} {persona} {local}"
+        if len(combined) <= limit:
+            return combined
+        avail = limit - len(base) - 1 - len(local) - 1
+        compact = _compact_clause(persona, avail)
+        if compact:
+            return f"{base} {compact} {local}"
+    fallback = f"{base} {local}"
+    if len(fallback) <= limit:
+        return fallback
+    room = limit - len(base) - 1
+    if room >= 12:
+        trimmed = _compact_clause(local, room)
+        if trimmed:
+            return f"{base} {trimmed}"
+    return fallback[:limit].rstrip()
+
+
+def extract_local_direction(combined, role, *, limit=250):
+    """Recover the per-line direction from a composed delivery [+ persona] + direction string."""
+    delivery = role["delivery"].strip()
+    prefix = delivery.rstrip(".") + ". "
+    if not combined.startswith(prefix):
+        raise ValueError("Replikte karakterin temel söyleyişi tanınamadı.")
+    rest = combined[len(prefix):]
+    persona_raw = role.get("vocal_persona")
+    if isinstance(persona_raw, str) and persona_raw.strip():
+        persona_clean = " ".join(persona_raw.split()).strip().rstrip(".,;:")
+        if persona_clean:
+            full_prefix = persona_clean + ". "
+            if rest.startswith(full_prefix):
+                return rest[len(full_prefix):]
+            start = 0
+            while True:
+                idx = rest.find(". ", start)
+                if idx == -1:
+                    break
+                candidate_persona = rest[:idx]
+                candidate_local = rest[idx + 2:]
+                if (candidate_persona and candidate_local
+                        and persona_clean.startswith(candidate_persona)
+                        and compose_direction(delivery, candidate_local, persona_raw, limit=limit) == combined):
+                    return candidate_local
+                start = idx + 2
+    return rest
 
 
 def narrator_guide(name):
@@ -352,29 +454,76 @@ def _prepare_performances(script):
     cast = script.get("cast")
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
+    for slot in CAST_SLOTS[1:]:
+        if slot in cast and cast[slot] is None:
+            cast.pop(slot, None)
     delivery = {"N": NARRATOR_DELIVERY}
-    roles = {"Anlatıcı": "N"}
+    personas = {"N": ""}
+    roles = {name_key("Anlatıcı"): "N"}
+    canonical = {name_key("Anlatıcı"): "Anlatıcı"}
     for speaker, role in cast.items():
-        if (speaker not in ("A", "B", "C") or not isinstance(role, dict)
+        if (speaker not in CAST_SLOTS or not isinstance(role, dict)
                 or not isinstance(role.get("name"), str) or not role["name"].strip()
                 or not isinstance(role.get("delivery"), str) or not role["delivery"].strip()):
             raise ValueError("Karaktere ad ve bir temel söyleyiş verilmeli.")
-        if role.get("voice_type", "unknown") not in _CAST_ROLE["properties"]["voice_type"]["enum"]:
+        voice_type = role.get("voice_type", "unknown")
+        if voice_type not in _CAST_ROLE["properties"]["voice_type"]["enum"]:
             raise ValueError("Oyuncu ses türü male, female veya unknown olmalı.")
         if not isinstance(role.get("profile", ""), str) or len(role.get("profile", "")) > 240:
             raise ValueError("Karakter profili en fazla 240 karakter olmalı.")
+        if "archetype" in role and role["archetype"] is None:
+            role.pop("archetype", None)
+        archetype = role.get("archetype")
+        if archetype is not None:
+            if not isinstance(archetype, str) or archetype not in ARCHETYPES:
+                raise ValueError("Oyuncu ses arketipi geçersiz.")
+            if voice_type in ("male", "female") and not archetype.startswith(voice_type + "_"):
+                raise ValueError("Oyuncu ses arketipi ses türüyle uyumlu olmalı.")
+        if "vocal_persona" in role and role["vocal_persona"] is None:
+            role.pop("vocal_persona", None)
+        vocal_persona = role.get("vocal_persona", "")
+        if not isinstance(vocal_persona, str) or len(vocal_persona.strip()) > 95:
+            raise ValueError("Karakterin ses kişiliği en fazla 95 karakter olmalı.")
+        vocal_persona = vocal_persona.strip()
+        if vocal_persona:
+            role["vocal_persona"] = vocal_persona
+        elif "vocal_persona" in role:
+            role.pop("vocal_persona", None)
         delivery[speaker] = role["delivery"].strip()
+        personas[speaker] = vocal_persona
         name = role["name"].strip()
-        if name.casefold() in {value.casefold() for value in roles} or len(delivery[speaker]) > 65:
+        key = name_key(name)
+        if not key or key in roles or len(delivery[speaker]) > 65:
             raise ValueError("Karakter adı benzersiz ve temel söyleyiş en çok 65 karakter olmalı.")
-        roles[name] = speaker
+        roles[key] = speaker
+        canonical[key] = name
 
     actor_index(cast.values())
     for scene in script["scenes"]:
+        if "space" in scene and scene["space"] is None:
+            scene.pop("space", None)
+        if "space" in scene and scene["space"] not in SPACES:
+            raise ValueError("Sahne akustik mekânı geçersiz.")
+        if "music_mode" in scene and scene["music_mode"] is None:
+            scene.pop("music_mode", None)
+        if "music_mode" in scene and scene["music_mode"] not in MUSIC_MODES:
+            raise ValueError("Sahne müzik kipi geçersiz.")
         for line in scene["lines"]:
-            role_id = roles.get(line.get("character"))
+            char_name = line.get("character")
+            char_key = name_key(char_name) if isinstance(char_name, str) else ""
+            role_id = roles.get(char_key)
             if line.get("after", "none") not in EVENTS:
                 raise ValueError("Bilinmeyen sahne hareketi.")
+            if "during" in line and line["during"] is None:
+                line.pop("during", None)
+            if "during" in line:
+                if not isinstance(line["during"], str) or line["during"].strip() not in EVENTS:
+                    raise ValueError("Eşzamanlı foley alanı geçersiz.")
+                line["during"] = line["during"].strip()
+            if "music_cue" in line and line["music_cue"] is None:
+                line.pop("music_cue", None)
+            if "music_cue" in line and line["music_cue"] not in MUSIC_CUES:
+                raise ValueError("Replik müzik işareti geçersiz.")
             voice = delivery.get(role_id)
             direction = line.get("direction")
             if voice is None or not isinstance(direction, str) or not direction.strip():
@@ -391,8 +540,9 @@ def _prepare_performances(script):
             dir_key = _direction_key(direction)
             if base_key and (dir_key == base_key or dir_key.startswith(base_key + " ")):
                 raise ValueError("Repliğin direction alanı temel söyleyişi tekrar edemez; yalnız o ana özgü ton yaz.")
+            line["character"] = canonical[char_key]
             line["speaker"] = role_id
-            line["direction"] = " ".join((voice.rstrip(".") + ".", direction))
+            line["direction"] = compose_direction(voice, direction, personas.get(role_id, ""))
     script["recording_format"] = "dialogue-v2"
     return script
 
@@ -400,17 +550,25 @@ def _prepare_performances(script):
 def _check_direction_variety(script):
     """Reject drafts where a speaker repeats the same direction across lines."""
     cast = script.get("cast", {})
-    prefixes = {"N": NARRATOR_DELIVERY.rstrip(".") + ". "}
+    narrator_prefix = NARRATOR_DELIVERY.rstrip(".") + ". "
     labels = {"N": "Anlatıcı"}
     for slot, role in cast.items():
-        prefixes[slot] = role["delivery"].strip().rstrip(".") + ". "
         labels[slot] = role["name"].strip()
     by_speaker = {}
     for scene in script["scenes"]:
         for line in scene["lines"]:
             slot = line["speaker"]
-            prefix = prefixes.get(slot, "")
-            local = line["direction"][len(prefix):] if line["direction"].startswith(prefix) else line["direction"]
+            if slot == "N":
+                local = (line["direction"][len(narrator_prefix):]
+                         if line["direction"].startswith(narrator_prefix) else line["direction"])
+            elif slot in cast:
+                try:
+                    local = extract_local_direction(line["direction"], cast[slot])
+                except ValueError:
+                    prefix = cast[slot]["delivery"].strip().rstrip(".") + ". "
+                    local = line["direction"][len(prefix):] if line["direction"].startswith(prefix) else line["direction"]
+            else:
+                local = line["direction"]
             by_speaker.setdefault(slot, []).append(_direction_key(local))
     for slot, keys in by_speaker.items():
         if len(keys) >= 2 and (len(set(keys)) == 1 or (len(keys) >= 3 and len(set(keys)) * 2 <= len(keys))):
@@ -447,9 +605,12 @@ soruyu uydurma bir sonla kapatma. continuity alanına kronoloji, kimin ne bildi�
 ipuçlarını özetle. theme alanına türe uygun tek bir müzik seç. Yalnız şemada istenen alanları ver.
 
 Oyuncu dağılımı oyun boyunca sabit. Bağımsız dış ses N için Schedar kullanılır.
-cast içinde A ve kullanılıyorsa B ile C için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
-Her karakterin voice_type alanını kaynak metindeki kişiye göre seç. Erkek sesi için male,
-kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A, B ve C harfleri cinsiyet belirtmez.
+cast içinde A ve kullanılıyorsa B–F yuvaları (en çok 6 karakter) için name alanına kaynakta geçen adı
+veya adsız kişinin rolünü yaz. Her karakterin voice_type alanını kaynak metindeki kişiye göre seç.
+Erkek sesi için male, kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A–F harfleri
+cinsiyet belirtmez. İsteğe bağlı archetype alanıyla ses tipini (male_authority_baritone,
+male_crisp_adult, male_young_agile, male_rough_older, female_warm_mature, female_crisp_young) ve
+vocal_persona alanıyla (en çok 95 karakter) yaş, hafif yöresel ritim/şive ve mizacı belirtebilirsin.
 İki erkek veya iki kadın karşılıklı konuşabilir. Geri dönen karakterin sesi adıyla eşleştirilir.
 aliases listesine sadece metinde aynı kişiye ait olduğu kesin olan diğer adları ekle.
 Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, konuşma ritmi, ilişkiler,
@@ -510,7 +671,10 @@ after bir sözün hemen SONUNDA gerçekten gerçekleşen harekettir. Çoğu repl
 Düşünceye, anıya veya yalnızca adı geçen bir nesneye efekt ekleme. Aynı eylem için hem
 after hem sonraki before kullanma. Hareket gerekiyorsa sonraki cevaba yeterli süre bırak.
 Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
-kullan. Her repliği aynı uzunlukta bekletme. Değer 0–1500 milisaniye olmalı."""
+kullan. Her repliği aynı uzunlukta bekletme. Değer -250 ile 1500 milisaniye arasında olmalı;
+negatif değer (-250..-80) yalnız başka bir konuşmacının sözünü kesen anlık üst üste binmelerde seçilir.
+İsteğe bağlı olarak sahnede space ve music_mode, replikte eşzamanlı foley için during ve müzik
+işareti için music_cue kullanabilirsin."""
 
 
 FINAL_ENDING = "Son sahneyi kaynağın kendi son imgesi, sözü veya eylemiyle bitir. Açılan temel soruyu karşıla."
@@ -574,7 +738,7 @@ def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL)
 def speak_dialogue(lines, voices, model=DEFAULT_TTS_MODEL):
     """Record a short exchange with a stable cast declaration in every request."""
     pair = {line["speaker"] for line in lines}
-    if not 2 <= len(lines) <= 6 or len(pair) != 2 or not pair <= {"A", "B", "C"}:
+    if not 2 <= len(lines) <= 6 or len(pair) != 2 or not pair <= set(CAST_SLOTS):
         raise ValueError("Diyalog kaydı için iki oyuncu ve iki ila altı replik gerekli.")
     if len(" ".join(line["text"] for line in lines)) > 450:
         raise ValueError("Diyalog kaydı en fazla 450 karakter olmalı.")

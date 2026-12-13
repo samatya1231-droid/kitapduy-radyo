@@ -160,6 +160,20 @@ class GeminiKeysTest(unittest.TestCase):
         review, fast = gemini.TRANSCRIPT_MODELS
         self.assertEqual(self.models_used(), [review, fast, fast, review])
 
+    def test_transcript_timeout_uses_90s_cooldown_before_retrying_stalled_model(self):
+        for err in (TimeoutError("timed out"), URLError(TimeoutError("timed out"))):
+            with self.subTest(error=type(err).__name__):
+                self.http.reset_mock()
+                gemini._model_retry_at.clear()
+                gemini._quota_models.clear()
+                self.http.side_effect = [err, success(), success(), success(), success(), success()]
+                with patch.object(gemini.time, "monotonic", return_value=1) as clock:
+                    for second in (1, 20, 60, 89, 92):
+                        clock.return_value = second
+                        gemini.generate_content(gemini.DEFAULT_TEXT_MODEL, {"contents": []}, transcription=True)
+                review, fast = gemini.TRANSCRIPT_MODELS
+                self.assertEqual(self.models_used(), [review, fast, fast, fast, fast, review])
+
     def test_transcription_uses_identical_audio_on_service_outage(self):
         self.http.side_effect = [failure(503), success()]
         payload = {"contents": [{"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "YQ=="}}]}]}

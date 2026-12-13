@@ -11,15 +11,43 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from pilot_gemini import VOICES
+from pilot_gemini import CAST_SLOTS, VOICES, compose_direction, extract_local_direction
 from radio_profiles import actor_index, name_key, plain
 
 
 # Cast a new character once, then keep the named voice across episodes.
+# Keep the original 6-voice prefix order intact for deterministic casting,
+# and expand with the rest of the official Gemini prebuilt voices (excluding
+# narrator voice Schedar) so large ensembles never run out of voices.
 VOICE_POOLS = {
-    "male": ("Orus", "Charon", "Fenrir", "Iapetus", "Puck", "Sadaltager"),
-    "female": ("Kore", "Leda", "Zephyr", "Aoede", "Gacrux", "Sulafat"),
+    "male": (
+        "Orus", "Charon", "Fenrir", "Iapetus", "Puck", "Sadaltager",
+        "Alnilam", "Algenib", "Algieba", "Enceladus", "Umbriel",
+        "Rasalgethi", "Achird", "Zubenelgenubi", "Sadachbia",
+    ),
+    "female": (
+        "Kore", "Leda", "Zephyr", "Aoede", "Gacrux", "Sulafat",
+        "Vindemiatrix", "Despina", "Erinome", "Callirrhoe",
+        "Autonoe", "Laomedeia", "Achernar", "Pulcherrima",
+    ),
 }
+
+ARCHETYPE_POOLS = {
+    "male_authority_baritone": ("Orus", "Alnilam", "Charon", "Algieba", "Iapetus", "Rasalgethi"),
+    "male_crisp_adult": ("Charon", "Iapetus", "Rasalgethi", "Sadaltager", "Umbriel", "Orus"),
+    "male_young_agile": ("Puck", "Sadachbia", "Achird", "Fenrir", "Zubenelgenubi", "Umbriel"),
+    "male_rough_older": ("Algenib", "Enceladus", "Fenrir", "Algieba", "Zubenelgenubi", "Sadaltager"),
+    "female_warm_mature": ("Sulafat", "Gacrux", "Vindemiatrix", "Despina", "Kore", "Callirrhoe"),
+    "female_crisp_young": ("Leda", "Zephyr", "Erinome", "Aoede", "Laomedeia", "Autonoe",
+                           "Kore", "Achernar", "Pulcherrima"),
+}
+
+_SLOT_DEFAULTS = {**VOICES, "C": "Orus", "D": "Leda", "E": "Fenrir", "F": "Zephyr"}
+_LEGACY_FALLBACK = tuple(dict.fromkeys((
+    "Kore", "Charon", "Leda", "Orus", "Zephyr", "Fenrir", "Schedar",
+    "Puck", "Aoede", "Gacrux", "Sulafat", "Sadaltager", "Iapetus",
+    *VOICE_POOLS["male"], *VOICE_POOLS["female"],
+)))
 
 
 class RecordingConflict(ValueError):
@@ -41,7 +69,7 @@ def cast_file(series):
 def cast_hint(roster):
     if not roster:
         return ""
-    names = [{k: actor[k] for k in ("name", "aliases", "delivery", "profile") if k in actor}
+    names = [{k: actor[k] for k in ("name", "aliases", "delivery", "profile", "archetype", "vocal_persona") if k in actor}
              for actor in roster["actors"]]
     return ("\nBu seride daha önce konuşan kişiler aşağıda. Kaynakta aynı kişi geri döndüğünde "
             "kadroda ve repliklerde kayıtlı adını aynen kullan. Yalnız bu bölümde konuşanları seç. "
@@ -140,6 +168,12 @@ def validate_roster(roster):
         for actor in roster["actors"]:
             if not isinstance(actor.get("profile", ""), str) or len(actor.get("profile", "")) > 240:
                 raise ValueError
+            if "archetype" in actor:
+                if not isinstance(actor["archetype"], str) or actor["archetype"] not in ARCHETYPE_POOLS:
+                    raise ValueError
+            if "vocal_persona" in actor:
+                if not isinstance(actor["vocal_persona"], str) or len(actor["vocal_persona"].strip()) > 95:
+                    raise ValueError
             key = name_key(actor["name"])
             if not key or key in names or not isinstance(actor["delivery"], str) or not 1 <= len(actor["delivery"].strip()) <= 65:
                 raise ValueError
@@ -152,11 +186,11 @@ def validate_roster(roster):
 
 
 def bind_cast(script, roster, default_model, *, recorded=False):
-    # A/B are episode-local slots. Only the named character owns the series voice.
+    # A..F are episode-local slots. Only the named character owns the series voice.
     previous = script.get("recording") if recorded else None
     if recorded and not previous:
         raise ValueError("Eski senaryonun kayıt ayarları eksik.")
-    defaults = previous["voices"] if previous else {**VOICES, "C": "Orus"}
+    defaults = previous["voices"] if previous else _SLOT_DEFAULTS
     if roster is None:
         roster = {"model": previous["model"] if previous else default_model,
                   "narrator": defaults["N"], "actors": []}
@@ -173,6 +207,8 @@ def bind_cast(script, roster, default_model, *, recorded=False):
     ordered = sorted(script["cast"].items(), key=lambda item: (
         item[1].get("voice_type", "unknown") == "unknown", item[0]))
     for slot, role in ordered:
+        if slot not in CAST_SLOTS:
+            raise ValueError("Geçersiz oyuncu yuvası.")
         actor = by_name.get(plain(role["name"]))
         key = plain(actor["name"] if actor else role["name"])
         if key in names_in_episode:
@@ -181,6 +217,12 @@ def bind_cast(script, roster, default_model, *, recorded=False):
         kind = role.get("voice_type", "unknown")
         if kind != "unknown" and kind not in VOICE_POOLS:
             raise ValueError("Geçersiz oyuncu ses türü.")
+        archetype = role.get("archetype")
+        if archetype is not None:
+            if not isinstance(archetype, str) or archetype not in ARCHETYPE_POOLS:
+                raise ValueError("Geçersiz oyuncu ses arketipi.")
+            if kind in VOICE_POOLS and not archetype.startswith(kind + "_"):
+                raise ValueError("Oyuncu ses arketipi ses türüyle uyumlu olmalı.")
         if actor and not recorded and kind in VOICE_POOLS and any(
                 actor["voice"] in pool for label, pool in VOICE_POOLS.items() if label != kind):
             raise ValueError(f"{actor['name']} için seçilen ses türü kayıtlı kadroyla çelişiyor. Kadroyu kontrol edin.")
@@ -190,17 +232,23 @@ def bind_cast(script, roster, default_model, *, recorded=False):
             if recorded:
                 pool = (defaults[slot],)
             elif kind in VOICE_POOLS:
-                pool = VOICE_POOLS[kind]
+                if archetype and archetype.startswith(kind + "_"):
+                    pool = tuple(dict.fromkeys((*ARCHETYPE_POOLS[archetype], *VOICE_POOLS[kind])))
+                else:
+                    pool = VOICE_POOLS[kind]
             else:
-                pool = (defaults[slot], "Kore", "Charon", "Leda", "Orus", "Zephyr", "Fenrir", "Schedar",
-                        "Puck", "Aoede", "Gacrux", "Sulafat", "Sadaltager", "Iapetus")
+                first = (defaults[slot],) if slot in defaults else ()
+                pool = tuple(dict.fromkeys((*first, *_LEGACY_FALLBACK)))
             voice = next((v for v in pool if v not in used), None)
             if not voice:
                 raise ValueError("Seride yeni karakter için atanabilecek ayrı bir ses kalmadı.")
             actor = {"name": role["name"].strip(), "voice": voice, "delivery": role["delivery"].strip()}
-            for field in ("profile", "aliases"):
-                if role.get(field):
-                    actor[field] = role[field]
+            for field in ("profile", "aliases", "archetype", "vocal_persona"):
+                value = role.get(field)
+                if isinstance(value, str):
+                    value = value.strip()
+                if value:
+                    actor[field] = value
             roster["actors"].append(actor)
             used.add(voice)
         voices[slot] = actor["voice"]
@@ -213,8 +261,10 @@ def bind_cast(script, roster, default_model, *, recorded=False):
     if recorded:
         return script, roster
     if "B" not in voices:
-        voices["B"] = next(v for v in (defaults["B"], defaults["A"], "Leda", "Orus") if v not in voices.values())
-    result = {**script, "cast": {s: {k: a[k] for k in ("name", "delivery", "profile", "aliases") if k in a}
+        voices["B"] = next(v for v in (defaults["B"], defaults["A"], "Leda", "Orus", *_LEGACY_FALLBACK)
+                           if v not in voices.values())
+    result = {**script, "cast": {s: {k: a[k] for k in ("name", "delivery", "profile", "aliases",
+                                                        "archetype", "vocal_persona") if k in a}
                                  for s, a in replacements.items()},
               "scenes": copy.deepcopy(script["scenes"]), "recording": {"model": roster["model"], "voices": voices}}
     for scene in result["scenes"]:
@@ -222,12 +272,10 @@ def bind_cast(script, roster, default_model, *, recorded=False):
             slot = line["speaker"]
             if slot == "N":
                 continue
-            prefix = script["cast"][slot]["delivery"].strip().rstrip(".") + ". "
-            if not line["direction"].startswith(prefix):
-                raise ValueError("Replikte karakterin temel söyleyişi tanınamadı.")
+            local = extract_local_direction(line["direction"], script["cast"][slot])
             actor = replacements[slot]
             line["character"] = actor["name"]
-            line["direction"] = actor["delivery"].rstrip(".") + ". " + line["direction"][len(prefix):]
+            line["direction"] = compose_direction(actor["delivery"], local, actor.get("vocal_persona", ""))
     return result, roster
 
 

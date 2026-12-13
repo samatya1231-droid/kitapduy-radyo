@@ -23,16 +23,41 @@ AMBIENCE = {"room", "rain", "station", "harbor"}
 CUE_TAIL = {"bell": .86, "knock": .18, "footsteps": .21, "paper": .18}
 
 
-def _shared_speakers(scenes):
-    """Return speaker slots that actually participate in a multi-speaker turns take."""
-    shared = set()
+def _shared_speaker_groups(scenes):
+    """Map speakers sharing multi-speaker turns takes to connected gain buckets."""
+    adjacency = {}
     for scene in scenes:
         for line in scene["lines"]:
             turns = line.get("turns") or ()
             speakers = {turn["speaker"] for turn in turns if turn.get("speaker")}
             if len(speakers) > 1:
-                shared.update(speakers)
-    return shared
+                for speaker in speakers:
+                    adjacency.setdefault(speaker, set()).update(speakers)
+    visited = set()
+    components = []
+    for speaker in sorted(adjacency):
+        if speaker in visited:
+            continue
+        component = set()
+        stack = [speaker]
+        while stack:
+            node = stack.pop()
+            if node not in visited:
+                visited.add(node)
+                component.add(node)
+                stack.extend(adjacency[node] - visited)
+        components.append(sorted(component))
+    groups = {}
+    for idx, component in enumerate(components):
+        key = "AB" if idx == 0 else "".join(component)
+        for speaker in component:
+            groups[speaker] = key
+    return groups
+
+
+def _shared_speakers(scenes):
+    """Return speaker slots that actually participate in a multi-speaker turns take."""
+    return set(_shared_speaker_groups(scenes))
 
 
 def _is_shared_take(line):
@@ -40,15 +65,22 @@ def _is_shared_take(line):
     return len({turn["speaker"] for turn in turns if turn.get("speaker")}) > 1
 
 
+def _take_gain_role(line, shared_groups):
+    turns = line.get("turns") or ()
+    speakers = [turn["speaker"] for turn in turns if turn.get("speaker")]
+    if len(set(speakers)) > 1:
+        return shared_groups.get(speakers[0], "AB")
+    role = line.get("speaker", "N")
+    return shared_groups.get(role, role)
+
+
 def _cast_gains(scenes, audio_dir):
     """Balance recurring voices, applying one conservative gain to each entire role."""
     windows, peaks = {}, {}
-    shared_speakers = _shared_speakers(scenes)
+    shared_groups = _shared_speaker_groups(scenes)
     for sn, scene in enumerate(scenes, 1):
         for ln, line in enumerate(scene["lines"], 1):
-            role = "AB" if _is_shared_take(line) else line.get("speaker", "N")
-            if role in shared_speakers:
-                role = "AB"
+            role = _take_gain_role(line, shared_groups)
             levels = windows.setdefault(role, [])
             with (audio_dir / f"{sn:02d}-{ln:02d}.pcm").open("rb") as src:
                 while block := src.read(SAMPLE_RATE // 20 * 2):
@@ -70,10 +102,8 @@ def _cast_gains(scenes, audio_dir):
         db = max(-4, min(4, (center - level) * .65))
         gain = 10 ** (db / 20)
         gains[role] = min(gain, max(1, 32767 / peaks[role]))
-    if shared_speakers:
-        ab_gain = gains.get("AB", 1.0)
-        for speaker in shared_speakers:
-            gains[speaker] = ab_gain
+    for speaker, group_key in shared_groups.items():
+        gains[speaker] = gains.get(group_key, 1.0)
     return gains
 
 
@@ -337,6 +367,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
 
     audio_dir, output_dir = Path(audio_dir), Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    shared_groups = _shared_speaker_groups(scenes)
     gains = _cast_gains(scenes, audio_dir)
     needed = {line["before"] for scene in scenes for line in scene["lines"] if line["before"] != "none"}
     cues = {name: _read_cue(name) for name in needed}
@@ -360,7 +391,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                     line_num = idx + 1
                     cue = line["before"]
                     role = line.get("speaker", "N")
-                    gain_role = "AB" if _is_shared_take(line) else role
+                    gain_role = _take_gain_role(line, shared_groups)
                     close = role == "N" or line.get("perspective") in ("narration", "inner")
                     active = narrator if close else dialogue
                     path = audio_dir / f"{scene_num:02d}-{line_num:02d}.pcm"

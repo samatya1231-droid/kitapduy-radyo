@@ -8,9 +8,58 @@ import wave
 import numpy as np
 
 SR = 24000
-MUSIC_DIR = Path(__file__).resolve().parent / "audio" / "music"
+AUDIO_DIR = Path(__file__).resolve().parent / "audio"
+SFX_DIR = AUDIO_DIR / "sfx"
+MUSIC_DIR = AUDIO_DIR / "music"
 STEM_NAMES = ("pad", "pulse", "theme", "sting_bridge", "sting_reveal", "sting_end")
 TARGET_RMS = 0.085
+
+SFX_ALIASES = {
+    "steps_wood": ("footsteps",),
+    "page_single": ("paper",),
+}
+_AMBIENCE_STEMS = {"room", "rain", "station", "harbor"}
+_CONTINUOUS_TEXTURE_SFX = {"clock", "fire", "wind", "waves", "train", "elevator_ride"}
+
+SFX_SPACE_TAPS = {
+    "wood_room": (
+        (0.009, 0.082, 0.044),
+        (0.016, 0.038, 0.078),
+        (0.024, -0.046, 0.030),
+        (0.033, 0.025, -0.038),
+    ),
+    "stone_corridor": (
+        (0.016, 0.125, 0.074),
+        (0.029, 0.070, 0.116),
+        (0.047, -0.076, 0.062),
+        (0.068, 0.050, -0.064),
+        (0.092, -0.034, 0.038),
+    ),
+    "exterior_open": (
+        (0.034, 0.048, 0.040),
+        (0.058, -0.018, 0.022),
+    ),
+    "harbor_open": (
+        (0.054, 0.042, 0.048),
+        (0.086, 0.024, -0.020),
+    ),
+    "small_cabin": (
+        (0.004, 0.074, 0.052),
+        (0.008, 0.046, 0.070),
+        (0.013, -0.036, -0.030),
+    ),
+    "telephone": (
+        (0.005, 0.024, 0.024),
+    ),
+}
+SFX_SPACE_LPF_HZ = {
+    "wood_room": 4200.0,
+    "stone_corridor": 6200.0,
+    "exterior_open": 3600.0,
+    "harbor_open": 3200.0,
+    "small_cabin": 3000.0,
+    "telephone": 3100.0,
+}
 
 # opening voicing, answering voicing, unresolved cadence, pulse in seconds
 PALETTES = {
@@ -23,21 +72,23 @@ PALETTES = {
 
 _STEM_CACHE = {}
 _MOTIF_CACHE = {}
+_SFX_CACHE = {}
 _MAX_MOTIF_CACHE = 96
 
 
 def clear_music_cache():
-    """Clear decoded stem and procedural motif loop caches."""
+    """Clear decoded stem, SFX sample, and procedural motif loop caches."""
     _STEM_CACHE.clear()
     _MOTIF_CACHE.clear()
-
-
-def seed(*parts):
-    return int.from_bytes(hashlib.sha256(str(parts).encode()).digest()[:8], "big")
+    _SFX_CACHE.clear()
 
 
 def seconds(length):
     return np.arange(round(length * SR)) / SR
+
+
+def seed(*parts):
+    return int.from_bytes(hashlib.sha256(str(parts).encode()).digest()[:8], "big")
 
 
 def lay(dst, start, x, gain, pan=0.0):
@@ -47,7 +98,10 @@ def lay(dst, start, x, gain, pan=0.0):
         offset = 0
     length = min(len(dst) - offset, len(x))
     if length > 0:
-        dst[offset : offset + length] += gain * x[:length, None] * np.sqrt([1 - pan, 1 + pan])
+        if x.ndim == 2:
+            dst[offset : offset + length] += gain * x[:length]
+        else:
+            dst[offset : offset + length] += gain * x[:length, None] * np.sqrt([1 - pan, 1 + pan])
 
 
 def hz(note):
@@ -443,11 +497,95 @@ def motif(theme, series, kind, length, variation=0, music_dir=None):
     return _finalize_cue(raw, target_frames)
 
 
-def effect(name, variant, duration=0):
-    """Three deterministic performances per cue. Synthesis only, no network calls."""
+def _find_sfx_path(name, sfx_dir=None, audio_dir=None):
+    root_audio = Path(audio_dir) if audio_dir is not None else AUDIO_DIR
+    if sfx_dir is not None:
+        root_sfx = Path(sfx_dir)
+    elif audio_dir is not None:
+        root_sfx = root_audio / "sfx"
+    else:
+        root_sfx = SFX_DIR
+    for cand in (name, *SFX_ALIASES.get(name, ())):
+        for ext in ("flac", "wav"):
+            p = root_sfx / f"{cand}.{ext}"
+            if p.is_file():
+                return p
+        if cand not in _AMBIENCE_STEMS:
+            for ext in ("flac", "wav"):
+                p = root_audio / f"{cand}.{ext}"
+                if p.is_file():
+                    return p
+    return None
+
+
+def _decode_sfx_mono(path):
+    key = (str(path), path.stat().st_mtime_ns)
+    cached = _SFX_CACHE.get(key)
+    if cached is not None:
+        return cached.copy()
+    if path.suffix.lower() == ".wav":
+        try:
+            with wave.open(str(path), "rb") as wf:
+                ch, sw, fr, nf = wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getnframes()
+                if fr == SR and sw == 2 and ch in (1, 2):
+                    raw = np.frombuffer(wf.readframes(nf), "<i2").astype(np.float32) / 32768.0
+                    mono = raw if ch == 1 else raw.reshape(-1, 2).mean(axis=1)
+                    _SFX_CACHE[key] = mono.astype(np.float32, copy=True)
+                    return _SFX_CACHE[key].copy()
+        except wave.Error:
+            pass
+    proc = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-nostdin",
+            "-protocol_whitelist",
+            "file,pipe",
+            "-i",
+            str(path),
+            "-ar",
+            str(SR),
+            "-ac",
+            "1",
+            "-f",
+            "f32le",
+            "pipe:1",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    mono = np.frombuffer(proc.stdout, "<f4").astype(np.float32, copy=True)
+    _SFX_CACHE[key] = mono
+    return mono.copy()
+
+
+def _condition_sfx(mono, name):
+    out = np.asarray(mono, dtype=np.float32).copy()
+    if len(out) == 0:
+        return out
+    out -= float(np.mean(out))
+    n = len(out)
+    fade_in = min(max(1, round(0.005 * SR)), n // 2)
+    fade_out = min(max(1, round(0.035 * SR)), max(1, n // 4))
+    if fade_in > 1:
+        out[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
+    if fade_out > 1:
+        out[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+    out[-1] = 0.0
+    target_peak = 0.045 if name in _CONTINUOUS_TEXTURE_SFX else 0.098
+    peak = float(np.max(np.abs(out)))
+    if peak > 1e-6:
+        out *= target_peak / peak
+    return out
+
+
+def _procedural_effect(name, variant=0, duration=0):
+    """Physically-modeled procedural synthesis fallback for all studio foley events."""
+    v_idx = int(variant) % 3
     rng = np.random.default_rng(seed(name, variant))
-    pitch = (0.95, 1.0, 1.07)[variant]
-    pace = (1.0, 1.08, 0.93)[variant]
+    pitch = (0.95, 1.0, 1.07)[v_idx]
+    pace = (1.0, 1.08, 0.93)[v_idx]
     size = {
         "clock": 8.0,
         "wind": 5.0,
@@ -455,23 +593,46 @@ def effect(name, variant, duration=0):
         "train": 4.0,
         "fire": 6.0,
         "thunder": 4.0,
+        "elevator_ride": 3.2,
+        "chime": 2.5,
         "telephone": 2.0,
         "stairs": 2.0,
-        "steps": 1.65,
+        "desk_rummage": 1.9,
+        "outside_walk": 1.85,
+        "steps_corridor": 1.8,
         "running": 1.8,
+        "steps_gravel": 1.75,
+        "steps": 1.65,
+        "steps_wood": 1.65,
+        "footsteps": 1.6,
+        "elevator_ding": 1.6,
+        "bell": 1.6,
+        "door_creak_open": 1.45,
         "pages": 1.4,
-        "chime": 2.5,
+        "pages_rapid": 1.35,
+        "keys_jingle": 1.05,
+        "drawer_wood": 1.05,
+        "chair_sit": 1.05,
+        "handle_rattle": 0.95,
+        "knock": 0.9,
+        "page_single": 0.85,
+        "paper": 0.85,
+        "lock_click": 0.65,
+        "glass_set": 0.55,
+        "light_switch": 0.38,
     }.get(name, 1.2)
     size = min(size, duration) if duration > 0 else size
-    x = np.zeros(round(size * SR))
+    x = np.zeros(max(16, round(size * SR)), dtype=np.float64)
 
     def add(at, values, amplitude):
-        i = round(at * SR)
+        i = max(0, round(at * SR))
         n = min(len(x) - i, len(values))
         if n > 0:
             x[i : i + n] += amplitude * values[:n]
 
     def hit(at, freq, amp, d=0.12, noise=0.25):
+        if d <= 0.002:
+            return
         t = seconds(d)
         y = np.sin(math.tau * freq * pitch * (t + 0.00023 * (1 - np.exp(-180 * t))))
         y += 0.34 * np.sin(math.tau * freq * 1.49 * pitch * t)
@@ -479,14 +640,21 @@ def effect(name, variant, duration=0):
         add(at, y * np.exp(-6 * t / d) * (1 - np.exp(-2600 * t)), amp)
 
     def burst(at, length, amp, width=20, rough=0.3):
+        if length <= 0.005:
+            return
         t = seconds(length)
+        if len(t) < 4:
+            return
         y = rng.normal(size=len(t))
-        y = np.convolve(y, np.ones(width) / np.sqrt(width), mode="same")
-        y = y - np.convolve(y, np.ones(width * 6) / (width * 6), mode="same")
+        w1 = max(1, int(width))
+        w2 = max(2, int(width * 6))
+        y = np.convolve(y, np.ones(w1) / math.sqrt(w1), mode="same")
+        y = y - np.convolve(y, np.ones(w2) / w2, mode="same")
+        knots = max(4, int(60 * length))
         breath = np.interp(
             t,
-            np.linspace(0, length, max(4, int(60 * length))),
-            rng.uniform(1 - rough, 1 + rough, max(4, int(60 * length))),
+            np.linspace(0, length, knots),
+            rng.uniform(1 - rough, 1 + rough, knots),
         )
         add(at, y * breath * np.sin(np.pi * t / length) ** 1.8, amp)
 
@@ -495,31 +663,85 @@ def effect(name, variant, duration=0):
             hit(at, 1920 if i % 2 else 1570, 0.65, 0.058, 0.38)
             hit(at + 0.005, 540, 0.44, 0.051)
             hit(at + 0.016, 870, 0.12, 0.072)
-    elif name in ("keys", "glass", "chime", "telephone"):
-        if name == "keys":
-            for at in sorted(rng.uniform(0.04, 0.69, 13)):
-                hit(at, rng.uniform(2200, 5180), rng.uniform(0.2, 0.65), rng.uniform(0.04, 0.28), 0.16)
-                hit(at + 0.006, 820, 0.25, 0.053)
+    elif name in ("keys", "keys_jingle", "glass", "chime", "bell", "elevator_ding", "telephone"):
+        if name in ("keys", "keys_jingle"):
+            count = 17 if name == "keys_jingle" else 13
+            span = min(size * 0.82, 0.84 if name == "keys_jingle" else 0.69)
+            for at in sorted(rng.uniform(0.02, max(0.06, span), count)):
+                f_hi = rng.uniform(2550, 6400) if name == "keys_jingle" else rng.uniform(2200, 5180)
+                hit(at, f_hi, rng.uniform(0.24, 0.72), rng.uniform(0.045, 0.24), 0.14)
+                hit(at + 0.004, f_hi * 2.14, rng.uniform(0.08, 0.22), 0.06, 0.05)
+                hit(at + 0.006, 860, 0.22, 0.05)
         elif name == "telephone":
             for start in (0, 1.04):
                 for n in range(9):
                     hit(start + n * 0.056, 875 if n % 2 else 1120, 0.55, 0.27, 0.09)
+        elif name == "elevator_ding":
+            base = 784.0
+            for multiple, gain, decay_s in ((1.0, 0.78, 0.92), (2.01, 0.34, 0.62), (2.99, 0.16, 0.38), (4.18, 0.08, 0.22)):
+                hit(0.02, base * multiple, gain, max(0.12, size * decay_s), 0.02)
+            hit(0.018, 2420, 0.26, 0.028, 0.12)
         else:
-            base = 635 if name == "chime" else 1245
+            base = 880 if name == "bell" else (635 if name == "chime" else 1245)
             for multiple, gain in ((1, 0.65), (2.61, 0.32), (3.83, 0.18)):
-                hit(0.03, base * multiple, gain, size * 0.91, 0.04)
+                hit(0.025, base * multiple, gain, size * 0.91, 0.04)
             hit(0.01, 320, 0.32, 0.1)
-    elif name in ("letter", "pages"):
-        for at in [0] if name == "letter" else [0, 0.43, 0.79]:
-            burst(at, 0.36 * pace, 0.42, 4, 0.85)
-            burst(at + 0.22, 0.15, 0.36, 9, 0.76)
-            hit(at + 0.285, 195, 0.45, 0.13, 0.38)
-    elif name in ("running", "stairs", "steps"):
-        for i, at in enumerate(np.arange(0.01, size - 0.17, (0.22 if name == "running" else 0.445) * pace)):
-            a = rng.uniform(0.7, 1.1)
-            hit(at, 110 + i * 7 if name == "stairs" else 92, a, 0.19)
-            hit(at + 0.022, 275, 0.45, 0.1)
-            burst(at + 0.04, 0.115, 0.16, 13)
+    elif name in ("letter", "pages", "pages_rapid", "page_single", "paper"):
+        if name == "pages_rapid":
+            step = 0.165 * pace
+            onsets = np.arange(0.02, max(0.08, size - 0.18), step)
+            for idx, at in enumerate(onsets):
+                burst(at, 0.145 * pace, 0.48, 3, 0.88)
+                burst(at + 0.055, 0.085, 0.34, 6, 0.72)
+                hit(at + 0.095, 225 + (idx % 3) * 28, 0.30, 0.075, 0.42)
+        else:
+            onsets = [0.02] if name in ("letter", "page_single", "paper") else [0.0, 0.43, 0.79]
+            for at in onsets:
+                burst(at, 0.34 * pace, 0.44, 4, 0.85)
+                burst(at + 0.20, 0.15, 0.36, 9, 0.76)
+                hit(at + 0.265, 195, 0.45, 0.13, 0.38)
+    elif name in ("running", "stairs", "steps", "steps_wood", "footsteps", "steps_gravel", "steps_corridor", "outside_walk"):
+        cadence = (0.22 if name == "running" else (0.47 if name == "steps_corridor" else 0.445)) * pace
+        onsets = np.arange(0.02, max(0.08, size - 0.15), cadence)
+        for i, at in enumerate(onsets):
+            a = rng.uniform(0.74, 1.1)
+            if name == "steps_gravel":
+                hit(at, 118, 0.52 * a, 0.11, 0.35)
+                burst(at + 0.008, 0.125, 0.62 * a, 2, 0.95)
+                for g_off in rng.uniform(0.004, 0.078, 12):
+                    hit(at + float(g_off), rng.uniform(1650, 5200), rng.uniform(0.12, 0.34) * a, 0.024, 0.75)
+            elif name == "steps_corridor":
+                hit(at, 148 + (i % 2) * 9, 0.78 * a, 0.13, 0.18)
+                hit(at + 0.006, 1180 + (i % 2) * 90, 0.64 * a, 0.036, 0.22)
+                hit(at + 0.011, 2450, 0.36 * a, 0.024, 0.18)
+                # Subtle corridor early slap echo inside procedural heel strike.
+                hit(at + 0.024, 1120, 0.16 * a, 0.032, 0.15)
+            elif name == "outside_walk":
+                hit(at, 126 + (i % 2) * 8, 0.72 * a, 0.14, 0.26)
+                hit(at + 0.028, 490, 0.38 * a, 0.065, 0.32)
+                burst(at + 0.036, 0.11, 0.34 * a, 5, 0.78)
+            elif name in ("steps_wood", "footsteps"):
+                hit(at, 86 + (i % 2) * 7, 0.96 * a, 0.18, 0.20)
+                hit(at + 0.014, 178, 0.56 * a, 0.11, 0.18)
+                hit(at + 0.022, 360, 0.42 * a, 0.07, 0.24)
+                burst(at + 0.035, 0.095, 0.15 * a, 11)
+            else:
+                hit(at, 110 + i * 7 if name == "stairs" else 92, a, 0.19)
+                hit(at + 0.022, 275, 0.45, 0.1)
+                burst(at + 0.04, 0.115, 0.16, 13)
+    elif name == "elevator_ride":
+        t = seconds(size)
+        hum = (
+            0.52 * np.sin(math.tau * 62.0 * pitch * t)
+            + 0.31 * np.sin(math.tau * 124.0 * pitch * t + 0.4)
+            + 0.16 * np.sin(math.tau * 186.0 * pitch * t)
+            + 0.11 * np.sin(math.tau * (312.0 * pitch * t + 0.35 * np.sin(math.tau * 1.4 * t)))
+        )
+        add(0.0, hum, 0.46)
+        for at in np.arange(0.0, size, 0.95):
+            burst(at, min(1.5, size - at + 0.2), 0.24, 48, 0.35)
+        for at in np.arange(0.22, max(0.3, size - 0.12), 0.84 * pace):
+            hit(at, 96, 0.26, 0.14, 0.20)
     elif name in ("fire", "wind", "thunder", "waves", "train"):
         for at in np.arange(-1.8, size, 1.1):
             burst(max(0, at), 2.3, rng.uniform(0.12, 0.42), 200 if name == "thunder" else 96)
@@ -537,6 +759,84 @@ def effect(name, variant, duration=0):
             for at in np.arange(0.09, size, 0.66):
                 hit(at, 146, 0.85, 0.22)
                 hit(at + 0.13, 96, 0.67, 0.22)
+    elif name == "lock_click":
+        burst(0.015, 0.055, 0.24, 5, 0.7)
+        snap_at = min(0.17 * pace, max(0.03, size * 0.42))
+        hit(snap_at, 1480, 0.82, 0.028, 0.32)
+        hit(snap_at + 0.004, 2920, 0.54, 0.018, 0.22)
+        hit(snap_at + 0.012, 192, 0.76, 0.075, 0.24)
+        hit(snap_at + 0.022, 510, 0.48, 0.048, 0.18)
+    elif name == "handle_rattle":
+        for idx, at in enumerate((0.025, 0.29 * pace, 0.55 * pace)):
+            if at >= size - 0.04:
+                break
+            amp = 0.88 - 0.14 * idx
+            hit(at, 335, amp, 0.068, 0.30)
+            hit(at + 0.012, 840, 0.58 * amp, 0.045, 0.25)
+            hit(at + 0.052 * pace, 1880, 0.46 * amp, 0.032, 0.22)
+            hit(at + 0.064 * pace, 285, 0.62 * amp, 0.062, 0.24)
+            burst(at + 0.01, 0.09, 0.20 * amp, 8, 0.75)
+    elif name == "door_creak_open":
+        hit(0.02, 610, 0.55, 0.055, 0.25)
+        hit(0.052, 240, 0.48, 0.095, 0.22)
+        creak_d = max(0.08, min(0.96, size - 0.14))
+        tc = seconds(creak_d)
+        f_creak = 305.0 + 95.0 * np.sin(math.pi * tc / max(0.08, creak_d)) + 16.0 * np.sin(88.0 * tc)
+        ph = np.cumsum(f_creak * pitch) / SR
+        # Slip-stick sawtooth/harmonic creak texture.
+        stick = (
+            np.sin(math.tau * ph)
+            + 0.48 * np.sin(2.0 * math.tau * ph + 0.5)
+            + 0.26 * np.sin(3.0 * math.tau * ph + 1.1)
+        ) * (np.sin(math.pi * tc / max(0.08, creak_d)) ** 1.4)
+        add(0.09, stick, 0.34)
+        burst(0.08, creak_d, 0.14, 28, 0.85)
+    elif name == "light_switch":
+        hit(0.010, 620, 0.20, 0.018, 0.35)
+        snap = min(0.032 * pace, max(0.015, size * 0.3))
+        hit(snap, 2240, 0.92, 0.016, 0.40)
+        hit(snap + 0.002, 4350, 0.56, 0.011, 0.28)
+        hit(snap + 0.006, 390, 0.68, 0.038, 0.22)
+    elif name == "drawer_wood":
+        hit(0.02, 420, 0.46, 0.048, 0.26)
+        slide_d = max(0.08, min(0.66 * pace, size - 0.12))
+        burst(0.045, slide_d, 0.42, 24, 0.62)
+        burst(0.06, slide_d * 0.85, 0.25, 9, 0.72)
+        stop_at = min(size - 0.06, 0.05 + slide_d)
+        if stop_at > 0.04:
+            hit(stop_at, 148, 0.86, 0.14, 0.25)
+            hit(stop_at + 0.018, 325, 0.48, 0.07, 0.20)
+    elif name == "desk_rummage":
+        for idx, at in enumerate(np.arange(0.02, max(0.08, size - 0.20), 0.38 * pace)):
+            burst(at, 0.24, 0.38, 5 + (idx % 3) * 4, 0.85)
+            if idx % 2 == 1:
+                hit(at + 0.14, 480 + idx * 75, 0.34, 0.055, 0.32)
+            else:
+                hit(at + 0.17, 190, 0.28, 0.085, 0.35)
+    elif name == "chair_sit":
+        burst(0.02, min(0.34, max(0.06, size * 0.45)), 0.36, 18, 0.55)
+        thump_at = min(0.14 * pace, max(0.03, size * 0.3))
+        hit(thump_at, 96, 0.82, 0.19, 0.26)
+        creak_d = max(0.06, min(0.44, size - thump_at - 0.05))
+        if creak_d > 0.06:
+            tc = seconds(creak_d)
+            fc = 215.0 - 48.0 * (tc / creak_d) + 9.0 * np.sin(95.0 * tc)
+            ph = np.cumsum(fc * pitch) / SR
+            groan = (np.sin(math.tau * ph) + 0.42 * np.sin(2.0 * math.tau * ph)) * np.sin(math.pi * tc / creak_d) ** 1.6
+            add(thump_at + 0.04, groan, 0.26)
+    elif name == "glass_set":
+        at = min(0.028, max(0.01, size * 0.18))
+        hit(at, 172, 0.84, 0.065, 0.24)
+        hit(at + 0.008, 395, 0.52, 0.048, 0.18)
+        hit(at + 0.012, 1520, 0.36, min(0.26, max(0.06, size * 0.55)), 0.04)
+        hit(at + 0.014, 3680, 0.18, min(0.18, max(0.05, size * 0.40)), 0.03)
+    elif name == "knock":
+        for idx, at in enumerate((0.025, 0.25 * pace, 0.49 * pace)):
+            if at >= size - 0.04:
+                break
+            amp = 0.85 if idx < 2 else 0.96
+            hit(at, 146, amp, 0.13, 0.28)
+            hit(at + 0.012, 385, 0.58 * amp, 0.065, 0.22)
     elif name in ("door_open", "door_close", "chair", "drawer", "tap"):
         if name != "tap":
             t = seconds(0.64)
@@ -548,16 +848,134 @@ def effect(name, variant, duration=0):
         if name == "door_open":
             hit(0, 575, 0.6, 0.09)
             hit(0.079, 250, 0.61, 0.16)
-        at = 0.015 if name == "tap" else 0.71
+        at = 0.015 if name == "tap" else min(0.71, max(0.02, size - 0.05))
         hit(at, 91 if name == "door_close" else 156, 0.92, 0.26)
         hit(at + 0.028, 340, 0.57, 0.1)
         if name == "tap":
             hit(0.255 * pace, 163, 0.7, 0.2)
     else:
         raise ValueError("Geçersiz hareket sesi.")
-    t = seconds(size)
-    x *= np.minimum(1, np.minimum(t / 0.006, (size - t) / min(0.23, size * 0.4)))
-    x *= (0.045 if name in ("clock", "fire", "wind", "waves", "train") else 0.098) / max(
-        1e-6, np.max(np.abs(x))
+    t = np.arange(len(x), dtype=np.float64) / SR
+    span = len(x) / SR
+    x *= np.minimum(1.0, np.minimum(t / 0.006, np.maximum(0.0, (span - t)) / min(0.23, max(0.02, span * 0.4))))
+    x[-1] = 0.0
+    target_peak = 0.045 if name in _CONTINUOUS_TEXTURE_SFX else 0.098
+    x *= target_peak / max(1e-6, float(np.max(np.abs(x))))
+    return x.astype(np.float32)
+
+
+def load_sfx_sample(name, sfx_dir=None, audio_dir=None):
+    """Load real CC0 SFX from audio/sfx/ or audio/ (with aliases), falling back to procedural synthesis."""
+    if not isinstance(name, str) or not name or name == "none":
+        raise ValueError("Geçersiz hareket sesi.")
+    path = _find_sfx_path(name, sfx_dir=sfx_dir, audio_dir=audio_dir)
+    if path is not None:
+        decoded = _decode_sfx_mono(path)
+        if len(decoded):
+            return _condition_sfx(decoded, name)
+    return _procedural_effect(name, variant=0)
+
+
+def vary_sfx(mono, series="", scene=0, line=0, name="", duration=0, *, max_jitter_ms=14.0):
+    """Apply deterministic ±5% speed/pitch resample + subtle micro-timing jitter so cues never repeat identically."""
+    src = np.asarray(mono, dtype=np.float64)
+    if len(src) < 8:
+        return src.astype(np.float32)
+    rng = np.random.default_rng(seed(series, scene, line, name))
+    rate = float(rng.uniform(0.95, 1.05))
+    n_in = len(src)
+    n_out = max(16, round(n_in / rate))
+    u = np.linspace(0.0, 1.0, n_out, dtype=np.float64)
+    base_grid = u * (n_in - 1)
+    warp_samples = float(rng.uniform(0.0035, 0.0105)) * SR
+    warp_cycles = float(rng.uniform(1.0, 2.4))
+    phase = float(rng.uniform(0.0, math.tau))
+    warped_grid = np.clip(
+        base_grid + warp_samples * np.sin(math.tau * warp_cycles * u + phase) * np.sin(math.pi * u),
+        0.0,
+        n_in - 1,
     )
-    return x
+    out = np.interp(warped_grid, np.arange(n_in, dtype=np.float64), src)
+
+    if max_jitter_ms > 0:
+        pad_frames = int(rng.integers(0, max(1, round(max_jitter_ms * SR / 1000.0)) + 1))
+        if pad_frames > 0:
+            out = np.pad(out, (pad_frames, 0))
+
+    if duration > 0:
+        max_frames = max(16, round(duration * SR))
+        if len(out) > max_frames:
+            out = out[:max_frames].copy()
+            tail = min(round(0.06 * SR), max(2, len(out) // 3))
+            out[-tail:] *= 0.5 * (1.0 + np.cos(np.linspace(0.0, math.pi, tail, dtype=np.float64)))
+
+    taper = min(max(2, round(0.004 * SR)), len(out) // 3)
+    if taper > 1:
+        out[-taper:] *= np.linspace(1.0, 0.0, taper, dtype=np.float64)
+    out[-1] = 0.0
+    return out.astype(np.float32)
+
+
+def _damp_sfx_reflections(mono, cutoff_hz):
+    n = len(mono)
+    if n < 8:
+        return mono.astype(np.float32, copy=True)
+    pad = min(256, n)
+    padded = np.pad(mono.astype(np.float64), (pad, pad))
+    n_fft = 1 << len(padded).bit_length()
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR)
+    knots = [25.0, 110.0, cutoff_hz * 0.65, cutoff_hz, min(11500.0, cutoff_hz * 1.85), 11800.0]
+    gains_db = [-12.0, 0.0, 0.0, -3.0, -14.0, -24.0]
+    eq_db = np.interp(np.log(np.maximum(12.0, freqs)), np.log(knots), gains_db)
+    response = 10.0 ** (eq_db / 20.0)
+    response[0] = 0.0
+    filtered = np.fft.irfft(np.fft.rfft(padded, n_fft) * response, n_fft)[pad : pad + n]
+    return filtered.astype(np.float32)
+
+
+def apply_space_to_sfx(mono, space="wood_room", pan=0.0):
+    """Place mono SFX into stereo with panned dry signal + damped early-reflection taps matching scene space."""
+    sig = np.asarray(mono, dtype=np.float32)
+    if sig.ndim == 2:
+        sig = sig.mean(axis=1, dtype=np.float32)
+    n = len(sig)
+    if n == 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    p = float(np.clip(pan, -0.95, 0.95))
+    dry_gains = np.sqrt([1.0 - p, 1.0 + p], dtype=np.float32)
+
+    if not space or space == "none":
+        return sig[:, None] * dry_gains[None, :]
+
+    resolved = space if space in SFX_SPACE_TAPS else "wood_room"
+    taps = SFX_SPACE_TAPS[resolved]
+    max_delay = max(round(d_s * SR) for d_s, _, _ in taps)
+    out = np.zeros((n + max_delay, 2), dtype=np.float32)
+    out[:n] += sig[:, None] * dry_gains[None, :]
+
+    wet = _damp_sfx_reflections(sig, SFX_SPACE_LPF_HZ.get(resolved, 4200.0))
+    for idx, (delay_s, left_g, right_g) in enumerate(taps):
+        at = round(delay_s * SR)
+        bias_l = (1.0 - 0.25 * p) if idx == 0 else (1.0 + 0.15 * p)
+        bias_r = (1.0 + 0.25 * p) if idx == 0 else (1.0 - 0.15 * p)
+        out[at : at + n, 0] += (left_g * bias_l) * wet
+        out[at : at + n, 1] += (right_g * bias_r) * wet
+    return out
+
+
+def effect(name, variant, duration=0):
+    """Three deterministic performances per cue, preferring local CC0 SFX with procedural fallback."""
+    if not isinstance(name, str) or not name or name == "none":
+        raise ValueError("Geçersiz hareket sesi.")
+    path = _find_sfx_path(name)
+    if path is not None:
+        base = _condition_sfx(_decode_sfx_mono(path), name)
+        if len(base):
+            varied = vary_sfx(base, "effect-v2", int(variant), int(variant) + 1, name, duration=duration)
+            target_peak = 0.045 if name in _CONTINUOUS_TEXTURE_SFX else 0.098
+            peak = float(np.max(np.abs(varied)))
+            if peak > 1e-6:
+                varied *= target_peak / peak
+            varied[-1] = 0.0
+            return varied
+    return _procedural_effect(name, variant, duration=duration)

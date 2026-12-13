@@ -41,22 +41,34 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(payload["messages"][-1]["content"], "Öykü")
 
     def test_optional_cast_member_uses_nullable_strict_object(self):
-        from pilot_gemini import _SCRIPT_SCHEMA
+        from pilot_gemini import CAST_SLOTS, _SCRIPT_SCHEMA
         schema = writer._strict_schema(_SCRIPT_SCHEMA)
         cast = schema["properties"]["cast"]
-        self.assertEqual(cast["required"], ["A", "B", "C"])
-        for slot in ("B", "C"):
+        self.assertEqual(cast["required"], list(CAST_SLOTS))
+        for slot in CAST_SLOTS[1:]:
             actor, missing = cast["properties"][slot]["anyOf"]
             self.assertFalse(actor["additionalProperties"])
             self.assertIn("voice_type", actor["required"])
             self.assertEqual(missing, {"type": "null"})
+            for opt in ("archetype", "vocal_persona"):
+                self.assertEqual(actor["properties"][opt]["anyOf"][1], {"type": "null"})
+        scene = schema["properties"]["scenes"]["items"]
+        for opt in ("space", "music_mode"):
+            self.assertEqual(scene["properties"][opt]["anyOf"][1], {"type": "null"})
+        line = scene["properties"]["lines"]["items"]
+        for opt in ("during", "music_cue"):
+            self.assertEqual(line["properties"][opt]["anyOf"][1], {"type": "null"})
 
     def test_unfilled_roles_are_removed_before_casting(self):
         response = Mock(status=200)
         response.read.return_value = json.dumps({"choices": [{"finish_reason": "stop", "message": {
-            "content": json.dumps({"cast": {"A": {"name": "Watson"}, "B": None, "C": None}})}}]}).encode()
+            "content": json.dumps({"cast": {
+                "A": {"name": "Watson"}, "B": None, "C": None,
+                "D": {"name": "Lestrade"}, "E": None, "F": None,
+            }})}}]}).encode()
         self.conn.return_value.getresponse.return_value = response
-        self.assertEqual(writer.request_json(*self.args)["cast"], {"A": {"name": "Watson"}})
+        self.assertEqual(writer.request_json(*self.args)["cast"],
+                         {"A": {"name": "Watson"}, "D": {"name": "Lestrade"}})
 
     def test_provider_json_failure_retries_as_normal_chat_on_groq(self):
         rejected = Mock(status=400)

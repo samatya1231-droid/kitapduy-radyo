@@ -11,17 +11,34 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from radio_profiles import EVENTS, THEMES
-from radio_score import SR, TARGET_RMS, effect, lay, motif, seed
+from radio_profiles import (
+    DURING_CONTINUOUS_EVENTS,
+    EVENTS,
+    THEMES,
+    apply_production_cues,
+    validate_production_settings,
+)
+from radio_score import (
+    SR,
+    TARGET_RMS,
+    apply_space_to_sfx,
+    effect,
+    lay,
+    load_sfx_sample,
+    motif,
+    seed,
+    vary_sfx,
+)
 from radio_listen import analyze, review, split_turns
-from radio_tone import direct, local_references
+from radio_tone import AMBIENCE_TO_SPACE, direct, local_references
 from radio_voice import read_profiles
 from radio_player import player
 
 AUDIO_DIR = Path(__file__).resolve().parent / "audio"
 AMBIENCE = {"room", "rain", "station", "harbor"}
 CUE_TAIL = {"bell": 0.86, "knock": 0.18, "footsteps": 0.21, "paper": 0.18}
-CONTINUOUS_EVENTS = {"clock", "fire", "wind", "waves", "train"}
+CONTINUOUS_EVENTS = {"clock", "fire", "wind", "waves", "train", "elevator_ride"}
+DURING_CONTINUOUS = frozenset(DURING_CONTINUOUS_EVENTS)
 
 
 def write(path, data):
@@ -190,6 +207,7 @@ def timeline(script, meta, signal):
                 "measure": analyze(signal[a:b], n),
                 "after": line.get("after", "none"),
                 "before": line.get("before", "none"),
+                "during": line.get("during", "none"),
             }
             if scene_cfg.get("space"):
                 row["space"] = scene_cfg["space"]
@@ -232,14 +250,19 @@ def balance(base, takes, rows):
 
 
 def _load_before_cue(name):
-    wav_path = AUDIO_DIR / f"{name}.wav"
-    if wav_path.is_file():
-        with wave.open(str(wav_path), "rb") as wf:
-            if (wf.getframerate(), wf.getnchannels(), wf.getsampwidth()) == (SR, 1, 2):
-                return np.frombuffer(wf.readframes(wf.getnframes()), "<i2").astype(np.float32) / 32768.0
-        return mono_audio(wav_path)
+    for cand in (
+        AUDIO_DIR / "sfx" / f"{name}.flac",
+        AUDIO_DIR / "sfx" / f"{name}.wav",
+        AUDIO_DIR / f"{name}.wav",
+    ):
+        if cand.is_file():
+            if cand.suffix.lower() == ".wav":
+                with wave.open(str(cand), "rb") as wf:
+                    if (wf.getframerate(), wf.getnchannels(), wf.getsampwidth()) == (SR, 1, 2):
+                        return np.frombuffer(wf.readframes(wf.getnframes()), "<i2").astype(np.float32) / 32768.0
+            return mono_audio(cand)
     if name in EVENTS and name != "none":
-        return effect(name, 0).astype(np.float32)
+        return load_sfx_sample(name)
     raise ValueError(f"Bilinmeyen ses efekti: {name}")
 
 
@@ -548,8 +571,11 @@ def _extract_voice_guide(stereo, rows):
         return mono
     guide = np.zeros_like(mono)
     for r in rows:
-        a = max(0, int(r["start_frame"]))
-        b = min(len(mono), int(r["end_frame"]))
+        a = max(0, int(r["start_frame"]) if "start_frame" in r else round(r["start_ms"] * SR / 1000.0))
+        b = min(
+            len(mono),
+            int(r["end_frame"]) if "end_frame" in r else round(r["end_ms"] * SR / 1000.0),
+        )
         if b > a:
             guide[a:b] = mono[a:b]
     return guide
@@ -571,14 +597,230 @@ def underscoring(windows, series):
             variation += 1
 
 
+def _resolve_foley_space(row):
+    explicit = row.get("space")
+    if explicit:
+        return explicit
+    amb = row.get("ambience")
+    if amb in AMBIENCE_TO_SPACE:
+        return AMBIENCE_TO_SPACE[amb]
+    return "wood_room"
+
+
+def _loop_foley_mono(mono, target_frames):
+    """Loop or trim a continuous foley clip smoothly with an 80 ms raised-cosine fade-in/out."""
+    if target_frames <= 0 or len(mono) == 0:
+        return np.zeros(max(0, target_frames), dtype=np.float32)
+    n = len(mono)
+    if n >= target_frames:
+        out = mono[:target_frames].astype(np.float32, copy=True)
+    else:
+        xf = min(round(0.10 * SR), n // 4)
+        if xf < 16:
+            reps = math.ceil(target_frames / n)
+            out = np.tile(mono, reps)[:target_frames].astype(np.float32, copy=True)
+        else:
+            step = n - xf
+            buf = np.zeros(target_frames + n, dtype=np.float32)
+            fade_in = np.sin(np.linspace(0.0, math.pi / 2.0, xf, dtype=np.float32))
+            fade_out = np.cos(np.linspace(0.0, math.pi / 2.0, xf, dtype=np.float32))
+            pos = 0
+            first = True
+            while pos < target_frames:
+                chunk = mono.astype(np.float32, copy=True)
+                if not first:
+                    chunk[:xf] *= fade_in
+                    buf[pos : pos + xf] *= fade_out
+                buf[pos : pos + n] += chunk
+                pos += step
+                first = False
+            out = buf[:target_frames].copy()
+
+    fade = min(round(0.080 * SR), len(out) // 2)
+    if fade > 1:
+        ramp = np.linspace(0.0, math.pi, fade, dtype=np.float32)
+        out[:fade] *= 0.5 - 0.5 * np.cos(ramp)
+        out[-fade:] *= 0.5 * (1.0 + np.cos(ramp))
+    return out
+
+
+def find_speech_valleys(voice_seg, sr=SR, min_ms=160, thresh_db=-44.0):
+    """Find intra-line low-energy clause pauses (20 ms sliding RMS < -44 dBFS for >= 160 ms)."""
+    win = max(1, round(0.020 * sr))
+    min_frames = max(1, round(min_ms * sr / 1000.0))
+    seg = np.asarray(voice_seg, dtype=np.float64)
+    if len(seg) < win + min_frames:
+        return []
+    csum = np.empty(len(seg) + 1, dtype=np.float64)
+    csum[0] = 0.0
+    np.cumsum(seg * seg, out=csum[1:])
+    mean_sq = (csum[win:] - csum[:-win]) / win
+    quiet = mean_sq < (10.0 ** (thresh_db / 10.0))
+    voiced = np.flatnonzero(~quiet)
+    if voiced.size == 0:
+        return []
+    first_voiced = int(voiced[0])
+    last_voiced = int(voiced[-1])
+
+    padded = np.concatenate(([False], quiet, [False]))
+    edges = np.flatnonzero(padded[1:] != padded[:-1])
+    valleys = []
+    for r_start, r_end in edges.reshape(-1, 2):
+        r_start, r_end = int(r_start), int(r_end)
+        if r_start <= first_voiced or r_end > last_voiced:
+            continue
+        v_start = r_start
+        v_end = (r_end - 1) + win
+        if v_end - v_start >= min_frames:
+            valleys.append((v_start, v_end))
+    return valleys
+
+
+def _trim_leading_dead_air(mono, thresh=0.0035):
+    active = np.flatnonzero(np.abs(mono) > thresh)
+    if active.size == 0:
+        return mono
+    keep_pre = min(int(active[0]), round(0.006 * SR))
+    start = max(0, int(active[0]) - keep_pre)
+    trimmed = mono[start:].copy()
+    fade = min(round(0.005 * SR), len(trimmed) // 3)
+    if fade > 1:
+        trimmed[:fade] *= np.linspace(0.0, 1.0, fade, dtype=np.float32)
+    return trimmed
+
+
 def score(stereo, rows, theme, series, level, voice_mono=None):
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
     mix = np.pad(stereo, ((lead_frames, tail_frames), (0, 0)))
     n = len(mix) / SR
+    raw_voice = voice_mono if voice_mono is not None else _extract_voice_guide(stereo, rows)
     events = []
+
     for idx, r in enumerate(rows):
-        name = r["after"]
+        during_name = r.get("during", "none")
+        if during_name and during_name != "none":
+            if during_name not in EVENTS:
+                raise ValueError("Bilinmeyen efekt.")
+            scene_no = r.get("scene", 1)
+            line_no = r["line"]
+            a = max(0, int(r["start_frame"]) if "start_frame" in r else round(r["start_ms"] * SR / 1000.0))
+            b = min(
+                len(raw_voice),
+                int(r["end_frame"]) if "end_frame" in r else round(r["end_ms"] * SR / 1000.0),
+            )
+            span_frames = b - a
+            if span_frames >= round(0.12 * SR):
+                pan = -0.22 if (seed(series, scene_no, line_no, during_name) % 2 == 0) else 0.22
+                foley_space = _resolve_foley_space(r)
+                if during_name in DURING_CONTINUOUS:
+                    offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
+                    start_frame = a + offset_frames
+                    target_frames = max(1, b - start_frame)
+                    varied = vary_sfx(
+                        load_sfx_sample(during_name),
+                        series,
+                        scene_no,
+                        line_no,
+                        during_name,
+                        max_jitter_ms=10.0,
+                    )
+                    bed_mono = _loop_foley_mono(varied, target_frames)
+                    stereo_sfx = apply_space_to_sfx(bed_mono, space=foley_space, pan=pan)
+                    at_s = lead + start_frame / SR
+                    gain = 10.0 ** (-8.5 / 20.0)
+                    lay(mix, at_s, stereo_sfx, gain)
+                    events.append(
+                        {
+                            "line": line_no,
+                            "when": "during",
+                            "cue": during_name,
+                            "aligned": "continuous",
+                            "start_ms": round(at_s * 1000),
+                            "end_ms": round((at_s + target_frames / SR) * 1000),
+                        }
+                    )
+                else:
+                    valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
+                    base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
+                    if valleys:
+                        v_start, v_end = max(valleys, key=lambda v: v[1] - v[0])
+                        nudge = min(round(0.015 * SR), max(0, (v_end - v_start) // 6))
+                        hit_frame = a + v_start + nudge
+                        max_dur = max(0.14, (b + round(0.10 * SR) - hit_frame) / SR)
+                        cue_mono = vary_sfx(
+                            base_sfx,
+                            series,
+                            scene_no,
+                            line_no,
+                            during_name,
+                            duration=max_dur,
+                            max_jitter_ms=5.0,
+                        )
+                        # Full clarity inside the silent speech valley; smoothly tuck tail under resumed speech.
+                        valley_rel_end = max(0, (a + v_end) - hit_frame)
+                        env = np.full(len(cue_mono), 10.0 ** (-2.5 / 20.0), dtype=np.float32)
+                        if valley_rel_end < len(cue_mono):
+                            under_gain = 10.0 ** (-9.5 / 20.0)
+                            ramp_n = min(round(0.045 * SR), len(cue_mono) - valley_rel_end)
+                            if ramp_n > 1:
+                                ph = np.linspace(0.0, math.pi, ramp_n, dtype=np.float32)
+                                env[valley_rel_end : valley_rel_end + ramp_n] = env[0] - (
+                                    env[0] - under_gain
+                                ) * (0.5 - 0.5 * np.cos(ph))
+                            env[valley_rel_end + ramp_n :] = under_gain
+                        shaped_mono = cue_mono * env
+                        stereo_sfx = apply_space_to_sfx(shaped_mono, space=foley_space, pan=pan)
+                        at_s = lead + hit_frame / SR
+                        lay(mix, at_s, stereo_sfx, 1.0)
+                        events.append(
+                            {
+                                "line": line_no,
+                                "when": "during",
+                                "cue": during_name,
+                                "aligned": "valley",
+                                "start_ms": round(at_s * 1000),
+                                "end_ms": round((at_s + len(cue_mono) / SR) * 1000),
+                            }
+                        )
+                    else:
+                        rng_fb = np.random.default_rng(seed(series, scene_no, line_no, during_name, "fallback"))
+                        cue_mono = vary_sfx(
+                            base_sfx,
+                            series,
+                            scene_no,
+                            line_no,
+                            during_name,
+                            duration=max(0.14, span_frames * 0.72 / SR),
+                            max_jitter_ms=8.0,
+                        )
+                        rel = float(rng_fb.uniform(0.28, 0.42))
+                        hit_frame = a + round(rel * span_frames)
+                        if hit_frame + len(cue_mono) > b:
+                            hit_frame = max(a + min(round(0.06 * SR), span_frames // 5), b - len(cue_mono))
+                        if hit_frame + len(cue_mono) > b and b > hit_frame:
+                            cue_mono = cue_mono[: b - hit_frame].copy()
+                        fade_fb = min(round(0.050 * SR), len(cue_mono) // 3)
+                        if fade_fb > 1:
+                            ramp = np.linspace(0.0, math.pi, fade_fb, dtype=np.float32)
+                            cue_mono[:fade_fb] *= 0.5 - 0.5 * np.cos(ramp)
+                            cue_mono[-fade_fb:] *= 0.5 * (1.0 + np.cos(ramp))
+                        if len(cue_mono) >= round(0.06 * SR):
+                            stereo_sfx = apply_space_to_sfx(cue_mono, space=foley_space, pan=pan)
+                            at_s = lead + hit_frame / SR
+                            lay(mix, at_s, stereo_sfx, 10.0 ** (-9.5 / 20.0))
+                            events.append(
+                                {
+                                    "line": line_no,
+                                    "when": "during",
+                                    "cue": during_name,
+                                    "aligned": "fallback",
+                                    "start_ms": round(at_s * 1000),
+                                    "end_ms": round((at_s + len(cue_mono) / SR) * 1000),
+                                }
+                            )
+
+        name = r.get("after", "none")
         if name == "none":
             continue
         if name not in EVENTS:
@@ -590,12 +832,22 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
         available = n - at - 0.05
         if available < 0.12:
             continue
-        variant = seed(series, r["scene"], r["line"], name) % 3
-        sound = effect(name, variant, available)
+        scene_no = r.get("scene", 1)
+        variant = seed(series, scene_no, r["line"], name) % 3
+        sound = vary_sfx(load_sfx_sample(name), series, scene_no, r["line"], name, duration=available)
         sound = _attenuate_after_cue(sound, name, at, next_onset)
         if len(sound) < round(0.06 * SR):
             continue
-        lay(mix, at, sound, 1.0, -0.19 if variant == 0 else 0.16)
+        pan = -0.19 if variant == 0 else 0.16
+        stereo_sfx = apply_space_to_sfx(sound, _resolve_foley_space(r), pan=pan)
+        if next_onset is not None and (next_onset - at) < len(stereo_sfx) / SR:
+            att_l = _attenuate_after_cue(stereo_sfx[:, 0], name, at, next_onset)
+            att_r = _attenuate_after_cue(stereo_sfx[:, 1], name, at, next_onset)
+            m_len = min(len(att_l), len(att_r))
+            stereo_sfx = np.stack([att_l[:m_len], att_r[:m_len]], axis=1) if m_len else stereo_sfx[:0]
+        if len(stereo_sfx) < round(0.06 * SR):
+            continue
+        lay(mix, at, stereo_sfx, 1.0)
         events.append(
             {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000)}
         )
@@ -683,15 +935,21 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
 
     script = json.loads(path.read_text(encoding="utf8"))
     if legacy:
-        config = json.loads((Path(__file__).parent / "stories" / meta["settings"]).read_text(encoding="utf8"))
-        if script["adaptation"] != config["adaptation"]:
-            raise ValueError("Yapım notları bu kayda ait değil.")
-        script["theme"] = config["theme"]
-        for cue in config["episodes"][str(script["episode"]["number"])]["events"]:
-            line = script["scenes"][cue["scene"] - 1]["lines"][cue["line"] - 1]
-            if line["text"] != cue["text"]:
-                raise ValueError("Hareket işareti eşleşmiyor.")
-            line["after"] = cue["after"]
+        config = json.loads((Path(__file__).parent / "stories" / meta["settings"]).read_text(encoding="utf-8-sig"))
+        apply_production_cues(script, config)
+    else:
+        local_yapim = folder / "yapim.json"
+        if not local_yapim.is_file():
+            matches = sorted(folder.glob("*.yapim.json"))
+            local_yapim = matches[0] if matches else None
+        if local_yapim is not None and local_yapim.is_file():
+            config = validate_production_settings(json.loads(local_yapim.read_text(encoding="utf-8-sig")))
+            apply_production_cues(script, config)
+        elif meta.get("settings"):
+            cfg_path = Path(__file__).parent / "stories" / meta["settings"]
+            if cfg_path.is_file():
+                config = validate_production_settings(json.loads(cfg_path.read_text(encoding="utf-8-sig")))
+                apply_production_cues(script, config)
     theme = script.get("theme", "dram") if theme == "otomatik" else theme
     if theme not in THEMES:
         raise ValueError("Geçersiz tema.")

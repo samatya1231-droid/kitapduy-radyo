@@ -59,8 +59,8 @@ class PreparedTest(unittest.TestCase):
             pilot.apply_studio_notes(script, Path(self.story), 1)
 
     def test_isolated_retake_preserves_release_and_never_opens_next_episode(self):
-        def request(action, run_id):
-            return daily.prepare(self.store, action, self.opts, "2026-12-13", run_id)
+        def request(action, run_id, day="2026-12-13"):
+            return daily.prepare(self.store, action, self.opts, day, run_id)
         first = self.start()
         daily.finish(self.store, first, "ready", True, False)
         with self.assertRaises(ValueError):
@@ -69,23 +69,52 @@ class PreparedTest(unittest.TestCase):
         original = self.store.load()[0]
         job = request(daily.RETAKE, "336")
         self.assertEqual((job["episode"], job["session"], job["checkpoint"]), (1, "336", False))
+        self.assertTrue(job["isolated"])
         self.assertEqual(daily.prepared_episode(job), daily.prepared_episode(first))
         daily.finish(self.store, job, "quota", False, True)
+        # Same-day schedule cron must not re-run a quota-paused retake (same or new run_id).
         self.assertIsNone(request("schedule", "336"))
-        resumed = request("schedule", "337")
+        self.assertIsNone(request("schedule", "337"))
+        # Next-day schedule cron resumes the checkpointed retake cleanly.
+        resumed = request("schedule", "337", day="2026-12-14")
         self.assertEqual((resumed["session"], resumed["episode"], resumed["checkpoint"]), ("336", 1, True))
         with self.assertRaises(RuntimeError):
             daily.finish(self.store, job, "ready", True, False)
         daily.finish(self.store, resumed, "ready", True, False)
-        self.assertIsNone(daily.prepare(self.store, "schedule", self.opts, "2026-12-14", "338"))
+        self.assertIsNone(request("schedule", "338", day="2026-12-15"))
         saved = self.store.load()[0]
         self.assertEqual(saved.pop("retake")["artifact_run"], "337")
         self.assertEqual(saved, original)
-        fresh = request(daily.RETAKE, "339")
+        fresh = request(daily.RETAKE, "339", day="2026-12-14")
         self.assertEqual((fresh["session"], fresh["checkpoint"]), ("339", False))
         daily.finish(self.store, fresh, "quota", False, True)
-        request("Duraklat", "340")
-        self.assertIsNone(request("schedule", "341"))
+        # Intentional manual retake on the same day is still allowed while schedule stays guarded.
+        self.assertIsNone(request("schedule", "340", day="2026-12-14"))
+        manual_resume = request(daily.RETAKE, "340", day="2026-12-14")
+        self.assertEqual((manual_resume["session"], manual_resume["checkpoint"]), ("339", True))
+        daily.finish(self.store, manual_resume, "quota", False, True)
+        request("Duraklat", "341", day="2026-12-14")
+        self.assertIsNone(request("schedule", "342", day="2026-12-15"))
+
+    def test_isolated_retake_produce_passes_isolated_and_does_not_mutate_cast_files(self):
+        first = self.start()
+        daily.finish(self.store, first, "ready", True, False)
+        daily.prepare(self.store, "Duraklat", self.opts, "2026-12-13", "334")
+        job = daily.prepare(self.store, daily.RETAKE, self.opts, "2026-12-13", "335")
+        cast_before = {p: p.read_bytes() for p in (self.root / "kadrolar").glob("*.json")}
+
+        def render(scenes, state, out):
+            (out / "pilot.mp3").write_bytes(b"offline")
+
+        with patch.object(pilot, "run", wraps=pilot.run) as run, \
+                patch.object(pilot, "persist_cast", side_effect=AssertionError("mutated cast")), \
+                patch.object(pilot, "speak", return_value=b"01"), \
+                patch.object(pilot, "speak_dialogue", return_value=b"23"), \
+                patch.object(pilot, "verify"), patch.object(pilot, "render", side_effect=render):
+            self.assertEqual(daily.produce(job), "ready")
+        self.assertTrue(run.call_args.kwargs["isolated"])
+        cast_after = {p: p.read_bytes() for p in (self.root / "kadrolar").glob("*.json")}
+        self.assertEqual(cast_after, cast_before)
 
     def test_isolated_retake_requires_the_previously_locked_script(self):
         first = self.start()
