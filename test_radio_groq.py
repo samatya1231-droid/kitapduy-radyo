@@ -151,6 +151,17 @@ class GroqTest(unittest.TestCase):
         with self.assertRaises(qa.QualityMismatch):
             qa.verify(self.pcm, "Unutmuyordur", qa.DEFAULT_TEXT_MODEL, second_opinion=True)
 
+    def test_conditional_allows_exact_contraction_without_losing_suffixes(self):
+        for short, long in [("Ya köpeğiyse?", "Ya köpeği ise?"), ("Kapıysa", "Kapı ise")]:
+            qa._compare_transcript(short, long)
+            qa._compare_transcript(long, short)
+        for wrong in ("Ya köpeği?", "Ya köpek ise?", "Ya köpeğiydi?", "Ya köpeği değilse?",
+                      "Ya köpeği ise ise?", "Ya köpeğiyse o?"):
+            with self.assertRaises(qa.QualityMismatch):
+                qa._compare_transcript("Ya köpeğiyse?", wrong)
+        with self.assertRaises(qa.QualityMismatch):
+            qa._compare_transcript("Belki de unutmuyordur.", "Belki de unutuyordur.")
+
     def test_only_bracketed_silence_is_metadata(self):
         token = qa.gemini_only.set(True)
         self.addCleanup(qa.gemini_only.reset, token)

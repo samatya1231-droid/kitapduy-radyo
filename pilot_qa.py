@@ -254,6 +254,18 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
         _compare_transcript(text, second)
 
 
+def _join_conditional(words):
+    """Match a separate 'ise' to its vowel-final, vowel-harmonized form only."""
+    result = []
+    for word in words:
+        if (word == "ise" and result and result[-1].isalpha()
+                and result[-1][-1] in "aeıioöuü"):
+            result[-1] += "ysa" if result[-1][-1] in "aıou" else "yse"
+        else:
+            result.append(word)
+    return result
+
+
 def _compare_transcript(text, transcript):
     if not transcript.strip() or transcript.upper() == "[SES YOK]":
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
@@ -262,6 +274,10 @@ def _compare_transcript(text, transcript):
     # Allow punctuation, normal Turkish spelling accents and compounds written
     # with different spacing. An omitted or added word still changes the text.
     if "".join(expected) != "".join(heard):
+        # Keep this token comparison exact. Never forgive a missing conditional,
+        # possessive, negation or name just because the sentence is similar.
+        if _join_conditional(expected) == _join_conditional(heard):
+            return
         for op, a, b, c, d in difflib.SequenceMatcher(None, expected, heard, autojunk=False).get_opcodes():
             if op != "equal":
                 want = " ".join(expected[a:min(b, a + 5)]) or "∅"
