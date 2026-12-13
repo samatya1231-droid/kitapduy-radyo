@@ -1,5 +1,6 @@
 """Mix signed 16-bit mono dialogue with locally bundled, edited field recordings."""
 
+import hashlib
 import json
 import math
 import wave
@@ -163,6 +164,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
     needed = {line["before"] for scene in scenes for line in scene["lines"] if line["before"] != "none"}
     cues = {name: _read_cue(name) for name in needed}
     locations = []
+    timeline = []
     with TemporaryDirectory(dir=output_dir) as temp:
         work = Path(temp)
         stems = [work / (name + ".pcm") for name in ("dialogue", "narrator", "effects", "ambience")]
@@ -197,6 +199,18 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                             _silence(narrator, lead)
                         source.seek(start)
                         first_frame = dialogue.tell() // 2
+                        turns = line.get("turns", [line])
+                        spans = path.with_suffix(".spans")
+                        bounds = []
+                        if len(turns) > 1 and spans.is_file():
+                            saved = json.loads(spans.read_text(encoding="utf-8"))
+                            if hashlib.sha256(path.read_bytes()).hexdigest() == saved["sha256"]:
+                                bounds = [[first_frame + max(0, a - start//2),
+                                           first_frame + min(size//2, b - start//2)]
+                                          for a, b in saved["frames"]]
+                        timeline.append({"scene": scene_num, "take": line_num,
+                                         "start": first_frame, "end": first_frame + size//2,
+                                         "count": len(turns), "bounds": bounds})
                         print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
                               f"{first_frame/SAMPLE_RATE:.3f}–{(first_frame + size//2)/SAMPLE_RATE:.3f} sn",
                               flush=True)
@@ -254,4 +268,10 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
              "-map", "[a]", "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "160k", str(staged)],
             check=True,
         )
+        metadata = {"sample_rate": SAMPLE_RATE, "takes": timeline,
+                    "sha256": hashlib.sha256(staged.read_bytes()).hexdigest()}
+        script = output_dir / "senaryo.json"
+        if script.is_file():
+            metadata["script_sha256"] = hashlib.sha256(script.read_bytes()).hexdigest()
+        (output_dir / "kayitlar.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         return staged.replace(output_dir / "pilot.mp3")

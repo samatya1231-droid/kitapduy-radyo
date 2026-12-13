@@ -3,8 +3,9 @@ import json
 import re
 from bisect import bisect_right
 
-from pilot_gemini import (_SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide,
+from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCRIPT_SCHEMA, _prepare_performances, acting_guide,
                           check_narrator, narrator_guide)
+from radio_profiles import align_cast
 from pilot_writer import request_json
 
 DURATIONS = (2, 3, 5, 15, 20)
@@ -109,12 +110,47 @@ def save_draft(path, plan, scenes):
     tmp.replace(path)
 
 
-def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator=""):
+def scene_sources(source, count):
+    """Order contiguous source passages before outlining, so a beat has a fixed source."""
+    data = {"uyarlanacak_metin": source}
+    if source.startswith("{"):
+        try:
+            obj = json.loads(source)
+            if isinstance(obj, dict) and isinstance(obj.get("uyarlanacak_metin"), str):
+                data = obj
+        except ValueError:
+            pass
+    text = data["uyarlanacak_metin"]
+    # A short fragment may have fewer safe boundaries than scenes.
+    ends = [m.end() for m in re.finditer(r"\S+\s+", text)
+            if ("\n" in m.group() or (_STOP.search(m.group().rstrip())
+                                    and not _ABBREVIATION.fullmatch(m.group().rstrip())))]
+    if len(ends) < count - 1 and len(text) > 2400:
+        ends = [m.end() for m in re.finditer(r"\s+", text)]
+    if len(ends) < count - 1:
+        return [data.copy() for _ in range(count)]
+    bounds, start = [0], 0
+    for i in range(1, count):
+        j = min(range(start, len(ends) - (count - 1 - i)),
+                key=lambda x: abs(ends[x] - len(text) * i / count))
+        bounds.append(ends[j])
+        start = j + 1
+    bounds.append(len(text))
+    chunks = [{"uyarlanacak_metin": text[a:b], "aralık": [a, b]} for a, b in zip(bounds, bounds[1:])]
+    for i, key in [(0, "önceki_bölümün_sonu"), (-1, "sonraki_bölümün_başı")]:
+        if data.get(key):
+            chunks[i][key] = data[key]
+    return chunks
+
+
+def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None):
     count = 5 if minutes == 15 else 6
     words = round(minutes * 110 / count)
     guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending) + cast_context + narrator_guide(narrator)
     cast_schema = _SCRIPT_SCHEMA["properties"]["cast"]
-    plan_schema = {"type": "object", "required": ["title", "cast", "beats"], "properties": {
+    passages = scene_sources(source, count)
+    plan_schema = {"type": "object", "required": ["title", "cast", "beats", *_EDITOR], "properties": {
+        **_EDITOR,
         "title": {"type": "string"}, "cast": cast_schema,
         "beats": {"type": "array", "minItems": count, "maxItems": count, "items": {"type": "string"}},
     }}
@@ -123,28 +159,24 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         plan, scenes = draft["plan"], draft["scenes"]
         print(f"Senaryo taslağı geri yüklendi: {len(scenes)}/{count} sahne hazır.", flush=True)
     else:
-        plan = request_json(model, guide + "\nŞimdi yalnız sahne planını ver. Her sahne için kaynakta "
+        outline = json.dumps({"sıralı_sahneler": passages}, ensure_ascii=False) if "aralık" in passages[0] else source
+        plan = request_json(model, guide + "\nŞimdi yalnız sahne planını ver. Numaralı kaynak dilimi varsa her "
+                            "sahneye sırasıyla tam bir dilim ata. Her sahne için kaynakta "
                             "geçen olay, iki kişi arasındaki değişim ve duyulan son hareketi yaz. "
-                            "Son sahnenin kesileceği anı belirt.", source, plan_schema)
+                            "Son sahnenin kesileceği anı belirt.", outline, plan_schema)
         if (not isinstance(plan, dict) or not isinstance(plan.get("title"), str) or not plan["title"].strip()
                 or not isinstance(plan.get("beats"), list) or len(plan["beats"]) != count
                 or not all(isinstance(b, str) and b.strip() for b in plan["beats"])):
             raise ValueError("Senaryo planı istenen sahne sayısını veya başlığı içermiyor.")
+        align_cast(plan, roster)
         _prepare_performances({"cast": plan.get("cast"), "scenes": []})
         if narrator and narrator.casefold() not in {r["name"].strip().casefold() for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
         save_draft(draft_path, plan, scenes)
     schema = {"type": "object", "properties": _SCENE_FIELDS, "required": list(_SCENE_FIELDS)}
-    passage = source
-    if source.startswith("{"):
-        try:
-            selected = json.loads(source)
-            if isinstance(selected, dict) and "uyarlanacak_metin" in selected:
-                passage = selected
-        except ValueError:
-            pass
     for index in range(len(scenes), count):
+        passage = passages[index]
         scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
                                    ending if index == count - 1 else "Sonraki sahneye alan bırak.",
                                    scene_words=words)
@@ -155,7 +187,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                  "sözcük, en fazla 32 replik kullan. Örneğin 20–24 repliğe ortalama 15–17 sözcük dağıt. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
-        context = {"kaynak": passage, "plan": plan, "önceki_sahnenin_son_sözleri":
+        context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
@@ -164,6 +196,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 if not isinstance(raw, dict) or not isinstance(raw.get("lines"), list) or not 1 <= len(raw["lines"]) <= 32:
                     raise ValueError("Sahne 1–32 replik içermeli.")
                 raw["id"] = f"scene-{index + 1:02d}"
+                if "aralık" in passage:
+                    raw["source_range"] = passage["aralık"]
+                align_cast({"cast": plan["cast"], "scenes": [raw]}, roster)
                 piece = _prepare_performances({"title": plan["title"], "cast": plan["cast"], "scenes": [raw]})
                 if narrator and (index == 0 or any(line.get("perspective") == "narration" or line["speaker"] == "N"
                                                    for line in raw["lines"])):
@@ -192,4 +227,5 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             save_draft(draft_path, plan, scenes)
             print(f"{index + 1}/{count}. sahne hazır ({actual} sözcük).", flush=True)
             break
-    return {"title": plan["title"], "cast": plan["cast"], "scenes": scenes, "recording_format": "dialogue-v2"}
+    return {**{key: plan[key] for key in _EDITOR if key in plan}, "title": plan["title"],
+            "cast": plan["cast"], "scenes": scenes, "recording_format": "dialogue-v2"}

@@ -14,6 +14,7 @@ from pilot_mix import _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, cast_hint, persist_cast
+from radio_profiles import EVENTS, THEMES, continuity, settings, story_guide
 from radio_episode import DURATIONS, ENDINGS, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -83,7 +84,7 @@ _PERSPECTIVES = {
     "inner": "İçinden düşün, alçak ve net söyle.",
     "scene": "Karşındaki kişiye anlık tepki ver.",
 }
-TAKE_POLICY = "scene-v3"
+TAKE_POLICY = "scene-v4"
 
 
 def apply_studio_notes(script, source, episode):
@@ -164,13 +165,28 @@ def _performance_note(line, previous, *, projected=False):
     return direction
 
 
-def directed_lines(lines, *, responsive=False, projected=False):
+def narration_direction(line):
+    # Preserve the intention attached to this line, even if the boilerplate has to go.
+    clauses = re.split(r"(?<=[.!?])\s+", line["direction"])
+    quiet = r"fısıld|fısılt|sesini kıs|sesini alçalt|alçak ses|sır ver|sır paylaş|kulağına|nefesli ses"
+    instruction = " ".join(s for s in clauses if not re.search(quiet, s, re.I))
+    for cue in ("Ses rengini koru ve dinleyiciye normal konuşma gücünde, açık ve dolgun anlat.",
+                "Dinleyiciye normal konuşma gücünde anlat.", "normal konuşma gücünde"):
+        if len(instruction) + len(cue) < 250:
+            return cue + " " + instruction
+    # Long actor baselines can be shortened, but never cut a scene direction in half.
+    return "Açık anlat. " + instruction[-235:].split(" ", 1)[-1]
+
+
+def directed_lines(lines, *, responsive=False, projected=False, studio=False):
     """Keep the actor's baseline while changing addressee and distance."""
     result = []
     for source in lines:
         line = dict(source)
         mode = line.get("perspective")
-        if responsive:
+        if studio and (mode == "narration" or line["speaker"] == "N"):
+            line["direction"] = narration_direction(line)
+        elif responsive:
             line["direction"] = _performance_note(line, result[-1] if result else None, projected=projected)
         elif mode in _PERSPECTIVES and line["speaker"] != "N":
             note = _PERSPECTIVES[mode] + " " + line["direction"]
@@ -189,11 +205,12 @@ def recording_scenes(script, model):
     max_turns = (4 if format_id == "dialogue-v2" else 2) if grouped else 1
     # Never re-index the recordings of a previously approved production.
     policy = script.get("take_policy")
-    modern = policy in ("scene-v1", "scene-v2", TAKE_POLICY)
+    modern = policy in ("scene-v1", "scene-v2", "scene-v3", TAKE_POLICY)
     gap_limit = 400 if modern else 250
     scenes = []
     for scene in script["scenes"]:
-        lines = (directed_lines(scene["lines"], responsive=policy != "scene-v1", projected=policy == TAKE_POLICY)
+        lines = (directed_lines(scene["lines"], responsive=policy != "scene-v1",
+                                projected=policy in ("scene-v3", TAKE_POLICY), studio=policy == TAKE_POLICY)
                  if modern else scene["lines"])
         takes = []
         i = 0
@@ -209,6 +226,7 @@ def recording_scenes(script, model):
                         or (len(turns) >= 2 and following["speaker"] != turns[-2]["speaker"])
                         or previous.get("perspective") in ("inner", "narration")
                         or following.get("perspective") in ("inner", "narration")
+                        or previous.get("after", "none") != "none"
                         or previous["pause_ms"] > gap_limit or following["before"] != "none" or length > 450):
                     break
                 turns.append(following)
@@ -266,7 +284,8 @@ def verify_take(pcm, text, text_model, word_check, pending):
 
 def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices):
     """Keep each verified turn if the rest of the exchange needs a retake."""
-    parts = []
+    parts, spans = [], []
+    cursor = 0
     for index, turn in enumerate(turns):
         key = identity("solo-recovery", signature, index)
         path = state / (slot + "-" + key + ".pcm")
@@ -291,8 +310,15 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
         start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
         if index:
             parts.append(bytes(48 * turns[index - 1]["pause_ms"]))
+            cursor += len(parts[-1]) // 2
+        end_frame = cursor + (end-start)//2
+        spans.append([cursor, end_frame])
+        cursor = end_frame
         parts.append(pcm[start:end])
-    return b"".join(parts)
+    audio = b"".join(parts)
+    save(state / (slot + ".spans"), json.dumps({
+        "sha256": hashlib.sha256(audio).hexdigest(), "frames": spans}).encode())
+    return audio
 
 
 def story_path(story_file):
@@ -304,6 +330,7 @@ def story_path(story_file):
 
 
 def show_plan(story_file, minutes, auto_split):
+    config = settings(story_path(story_file))
     book = story_path(story_file).read_text(encoding="utf-8-sig")
     sections = source_sections(book, minutes, auto_split=auto_split)
     rows = [f"## {len(sections)} bölüm · hedef {minutes} dakika",
@@ -312,7 +339,7 @@ def show_plan(story_file, minutes, auto_split):
             "|---:|---:|---:|---|"]
     limit = source_limit(minutes)
     for number, section in enumerate(sections, 1):
-        ending = "Final" if number == len(sections) else "Devamı var"
+        ending = "Final" if number == len(sections) and config.get("complete", True) else "Devamı var"
         if len(section) > limit:
             ending = f"Kaynağı bölün (en çok {limit} karakter)"
         rows.append(f"| {number} | {len(section.split())} | {len(section)} | {ending} |")
@@ -340,6 +367,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     if len(narrator) > 75 or (narrator and not narrator.isprintable()):
         raise ValueError("Anlatıcı için tek satırda yalnız karakterin adını girin.")
     story, continues = select_episode(book, episode, minutes, ending, auto_split=auto_split)
+    config = settings(source)
+    if ending == "Otomatik" and not config.get("complete", True):
+        continues = True
     text_model = os.environ.get("PILOT_TEXT_MODEL") or DEFAULT_TEXT_MODEL
     writer_model = os.environ.get("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
     if prepared is not None:
@@ -375,15 +405,31 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             save(split_mode, b"auto-v1" if auto_split else b"manual")
             save(state / "narrator.txt", narrator.encode())
         snapshot = store.load()
-        context = cast_hint(snapshot[0])
+        context = cast_hint(snapshot[0]) + story_guide(snapshot[0], episode)
+        if (snapshot[0] or {}).get("theme"):
+            context += "\nBu eserin ana müzik teması " + snapshot[0]["theme"]
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
         if prepared is not None:
             script = prepared
         elif minutes in (15, 20):
-            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context, narrator)
+            script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context, narrator,
+                                 roster=snapshot[0])
         else:
             script = adapt(story, minutes, writer_model, ending_guide, context,
-                           validate=lambda item: valid_script(item, minutes), narrator=narrator)
+                           validate=lambda item: valid_script(item, minutes), narrator=narrator, roster=snapshot[0])
+        if config.get("theme") or script.get("theme") or (snapshot[0] or {}).get("theme"):
+            script["theme"] = config.get("theme") or (snapshot[0] or {}).get("theme") or script.get("theme")
+            if script["theme"] not in THEMES:
+                raise ValueError("Senaryo müzik teması geçersiz.")
+        notes = config.get("episodes", {}).get(str(episode), {})
+        if prepared and config.get("adaptation") == script.get("adaptation"):
+            for event in notes.get("events", []):
+                line = script["scenes"][event["scene"]-1]["lines"][event["line"]-1]
+                if event["after"] not in EVENTS or line["text"] != event["text"]:
+                    raise ValueError("Efekt işareti güncel replikle eşleşmiyor.")
+                line["after"] = event["after"]
+            if notes.get("continuity"):
+                script["continuity"] = notes["continuity"]
         valid_script(script, minutes)
         if minutes in (15, 20) or continues or episode > 1:
             script["episode"] = {"number": episode, "target_minutes": minutes,
@@ -400,7 +446,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             snapshot = store.load()
         pending = script.pop("series_cast_pending", False)
         script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
-        if pending and script.get("take_policy") == TAKE_POLICY:
+        if pending and script.get("take_policy") in ("scene-v3", TAKE_POLICY):
             apply_studio_notes(script, source, episode)
     if not preview:
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
@@ -421,6 +467,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     scenes = recording_scenes(script, voice_model)
     if not preview:
         total = sum(len(scene["lines"]) for scene in scenes)
+        words = sum(len(line["text"].split()) for scene in scenes for line in scene["lines"])
+        print(f"Plan: {words} sözcük, yaklaşık {words/125:.1f}–{words/95:.1f} dk. "
+              f"İlk geçişte {total} ses ve {total if word_check else 0} döküm isteği öngörülüyor.", flush=True)
         print(f"Senaryo için {total} ses kaydı planlandı. Onaylı kayıtlar yeniden kullanılır. "
               "Tekrarlar ek istek gerektirebilir.", flush=True)
     for sn, scene in enumerate(scenes, 1):
@@ -483,7 +532,24 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 break
     if preview:
         return render_preview(prefix, state, output)
-    return render(scenes, state, output)
+    result = render(scenes, state, output)
+    if script.get("continuity") and (output / "pilot.mp3").is_file():
+        for _ in range(3):
+            roster, version = store.load()
+            if not roster or roster.get("previous", {}).get("episode", 0) > episode:
+                break
+            note = continuity(script, episode)
+            if roster.get("previous") == note:
+                break
+            try:
+                if store.commit({**roster, "previous": note}, version):
+                    break
+            except (OSError, RuntimeError):
+                print("Bölüm notu güncellenemedi. Tamamlanan MP3 korundu.", flush=True)
+                break
+        else:
+            print("Önceki bölüm notu kadroya yazılamadı. Ses dosyası korundu.", flush=True)
+    return result
 
 
 if __name__ == "__main__":
@@ -506,6 +572,11 @@ if __name__ == "__main__":
     if args.plan_only:
         show_plan(args.story, args.minutes, args.auto_split)
     else:
+        from daily import match_pilot
+        prepared = match_pilot(args.story, args.minutes, args.auto_split, args.episode,
+                               args.narrator, args.series, args.ending, args.state)
+        if prepared:
+            print("Onaylı hazır senaryo kullanılacak.", flush=True)
         print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
                   resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending,
-                  series=args.series, auto_split=args.auto_split, narrator=args.narrator))
+                  series=args.series, auto_split=args.auto_split, narrator=args.narrator, prepared=prepared))

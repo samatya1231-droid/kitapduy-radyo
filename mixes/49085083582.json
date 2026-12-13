@@ -1,0 +1,88 @@
+{
+  "sample_rate": 24000,
+  "sha256": "05628e95e7f61aaabdb5024fc13f9fce97c4cc8625f1bc726053f1d96bcccc87",
+  "script_sha256": "db9b650172f5724e9a1fb1968797638f1586911ba25fd0a1c40646300eb27608",
+  "settings": "sherlocl1.bölüm.yapim.json",
+  "takes": [
+    {
+      "scene": 1,
+      "take": 1,
+      "start": 22800,
+      "end": 127680,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 1,
+      "take": 2,
+      "start": 142320,
+      "end": 355440,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 1,
+      "take": 3,
+      "start": 367440,
+      "end": 786960,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 1,
+      "start": 847680,
+      "end": 1127280,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 2,
+      "start": 1136400,
+      "end": 1211760,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 3,
+      "start": 1240560,
+      "end": 1480320,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 4,
+      "start": 1489680,
+      "end": 1721040,
+      "count": 4,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 5,
+      "start": 1734960,
+      "end": 2018400,
+      "count": 4,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 6,
+      "start": 2030400,
+      "end": 2238000,
+      "count": 1,
+      "bounds": []
+    },
+    {
+      "scene": 2,
+      "take": 7,
+      "start": 2248560,
+      "end": 2612640,
+      "count": 3,
+      "bounds": []
+    }
+  ]
+}

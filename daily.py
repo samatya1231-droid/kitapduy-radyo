@@ -85,6 +85,21 @@ def prepared_episode(queue):
     return script
 
 
+def match_pilot(story, minutes, split, episode, narrator, series, ending, state):
+    """Allow a manual pilot and the series to use the same approved adaptation."""
+    if (series or ending != "Otomatik" or not (pilot.ROOT / Path(story).with_suffix(".radio.json").name).is_file()):
+        return None
+    # A resumed manual Groq production must never silently switch scripts.
+    saved = list(state.glob("*.json"))
+    if saved and not any(json.loads(p.read_text(encoding="utf-8")).get("adaptation") for p in saved):
+        return None
+    count, plan = check_plan(story, minutes, split)
+    if not 1 <= episode <= count:
+        raise ValueError("Bölüm numarasını kontrol edin.")
+    return prepared_episode(dict(story=story, minutes=minutes, split=split, episode=episode,
+                                 narrator=narrator, series=series, plan=plan, count=count, checkpoint=False))
+
+
 def update(store, queue, version):
     if not store.commit(queue, version):
         raise RuntimeError("Günlük seri eşzamanlı değişti. Yeni kayıt korunuyor.")

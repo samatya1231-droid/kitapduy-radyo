@@ -37,6 +37,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: radyo-gunluk
@@ -44,6 +45,8 @@ concurrency:
 
 jobs:
   seri:
+    outputs:
+      artifact: ${{ steps.publish.outputs.artifact-id }}
     runs-on: ubuntu-latest
     if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
     timeout-minutes: 180
@@ -117,6 +120,7 @@ jobs:
           path: |
             output/pilot.mp3
             output/senaryo.json
+            output/kayitlar.json
           retention-days: 7
           if-no-files-found: error
       - name: Eksik bölümün senaryosunu ve seslerini sakla
@@ -135,3 +139,10 @@ jobs:
           ARTIFACT_ID: ${{ steps.publish.outputs.artifact-id }}
           SAVED: ${{ steps.save.outcome }}
         run: python3 -B daily.py finish
+  studio:
+    needs: seri
+    if: needs.seri.outputs.artifact != ''
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/studyo.yml

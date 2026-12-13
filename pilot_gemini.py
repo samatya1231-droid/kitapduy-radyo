@@ -14,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json
+from radio_profiles import EVENTS, THEMES, actor_index, align_cast
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -37,6 +38,7 @@ _LINE_FIELDS = {
     "text": {"type": "string"},
     "direction": {"type": "string", "maxLength": 175},
     "before": {"type": "string", "enum": ["none", "bell", "knock", "footsteps", "paper"]},
+    "after": {"type": "string", "enum": list(EVENTS)},
     "pause_ms": {"type": "integer", "minimum": 0, "maximum": 1500},
 }
 _SCENE_FIELDS = {
@@ -49,13 +51,18 @@ _SCENE_FIELDS = {
 _CAST_ROLE = {
     "type": "object",
     "properties": {"name": {"type": "string"}, "delivery": {"type": "string", "maxLength": 65},
+                   "aliases": {"type": "array", "items": {"type": "string"}},
+                   "profile": {"type": "string", "maxLength": 240},
                    "voice_type": {"type": "string", "enum": ["male", "female", "unknown"]}},
-    "required": ["name", "delivery", "voice_type"],
+    "required": ["name", "delivery", "voice_type", "aliases", "profile"],
 }
+_EDITOR = {"theme": {"type": "string", "enum": list(THEMES)},
+           "continuity": {"type": "string", "maxLength": 460}}
 _SCRIPT_SCHEMA = {
     "type": "object",
-    "required": ["title", "cast", "scenes"],
+    "required": ["title", "cast", "scenes", *_EDITOR],
     "properties": {
+        **_EDITOR,
         "title": {"type": "string"},
         "cast": {"type": "object", "properties": {"A": _CAST_ROLE, "B": _CAST_ROLE, "C": _CAST_ROLE},
                  "required": ["A"]},
@@ -354,15 +361,20 @@ def _prepare_performances(script):
             raise ValueError("Karaktere ad ve bir temel söyleyiş verilmeli.")
         if role.get("voice_type", "unknown") not in _CAST_ROLE["properties"]["voice_type"]["enum"]:
             raise ValueError("Oyuncu ses türü male, female veya unknown olmalı.")
+        if not isinstance(role.get("profile", ""), str) or len(role.get("profile", "")) > 240:
+            raise ValueError("Karakter profili en fazla 240 karakter olmalı.")
         delivery[speaker] = role["delivery"].strip()
         name = role["name"].strip()
         if name.casefold() in {value.casefold() for value in roles} or len(delivery[speaker]) > 65:
             raise ValueError("Karakter adı benzersiz ve temel söyleyiş en çok 65 karakter olmalı.")
         roles[name] = speaker
 
+    actor_index(cast.values())
     for scene in script["scenes"]:
         for line in scene["lines"]:
             role_id = roles.get(line.get("character"))
+            if line.get("after", "none") not in EVENTS:
+                raise ValueError("Bilinmeyen sahne hareketi.")
             voice = delivery.get(role_id)
             direction = line.get("direction")
             if voice is None or not isinstance(direction, str) or not direction.strip():
@@ -428,12 +440,22 @@ Sahneyi kaynakta geçen somut bir eylemle aç. Her sahnede biri bir şey istesin
 tepkisi onu taktik değiştirmeye zorlasın. İlişkiyi anlatmak yerine kısa bir atışmada duyur.
 Karakterlere ayrı cümle ritimleri ver. Metindeki mizahı, olay sırasını ve ipuçlarını koru.
 Merak uyandırmak için yeni kanıt, suç, tehdit veya olay uydurma.
+İlk karşılıklı konuşmaya mümkünse ilk yarım dakikada ulaş. Zaman atlamasını kısa bir ses
+ve tepkiyle anlaşılır kıl. Önce dinleyiciye bir soru ver, gerekli arka planı sonra aç.
+Bir ipucunun kimden öğrenildiğini ve ne zaman bilindiğini değiştirme. Kaynakta açık kalan
+soruyu uydurma bir sonla kapatma. continuity alanına kronoloji, kimin ne bildiği ve açık
+ipuçlarını özetle. theme alanına türe uygun tek bir müzik seç. Yalnız şemada istenen alanları ver.
 
 Oyuncu dağılımı oyun boyunca sabit. Bağımsız dış ses N için Schedar kullanılır.
 cast içinde A ve kullanılıyorsa B ile C için name alanına kaynakta geçen adı veya adsız kişinin rolünü yaz.
 Her karakterin voice_type alanını kaynak metindeki kişiye göre seç. Erkek sesi için male,
 kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A, B ve C harfleri cinsiyet belirtmez.
 İki erkek veya iki kadın karşılıklı konuşabilir. Geri dönen karakterin sesi adıyla eşleştirilir.
+aliases listesine sadece metinde aynı kişiye ait olduğu kesin olan diğer adları ekle.
+Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, konuşma ritmi, ilişkiler,
+gerilimdeki tavır ve özel isimlerin Türkçe okunuşunu 240 karakter içinde sabitle.
+Bu profile dayanarak her repliğin direction alanında değişen tek niyeti, karşısındaki
+kişiden ne istediğini, tepkiyi veya vurguyu kısa ver. Gerekli telaffuzu bu alana taşı.
 Her repliğin character alanında bu adı birebir kullan. Yalnız bağımsız dış ses için "Anlatıcı" yaz.
 Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
 anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.
@@ -484,6 +506,9 @@ ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın
 sahnelerde harbor kullanabilirsin. Uygun ortam yoksa none kullan. before alanı
 repliğin hemen önünde duyulacak efekttir. Eylem veya tepki o sesi gerektiriyorsa çan (bell),
 kapı vuruşu (knock), adım (footsteps), kâğıt (paper) seç. Aynı sesi ayrıca replikte anlatma.
+after bir sözün hemen SONUNDA gerçekten gerçekleşen harekettir. Çoğu replikte none seç.
+Düşünceye, anıya veya yalnızca adı geçen bir nesneye efekt ekleme. Aynı eylem için hem
+after hem sonraki before kullanma. Hareket gerekiyorsa sonraki cevaba yeterli süre bırak.
 Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
 kullan. Her repliği aynı uzunlukta bekletme. Değer 0–1500 milisaniye olmalı."""
 
@@ -497,7 +522,7 @@ Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya
 
 
 def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING,
-          cast_context="", validate=None, narrator="") -> dict:
+          cast_context="", validate=None, narrator="", roster=None) -> dict:
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
                   + cast_context + narrator_guide(narrator))
     guide = base_guide
@@ -506,11 +531,23 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
         if not isinstance(script, dict) or not isinstance(script.get("scenes"), list) or not script["scenes"]:
             raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")
         try:
+            align_cast(script, roster)
             prepared = _prepare_performances(script)
             check_narrator(prepared, narrator)
             _check_direction_variety(prepared)
             if validate:
                 validate(prepared)
+                # Do not stretch a short source into invented material.
+                words = sum(len(line["text"].split()) for scene in prepared["scenes"] for line in scene["lines"])
+                source_text = story
+                if story.startswith("{"):
+                    try:
+                        source_text = json.loads(story).get("uyarlanacak_metin", story)
+                    except (AttributeError, ValueError):
+                        pass
+                minimum = min(int(len(source_text.split()) * .45), 75 * target_minutes)
+                if not minimum <= words <= 140 * target_minutes:
+                    raise ValueError(f"Toplam {words} sözcük var. {minimum}–{140*target_minutes} arasında kal.")
             return prepared
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             if attempt == 2:

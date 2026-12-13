@@ -1,0 +1,74 @@
+name: Radyo stüdyosu
+run-name: Stüdyo · ${{ inputs.kaynak || github.run_id }}
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      kaynak:
+        description: Onaylı pilot veya bölümün GitHub çalıştırma numarası
+        type: string
+        required: true
+      tema:
+        description: Ana müzik
+        type: choice
+        options: [otomatik, polisiye, dram, macera, gerilim, tarih, kapali]
+        default: otomatik
+      duzey:
+        description: Müzik düzeyi (dB)
+        type: choice
+        options: ['0', '-3', '-6', '-9', '-12', '3']
+        default: '0'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  mix:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SOURCE: ${{ inputs.kaynak || github.run_id }}
+      THEME: ${{ inputs.tema || 'otomatik' }}
+      GAIN: ${{ inputs.duzey || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Doğrulanmış kaydı indir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[0-9]{1,20}$ ]]
+          branch=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE" --jq '.head_branch')
+          [[ "$branch" == "$GITHUB_REF_NAME" ]]
+          name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired==false and (.name|test("^radyo-(pilotu|bolum-[0-9]+)-[0-9]+-[0-9]+$")))] | sort_by(.id) | last.name // empty')
+          if [[ -z "$name" ]]; then echo "Onaylı bölüm dosyası bulunamadı veya süresi doldu."; exit 1; fi
+          gh run download "$SOURCE" -n "$name" -D output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Ses araçlarını hazırla
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python -m pip install --disable-pip-version-check numpy==2.3.5
+      - name: Müzik, efekt, konuşmacı kontrolü ve zaman çizelgesi
+        run: python -B radio_studio.py --archive "$SOURCE" --theme "$THEME" --gain "$GAIN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radyo-studyo-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            output/radyo.mp3
+            output/dinle.html
+            output/pilot.mp3
+            output/senaryo.json
+            output/zamanlama.json
+            output/kontrol.json
+            output/kayitlar.json

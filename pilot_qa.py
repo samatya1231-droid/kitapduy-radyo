@@ -266,18 +266,23 @@ def _join_conditional(words):
     return result
 
 
+def _spoken_form(words):
+    # Narrow, reviewable orthographic variants. Do not collapse arbitrary word boundaries.
+    text = " ".join(words)
+    text = re.sub(r"\b(?:bişey|bi şey|birşey)\b", "bir şey", text)
+    text = re.sub(r"\bnapacaksın\b", "ne yapacaksın", text)
+    for joined, separate in (("herşey", "her şey"), ("birçok", "bir çok"),
+                             ("birkaç", "bir kaç"), ("hiçbir", "hiç bir")):
+        text = re.sub(rf"\b{joined}\b", separate, text)
+    return _join_conditional(text.split())
+
+
 def _compare_transcript(text, transcript):
     if not transcript.strip() or transcript.upper() == "[SES YOK]":
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
 
     expected, heard = _words(text), _words(transcript)
-    # Allow punctuation, normal Turkish spelling accents and compounds written
-    # with different spacing. An omitted or added word still changes the text.
-    if "".join(expected) != "".join(heard):
-        # Keep this token comparison exact. Never forgive a missing conditional,
-        # possessive, negation or name just because the sentence is similar.
-        if _join_conditional(expected) == _join_conditional(heard):
-            return
+    if _spoken_form(expected) != _spoken_form(heard):
         for op, a, b, c, d in difflib.SequenceMatcher(None, expected, heard, autojunk=False).get_opcodes():
             if op != "equal":
                 want = " ".join(expected[a:min(b, a + 5)]) or "∅"

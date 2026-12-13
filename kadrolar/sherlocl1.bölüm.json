@@ -4,11 +4,15 @@
   "actors": [
     {
       "name": "Holmes",
+      "aliases": ["Sherlock Holmes", "Bay Holmes", "Sherlock"],
+      "profile": "Olgun, serinkanlı ve keskin. Çıkarım yaparken hızlanır. Watson’a kuru mizahla takılır. Holmes adını Holms diye söyle.",
       "voice": "Orus",
       "delivery": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş."
     },
     {
       "name": "Watson",
+      "aliases": ["Dr. Watson", "Doktor Watson", "John Watson", "John H. Watson"],
+      "profile": "Olgun bir doktor. Dinleyiciyle sıcak, Holmes ile sitemli ama dostça konuşur. Watson adını Vatsın diye söyle.",
       "voice": "Charon",
       "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru."
     }

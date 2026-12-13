@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import re
-import unicodedata
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError
@@ -13,6 +12,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from pilot_gemini import VOICES
+from radio_profiles import actor_index, name_key, plain
 
 
 # Cast a new character once, then keep the named voice across episodes.
@@ -24,10 +24,6 @@ VOICE_POOLS = {
 
 class RecordingConflict(ValueError):
     """A recorded episode already has a different historical cast."""
-
-
-def name_key(name):
-    return " ".join(unicodedata.normalize("NFC", name).translate(str.maketrans("Iİ", "ıi")).lower().split())
 
 
 def cast_file(series):
@@ -45,7 +41,8 @@ def cast_file(series):
 def cast_hint(roster):
     if not roster:
         return ""
-    names = [actor["name"] for actor in roster["actors"]]
+    names = [{k: actor[k] for k in ("name", "aliases", "delivery", "profile") if k in actor}
+             for actor in roster["actors"]]
     return ("\nBu seride daha önce konuşan kişiler aşağıda. Kaynakta aynı kişi geri döndüğünde "
             "kadroda ve repliklerde kayıtlı adını aynen kullan. Yalnız bu bölümde konuşanları seç. "
             "Yeni bir kişi için ayrı bir ad kullan. Kayıtlı adlar: " + json.dumps(names, ensure_ascii=False))
@@ -139,7 +136,10 @@ def validate_roster(roster):
         names = {name_key("Anlatıcı")}
         if not isinstance(roster["actors"], list):
             raise ValueError
+        actor_index(roster["actors"])
         for actor in roster["actors"]:
+            if not isinstance(actor.get("profile", ""), str) or len(actor.get("profile", "")) > 240:
+                raise ValueError
             key = name_key(actor["name"])
             if not key or key in names or not isinstance(actor["delivery"], str) or not 1 <= len(actor["delivery"].strip()) <= 65:
                 raise ValueError
@@ -162,7 +162,9 @@ def bind_cast(script, roster, default_model, *, recorded=False):
                   "narrator": defaults["N"], "actors": []}
     else:
         roster = copy.deepcopy(roster)
-    by_name = {name_key(actor["name"]): actor for actor in roster["actors"]}
+    if not recorded and script.get("theme"):
+        roster.setdefault("theme", script["theme"])
+    by_name = actor_index(roster["actors"])
     used = {roster["narrator"], *(actor["voice"] for actor in roster["actors"])}
     voices = {"N": roster["narrator"]}
     replacements = {}
@@ -171,11 +173,11 @@ def bind_cast(script, roster, default_model, *, recorded=False):
     ordered = sorted(script["cast"].items(), key=lambda item: (
         item[1].get("voice_type", "unknown") == "unknown", item[0]))
     for slot, role in ordered:
-        key = name_key(role["name"])
+        actor = by_name.get(plain(role["name"]))
+        key = plain(actor["name"] if actor else role["name"])
         if key in names_in_episode:
             raise ValueError("Aynı karakter bölümde iki oyuncuya atanmış.")
         names_in_episode.add(key)
-        actor = by_name.get(key)
         kind = role.get("voice_type", "unknown")
         if kind != "unknown" and kind not in VOICE_POOLS:
             raise ValueError("Geçersiz oyuncu ses türü.")
@@ -183,6 +185,8 @@ def bind_cast(script, roster, default_model, *, recorded=False):
                 actor["voice"] in pool for label, pool in VOICE_POOLS.items() if label != kind):
             raise ValueError(f"{actor['name']} için seçilen ses türü kayıtlı kadroyla çelişiyor. Kadroyu kontrol edin.")
         if actor is None:
+            if not recorded and role.get("voice_type") == "unknown":
+                raise ValueError(f"{role['name']} için ses türü belirsiz. Kadroya uygun sesi ekleyin.")
             if recorded:
                 pool = (defaults[slot],)
             elif kind in VOICE_POOLS:
@@ -194,6 +198,9 @@ def bind_cast(script, roster, default_model, *, recorded=False):
             if not voice:
                 raise ValueError("Seride yeni karakter için atanabilecek ayrı bir ses kalmadı.")
             actor = {"name": role["name"].strip(), "voice": voice, "delivery": role["delivery"].strip()}
+            for field in ("profile", "aliases"):
+                if role.get(field):
+                    actor[field] = role[field]
             roster["actors"].append(actor)
             used.add(voice)
         voices[slot] = actor["voice"]
@@ -207,7 +214,8 @@ def bind_cast(script, roster, default_model, *, recorded=False):
         return script, roster
     if "B" not in voices:
         voices["B"] = next(v for v in (defaults["B"], defaults["A"], "Leda", "Orus") if v not in voices.values())
-    result = {**script, "cast": {s: {"name": a["name"], "delivery": a["delivery"]} for s, a in replacements.items()},
+    result = {**script, "cast": {s: {k: a[k] for k in ("name", "delivery", "profile", "aliases") if k in a}
+                                 for s, a in replacements.items()},
               "scenes": copy.deepcopy(script["scenes"]), "recording": {"model": roster["model"], "voices": voices}}
     for scene in result["scenes"]:
         for line in scene["lines"]:

@@ -1,0 +1,13 @@
+{
+  "complete": false,
+  "theme": "polisiye",
+  "adaptation": "ed7c3384a92ff08a31406f4536cb8cfd508739d2ec61bff377a378f52c322820",
+  "episodes": {
+    "1": {
+      "events": [
+        {"scene": 2, "line": 2, "after": "clock", "text": "İyi akşamlar, Holmes. Notunu aldım. Ne oldu?"}
+      ],
+      "continuity": "Watson eski bir nottan hareketle olayı anlatıyor. Holmes’un merak ettiği şey köpeğin sahibini ne kadar tanıdığı. Henüz saldırıların sırrı açıklanmadı."
+    }
+  }
+}

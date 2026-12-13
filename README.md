@@ -2,6 +2,32 @@
 
 Groq kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, efektleri ekler ve miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
 
+## Stüdyo ve dinleme
+
+Başarılı bir **Pilot üret** veya günlük bölüm kaydından sonra **Radyo stüdyosu** aynı çalıştırmada otomatik açılır. Önizlemeler bu adımı çalıştırmaz. İlk arşivde temel ses kaydı, senaryo ve grup zamanları saklanır. Stüdyo hata verse bile bu arşivden yeniden miks yapılabilir. Günlük sıra temel kayıt arşivlendiğinde ilerler.
+
+1. **Artifacts** içinden `radyo-studyo` ile başlayan arşivi indir, bir klasöre çıkar ve `dinle.html` dosyasını aç. Dört dakikadan uzun kayıtlarda iki MP3’ü sayfanın yanında tut.
+2. `radyo.mp3` müzik ve hareket efektleriyle kurgulanmış sürümdür. `pilot.mp3` temel ortam ve ilk efektleri içerir. `zamanlama.json` içindeki `start_ms` ve `end_ms` temel kayda, `radio_start_ms` ve `radio_end_ms` radyo sürümüne aittir. Birlikte kaydedilen repliklerin sınırları sessizliklere göre tahmin edilir ve dinleme sayfasında ≈ işaretiyle gösterilir.
+3. **Actions → Radyo stüdyosu → Run workflow** üzerinden temel sesin üretildiği çalıştırmanın numarasını, temayı ve müzik seviyesini seç. Bu iş akışı yalnızca GitHub'daki mevcut kaydı kullanır. Groq ve Gemini anahtarları bu işe verilmez. Arşivin süresi dolduysa indirilen klasörde yerel miks yapabilirsin.
+
+Stüdyo müzik için polisiye, dram, macera, gerilim ve tarih seçeneklerini sunar. `kapali` müziği kapatır, hareket seslerini korur. Oda, liman, istasyon, yağmur ve dört temel efekt mevcut saha kayıtlarından gelir. 19 ek hareket sesi, üçer deterministik varyasyonla kod içinde sentezlenir. Kâğıt, anahtar, çekmece ve saat gibi sesler sahnenin gerektirdiği repliklerin sonuna bağlanır. Otomatik seçim senaryodaki `after` alanını izler.
+
+`kontrol.json` içinde uzun duraklamalar, hızlı veya cılız konuşma ve belirgin tını değişimleri için dinleme işaretleri bulunur. Referanslar bölüm içindeki yeterince uzun, ayrık konuşmalardan seçilir. Tını ve perde ölçümleri oyuncu kimliğini kanıtlamaz. Bu uyarılar tek başına ses üretimini yeniden başlatmaz.
+
+## Kitaba özel ayarlar
+
+İsteğe bağlı olarak `stories/roman.txt` yanına `stories/roman.yapim.json` eklenebilir. Örneğin devamı daha sonra yüklenecek bir kitapta otomatik kapanış için şu ayarlar kullanılabilir.
+
+```json
+{"complete": false, "theme": "polisiye"}
+```
+
+Metin bittiğinde üretim durur. `complete` yalnızca son parçanın nasıl kapanacağını belirler. Açıkça seçilen **Final** veya **Devamı var** önceliklidir. Sherlock'un yüklü dosyası bir parçadır. İki dakikalık otomatik planda, anlatan kişi Watson ve seri alanı boşken günlük seri ve otomatik kapanışlı manuel pilot aynı onaylı uyarlamayı kullanır.
+
+Kadroda farklı adlar `aliases`, kişilik, ritim ve telaffuz `profile` altında tutulur. Yazar daha önceki bölümün son sözlerini ve varsa süreklilik notunu görür. 15 ve 20 dakikalık uyarlamalarda ilk plan bütün kaynağı görür. Yeterince uzun kaynakta sahneler sıra ile kendilerine ayrılan dilimi alır. Planın ses isteği sayısı tahmindir. Hata ve doğrulama tekrarları bu sayıyı artırabilir.
+
+Yerel denetim için Python 3.12, FFmpeg ve `python -m pip install numpy==2.3.5` gerekir. `python -B -m unittest` çevrimdışı testleri çalıştırır. `python -B radio_studio.py --folder output --theme otomatik --gain 0` mevcut kayıtları yeniden miksler. Önce temel arşivi ayrı bir klasöre çıkar. Bu komut aynı klasördeki stüdyo çıktılarını günceller. Zaman bilgileri eklenmeden önceki Sherlock kaydı için yalnız doğrulanmış arşivde `--archive 49085083582` seçeneği desteklenir.
+
 ## Günlük radyo serisi
 
 **Actions → Günlük radyo serisi → Run workflow** üzerinden ana dalı seç. **Başlat** ilk bölümü hemen dener. Sonraki çalıştırmalar Türkiye saatiyle her gün 11.17 için planlanır. GitHub işleri gecikebilir. Günlük akış tek kitap ve takvim günü başına tek bölüm denemesiyle çalışır. Her bölüm kelime denetiminden geçer.
@@ -60,7 +86,7 @@ Birinci bölümün kaynak metni burada.
 
 İlk seslendirmeden önce karakterlerin adları, sesleri, temel söyleyişleri, anlatıcının sesi ve ses modeli depodaki `kadrolar/` klasörüne kaydedilir. Sonraki bölümlerde bir karakter farklı sırada konuşsa veya birkaç bölüm sonra dönse de kendi sesiyle devam eder. Replikteki duygu ve vurgu sahneye göre değişebilir.
 
-Yeni bir karaktere ses seçerken senaryodaki `voice_type` kullanılır. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Belirsiz roller (`unknown`) ve eski senaryolar için boşta olan varsayılan sesler kullanılır. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
+Yeni bir karaktere ses seçerken senaryodaki `voice_type` kullanılır. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Yeni bir rol açıkça `unknown` ise karaktere uygun sesi kadroya eklemek gerekir. Eski, ses türü alanı olmayan senaryoların varsayılanları korunur. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
 
 Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.
 
