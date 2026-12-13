@@ -1,18 +1,27 @@
 # KitapDuy Radyo
 
-Groq kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, efektleri ekler ve miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
+Groq veya OpenRouter kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, kayıpsız kuru konuşma kanalını (`dry_voices.flac`) arşivler, efektleri ve müziği ekler, miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
 
 ## Stüdyo ve dinleme
 
 Başarılı bir **Pilot üret** veya günlük bölüm kaydından sonra **Radyo stüdyosu** aynı çalıştırmada otomatik açılır. Önizlemeler bu adımı çalıştırmaz. İlk arşivde temel ses kaydı, senaryo ve grup zamanları saklanır. Stüdyo hata verse bile bu arşivden yeniden miks yapılabilir. Günlük sıra temel kayıt arşivlendiğinde ilerler.
 
 1. **Artifacts** içinden `radyo-studyo` ile başlayan arşivi indir, bir klasöre çıkar ve `dinle.html` dosyasını aç. Dört dakikadan uzun kayıtlarda iki MP3’ü sayfanın yanında tut.
-2. `radyo.mp3` müzik ve hareket efektleriyle kurgulanmış sürümdür. `pilot.mp3` temel ortam ve ilk efektleri içerir. `zamanlama.json` içindeki `start_ms` ve `end_ms` temel kayda, `radio_start_ms` ve `radio_end_ms` radyo sürümüne aittir. Birlikte kaydedilen repliklerin sınırları sessizliklere göre tahmin edilir ve dinleme sayfasında ≈ işaretiyle gösterilir.
-3. **Actions → Radyo stüdyosu → Run workflow** üzerinden temel sesin üretildiği çalıştırmanın numarasını, temayı ve müzik seviyesini seç. Bu iş akışı yalnızca GitHub'daki mevcut kaydı kullanır. Groq ve Gemini anahtarları bu işe verilmez. Arşivin süresi dolduysa indirilen klasörde yerel miks yapabilirsin.
+2. Yeni yapımlarda temel arşivde kayıpsız tek kanal 24 kHz `dry_voices.flac` kuru konuşma kanalı saklanır. Stüdyo bu dosya bulunduğunda ortam seslerini (`inner` iç seste daha derin bastırarak), hareket efektlerini ve müziği doğrudan temiz seslerin üzerine kurgular; eski arşivlerde otomatik olarak `pilot.mp3` temel kaydına döner. `radyo.mp3` tam radyo kurgusudur; `pilot.mp3` temel ortam ve ilk efektleri içerir. `zamanlama.json` içindeki `start_ms` ve `end_ms` temel kayda, `radio_start_ms` ve `radio_end_ms` radyo sürümüne aittir. Birlikte kaydedilen repliklerin sınırları sessizliklere göre tahmin edilir ve dinleme sayfasında ≈ işaretiyle gösterilir.
+3. **Actions → Radyo stüdyosu → Run workflow** üzerinden temel sesin üretildiği çalıştırmanın numarasını, temayı ve müzik seviyesini seç. Bu iş akışı yalnızca GitHub'daki mevcut kaydı kullanır. Groq, OpenRouter ve Gemini anahtarları bu işe verilmez. Arşivin süresi dolduysa indirilen klasörde yerel miks yapabilirsin (`--dry-stem` ile özel bir kuru ses dosyası da verilebilir).
 
-Stüdyo müzik için polisiye, dram, macera, gerilim ve tarih seçeneklerini sunar. `kapali` müziği kapatır, hareket seslerini korur. Oda, liman, istasyon, yağmur ve dört temel efekt mevcut saha kayıtlarından gelir. 19 ek hareket sesi, üçer deterministik varyasyonla kod içinde sentezlenir. Kâğıt, anahtar, çekmece ve saat gibi sesler sahnenin gerektirdiği repliklerin sonuna bağlanır. Otomatik seçim senaryodaki `after` alanını izler.
+Stüdyo müzik için polisiye, dram, macera, gerilim ve tarih seçeneklerini sunar. `kapali` müziği kapatır, hareket seslerini korur. Sahnelerde `space` alanı (`wood_room`, `stone_corridor`, `exterior_open`, `harbor_open`, `small_cabin`, `telephone`) foley ve seslerin erken mekân yansımalarını, `music_mode` (`none`, `drone`, `pulse`, `theme`, `tension`) ise sahne altı müzik dokusunu belirler (`none` seçildiğinde sahne yalnızca atmosferle akar). Repliklerdeki `music_cue` (`sting_bridge`, `sting_reveal`, `theme_enter`, `cut_to_silence`) geçiş, keşif, tema girişi ve ani sessizlik vurgularını tetikler; replikler arasındaki 580 ms ve üzeri dramatik eslerde müzik hafifçe yükselip konuşma başlamadan önce geri çekilir.
 
-### Karakter seslerini karşılaştırma
+Oda, liman, istasyon, yağmur ve dört temel efekt (`bell`, `knock`, `footsteps`, `paper`) mevcut CC0 saha kayıtlarından gelir; toplam 41 hareket efekti (`steps_wood`, `steps_gravel`, `steps_corridor`, `keys_jingle`, `lock_click`, `handle_rattle`, `door_creak_open`, `elevator_ding`, `elevator_ride`, `light_switch`, `drawer_wood`, `desk_rummage`, `chair_sit`, `pages_rapid`, `page_single`, `glass_set`, `outside_walk` vb.) replik öncesinde (`before`), replik sırasında (`during`) ve replik sonrasında (`after`) kullanılabilir. `during` efektlerinde yürüyüş ve ortam hareketleri konuşma boyunca hafif yatak olarak sürer; noktasal hareketler ise cümle içindeki ≥160 ms doğal nefes boşluklarına yerleştirilir. `audio/sfx/` altına bırakılan 24 kHz `.flac` veya `.wav` CC0 efektleri sentetik üretimin yerini otomatik alır; `audio/music/<tema>/` altındaki CC0 müzik kökleri (`pad.wav`, `pulse.wav`, `sting_bridge.wav`, `sting_reveal.wav`, `theme_enter.wav` vb.) varsa tema müziğinde kullanılır.
+
+### Çok kanallı görsel zaman çizelgesi ve karakter seslerini karşılaştırma
+
+`dinle.html` tamamen çevrimdışı çalışan **3 kanallı görsel zaman çizelgesi** içerir:
+- **1. Ses & Perspektif:** Replik bloklarını `narration` (kehribar), `scene` (deniz mavisi) ve `inner` (mor) renkleriyle, negatif `pause_ms` (`-250..0` ms) söz kesme örtüşmelerini ve etkin oynatıcıya bağlı canlı oynatma imlecini gösterir.
+- **2. Foley:** `zamanlama.json` içindeki `before`, `during` (`continuous` sürekli yatak ile `valley` nefes boşluğu hizalı vurguları ayırarak) ve `after` efektlerini konumlandırır.
+- **3. Müzik & Esler:** `music_cue` vurgularını (`sting_bridge`, `sting_reveal`, `theme_enter`, `cut_to_silence`), sahne geçişlerindeki `space` / `music_mode` etiketlerini ve ≥580 ms es/müzik yükselme aralıklarını işaretler.
+
+Çizelgedeki herhangi bir konuşma bloğuna, foley işaretine veya müzik vurgusuna tıklamak o an seçili olan oynatıcıyı (`radyo.mp3` veya `pilot.mp3`) doğrudan ilgili zamana sarıp oynatır. Katlanabilir **Stüdyo Notu / `.yapim.json` Taslağı** aracıyla bir repliği seçip `before`, `during`, `after` efektlerini veya dinleme notunu belirleyerek `stories/*.yapim.json` dosyasına yapıştırılmaya hazır JSON çıktısını kopyalayabilirsin.
 
 `dinle.html` içindeki karakter düğmesi o oyuncunun bir sonraki repliğine, **Dinleme notu** ise kontrol önerilen bir sonraki noktaya gider. Temel kayıt ile radyo kurgusu arasında aynı cümlede geçiş yapabilirsin. `kontrol.json` dosyasındaki notlar miks öncesindeki konuşmayı değerlendirir. `zamanlama.json` içinde uygulanan perde ve frekans düzeltmeleri `correction` alanında yer alır.
 
@@ -26,10 +35,20 @@ Stüdyo müzik için polisiye, dram, macera, gerilim ve tarih seçeneklerini sun
 İsteğe bağlı olarak `stories/roman.txt` yanına `stories/roman.yapim.json` eklenebilir. Örneğin devamı daha sonra yüklenecek bir kitapta otomatik kapanış için şu ayarlar kullanılabilir.
 
 ```json
-{"complete": false, "theme": "polisiye"}
+{
+  "complete": false,
+  "theme": "polisiye",
+  "episodes": {
+    "1": {
+      "events": [
+        {"scene": 1, "line": 2, "before": "knock", "during": "pages_rapid", "after": "lock_click"}
+      ]
+    }
+  }
+}
 ```
 
-Metin bittiğinde üretim durur. `complete` yalnızca son parçanın nasıl kapanacağını belirler. Açıkça seçilen **Final** veya **Devamı var** önceliklidir. Sherlock'un yüklü dosyası bir parçadır. İki dakikalık otomatik planda, anlatan kişi Watson ve seri alanı boşken günlük seri ve otomatik kapanışlı manuel pilot aynı onaylı uyarlamayı kullanır.
+`events` listesinde yeniden seslendirme yapmadan sahne ve replik bazında `before`, `during` ve `after` foley atamalarını güncelleyebilirsin. Metin bittiğinde üretim durur. `complete` yalnızca son parçanın nasıl kapanacağını belirler. Açıkça seçilen **Final** veya **Devamı var** önceliklidir. Sherlock'un yüklü dosyası bir parçadır. İki dakikalık otomatik planda, anlatan kişi Watson ve seri alanı boşken günlük seri ve otomatik kapanışlı manuel pilot aynı onaylı uyarlamayı kullanır.
 
 Kadroda farklı adlar `aliases`, kişilik, ritim ve telaffuz `profile` altında tutulur. Yazar daha önceki bölümün son sözlerini ve varsa süreklilik notunu görür. 15 ve 20 dakikalık uyarlamalarda ilk plan bütün kaynağı görür. Yeterince uzun kaynakta sahneler sıra ile kendilerine ayrılan dilimi alır. Planın ses isteği sayısı tahmindir. Hata ve doğrulama tekrarları bu sayıyı artırabilir.
 
@@ -58,7 +77,7 @@ Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele al�
 
 ## İlk pilot
 
-1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` senaryo yazımı ve kelime kontrolü, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEY_4`) seslendirme ve döküm için kullanılır. İsteğe bağlı `OPENROUTER_API_KEY` tanımlıysa **Bağlantı testi** bu anahtarı da doğrular. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`. Groq yapılandırılmış çıktı destekleyen başka bir modele erişim veriyorsa `PILOT_SCRIPT_MODEL` değişkenine model adını yazabilirsin. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur. Kalan sahneleri Groq yazar.
+1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` ve/veya `OPENROUTER_API_KEY` senaryo yazımı için, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEY_4`) seslendirme ve döküm için kullanılır (`GROQ_API_KEY` ayrıca Whisper kelime kontrolünü hızlandırır). `PILOT_SCRIPT_PROVIDER` değişkeni `auto` (varsayılan: önce Groq, erişim veya kota engeli varsa OpenRouter yedeği), `groq` veya `openrouter` olarak ayarlanabilir. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`; `PILOT_SCRIPT_MODEL` ve OpenRouter için `PILOT_OPENROUTER_MODEL` ile farklı yapılandırılmış çıktı modelleri seçilebilir. Kısa oyunlarda `PILOT_TWO_STAGE=1` tanımlandığında senarist önce sahne, akustik mekân (`space`), ses köprüsü ve müzik yayını planlar, ikinci adımda tam diyalog ve `during` foley koreografisini yazar. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur.
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
 3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
 
@@ -93,7 +112,7 @@ Birinci bölümün kaynak metni burada.
 
 İlk seslendirmeden önce karakterlerin adları, sesleri, temel söyleyişleri, anlatıcının sesi ve ses modeli depodaki `kadrolar/` klasörüne kaydedilir. Sonraki bölümlerde bir karakter farklı sırada konuşsa veya birkaç bölüm sonra dönse de kendi sesiyle devam eder. Replikteki duygu ve vurgu sahneye göre değişebilir.
 
-Yeni bir karaktere ses seçerken senaryodaki `voice_type` kullanılır. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Yeni bir rol açıkça `unknown` ise karaktere uygun sesi kadroya eklemek gerekir. Eski, ses türü alanı olmayan senaryoların varsayılanları korunur. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
+Her bölümde `A`–`F` yuvalarıyla altı konuşan karaktere kadar rol dağıtılabilir. Yeni bir karaktere ses seçerken senaryodaki `voice_type` ve varsa altı ses arketipi (`male_authority_baritone`, `male_crisp_adult`, `male_young_agile`, `male_rough_older`, `female_warm_mature`, `female_crisp_young`) kullanılır; karakterin konuşma dokusu ve nefes/ritim rengi `vocal_persona` alanında seri boyunca korunur. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Yeni bir rol açıkça `unknown` ise karaktere uygun sesi kadroya eklemek gerekir. Eski, ses türü alanı olmayan senaryoların varsayılanları korunur. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
 
 Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.
 
@@ -107,7 +126,7 @@ Yeni bölümlerde karakterin temel söyleyişi sabit kalır. Oyuncu, son sözü 
 
 Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı, konuşanın dinleyiciye mi yoksa sahnedeki kişiye mi seslendiğini hissettirir. Diyaloğa yapay yankı eklenmez. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülür ve yaklaşık −16 LUFS hedeflenir.
 
-Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok altı replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
+Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Hızlı itiraz veya doğal söz kesmelerde negatif `pause_ms` (`-250` ile `0` ms arası) kullanılarak repliklerin uç uca örtüşmesi sağlanabilir. Akıcı karşılıklı konuşmalarda en çok altı replik, toplam 450 karakter ve 400 milisaniyeye kadar pozitif ara ile ortak kaydedilebilir. Arada efekt, söz kesme örtüşmesi, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
 ## Anlatım ve oyunculuk notları
 

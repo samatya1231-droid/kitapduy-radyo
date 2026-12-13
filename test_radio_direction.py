@@ -491,3 +491,264 @@ class DirectionTests(unittest.TestCase):
             self.assertEqual(solo_speak.call_count, 2)
             self.assertIn("«papağan» sözcüğünü yutmadan, aynı duyguyla söyle.", solo_speak.call_args_list[1].args[1])
             self.assertNotIn("birbirine bağlamadan", solo_speak.call_args_list[1].args[1])
+
+    def test_acting_guide_contains_ntv_radyo_dramaturgy_rules_compactly(self):
+        guide = gemini.acting_guide(3, "İki sahne kur.", 36, gemini.FINAL_ENDING)
+        for phrase in (
+            "during/after",
+            "yanlarına gidip dedim ki",
+            "sting_bridge",
+            'perspective: "scene"',
+            "-160..-80",
+            "Hıh...",
+            "P... p-p-papağan",
+            "sting_reveal",
+            "theme_enter",
+            "cut_to_silence",
+            "music_mode",
+            "none/drone/pulse/theme/tension",
+        ):
+            self.assertIn(phrase, guide)
+        self.assertLess(len(guide), 9500)
+
+    def test_adapt_optional_two_stage_mode_and_env_toggle(self):
+        import json
+        import os
+        import pilot_writer
+
+        plan_response = {
+            "theme": "polisiye",
+            "music_arc": "Girişte nabız, keşifte sting_reveal, finalde cut_to_silence.",
+            "scenes": [
+                {
+                    "id": "scene-01",
+                    "location": "Arşiv koridoru",
+                    "space": "stone_corridor",
+                    "music_mode": "pulse",
+                    "sound_bridge": "steps_corridor -> sting_bridge",
+                    "emotional_turn": "Şüphe yerini keskin keşfe bırakır.",
+                }
+            ],
+        }
+        good_script = {
+            "title": "Kayıp Dosya",
+            "theme": "polisiye",
+            "continuity": "Dosya koridorda bulundu.",
+            "cast": {
+                "A": {"name": "Nevzat", "delivery": "Tok ve ölçülü konuş."},
+                "B": {"name": "Ali", "delivery": "Çevik ve canlı konuş."},
+            },
+            "scenes": [
+                {
+                    "id": "scene-01",
+                    "ambience": "station",
+                    "space": "stone_corridor",
+                    "music_mode": "pulse",
+                    "lines": [
+                        {
+                            "character": "Nevzat",
+                            "perspective": "narration",
+                            "text": "Koridorun sonunda sarı bir zarf parlıyordu.",
+                            "direction": "Gördüğü ayrıntıyı sakin ama dikkatli aktar.",
+                            "before": "none",
+                            "during": "steps_corridor",
+                            "after": "none",
+                            "music_cue": "sting_bridge",
+                            "pause_ms": 340,
+                        },
+                        {
+                            "character": "Ali",
+                            "perspective": "scene",
+                            "text": "Başkomserim, şu imzaya bakın!",
+                            "direction": "Keşfin heyecanıyla hemen seslen.",
+                            "before": "none",
+                            "during": "pages_rapid",
+                            "after": "none",
+                            "music_cue": "sting_reveal",
+                            "pause_ms": -120,
+                        },
+                    ],
+                }
+            ],
+        }
+
+        # Strict schema compatibility for Stage 1 plan schema.
+        strict_plan = pilot_writer._strict_schema(gemini._SHORT_PLAN_SCHEMA)
+        scene_props = strict_plan["properties"]["scenes"]["items"]["properties"]
+        self.assertTrue({"location", "space", "music_mode", "sound_bridge", "emotional_turn"} <= set(scene_props))
+
+        # 1) Explicit two_stage=True runs Stage 1 plan -> Stage 2 script passing plan + story.
+        with patch.object(gemini, "request_json", side_effect=[plan_response, json.loads(json.dumps(good_script))]) as writer:
+            result = gemini.adapt("Kaynak öykü metni.", 2, two_stage=True)
+        self.assertEqual(writer.call_count, 2)
+        self.assertEqual(writer.call_args_list[0].args[3], gemini._SHORT_PLAN_SCHEMA)
+        self.assertEqual(writer.call_args_list[1].args[3], gemini._SCRIPT_SCHEMA)
+        stage2_payload = json.loads(writer.call_args_list[1].args[2])
+        self.assertEqual(stage2_payload["sahne_plani"], plan_response)
+        self.assertEqual(stage2_payload["kaynak"], "Kaynak öykü metni.")
+        self.assertIn("during/before/after", writer.call_args_list[1].args[1])
+        self.assertEqual(result["scenes"][0]["music_mode"], "pulse")
+        self.assertEqual(result["scenes"][0]["lines"][1]["music_cue"], "sting_reveal")
+
+        # 2) Stage 2 retry reuses Stage 1 plan without re-calling Stage 1.
+        bad_draft = json.loads(json.dumps(good_script))
+        bad_draft["scenes"][0]["lines"][0]["direction"] = "Tok ve ölçülü konuş."
+        with patch.object(
+            gemini, "request_json", side_effect=[plan_response, bad_draft, json.loads(json.dumps(good_script))]
+        ) as writer:
+            gemini.adapt("Kaynak öykü metni.", 2, two_stage=True)
+        self.assertEqual(writer.call_count, 3)
+        self.assertEqual(writer.call_args_list[0].args[3], gemini._SHORT_PLAN_SCHEMA)
+        self.assertEqual(writer.call_args_list[1].args[3], gemini._SCRIPT_SCHEMA)
+        self.assertEqual(writer.call_args_list[2].args[3], gemini._SCRIPT_SCHEMA)
+
+        # 3) PILOT_TWO_STAGE=1 enables two-stage by default; explicit two_stage=False stays single-stage.
+        with patch.dict(os.environ, {"PILOT_TWO_STAGE": "1"}):
+            with patch.object(gemini, "request_json", side_effect=[plan_response, json.loads(json.dumps(good_script))]) as w_env:
+                gemini.adapt("Öykü", 2)
+            self.assertEqual(w_env.call_count, 2)
+            with patch.object(gemini, "request_json", return_value=json.loads(json.dumps(good_script))) as w_off:
+                gemini.adapt("Öykü", 2, two_stage=False)
+            self.assertEqual(w_off.call_count, 1)
+
+    def test_radio_studio_music_mode_and_music_cue_audio_and_zamanlama(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import numpy as np
+        import pilot_mix
+        import radio_score as rs
+        from radio_studio import render_studio, score, write
+        from test_radio_mix import tone
+
+        sr = rs.SR
+        total_s = 14.5
+        total_frames = round(total_s * sr)
+        voice = np.zeros(total_frames, dtype=np.float32)
+
+        def fill_voice(t0_s, t1_s, freq=145.0):
+            i0, i1 = round(t0_s * sr), round(t1_s * sr)
+            t = np.arange(i1 - i0, dtype=np.float32) / sr
+            voice[i0:i1] = 0.14 * np.sin(2.0 * np.pi * freq * t)
+
+        # Scene 1 (music_mode="pulse"): Line 1 sting_bridge, Line 2 cut_to_silence, Line 3 silent, Line 4 theme_enter.
+        # Scene 2 (music_mode="none"): Line 5 plain silent tension, Line 6 sting_reveal out of silence.
+        spans = [
+            (0.4, 2.2),
+            (2.8, 4.6),
+            (5.1, 6.9),
+            (7.5, 9.5),
+            (10.3, 11.7),
+            (12.2, 13.8),
+        ]
+        for idx, (a, b) in enumerate(spans):
+            fill_voice(a, b, 135.0 + idx * 7.0)
+
+        stereo = np.stack([voice, voice], axis=1)
+        rows = [
+            {"line": 1, "scene": 1, "mode": "scene", "music_mode": "pulse", "music_cue": "sting_bridge",
+             "start_frame": round(0.4 * sr), "end_frame": round(2.2 * sr), "start_ms": 400, "end_ms": 2200, "after": "none"},
+            {"line": 2, "scene": 1, "mode": "scene", "music_mode": "pulse", "music_cue": "cut_to_silence",
+             "start_frame": round(2.8 * sr), "end_frame": round(4.6 * sr), "start_ms": 2800, "end_ms": 4600, "after": "none"},
+            {"line": 3, "scene": 1, "mode": "scene", "music_mode": "pulse", "music_cue": "none",
+             "start_frame": round(5.1 * sr), "end_frame": round(6.9 * sr), "start_ms": 5100, "end_ms": 6900, "after": "none"},
+            {"line": 4, "scene": 1, "mode": "scene", "music_mode": "pulse", "music_cue": "theme_enter",
+             "start_frame": round(7.5 * sr), "end_frame": round(9.5 * sr), "start_ms": 7500, "end_ms": 9500, "after": "none"},
+            {"line": 5, "scene": 2, "mode": "scene", "music_mode": "none", "music_cue": "none",
+             "start_frame": round(10.3 * sr), "end_frame": round(11.7 * sr), "start_ms": 10300, "end_ms": 11700, "after": "none"},
+            {"line": 6, "scene": 2, "mode": "scene", "music_mode": "none", "music_cue": "sting_reveal",
+             "start_frame": round(12.2 * sr), "end_frame": round(13.8 * sr), "start_ms": 12200, "end_ms": 13800, "after": "none"},
+        ]
+        mix, lead_ms, events = score(stereo, rows, "polisiye", "DramaturgyTest", 0, voice_mono=voice)
+        lead_s = lead_ms / 1000.0
+        padded_dry = np.pad(stereo, ((round(lead_s * sr), len(mix) - round(lead_s * sr) - len(stereo)), (0, 0)))
+        music_only = mix - padded_dry
+
+        def rms_between(t0_s, t1_s):
+            seg = music_only[round(t0_s * sr) : round(t1_s * sr)]
+            return float(np.sqrt(np.mean(seg * seg)))
+
+        # Before cut_to_silence (Line 1): music is clearly active.
+        self.assertGreater(rms_between(lead_s + 0.5, lead_s + 2.2), 0.002)
+        # After 120 ms fade-out on Line 2 through all of Line 3: strictly muted (0.0).
+        self.assertEqual(rms_between(lead_s + 2.95, lead_s + 7.10), 0.0)
+        # Line 4 theme_enter releases silence and brings warm theme back.
+        self.assertGreater(rms_between(lead_s + 7.6, lead_s + 9.4), 0.002)
+        # Scene 2 has music_mode="none": Line 5 bed is strictly silent, while Line 6 sting_reveal strikes cleanly.
+        self.assertEqual(rms_between(lead_s + 10.35, lead_s + 11.70), 0.0)
+        self.assertGreater(rms_between(lead_s + 12.20, lead_s + 13.80), 0.002)
+
+        # Verify all 4 music cues are logged with when=="music", cue, start_ms, end_ms, line.
+        music_ev = [e for e in events if e.get("when") == "music"]
+        self.assertEqual(
+            [(e["line"], e["cue"]) for e in music_ev],
+            [(1, "sting_bridge"), (2, "cut_to_silence"), (4, "theme_enter"), (6, "sting_reveal")],
+        )
+        cut_ev = music_ev[1]
+        self.assertEqual(cut_ev["end_ms"] - cut_ev["start_ms"], 120)
+        for ev in music_ev:
+            self.assertGreater(ev["end_ms"], ev["start_ms"])
+
+        # Verify music_mode="drone" is quieter & darker than music_mode="pulse", and sting_reveal is brighter than sting_bridge.
+        from radio_studio import _render_mode_bed, _render_music_cue
+
+        drone_clip = _render_mode_bed("polisiye", "ModeTest", "drone", 4.0)
+        pulse_clip = _render_mode_bed("polisiye", "ModeTest", "pulse", 4.0)
+        self.assertLess(float(np.sqrt(np.mean(drone_clip ** 2))), float(np.sqrt(np.mean(pulse_clip ** 2))) * 0.65)
+        bridge_clip = _render_music_cue("polisiye", "ModeTest", "sting_bridge", 3.0).mean(axis=1)
+        reveal_clip = _render_music_cue("polisiye", "ModeTest", "sting_reveal", 3.0).mean(axis=1)
+
+        def centroid_hz(sig):
+            spec = np.abs(np.fft.rfft(sig * np.hanning(len(sig)))) ** 2
+            freqs = np.fft.rfftfreq(len(sig), 1.0 / sr)
+            return float(np.sum(freqs * spec) / max(1e-12, np.sum(spec)))
+
+        self.assertGreater(centroid_hz(reveal_clip), centroid_hz(bridge_clip) * 1.15)
+
+        # End-to-end render_studio check: zamanlama.json logs scene space, music_mode, music_cue, and when=="music" events.
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            tone(d / "01-01.pcm", 0.14, seconds=2.0)
+            tone(d / "01-02.pcm", 0.14, seconds=2.0)
+            tone(d / "02-01.pcm", 0.14, seconds=2.0)
+            scenes = [
+                {
+                    "id": "scene-01",
+                    "ambience": "station",
+                    "space": "stone_corridor",
+                    "music_mode": "pulse",
+                    "lines": [
+                        {"character": "Nevzat", "speaker": "A", "perspective": "scene", "before": "none",
+                         "pause_ms": 250, "text": "Dosyada başka bir isim var.", "after": "none",
+                         "music_cue": "sting_reveal"},
+                        {"character": "Ali", "speaker": "B", "perspective": "scene", "before": "none",
+                         "pause_ms": 350, "text": "Bunu hemen susturmamız gerek.", "after": "none",
+                         "music_cue": "cut_to_silence"},
+                    ],
+                },
+                {
+                    "id": "scene-02",
+                    "ambience": "room",
+                    "space": "wood_room",
+                    "music_mode": "none",
+                    "lines": [
+                        {"character": "Nevzat", "speaker": "A", "perspective": "narration", "before": "none",
+                         "pause_ms": 400, "text": "Oda bir anda sessizliğe gömüldü.", "after": "none",
+                         "music_cue": "none"},
+                    ],
+                },
+            ]
+            write(d / "senaryo.json", {"title": "Sessiz Gerilim", "scenes": scenes, "theme": "polisiye"})
+            pilot_mix.render(scenes, d, d)
+            report = render_studio(d)
+            self.assertTrue(-19 < report["master"]["LUFS"] < -13)
+            self.assertLess(report["master"]["dBTP"], 0)
+            zam = json.loads((d / "zamanlama.json").read_text(encoding="utf8"))
+            self.assertEqual(zam["lines"][0]["space"], "stone_corridor")
+            self.assertEqual(zam["lines"][0]["music_mode"], "pulse")
+            self.assertEqual(zam["lines"][0]["music_cue"], "sting_reveal")
+            self.assertEqual(zam["lines"][1]["music_cue"], "cut_to_silence")
+            self.assertEqual(zam["lines"][2]["space"], "wood_room")
+            self.assertEqual(zam["lines"][2]["music_mode"], "none")
+            logged = [(e["line"], e["cue"]) for e in zam["events"] if e.get("when") == "music"]
+            self.assertEqual(logged, [(1, "sting_reveal"), (2, "cut_to_silence")])

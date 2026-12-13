@@ -23,6 +23,22 @@ _HEADING = re.compile(
 )
 _STOP = re.compile(r"""[.!?…]["'”’»)]*$""")
 _ABBREVIATION = re.compile(r"(?i)(?:[a-zçğıöşü]|dr|prof|av|sn|vb|vs|örn|sy|no|\d+)\.$")
+_SCENE_DIVIDER = re.compile(r"^(?:\*(?:\s*\*){2,}|-(?:\s*-){2,}|=(?:\s*=){2,}|~(?:\s*~){2,}|•(?:\s*•){2,})$")
+_SCENE_OPENING = re.compile(
+    r"^(?:"
+    r"ertesi\s+(?:sabah|gün|gece|akşam)\b|"
+    r"o\s+(?:akşam|gece|sabah|gün)\b|"
+    r"sonraki\s+(?:gün|sabah|akşam|gece)\b|"
+    r"(?:(?:bir|iki|üç|dört|beş|birkaç|biraz|az|bir\s+süre|dakikalar|saatler|günler|haftalar|aylar|yıllar)\s+)?"
+    r"(?:(?:dakika|saat|gün|hafta|ay|yıl)\s+)?sonra\b|"
+    r"kapının\s+önünde\b|kapıda\b|kapıyı\s+(?:aç|çal|it)|"
+    r"merdiven(?:leri|den|lerde|e)\b|"
+    r"içeri\s+gir|dışarı\s+çık|"
+    r"oda(?:ya|da|dan)\b|salon(?:a|da)\b|koridor(?:a|da)\b|ofis(?:e|te)\b|büro(?:ya|da)\b|"
+    r"sokak(?:ta|tan)\b|sokağa\b|cadde(?:de|ye)\b|bahçe(?:de|ye)\b|iskele(?:de|ye)\b|liman(?:da|a)\b|istasyon(?:da|a)\b|"
+    r"(?:sabah|akşam|gece)\s+(?:olduğunda|erken|üstü|yarısı|saat|geç)\b"
+    r")"
+)
 
 
 def source_limit(minutes):
@@ -112,8 +128,45 @@ def save_draft(path, plan, scenes):
     tmp.replace(path)
 
 
+def _boundary_bonus(text, match):
+    """Score natural scene/time/location transitions above ordinary paragraph or sentence cuts."""
+    pos = match.end()
+    raw = match.group()
+    token = raw.rstrip()
+    gap = raw[len(token):]
+    is_newline = "\n" in gap
+    is_blank = gap.count("\n") >= 2
+
+    line_start = text.rfind("\n", 0, match.start()) + 1
+    prev_line = text[line_start : match.start() + len(token)].strip()
+    next_end = text.find("\n", pos)
+    next_line = (text[pos:] if next_end == -1 else text[pos:next_end]).strip()
+
+    # Never split right BEFORE an ornamental divider (***, ---, ===); prefer right AFTER it.
+    if is_newline and _SCENE_DIVIDER.fullmatch(next_line):
+        return -50.0
+
+    next_head = name_key(text[pos : pos + 80])
+    has_opening = is_newline and bool(_SCENE_OPENING.match(next_head))
+    is_heading = is_newline and bool(_HEADING.fullmatch(next_line))
+
+    if is_newline and _SCENE_DIVIDER.fullmatch(prev_line):
+        return 115.0 if has_opening else 100.0
+    if is_heading:
+        return 100.0
+    if is_blank and has_opening:
+        return 85.0
+    if is_blank:
+        return 65.0
+    if has_opening:
+        return 55.0
+    if is_newline:
+        return 30.0 if _STOP.search(token) and not _ABBREVIATION.fullmatch(token) else 20.0
+    return 0.0
+
+
 def scene_sources(source, count):
-    """Order contiguous source passages before outlining, so a beat has a fixed source."""
+    """Order contiguous source passages before outlining, preferring natural Turkish scene breaks."""
     data = {"uyarlanacak_metin": source}
     if source.startswith("{"):
         try:
@@ -124,17 +177,41 @@ def scene_sources(source, count):
             pass
     text = data["uyarlanacak_metin"]
     # A short fragment may have fewer safe boundaries than scenes.
-    ends = [m.end() for m in re.finditer(r"\S+\s+", text)
-            if ("\n" in m.group() or (_STOP.search(m.group().rstrip())
-                                    and not _ABBREVIATION.fullmatch(m.group().rstrip())))]
-    if len(ends) < count - 1 and len(text) > 2400:
-        ends = [m.end() for m in re.finditer(r"\s+", text)]
+    matches = [m for m in re.finditer(r"\S+\s+", text)
+               if ("\n" in m.group() or (_STOP.search(m.group().rstrip())
+                                       and not _ABBREVIATION.fullmatch(m.group().rstrip())))]
+    if len(matches) < count - 1 and len(text) > 2400:
+        matches = list(re.finditer(r"\s+", text))
+        bonuses = [0.0] * len(matches)
+    else:
+        bonuses = [_boundary_bonus(text, m) for m in matches]
+    ends = [m.end() for m in matches]
     if len(ends) < count - 1:
         return [data.copy() for _ in range(count)]
+    seg = len(text) / count
+    radius = 0.25 * seg
     bounds, start = [0], 0
     for i in range(1, count):
-        j = min(range(start, len(ends) - (count - 1 - i)),
-                key=lambda x: abs(ends[x] - len(text) * i / count))
+        target = len(text) * i / count
+        max_idx = len(ends) - (count - 1 - i)
+        prev_bound = bounds[-1]
+        remaining_scenes = count - i
+        window = [
+            x for x in range(start, max_idx)
+            if abs(ends[x] - target) <= radius
+            and 0.55 * seg <= (ends[x] - prev_bound) <= 1.45 * seg
+            and (len(text) - ends[x]) >= 0.55 * seg * remaining_scenes
+        ]
+        if window:
+            j = max(
+                window,
+                key=lambda x: (
+                    bonuses[x] - 12.0 * abs(ends[x] - target) / max(1.0, radius),
+                    -abs(ends[x] - target),
+                ),
+            )
+        else:
+            j = min(range(start, max_idx), key=lambda x: abs(ends[x] - target))
         bounds.append(ends[j])
         start = j + 1
     bounds.append(len(text))

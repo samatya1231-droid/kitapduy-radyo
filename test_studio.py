@@ -1028,3 +1028,346 @@ class StudioTests(unittest.TestCase):
                 expected_valley_start - 15 <= during_ev[1]["start_ms"] <= expected_valley_end,
                 (during_ev[1], expected_valley_start, expected_valley_end),
             )
+
+    def test_player_multitrack_timeline_foley_music_overlap_and_yapim_helper(self):
+        import re
+        from radio_player import player
+        from radio_profiles import apply_production_cues, validate_production_settings
+        from radio_studio import write
+
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "pilot.mp3").write_bytes(b"ID3-pilot-test")
+            (d / "radyo.mp3").write_bytes(b"ID3-radyo-test")
+
+            script = {
+                "title": "Gece İskelesi",
+                "adaptation": "adapt-p2-lock",
+                "theme": "polisiye",
+                "complete": False,
+                "episode": {"number": 2},
+                "scenes": [
+                    {
+                        "id": "oda",
+                        "ambience": "room",
+                        "space": "wood_room",
+                        "music_mode": "drone",
+                        "lines": [
+                            {
+                                "character": "Watson",
+                                "speaker": "N",
+                                "perspective": "narration",
+                                "before": "paper",
+                                "during": "steps_wood",
+                                "after": "none",
+                                "text": "O akşam defterimi açıp eski notlara baktım.",
+                            },
+                            {
+                                "character": "Holmes",
+                                "speaker": "A",
+                                "perspective": "scene",
+                                "before": "none",
+                                "during": "pages_rapid",
+                                "after": "lock_click",
+                                "music_cue": "sting_reveal",
+                                "text": "Şu zarfın üzerindeki Prag damgasını görüyor musunuz?",
+                            },
+                            {
+                                "character": "Watson",
+                                "speaker": "B",
+                                "perspective": "scene",
+                                "before": "knock",
+                                "during": "none",
+                                "after": "none",
+                                "text": "Bir dakika Holmes, mühür kırılmış!",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "koridor",
+                        "ambience": "station",
+                        "space": "stone_corridor",
+                        "music_mode": "tension",
+                        "lines": [
+                            {
+                                "character": "Watson",
+                                "speaker": "B",
+                                "perspective": "inner",
+                                "before": "none",
+                                "during": "none",
+                                "after": "none",
+                                "music_cue": "cut_to_silence",
+                                "text": "İçimden bir ses kapının ardında birinin beklediğini söylüyordu.",
+                            }
+                        ],
+                    },
+                ],
+            }
+            offset = 1350
+            rows = [
+                {
+                    "line": 1,
+                    "scene": 1,
+                    "name": "Watson",
+                    "mode": "narration",
+                    "space": "wood_room",
+                    "boundary": "tek",
+                    "start_ms": 200,
+                    "end_ms": 2200,
+                    "before": "paper",
+                    "during": "steps_wood",
+                    "after": "none",
+                },
+                {
+                    "line": 2,
+                    "scene": 1,
+                    "name": "Holmes",
+                    "mode": "scene",
+                    "space": "wood_room",
+                    "boundary": "tek",
+                    "start_ms": 3050,  # 850 ms >= 580 ms pause-swell gap after Line 1!
+                    "end_ms": 5400,
+                    "before": "none",
+                    "during": "pages_rapid",
+                    "after": "lock_click",
+                },
+                {
+                    "line": 3,
+                    "scene": 1,
+                    "name": "Watson",
+                    "mode": "scene",
+                    "space": "wood_room",
+                    "boundary": "ayrı",
+                    "start_ms": 5240,  # -160 ms interruption overlap (< prev_end_ms 5400)!
+                    "end_ms": 6700,
+                    "before": "knock",
+                    "during": "none",
+                    "after": "none",
+                },
+                {
+                    "line": 4,
+                    "scene": 2,
+                    "name": "Watson",
+                    "mode": "inner",
+                    "space": "stone_corridor",
+                    "boundary": "tahmini",
+                    "start_ms": 7100,  # 400 ms (< 580 ms, not a pause swell)
+                    "end_ms": 9400,
+                    "before": "none",
+                    "during": "none",
+                    "after": "none",
+                },
+            ]
+            events = [
+                {"line": 1, "when": "before", "cue": "paper", "start_ms": 1150, "end_ms": 1550},
+                {
+                    "line": 1,
+                    "when": "during",
+                    "cue": "steps_wood",
+                    "aligned": "continuous",
+                    "start_ms": 1630,
+                    "end_ms": 3550,
+                },
+                {
+                    "line": 2,
+                    "when": "during",
+                    "cue": "pages_rapid",
+                    "aligned": "valley",
+                    "start_ms": 5200,
+                    "end_ms": 5580,
+                },
+                {"line": 2, "after": "lock_click", "variant": 1, "start_ms": 6830},
+                {"line": 2, "when": "music", "cue": "sting_reveal", "start_ms": 4400, "end_ms": 5900},
+                {"line": 3, "when": "music", "cue": "sting_bridge", "start_ms": 8050, "end_ms": 9200},
+                {"line": 4, "when": "music", "cue": "theme_enter", "start_ms": 8300, "end_ms": 9800},
+                {"line": 4, "when": "music", "cue": "cut_to_silence", "start_ms": 10750, "end_ms": 10870},
+            ]
+            write(d / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
+            report = {"duration_s": 12.5, "music": "polisiye", "listen": [{"line": 3, "notes": ["Perde kontrolü"]}]}
+
+            player(d, script, rows, report, offset)
+            html_doc = (d / "dinle.html").read_text(encoding="utf-8")
+
+            # Offline self-contained guarantee (zero external URLs / CDNs) + base64 embedded tracks <= 240s.
+            self.assertNotIn("http://", html_doc)
+            self.assertNotIn("https://", html_doc)
+            self.assertIn("data:audio/mpeg;base64,", html_doc)
+            self.assertIn('id="mix"', html_doc)
+            self.assertIn('id="base"', html_doc)
+            self.assertIn('id="playhead"', html_doc)
+
+            # 3 distinct visual tracks: voice/perspective, foley, music/pauses.
+            for track_name in ("voice", "foley", "music"):
+                self.assertIn(f'data-track="{track_name}"', html_doc)
+
+            # Track 1: narration, scene, inner perspectives + overlap strictly on Line 3.
+            for persp in ("narration", "scene", "inner"):
+                self.assertIn(f'data-perspective="{persp}"', html_doc)
+            self.assertRegex(html_doc, r'data-line="3"[^>]*data-overlap="1"')
+            for non_ov in (1, 2, 4):
+                self.assertRegex(html_doc, rf'data-line="{non_ov}"[^>]*data-overlap="0"')
+
+            # Track 2: before (explicit `paper` + row-derived `knock`), during (`continuous` vs `valley`), after (`lock_click`).
+            self.assertRegex(html_doc, r'data-when="before" data-cue="paper"')
+            self.assertRegex(html_doc, r'data-when="before" data-cue="knock"')
+            self.assertRegex(html_doc, r'data-when="during" data-cue="steps_wood" data-aligned="continuous"')
+            self.assertRegex(html_doc, r'data-when="during" data-cue="pages_rapid" data-aligned="valley"')
+            self.assertRegex(html_doc, r'data-when="after" data-cue="lock_click"')
+
+            # Track 3: music cues, scene space/music_mode pills, and >=580 ms pause-swell gap (850 ms only).
+            for m_cue in ("sting_reveal", "sting_bridge", "theme_enter", "cut_to_silence"):
+                self.assertIn(f'data-when="music" data-cue="{m_cue}"', html_doc)
+            self.assertIn('data-space="wood_room" data-music-mode="drone"', html_doc)
+            self.assertIn('data-space="stone_corridor" data-music-mode="tension"', html_doc)
+            self.assertIn('data-gap-ms="850"', html_doc)
+            self.assertNotIn('data-gap-ms="400"', html_doc)
+
+            # `.yapim.json` collapsible draft helper metadata maps Scene 2 Line 1 (global #4) to scene=2, line=1.
+            self.assertIn('id="yapim-helper"', html_doc)
+            for ctrl in ("draft-line", "draft-before", "draft-during", "draft-after", "draft-note", "draft-json"):
+                self.assertIn(f'id="{ctrl}"', html_doc)
+            match = re.search(r"draftMeta=(\{.*?\});", html_doc)
+            self.assertIsNotNone(match)
+            meta_obj = json.loads(match.group(1))
+            self.assertEqual(meta_obj["episode"], "2")
+            self.assertEqual(meta_obj["adaptation"], "adapt-p2-lock")
+            self.assertEqual((meta_obj["lines"][3]["scene"], meta_obj["lines"][3]["line"]), (2, 1))
+
+            # Simulated export from `draftMeta` validates cleanly via `validate_production_settings` & `apply_production_cues`.
+            target = meta_obj["lines"][3]
+            exported_yapim = {
+                "complete": meta_obj["complete"],
+                "theme": meta_obj["theme"],
+                "adaptation": meta_obj["adaptation"],
+                "episodes": {
+                    meta_obj["episode"]: {
+                        "events": [
+                            {
+                                "scene": target["scene"],
+                                "line": target["line"],
+                                "during": "steps_corridor",
+                                "after": "door_close",
+                                "text": target["text"],
+                            }
+                        ],
+                        "notes": [{"scene": target["scene"], "line": target["line"], "character": target["speaker"], "note": "Vurgu"}],
+                    }
+                },
+            }
+            validate_production_settings(exported_yapim)
+            script_copy = json.loads(json.dumps(script))
+            apply_production_cues(script_copy, exported_yapim)
+            self.assertEqual(script_copy["scenes"][1]["lines"][0]["during"], "steps_corridor")
+            self.assertEqual(script_copy["scenes"][1]["lines"][0]["after"], "door_close")
+
+            # Over 240s keeps external relative MP3 links instead of base64 embedding.
+            report["duration_s"] = 245.0
+            player(d, script, rows, report, offset)
+            long_html = (d / "dinle.html").read_text(encoding="utf-8")
+            self.assertNotIn("data:audio/mpeg;base64,", long_html)
+            self.assertIn('["pilot.mp3", "radyo.mp3"]', json.dumps(json.loads(re.search(r"files=(\[.*?\])", long_html).group(1))))
+
+    def test_player_strict_xss_and_script_breakout_escaping(self):
+        import re
+        from radio_player import player
+
+        hostile_speaker = '</script><script>alert("spk")</script><img src=x onerror=alert(1)>'
+        hostile_text = 'Merhaba "</button><svg onload=alert(2)> & \u2028\u2029 <!--'
+        hostile_note = "</script><b onmouseover=alert(3)>tını</b>"
+        hostile_cue = '"><script>alert(4)</script>'
+        hostile_space = "' onclick='alert(5)"
+        hostile_title = '<script>alert("title")</script> & "Oyun"'
+
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "pilot.mp3").write_bytes(b"mp3")
+            (d / "radyo.mp3").write_bytes(b"mp3")
+            script = {
+                "title": hostile_title,
+                "adaptation": "</script><script>alert(9)</script>",
+                "theme": "dram",
+                "scenes": [
+                    {
+                        "id": "s1",
+                        "ambience": "room",
+                        "space": hostile_space,
+                        "music_mode": hostile_cue,
+                        "lines": [
+                            {
+                                "character": hostile_speaker,
+                                "speaker": "A",
+                                "perspective": "scene",
+                                "before": hostile_cue,
+                                "during": hostile_cue,
+                                "after": hostile_cue,
+                                "text": hostile_text,
+                            }
+                        ],
+                    }
+                ],
+            }
+            rows = [
+                {
+                    "line": 1,
+                    "scene": 1,
+                    "name": hostile_speaker,
+                    "mode": "scene",
+                    "space": hostile_space,
+                    "boundary": "tek",
+                    "start_ms": 100,
+                    "end_ms": 1800,
+                    "before": hostile_cue,
+                    "during": hostile_cue,
+                    "after": hostile_cue,
+                }
+            ]
+            events = [
+                {"line": 1, "when": "during", "cue": hostile_cue, "aligned": hostile_space, "start_ms": 300, "end_ms": 900},
+                {"line": 1, "when": "music", "cue": hostile_cue, "start_ms": 400, "end_ms": 1100},
+            ]
+            report = {"duration_s": 4.0, "listen": [{"line": 1, "notes": [hostile_note]}]}
+
+            player(d, script, rows, report, offset=0, events=events)
+            raw = (d / "dinle.html").read_text(encoding="utf-8")
+
+            # Must contain exactly ONE <script> opening and ONE </script> closing tag (zero breakout!).
+            self.assertEqual(len(re.findall(r"<script\b", raw, flags=re.I)), 1)
+            self.assertEqual(len(re.findall(r"</script", raw, flags=re.I)), 1)
+
+            # Zero unescaped hostile tags or HTML comments anywhere in raw HTML.
+            for forbidden in (
+                "<script>alert",
+                "<img ",
+                "<svg ",
+                "<b onmouseover=",
+                "<!--",
+            ):
+                self.assertNotIn(forbidden, raw)
+
+            # Parse full DOM with HTMLParser: zero injected tags and zero inline `on*` attributes on any element!
+            from html.parser import HTMLParser
+
+            parsed_tags = []
+            event_attrs = []
+
+            class AuditParser(HTMLParser):
+                def handle_starttag(self, tag, attrs):
+                    parsed_tags.append(tag.lower())
+                    for k, _ in attrs:
+                        if k and k.lower().startswith("on"):
+                            event_attrs.append((tag, k))
+
+            AuditParser().feed(raw)
+            self.assertEqual(parsed_tags.count("script"), 1)
+            self.assertNotIn("img", parsed_tags)
+            self.assertNotIn("svg", parsed_tags)
+            self.assertEqual(event_attrs, [])
+
+            # Embedded JSON inside <script> round-trips every hostile string losslessly.
+            meta_match = re.search(r"draftMeta=(\{.*?\});", raw)
+            self.assertIsNotNone(meta_match)
+            parsed_meta = json.loads(meta_match.group(1))
+            self.assertEqual(parsed_meta["adaptation"], "</script><script>alert(9)</script>")
+            self.assertEqual(parsed_meta["lines"][0]["speaker"], hostile_speaker)
+            self.assertEqual(parsed_meta["lines"][0]["text"], hostile_text)
+

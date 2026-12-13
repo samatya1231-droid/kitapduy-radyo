@@ -278,3 +278,59 @@ class EpisodeTests(unittest.TestCase):
                 self.assertNotIn("anyOf", strict[field])
             self.assertNotIn("space", script["scenes"][0])
             self.assertNotIn("music_mode", script["scenes"][0])
+
+    def test_scene_sources_prefers_turkish_transitions_and_dividers_within_window(self):
+        filler = "Oda sessizdi, masadaki saat ağır ağır ilerliyordu. "
+
+        # 1) Ornamental dividers (***, ---, ===) inside ±25% beat an exact-midpoint plain paragraph.
+        for divider in ("***", "---", "==="):
+            with self.subTest(divider=divider):
+                p1 = filler * 5  # Plain break right near midpoint (~45%), divider at ~58% (within ±25% of 50%).
+                p2 = filler * 2
+                p3 = "Masada mühürlü zarf bekliyordu. " + filler * 4
+                text = f"{p1}\n\n{p2}\n\n{divider}\n\n{p3}"
+                slices = episode.scene_sources(text, 2)
+                self.assertEqual("".join(s["uyarlanacak_metin"] for s in slices), text)
+                self.assertTrue(slices[1]["uyarlanacak_metin"].startswith("Masada mühürlü zarf"))
+                self.assertTrue(0.35 * len(text) <= len(slices[0]["uyarlanacak_metin"]) <= 0.65 * len(text))
+
+        # 2) Turkish time/location paragraph openings (including dotted İ in "İçeri girdiğinde") beat plain breaks.
+        s1_a = "Komiser dosyayı kapatıp pencereden yağmura baktı. " * 4
+        s1_b = "Koridorda tek tük ayak sesleri uzaklaştı. " * 2
+        s2_a = "Ertesi sabah limanda sis henüz dağılmamıştı. " + ("Martılar iskelede dönüyordu. " * 4)
+        s2_b = "Rıhtımdaki fener solukça yanmaya devam etti. " * 2
+        s3_a = "İçeri girdiğinde masanın üstünde yalnız bir anahtar vardı. " + ("Saat tam dokuzu vurdu. " * 6)
+        story = f"{s1_a}\n\n{s1_b}\n\n{s2_a}\n\n{s2_b}\n\n{s3_a}"
+        slices = episode.scene_sources(story, 3)
+        self.assertEqual("".join(s["uyarlanacak_metin"] for s in slices), story)
+        self.assertTrue(slices[1]["uyarlanacak_metin"].startswith("Ertesi sabah"))
+        self.assertTrue(slices[2]["uyarlanacak_metin"].startswith("İçeri girdiğinde"))
+
+        # 3) All key Turkish transition openers trigger preference over plain breaks within ±25%.
+        for opener in (
+            "O akşam",
+            "Bir saat sonra",
+            "Kapının önünde",
+            "Merdivenleri",
+            "Odaya",
+            "Sokakta",
+            "Sonra",
+            "Ertesi gün",
+        ):
+            with self.subTest(opener=opener):
+                a = filler * 5
+                b = filler * 2  # Plain break right near 50%
+                c = f"{opener} beklenen işaret nihayet duyuldu. " + filler * 5
+                txt = f"{a}\n\n{b}\n\n{c}"
+                parts = episode.scene_sources(txt, 2)
+                self.assertEqual("".join(p["uyarlanacak_metin"] for p in parts), txt)
+                self.assertTrue(parts[1]["uyarlanacak_metin"].startswith(opener))
+
+        # 4) Transitions far outside ±25% never starve scene budgets.
+        early = "Ertesi sabah erkenden uyandım. "
+        body = "\n\n".join(filler * 4 for _ in range(8))
+        unbalanced_text = f"Giriş cümlesi bitti.\n\n***\n\n{early}{body}"
+        balanced = episode.scene_sources(unbalanced_text, 2)
+        self.assertEqual("".join(p["uyarlanacak_metin"] for p in balanced), unbalanced_text)
+        self.assertGreater(len(balanced[0]["uyarlanacak_metin"]), len(unbalanced_text) * 0.35)
+        self.assertLess(len(balanced[0]["uyarlanacak_metin"]), len(unbalanced_text) * 0.65)

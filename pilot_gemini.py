@@ -93,6 +93,27 @@ _SCRIPT_SCHEMA = {
         }},
     },
 }
+_SHORT_PLAN_SCENE = {
+    "type": "object",
+    "required": ["id", "location", "space", "music_mode", "sound_bridge", "emotional_turn"],
+    "properties": {
+        "id": {"type": "string"},
+        "location": {"type": "string", "maxLength": 100},
+        "space": {"type": "string", "enum": list(SPACES)},
+        "music_mode": {"type": "string", "enum": list(MUSIC_MODES)},
+        "sound_bridge": {"type": "string", "maxLength": 140},
+        "emotional_turn": {"type": "string", "maxLength": 180},
+    },
+}
+_SHORT_PLAN_SCHEMA = {
+    "type": "object",
+    "required": ["theme", "music_arc", "scenes"],
+    "properties": {
+        "theme": {"type": "string", "enum": list(THEMES)},
+        "music_arc": {"type": "string", "maxLength": 240},
+        "scenes": {"type": "array", "items": _SHORT_PLAN_SCENE},
+    },
+}
 
 
 class _InvalidKey(Exception):
@@ -673,8 +694,12 @@ after hem sonraki before kullanma. Hareket gerekiyorsa sonraki cevaba yeterli s�
 Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
 kullan. Her repliği aynı uzunlukta bekletme. Değer -250 ile 1500 milisaniye arasında olmalı;
 negatif değer (-250..-80) yalnız başka bir konuşmacının sözünü kesen anlık üst üste binmelerde seçilir.
-İsteğe bağlı olarak sahnede space ve music_mode, replikte eşzamanlı foley için during ve müzik
-işareti için music_cue kullanabilirsin."""
+
+NTV Radyo kurgu ilkeleri:
+- Ses köprüsü ve eylemi sözle tekrarlamama: Fiziksel eylemi during/after foley taşısın; 1. şahıs anlatıcı eylemi tekrar etmek yerine o anda gördüğü ayrıntıyı veya düşüncesini söylesin.
+- 1. şahıs sahne pivotu: Açılış anlatımından sahneye "yanlarına gidip dedim ki" olmadan ses köprüsü (after / music_cue: "sting_bridge") + doğrudan perspective: "scene" diyaloğuyla gir.
+- Doğal söz kesme ve insan kusurları: Hızlı itiraz veya onayda negatif pause_ms (-160..-80), alaycı fark edişte kısa "Hıh...", el yazısı ya da belge çözerken heceleme ("P... p-p-papağan") kullan.
+- Müzik dramaturjisi: Sahnede space ve music_mode (none/drone/pulse/theme/tension) ile kontrast kur; replikte keşifte sting_reveal, duygusal çözülmelerde theme_enter, gerilim zirvesinde cut_to_silence, geçişlerde sting_bridge (music_cue) seç."""
 
 
 FINAL_ENDING = "Son sahneyi kaynağın kendi son imgesi, sözü veya eylemiyle bitir. Açılan temel soruyu karşıla."
@@ -685,13 +710,44 @@ Sonraki bölümün cevabını açıklama. Yeni bir tehlike uydurma, anlatıcıya
 'devam edecek' anonsu ekleme. Açılış ve kapanış ayrı ayrı dinlendiğinde de anlaşılır olsun."""
 
 
+def _short_plan_guide(target_minutes, ending, cast_context="", narrator=""):
+    return (
+        f"Kullanıcı iletisindeki öykü için {target_minutes} dakikalık Türkçe radyo oyunu sahne, "
+        f"ses köprüsü ve müzik arkı planı çıkar. İki ila dört sahne (scene-01, scene-02...) kur. {ending} "
+        "Her sahne için mekân (location), akustik space, music_mode (none/drone/pulse/theme/tension kontrastı), "
+        "giriş/çıkış ses köprüsü (sound_bridge: foley veya music_cue) ve duygusal dönüm noktasını "
+        "(emotional_turn) kısa yaz. Kaynakta olmayan olay uydurma; yalnız şemada istenen JSON alanlarını ver."
+        + cast_context + narrator_guide(narrator)
+    )
+
+
 def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, ending=FINAL_ENDING,
-          cast_context="", validate=None, narrator="", roster=None) -> dict:
+          cast_context="", validate=None, narrator="", roster=None,
+          two_stage: bool | None = None) -> dict:
+    use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
                   + cast_context + narrator_guide(narrator))
+    stage_source = story
+    if use_two_stage:
+        plan_guide = _short_plan_guide(target_minutes, ending, cast_context=cast_context, narrator=narrator)
+        plan = request_json(model, plan_guide, story, _SHORT_PLAN_SCHEMA)
+        if not isinstance(plan, dict) or not isinstance(plan.get("scenes"), list) or not plan["scenes"]:
+            raise RuntimeError("Senaryo planı kullanılabilir bir sahne listesi vermedi.")
+        story_payload = story
+        if story.startswith("{"):
+            try:
+                story_payload = json.loads(story)
+            except ValueError:
+                pass
+        stage_source = json.dumps({"sahne_plani": plan, "kaynak": story_payload}, ensure_ascii=False)
+        base_guide += (
+            "\nKullanıcı iletisindeki sahne_plani içindeki sahne sırası, location, space, music_mode, "
+            "sound_bridge ve emotional_turn kararlarına bağlı kalarak tam diyalogları ve "
+            "during/before/after foley koreografisini yaz."
+        )
     guide = base_guide
     for attempt in range(3):
-        script = request_json(model, guide, story, _SCRIPT_SCHEMA)
+        script = request_json(model, guide, stage_source, _SCRIPT_SCHEMA)
         if not isinstance(script, dict) or not isinstance(script.get("scenes"), list) or not script["scenes"]:
             raise RuntimeError("Groq kullanılabilir bir sahne listesi vermedi.")
         try:

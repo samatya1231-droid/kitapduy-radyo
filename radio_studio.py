@@ -18,12 +18,14 @@ from radio_profiles import (
     apply_production_cues,
     validate_production_settings,
 )
+import radio_score as _rs
 from radio_score import (
     SR,
     TARGET_RMS,
     apply_space_to_sfx,
     effect,
     lay,
+    load_music_stem,
     load_sfx_sample,
     motif,
     seed,
@@ -39,6 +41,8 @@ AMBIENCE = {"room", "rain", "station", "harbor"}
 CUE_TAIL = {"bell": 0.86, "knock": 0.18, "footsteps": 0.21, "paper": 0.18}
 CONTINUOUS_EVENTS = {"clock", "fire", "wind", "waves", "train", "elevator_ride"}
 DURING_CONTINUOUS = frozenset(DURING_CONTINUOUS_EVENTS)
+MUSIC_MODES = ("none", "drone", "pulse", "theme", "tension")
+MUSIC_CUES = ("none", "sting_bridge", "sting_reveal", "theme_enter", "cut_to_silence")
 
 
 def write(path, data):
@@ -189,8 +193,15 @@ def timeline(script, meta, signal):
             raise ValueError("Kayıt aralığı sesle eşleşmiyor.")
         prev_start, prev_end = take["start"], take["end"]
         scene_cfg = script["scenes"][take["scene"] - 1]
+        scene_space = scene_cfg.get("space") or AMBIENCE_TO_SPACE.get(scene_cfg.get("ambience", "none"))
+        scene_music_mode = scene_cfg.get("music_mode")
+        if scene_music_mode is not None and scene_music_mode not in MUSIC_MODES:
+            raise ValueError("Sahne müzik kipi geçersiz.")
         for line, (a, b, quality) in zip(group, split_turns(signal, take, group)):
             n = len(line["text"].split())
+            line_music_cue = line.get("music_cue") or "none"
+            if line_music_cue not in MUSIC_CUES:
+                raise ValueError("Replik müzik işareti geçersiz.")
             row = {
                 "line": len(rows) + 1,
                 "group": k,
@@ -208,9 +219,12 @@ def timeline(script, meta, signal):
                 "after": line.get("after", "none"),
                 "before": line.get("before", "none"),
                 "during": line.get("during", "none"),
+                "music_cue": line_music_cue,
             }
-            if scene_cfg.get("space"):
-                row["space"] = scene_cfg["space"]
+            if scene_space:
+                row["space"] = scene_space
+            if scene_music_mode is not None:
+                row["music_mode"] = scene_music_mode
             rows.append(row)
     if not rows or len(rows) != len(lines):
         raise ValueError("Kayıt ve replik sayısı uyuşmuyor.")
@@ -689,6 +703,195 @@ def _trim_leading_dead_air(mono, thresh=0.0035):
     return trimmed
 
 
+def _lowpass_music(stereo, cutoff_hz=820.0):
+    """Smooth zero-phase dark lowpass rolloff for brooding drone beds."""
+    n = len(stereo)
+    if n < 16:
+        return stereo.astype(np.float32, copy=True)
+    n_fft = 1 << n.bit_length()
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR)
+    knots = [15.0, 60.0, cutoff_hz * 0.65, cutoff_hz, cutoff_hz * 2.2, 6000.0, 12000.0]
+    gains_db = [-12.0, 0.0, 0.0, -3.0, -15.0, -28.0, -36.0]
+    eq_db = np.interp(np.log(np.maximum(15.0, freqs)), np.log(knots), gains_db)
+    resp = (10.0 ** (eq_db / 20.0)).astype(np.float64)
+    resp[0] = 0.0
+    out = np.empty_like(stereo, dtype=np.float32)
+    for ch in (0, 1):
+        out[:, ch] = np.fft.irfft(np.fft.rfft(stereo[:, ch].astype(np.float64), n_fft) * resp, n_fft)[:n]
+    return out
+
+
+def _pulse_accent_bed(theme, series, target_frames):
+    """Tight rhythmic low-mid pulse layer aligned to the theme palette tempo."""
+    if target_frames <= 0 or theme not in _rs.PALETTES:
+        return np.zeros((max(0, target_frames), 2), dtype=np.float32)
+    root, _, _, pulse_s = _rs.PALETTES[theme]
+    transpose = int(np.random.default_rng(seed(series, theme)).integers(-2, 3))
+    low_note = root[0] + transpose
+    while low_note > 41:
+        low_note -= 12
+    while low_note < 29:
+        low_note += 12
+    f0 = _rs.hz(low_note)
+    step_s = max(0.38, min(0.75, pulse_s))
+    beat_n = max(16, round(min(0.45, step_s * 0.85) * SR))
+    t = np.arange(beat_n, dtype=np.float32) / SR
+    env = (1.0 - np.exp(-110.0 * t)) * np.exp(-6.2 * t / max(0.25, beat_n / SR))
+    thump = (
+        np.sin(math.tau * f0 * t)
+        + 0.45 * np.sin(math.tau * 2.0 * f0 * t)
+        + 0.18 * np.sin(math.tau * 3.0 * f0 * t)
+    ) * env
+    out = np.zeros((target_frames, 2), dtype=np.float32)
+    pos_s = 0.06
+    idx = 0
+    dur_s = target_frames / SR
+    while pos_s < dur_s - 0.10:
+        accent = 1.0 if idx % 2 == 0 else 0.62
+        lay(out, pos_s, thump, 0.055 * accent, -0.06 if idx % 2 == 0 else 0.06)
+        pos_s += step_s
+        idx += 1
+    return out
+
+
+def _render_mode_bed_chunk(theme, series, mode, duration_s, variation=0):
+    target_frames = round(duration_s * SR)
+    if target_frames <= 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    pad = load_music_stem(theme, "pad")
+    pulse = load_music_stem(theme, "pulse")
+    lead_theme = load_music_stem(theme, "theme")
+    rng = np.random.default_rng(seed(series, theme, mode, variation % 8))
+    offset = float(rng.uniform(0.0, 0.7))
+
+    if mode == "drone":
+        if pad is not None:
+            clip = _rs._finalize_cue(_rs._loop_stem(pad, target_frames, offset), target_frames)
+        else:
+            raw = motif(theme, series, "underscore", duration_s, variation)
+            dark = _lowpass_music(raw, cutoff_hz=820.0)
+            rms = float(np.sqrt(np.mean(dark * dark)))
+            clip = dark * (TARGET_RMS / rms) if rms > 1e-8 else dark
+        return clip * (10.0 ** (-4.5 / 20.0))
+
+    if mode == "theme":
+        if lead_theme is not None:
+            buf = 0.92 * _rs._loop_stem(lead_theme, target_frames, 0.0)
+            if pad is not None:
+                buf += 0.45 * _rs._loop_stem(pad, target_frames, offset)
+            clip = _rs._finalize_cue(buf, target_frames)
+        else:
+            clip = motif(theme, series, "intro", duration_s, 0)
+        return clip * (10.0 ** (1.2 / 20.0))
+
+    if mode == "pulse":
+        if pulse is not None:
+            buf = 0.95 * _rs._loop_stem(pulse, target_frames, offset)
+            if pad is not None:
+                buf += 0.42 * _rs._loop_stem(pad, target_frames, (offset + 0.25) % 1.0)
+            clip = _rs._finalize_cue(buf, target_frames)
+            return clip * (10.0 ** (1.8 / 20.0))
+        base = motif(theme, series, "underscore", duration_s, variation)
+        accent = _pulse_accent_bed(theme, series, target_frames)
+        return base * (10.0 ** (1.8 / 20.0)) + accent * 0.42
+
+    # mode == "tension"
+    if pulse is not None or pad is not None:
+        buf = np.zeros((target_frames, 2), dtype=np.float32)
+        if pad is not None:
+            buf += 0.78 * _rs._loop_stem(pad, target_frames, offset)
+        if pulse is not None:
+            buf += 0.85 * _rs._loop_stem(pulse, target_frames, (offset + 0.35) % 1.0)
+        clip = _rs._finalize_cue(buf, target_frames)
+        return clip * (10.0 ** (1.5 / 20.0))
+    tense_var = 3 if variation % 2 == 0 else 7
+    base = motif(theme, series, "underscore", duration_s, tense_var)
+    accent = _pulse_accent_bed(theme, series, target_frames)
+    return base * (10.0 ** (1.6 / 20.0)) + accent * 0.32
+
+
+def _render_mode_bed(theme, series, mode, duration_s, variation=0):
+    """Render a scene-length music_mode bed, smoothly crossfading chunks for long scenes."""
+    target_frames = round(duration_s * SR)
+    if target_frames <= 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    if duration_s <= 14.0:
+        clip = _render_mode_bed_chunk(theme, series, mode, max(0.5, duration_s), variation)
+        return clip[:target_frames].copy()
+    overlap_s = 2.4
+    count = max(2, math.ceil((duration_s - overlap_s) / 11.5))
+    step_s = (duration_s - overlap_s) / count
+    out = np.zeros((target_frames, 2), dtype=np.float32)
+    for idx in range(count):
+        seg_start = step_s * idx
+        seg_dur = step_s + overlap_s
+        chunk = _render_mode_bed_chunk(theme, series, mode, seg_dur, variation + idx)
+        lay(out, seg_start, chunk, 1.0)
+    return out
+
+
+def _render_music_cue(theme, series, cue, duration_s):
+    """Render a line-triggered music cue (sting_bridge, sting_reveal, or theme_enter)."""
+    target_frames = round(duration_s * SR)
+    if target_frames <= 0:
+        return np.zeros((0, 2), dtype=np.float32)
+
+    if cue == "sting_bridge":
+        stem = load_music_stem(theme, "sting_bridge")
+        if stem is not None:
+            clip = _rs._finalize_cue(_rs._one_shot_stem(stem, target_frames), target_frames)
+        else:
+            clip = motif(theme, series, "bridge", duration_s, 0)
+        return clip * (10.0 ** (3.0 / 20.0))
+
+    if cue == "sting_reveal":
+        stem = load_music_stem(theme, "sting_reveal")
+        if stem is not None:
+            clip = _rs._finalize_cue(_rs._one_shot_stem(stem, target_frames), target_frames)
+        else:
+            base_t = int(np.random.default_rng(seed(series, theme)).integers(-2, 3))
+            bucket = max(0.5, math.ceil(duration_s * 2.0) / 2.0)
+            raw = _rs._synthesize_procedural_motif(theme, "bridge", bucket, base_t + 5, 0)
+            clip = _rs._finalize_cue(raw, target_frames)
+        return clip * (10.0 ** (3.5 / 20.0))
+
+    # cue == "theme_enter"
+    lead_theme = load_music_stem(theme, "theme")
+    pad = load_music_stem(theme, "pad")
+    if lead_theme is not None:
+        buf = 0.92 * _rs._loop_stem(lead_theme, target_frames, 0.0)
+        if pad is not None:
+            buf += 0.40 * _rs._loop_stem(pad, target_frames, 0.0)
+        clip = _rs._finalize_cue(buf, target_frames)
+    else:
+        clip = motif(theme, series, "intro", duration_s, 0)
+    fade_in = min(round(0.35 * SR), len(clip) // 3)
+    if fade_in > 1:
+        ramp = np.linspace(0.0, math.pi, fade_in, dtype=np.float32)
+        clip[:fade_in] *= (0.5 - 0.5 * np.cos(ramp))[:, None]
+    return clip * (10.0 ** (1.2 / 20.0))
+
+
+def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
+    """Apply a click-free raised-cosine mute gate [start_s .. end_s] onto a 1D envelope."""
+    total_frames = len(env)
+    if total_frames == 0:
+        return
+    total_s = total_frames / SR
+    i0 = max(0, min(total_frames, round(start_s * SR)))
+    i1 = max(i0, min(total_frames, round((start_s + fade_out_s) * SR)))
+    j0 = max(i1, min(total_frames, round(end_s * SR)))
+    j1 = max(j0, min(total_frames, round((end_s + fade_in_s) * SR)))
+    if i1 > i0:
+        phase = np.linspace(0.0, math.pi, i1 - i0, dtype=np.float32)
+        env[i0:i1] *= 0.5 * (1.0 + np.cos(phase))
+    if j0 > i1:
+        env[i1:j0] = 0.0
+    if end_s < total_s - 1e-4 and j1 > j0:
+        phase = np.linspace(0.0, math.pi, j1 - j0, dtype=np.float32)
+        env[j0:j1] *= 0.5 - 0.5 * np.cos(phase)
+
+
 def score(stereo, rows, theme, series, level, voice_mono=None):
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
@@ -853,37 +1056,198 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
         )
 
     if theme != "kapali":
+        # Compute per-scene spans and explicit music_mode settings.
+        scene_order = []
+        scene_rows = {}
+        for r in rows:
+            sc = r.get("scene", 1)
+            if sc not in scene_rows:
+                scene_order.append(sc)
+                scene_rows[sc] = []
+            scene_rows[sc].append(r)
+
+        scene_info = {}
+        for sc in scene_order:
+            s_rows = scene_rows[sc]
+            first_s = lead + min(r["start_ms"] for r in s_rows) / 1000.0
+            last_s = lead + max(r["end_ms"] for r in s_rows) / 1000.0
+            mode = next((r["music_mode"] for r in s_rows if r.get("music_mode") is not None), None)
+            if mode is not None and mode not in MUSIC_MODES:
+                raise ValueError("Sahne müzik kipi geçersiz.")
+            scene_info[sc] = {"first_s": first_s, "last_s": last_s, "mode": mode}
+
+        scene_spans = {}
+        for idx_sc, sc in enumerate(scene_order):
+            if idx_sc == 0:
+                span_start = 0.0
+            else:
+                prev_sc = scene_order[idx_sc - 1]
+                span_start = max(scene_info[prev_sc]["last_s"], scene_info[sc]["first_s"] - 0.25)
+                span_start = min(n, max(0.0, span_start))
+            scene_spans[sc] = [span_start, n]
+            if idx_sc > 0:
+                scene_spans[scene_order[idx_sc - 1]][1] = span_start
+
         # Main motifs lead; transitions trigger on scene boundaries for both narration and dialogue scenes.
         windows = [(0, min(n * 0.44, 21), "intro"), (max(n * 0.52, n - 17), min(n * 0.48, 17), "outro")]
         last = windows[0][1]
-        for r in rows:
+        for idx_r, r in enumerate(rows):
             t = lead + r["start_ms"] / 1000.0
-            scene_changed = r["line"] >= 2 and rows[r["line"] - 2]["scene"] != r["scene"]
+            sc = r.get("scene", 1)
+            sc_mode = scene_info.get(sc, {}).get("mode")
+            line_cue = r.get("music_cue") or "none"
+            scene_changed = idx_r >= 1 and rows[idx_r - 1].get("scene", 1) != sc
             if scene_changed:
+                if sc_mode == "none" or line_cue != "none":
+                    continue
                 bridge_start = max(0.0, t - 2.0)
                 if t < last + 2.5 or bridge_start + 4.0 > windows[1][0]:
                     continue
                 bridge_dur = min(9.5, max(4.2, windows[1][0] - bridge_start + 1.5))
                 windows.append((bridge_start, bridge_dur, "bridge"))
                 last = bridge_start + bridge_dur
-            elif r.get("mode") in ("narration", "inner") and t > last + 38.0 and t + 12.0 < windows[1][0]:
+            elif (
+                sc_mode != "none"
+                and r.get("mode") in ("narration", "inner")
+                and t > last + 38.0
+                and t + 12.0 < windows[1][0]
+            ):
                 windows.append((max(0.0, t - 2.0), 9.5, "bridge"))
                 last = t + 7.5
         windows.sort()
         arrangement = [(a, d, k, 0) for a, d, k in windows] + list(underscoring(windows, series))
 
-        music_bus = np.zeros_like(mix)
+        def _covered_by_explicit_mode(t_start, t_end, modes):
+            return any(
+                scene_info[sc]["mode"] in modes and scene_spans[sc][0] <= t_start + 0.05 and t_end <= scene_spans[sc][1] + 0.05
+                for sc in scene_order
+            )
+
+        bed_bus = np.zeros_like(mix)
         for t, d, kind, variation in sorted(arrangement):
             if d < 4:
                 continue
+            if _covered_by_explicit_mode(t, t + d, ("none",)):
+                continue
             clip = motif(theme, series, kind, d, variation)
             start = max(0, round(t * SR))
-            size = min(len(clip), len(music_bus) - start)
+            size = min(len(clip), len(bed_bus) - start)
             if size <= 0:
                 continue
             cue_trim = 0.0 if kind == "underscore" else 0.6
-            music_bus[start : start + size] += clip[:size] * (10.0 ** (cue_trim / 20.0))
+            bed_bus[start : start + size] += clip[:size] * (10.0 ** (cue_trim / 20.0))
             events.append({"music": kind, "start_ms": round(t * 1000), "end_ms": round((t + d) * 1000)})
+
+        # Apply explicit scene music_mode styling & suppression ("none", "drone", "pulse", "theme", "tension").
+        none_mode_gate = np.ones(len(mix), dtype=np.float32)
+        mode_var = seed(series, "scene-mode") % 8
+        for idx_sc, sc in enumerate(scene_order):
+            sc_mode = scene_info[sc]["mode"]
+            if sc_mode is None:
+                continue
+            span_start, span_end = scene_spans[sc]
+            if sc_mode == "none":
+                if span_start <= 1e-4:
+                    _apply_cosine_gate(none_mode_gate, 0.0, span_end, fade_out_s=0.0, fade_in_s=0.20)
+                else:
+                    fade_start = max(0.0, span_start - 0.15)
+                    _apply_cosine_gate(none_mode_gate, fade_start, span_end, fade_out_s=span_start - fade_start, fade_in_s=0.20)
+                continue
+            span_dur = span_end - span_start
+            if span_dur <= 0.10:
+                continue
+            i0 = max(0, min(len(bed_bus), round(span_start * SR)))
+            i1 = max(i0, min(len(bed_bus), round(span_end * SR)))
+            span_frames = i1 - i0
+            if span_frames <= 0:
+                continue
+            mode_clip = _render_mode_bed(theme, series, sc_mode, span_frames / SR, variation=mode_var + idx_sc)
+            mode_clip = mode_clip[:span_frames]
+            blend = np.ones(span_frames, dtype=np.float32)
+            xf = min(round(0.20 * SR), span_frames // 3)
+            if idx_sc > 0 and xf > 1:
+                blend[:xf] = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, xf, dtype=np.float32))
+            if idx_sc < len(scene_order) - 1 and xf > 1:
+                blend[-xf:] = 0.5 * (1.0 + np.cos(np.linspace(0.0, math.pi, xf, dtype=np.float32)))
+            bed_bus[i0:i1] = bed_bus[i0:i1] * (1.0 - blend[:, None]) + mode_clip * blend[:, None]
+
+        # Render explicit line music_cue triggers (`sting_bridge`, `sting_reveal`, `theme_enter`, `cut_to_silence`).
+        cue_bus = np.zeros_like(mix)
+        cut_gate = np.ones(len(mix), dtype=np.float32)
+        cue_post_gate = none_mode_gate.copy()
+        next_none_boundary = {}
+        for idx_sc, sc in enumerate(scene_order[:-1]):
+            nxt = scene_order[idx_sc + 1]
+            if scene_info[nxt]["mode"] == "none":
+                next_none_boundary[sc] = scene_spans[nxt][0]
+        for idx_r, r in enumerate(rows):
+            cue = r.get("music_cue") or "none"
+            if cue == "none":
+                continue
+            if cue not in MUSIC_CUES:
+                raise ValueError("Replik müzik işareti geçersiz.")
+            line_no = r["line"]
+            sc = r.get("scene", 1)
+            line_start_s = lead + r["start_ms"] / 1000.0
+            if cue == "cut_to_silence":
+                cut_s = max(0.0, min(n, line_start_s))
+                fade_s = 0.12
+                resume_s = n
+                for r_next in rows[idx_r + 1 :]:
+                    next_cue = r_next.get("music_cue") or "none"
+                    next_sc = r_next.get("scene", 1)
+                    if next_cue == "theme_enter":
+                        resume_s = max(cut_s + fade_s, lead + r_next["start_ms"] / 1000.0 - 0.15)
+                        break
+                    if next_sc != sc:
+                        resume_s = max(cut_s + fade_s, scene_spans[next_sc][0])
+                        break
+                _apply_cosine_gate(cut_gate, cut_s, resume_s, fade_out_s=fade_s, fade_in_s=0.20)
+                tmp_gate = np.ones(len(mix), dtype=np.float32)
+                _apply_cosine_gate(tmp_gate, cut_s, resume_s, fade_out_s=fade_s, fade_in_s=0.20)
+                cue_bus *= tmp_gate[:, None]
+                cue_post_gate *= tmp_gate
+                events.append(
+                    {
+                        "line": line_no,
+                        "when": "music",
+                        "cue": "cut_to_silence",
+                        "start_ms": round(cut_s * 1000),
+                        "end_ms": round(min(n, cut_s + fade_s) * 1000),
+                    }
+                )
+                continue
+
+            cue_limit = next_none_boundary.get(sc, n)
+            if cue == "sting_bridge":
+                at_s = max(0.0, line_start_s - 0.25)
+                dur_s = min(4.2, max(0.0, cue_limit - at_s))
+            elif cue == "sting_reveal":
+                at_s = max(0.0, line_start_s - 0.12)
+                dur_s = min(3.8, max(0.0, cue_limit - at_s))
+            else:  # theme_enter
+                at_s = max(0.0, line_start_s - 0.15)
+                sc_end = scene_spans.get(sc, [0.0, n])[1]
+                dur_s = min(10.0, max(4.5, sc_end - at_s + 0.6))
+                dur_s = min(dur_s, max(0.0, cue_limit - at_s))
+            if dur_s <= 0.15:
+                continue
+            clip = _render_music_cue(theme, series, cue, dur_s)
+            start = max(0, round(at_s * SR))
+            size = min(len(clip), len(cue_bus) - start)
+            if size <= 0:
+                continue
+            cue_bus[start : start + size] += clip[:size]
+            cue_post_gate[start : start + size] = 1.0
+            events.append(
+                {
+                    "line": line_no,
+                    "when": "music",
+                    "cue": cue,
+                    "start_ms": round(at_s * 1000),
+                    "end_ms": round((at_s + size / SR) * 1000),
+                }
+            )
 
         raw_voice = voice_mono if voice_mono is not None else _extract_voice_guide(stereo, rows)
         padded_voice = np.pad(raw_voice, (lead_frames, tail_frames))
@@ -903,7 +1267,16 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
         ref_scale = (voice_ref_rms / TARGET_RMS) * (10.0 ** (level / 20.0))
 
         duck_env, pocket_weight = speech_duck_envelope(padded_voice, rows, lead_s=lead, sr=SR)
-        shaped_music = _apply_voice_pocket(music_bus, pocket_weight, dip_db=-3.5)
+        bed_gate = none_mode_gate * cut_gate
+        bed_bus *= bed_gate[:, None]
+        shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
+        shaped_bed *= bed_gate[:, None]
+        if np.any(cue_bus):
+            shaped_cues = _apply_voice_pocket(cue_bus, pocket_weight, dip_db=-3.5)
+            shaped_cues *= cue_post_gate[:, None]
+            shaped_music = shaped_bed + shaped_cues
+        else:
+            shaped_music = shaped_bed
         mix += shaped_music * (duck_env[:, None] * ref_scale)
 
     return mix, round(1000 * lead), events
