@@ -90,12 +90,15 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
       - uses: actions/setup-python@v5
-        if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi' || inputs.islem == 'Son Vapur oyunculuk provası'
+        if: inputs.islem != 'Bölüm planını göster'
         with:
           python-version: '3.12'
+      - name: Ses tutarlılığı ölçümünü hazırla
+        if: inputs.islem != 'Bölüm planını göster'
+        run: python3 -m pip install --disable-pip-version-check numpy==2.3.5
       - name: Stüdyo testlerini hazırla
         if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi' || inputs.islem == 'Son Vapur oyunculuk provası'
-        run: python3 -m pip install --disable-pip-version-check numpy==2.3.5
+        run: python3 -m pip install --disable-pip-version-check praat-parselmouth==0.4.7
       - name: Kurulum testi
         if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi' || inputs.islem == 'Son Vapur oyunculuk provası'
         run: python3 -B -m unittest -v

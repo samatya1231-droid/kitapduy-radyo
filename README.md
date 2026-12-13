@@ -12,7 +12,14 @@ Başarılı bir **Pilot üret** veya günlük bölüm kaydından sonra **Radyo s
 
 Stüdyo müzik için polisiye, dram, macera, gerilim ve tarih seçeneklerini sunar. `kapali` müziği kapatır, hareket seslerini korur. Oda, liman, istasyon, yağmur ve dört temel efekt mevcut saha kayıtlarından gelir. 19 ek hareket sesi, üçer deterministik varyasyonla kod içinde sentezlenir. Kâğıt, anahtar, çekmece ve saat gibi sesler sahnenin gerektirdiği repliklerin sonuna bağlanır. Otomatik seçim senaryodaki `after` alanını izler.
 
-`kontrol.json` içinde uzun duraklamalar, hızlı veya cılız konuşma ve belirgin tını değişimleri için dinleme işaretleri bulunur. Referanslar bölüm içindeki yeterince uzun, ayrık konuşmalardan seçilir. Tını ve perde ölçümleri oyuncu kimliğini kanıtlamaz. Bu uyarılar tek başına ses üretimini yeniden başlatmaz.
+### Karakter seslerini karşılaştırma
+
+`dinle.html` içindeki karakter düğmesi o oyuncunun bir sonraki repliğine, **Dinleme notu** ise kontrol önerilen bir sonraki noktaya gider. Temel kayıt ile radyo kurgusu arasında aynı cümlede geçiş yapabilirsin. `kontrol.json` dosyasındaki notlar miks öncesindeki konuşmayı değerlendirir. `zamanlama.json` içinde uygulanan perde ve frekans düzeltmeleri `correction` alanında yer alır.
+
+- Yeni kayıtlarda sistem aynı karakterin aynı sesle ve aynı modelle alınan en az iki ölçülebilir, ayrık repliğinden bir profil çıkarır. Dinleyiciye anlatım, iç ses ve sahne konuşması ayrı tutulur. Yeterli örnek yoksa karşılaştırma ertelenir. Kelime kontrolüyle tamamlanan bölümlerde seri kadrosuna yalnız sayısal özet yazılır. Yerleşmiş profiller her bölümde yeniden öğrenilmez.
+- **Kayıt sırasında** belirgin perde ve tını farkı birlikte görülürse sistem aynı oyuncularla bir ek deneme yapabilir. Ortak kayıtta aynı oyuncunun en az iki repliğinde aynı yönde sapma gerekir. Her kayıt için en fazla bir, bölümün üretim oturumu boyunca en fazla iki ek tını denemesi yapılır. Bunlar ek ses ve seçilen denetime göre döküm kotası kullanabilir. Söz denetimi tekrarları bu sınıra dahil değildir. Ek kayıt daha iyi değilse, kontrolden geçmezse veya kotaya takılırsa onaylı ilk ses korunur.
+- **Stüdyo miksinde** yalnız kesin zaman sınırları olan repliklere karaktere göre küçük düzeltmeler uygulanır. Perde kaydırması en fazla 1,35 yarım sestir. Tek başına perde farkı tekrar kayda yol açmaz. Ses ölçümleri oyuncunun kimliğini kesin olarak doğrulayamaz. Ortak konuşmanın tahmini kesimleri kalıcı profil oluşturmaz. Sherlock'un ilk bölümünde dinlenerek doğrulanan geçişler temel dosyanın sağlama toplamına bağlanmıştır.
+- Stüdyo giriş, ara geçiş ve kapanış arasındaki uzun boşluklara aynı temada hafif müzik yerleştirir. Konuşma ve ortam türü seviyeyi belirler. Müziksiz sürüm için **kapali** seçilebilir. Stüdyoda yeni seslendirme yapılmaz.
 
 ## Kitaba özel ayarlar
 
@@ -26,7 +33,7 @@ Metin bittiğinde üretim durur. `complete` yalnızca son parçanın nasıl kapa
 
 Kadroda farklı adlar `aliases`, kişilik, ritim ve telaffuz `profile` altında tutulur. Yazar daha önceki bölümün son sözlerini ve varsa süreklilik notunu görür. 15 ve 20 dakikalık uyarlamalarda ilk plan bütün kaynağı görür. Yeterince uzun kaynakta sahneler sıra ile kendilerine ayrılan dilimi alır. Planın ses isteği sayısı tahmindir. Hata ve doğrulama tekrarları bu sayıyı artırabilir.
 
-Yerel denetim için Python 3.12, FFmpeg ve `python -m pip install numpy==2.3.5` gerekir. `python -B -m unittest` çevrimdışı testleri çalıştırır. `python -B radio_studio.py --folder output --theme otomatik --gain 0` mevcut kayıtları yeniden miksler. Önce temel arşivi ayrı bir klasöre çıkar. Bu komut aynı klasördeki stüdyo çıktılarını günceller. Zaman bilgileri eklenmeden önceki Sherlock kaydı için yalnız doğrulanmış arşivde `--archive 49085083582` seçeneği desteklenir.
+Yerel denetim için Python 3.12, FFmpeg ve `python -m pip install numpy==2.3.5 praat-parselmouth==0.4.7` gerekir. `python -B -m unittest` çevrimdışı testleri çalıştırır. `python -B radio_studio.py --folder output --theme otomatik --gain 0` mevcut kayıtları yeniden miksler. Önce temel arşivi ayrı bir klasöre çıkar. Bu komut aynı klasördeki stüdyo çıktılarını günceller. Zaman bilgileri eklenmeden önceki Sherlock kaydı için yalnız doğrulanmış arşivde `--archive 49085083582` seçeneği desteklenir.
 
 ## Günlük radyo serisi
 
@@ -100,7 +107,7 @@ Yeni bölümlerde karakterin temel söyleyişi sabit kalır. Oyuncu, son sözü 
 
 Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı, konuşanın dinleyiciye mi yoksa sahnedeki kişiye mi seslendiğini hissettirir. Diyaloğa yapay yankı eklenmez. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülür ve yaklaşık −16 LUFS hedeflenir.
 
-Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok dört replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
+Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Akıcı karşılıklı konuşmalarda en çok altı replik, toplam 450 karakter ve 400 milisaniyeye kadar ara ile ortak kaydedilebilir. Arada efekt, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
 ## Anlatım ve oyunculuk notları
 
@@ -126,11 +133,11 @@ Sonraki replikte öncelik çalışan anahtardadır. Actions günlüğündeki **S
 
 Groq döküm isteğini reddederse aynı ses Gemini ile doğrulanır. Gemini dökümünde önce ikinci anahtar, ardından birinci, üçüncü ve dördüncü anahtar kullanılır. Kota dolduğunda her anahtarda 3.8 Flash ve 3.5 Flash-Lite modelleri değerlendirilir. Döküm seçimi oyuncuların ses modelinden bağımsızdır. Döküm hizmetlerine ulaşılamazsa bekleyen ses saklanır. Sonraki çalıştırmada aynı kayıt yeniden denetlenir ve ancak kontrolden geçince mikse girer.
 
-Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses modeli senaryoyla birlikte kaydedilir. Böylece oyuna başka bir gün devam ettiğinde aynı oyuncu ayarları kullanılır. İki karakterin art arda gelen kısa karşılıklı konuşmaları en fazla dört replik ve toplam 450 karakter olacak şekilde tek kayıtta oynanır. Anlatıcı, bir efekt veya belirgin bir susma gerektiğinde yeni kayıt başlar. Eski oyunlar önceki kayıt düzeniyle sürdürülebilir.
+Yeni oyunlarda her karakterin adı, temel söyleyişi, seçilen ses ve ses modeli senaryoyla birlikte kaydedilir. Böylece oyuna başka bir gün devam ettiğinde aynı oyuncu ayarları kullanılır. İki karakterin art arda gelen kısa karşılıklı konuşmaları en fazla altı replik ve toplam 450 karakter olacak şekilde tek kayıtta oynanır. Anlatıcı, bir efekt veya belirgin bir susma gerektiğinde yeni kayıt başlar. Eski oyunlar önceki kayıt düzeniyle sürdürülebilir.
 
 **Son Vapur oyunculuk provası** seçeneği serinin kayıtlı ses modeli ve oyuncularıyla Kemal, Derya ve tekrar Kemal’in konuştuğu kısa bir iskele sahnesi üretir. İlk ve son repliği dinleyerek Kemal’in ses rengini karşılaştırabilirsin. Tam oyun üretiminden bağımsız olarak çalışır.
 
-Groq dökümü replikle uyuşmazsa aynı ses bir kez de Gemini ile kontrol edilir. Gemini yanıt veremezse ikinci kontrolü Groq Whisper Turbo yapar. Dökümlerden birinin metni doğrulaması gerekir. Ortak kayıt kontrolden geçmezse oyuncular ayrı ayrı seslendirilir. Ayrı kayıtta her replik için en fazla iki deneme yapılır. İkinci denemede oyuncudan sözcükleri daha net söylemesi istenir. Onaylanan replikler saklanır. Oyunculuk provasında kelime kontrolünden onay alamayan kaydı dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
+Groq dökümü replikle uyuşmazsa aynı ses bir kez de Gemini ile kontrol edilir. Gemini yanıt veremezse ikinci kontrolü Groq Whisper Turbo yapar. Dökümlerden birinin metni doğrulaması gerekir. Yeni yapımlarda ortak kayıt ilk kelime kontrolünden geçmezse aynı oyuncular birlikte bir kez daha dener. İkinci ortak kayıt da reddedilirse oyuncular ayrı ayrı seslendirilir. Ayrı kayıtta her replik için en fazla iki deneme yapılır. İkinci denemede oyuncudan sözcükleri daha net söylemesi istenir. Onaylanan replikler saklanır. Oyunculuk provasında kelime kontrolünden onay alamayan kaydı dinleme incelemesi için ayrı bir MP3 olarak indirebilirsin.
 
 [Ses kayıtları ve kaynakları](audio/README.md) depoda yer alır. Kâğıt hışırtısı, ahşap zeminde adımlar, zil ve kapı vuruşları gerçek kayıtlardan hazırlanmıştır. Aynı mekânda ortam sesi, sahneler arasında kesintisiz sürer. Ortam değişiminde 1,6 saniyeye kadar yumuşak geçiş uygulanır. Efektler repliklerin gerçek sürelerine göre konumlandırılır.
 

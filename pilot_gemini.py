@@ -574,8 +574,10 @@ def speak(text: str, direction: str, voice: str, model: str = DEFAULT_TTS_MODEL)
 def speak_dialogue(lines, voices, model=DEFAULT_TTS_MODEL):
     """Record a short exchange with a stable cast declaration in every request."""
     pair = {line["speaker"] for line in lines}
-    if not 2 <= len(lines) <= 4 or len(pair) != 2 or not pair <= {"A", "B", "C"}:
-        raise ValueError("Diyalog kaydı için iki oyuncu ve iki ila dört replik gerekli.")
+    if not 2 <= len(lines) <= 6 or len(pair) != 2 or not pair <= {"A", "B", "C"}:
+        raise ValueError("Diyalog kaydı için iki oyuncu ve iki ila altı replik gerekli.")
+    if len(" ".join(line["text"] for line in lines)) > 450:
+        raise ValueError("Diyalog kaydı en fazla 450 karakter olmalı.")
     parts = []
     speakers = [{"speaker": role, "voiceConfig": {"voice": voices[role]}} for role in sorted(pair)]
     for line in lines:

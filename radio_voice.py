@@ -1,0 +1,180 @@
+"""Per-series acoustic references, independent of episode slot letters and API keys."""
+
+from collections import defaultdict
+import hashlib
+import json
+
+import numpy as np
+
+from radio_listen import analyze, split_turns
+from radio_score import SR
+
+
+def profile(samples):
+    """Use several accepted lines, never one isolated exclamation."""
+    if len(samples) < 2:
+        return None
+    return {"pitch": round(float(np.median([m["pitch"] for m in samples])), 1),
+            "color": np.median([m["color"] for m in samples], axis=0).round(2).tolist(),
+            "samples": len(samples)}
+
+
+def difference(ref, measured):
+    semitones = 12 * float(np.log2(measured["pitch"] / ref["pitch"]))
+    color = float(np.mean(np.abs(np.subtract(measured["color"], ref["color"]))))
+    return semitones, color
+
+
+def drift(ref, measured):
+    # Pitch alone changes with emotion. Only act when both measurements disagree.
+    pitch, color = difference(ref, measured)
+    return (abs(pitch) >= 2.8 and color >= 3.0) or (abs(pitch) >= 1.65 and color >= 4.7)
+
+
+def role(line):
+    return line.get("character") or line["speaker"], (
+        "narration" if line["speaker"] == "N" else line.get("perspective", "scene"))
+
+
+def valid(ref):
+    try:
+        return (isinstance(ref["samples"], int) and ref["samples"] >= 2
+                and 65 <= ref["pitch"] <= 350 and len(ref["color"]) == 6
+                and all(-95 <= v <= 95 for v in ref["color"]))
+    except (TypeError, KeyError):
+        return False
+
+
+def read_profiles(script, data):
+    recording = script.get("recording", {})
+    if not data or not recording or data.get("model") != recording["model"]:
+        return {}
+    refs = {}
+    for scene in script["scenes"]:
+        for line in scene["lines"]:
+            name, mode = role(line)
+            voice = recording["voices"][line["speaker"]]
+            entry = data.get("voices", {}).get(voice, {})
+            ref = entry.get(mode)
+            if entry.get("name") == name and valid(ref):
+                refs[name, mode] = ref
+    return refs
+
+
+def measurements(pcm, lines):
+    signal = np.frombuffer(pcm, "<i2").astype(float) / 32768
+    if len(signal) < SR * 1.35:
+        return []
+    spans = split_turns(signal, {"start": 0, "end": len(signal), "bounds": []}, lines)
+    found = []
+    for line, (a, b, _) in zip(lines, spans):
+        count = len(line["text"].split())
+        if count < 3 or b - a < 1.35 * SR:
+            continue
+        m = analyze(signal[a:b], count)
+        if m and "pitch" in m and m["level"] > -39 and m["silence_s"] <= 1.9:
+            found.append((role(line), m))
+    return found
+
+
+class VoiceCoach:
+    def __init__(self, script, state):
+        self.state = state
+        self.refs = read_profiles(script, script.get("voice_profiles"))
+        self.samples = defaultdict(list)
+        self.recording = script["recording"]
+        self.labels = {role(line)[0]: self.recording["voices"][line["speaker"]]
+                       for scene in script["scenes"] for line in scene["lines"]}
+
+    def reference(self, key):
+        return self.refs.get(key) or profile(self.samples[key])
+
+    def learn(self, pcm, lines):
+        # A joint take has no reliable speaker timestamps. Never train from guessed cuts.
+        if len(lines) != 1:
+            return
+        for key, m in measurements(pcm, lines):
+            ref = self.reference(key)
+            if key in self.refs or len(self.samples[key]) >= 9 or (ref and drift(ref, m)):
+                continue
+            self.samples[key].append(m)
+
+    def restore(self, path, lines):
+        pcm = path.read_bytes()
+        spans = path.with_suffix(".spans")
+        if len(lines) == 1 or not spans.is_file():
+            self.learn(pcm, lines)
+            return
+        data = json.loads(spans.read_text(encoding="utf8"))
+        if data["sha256"] == hashlib.sha256(pcm).hexdigest():
+            for line, (a, b) in zip(lines, data["frames"]):
+                self.learn(pcm[2*a:2*b], [line])
+
+    def compare(self, pcm, lines):
+        scores = defaultdict(list)
+        for key, m in measurements(pcm, lines):
+            ref = self.reference(key)
+            if ref:
+                p, c = difference(ref, m)
+                scores[key].append((p, c, drift(ref, m)))
+        return scores
+
+    def select(self, slot, pcm, lines, record_verified):
+        """Only retry a verified take once. On a joint take require corroboration."""
+        scores = self.compare(pcm, lines)
+        suspect = set()
+        for key, values in scores.items():
+            signed = [np.sign(p) for p, _, off in values if off]
+            if abs(sum(signed)) >= (1 if len(lines) == 1 else 2):
+                suspect.add(key)
+        if not suspect:
+            return pcm
+        # This recording session includes resumptions after quota or service errors.
+        marker = self.state / (slot + ".voice-retry")
+        if marker.exists() or len(list(self.state.glob("*.voice-retry"))) >= 2:
+            print(f"{slot} tını kontrolü için dinleme öneriliyor. Ek deneme sınırı korundu.")
+            return pcm
+        marker.touch()
+        print(f"{slot} perde ve tını birlikte değişti. Aynı oyuncularla tek ek deneme.", flush=True)
+        try:
+            candidate = record_verified(suspect)
+        except RuntimeError:
+            print(f"{slot} ek deneme doğrulanamadı. Onaylı ilk kayıt korunuyor.", flush=True)
+            return pcm
+        new = self.compare(candidate, lines)
+
+        def cost(data):
+            return float(np.mean([abs(p) * .5 + c for p, c, _ in data]))
+
+        for key, previous in scores.items():
+            if len(new[key]) < len(previous) or any(bad for _, _, bad in new[key]):
+                return pcm
+            if cost(new[key]) > cost(previous) + (-.55 if key in suspect else .5):
+                return pcm
+        print(f"{slot} karaktere daha yakın olan doğrulanmış kayıt seçildi.", flush=True)
+        return candidate
+
+    def persist(self, store):
+        additions = {key: profile(v) for key, v in self.samples.items() if len(v) >= 2}
+        if not additions:
+            return
+        for _ in range(3):
+            roster, version = store.load()
+            if not roster or roster["model"] != self.recording["model"]:
+                return
+            data = roster.setdefault("voice_profiles", {"model": roster["model"], "voices": {}})
+            if data["model"] != roster["model"]:
+                return
+            changed = False
+            for (name, mode), ref in additions.items():
+                voice = self.labels[name]
+                cast = {a["voice"]: a["name"] for a in roster["actors"]}
+                if voice != roster["narrator"] and cast.get(voice) != name:
+                    continue
+                entry = data["voices"].setdefault(voice, {"name": name})
+                if entry["name"] == name and mode not in entry:
+                    entry[mode] = ref
+                    changed = True
+            if not changed or store.commit(roster, version):
+                return
+        print("Ses profilleri bu çalıştırmada kadroya yazılamadı.", flush=True)

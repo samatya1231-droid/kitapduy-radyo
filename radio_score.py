@@ -37,11 +37,13 @@ def hz(note):
     return 440 * 2 ** ((note - 69) / 12)
 
 
-def motif(theme, series, kind, length):
+def motif(theme, series, kind, length, variation=0):
     """Use one motif throughout a series, with distinct entrance and closing arrangements."""
     root, answer, tension, pulse = PALETTES[theme]
     rng = np.random.default_rng(seed(series, theme))
     transpose = int(rng.integers(-2, 3))
+    if kind == "underscore":
+        rng = np.random.default_rng(seed(series, theme, variation, "underscoring"))
     score = np.zeros((round(length * SR), 2), dtype=np.float32)
 
     def key(at, note, volume, pan):
@@ -78,7 +80,18 @@ def motif(theme, series, kind, length):
                     x += value * np.sin(math.tau * h * phase + rng.uniform(0, 4))
                 lay(score, at, env * x, 0.29 * strength / (1 + 0.28 * j), pan)
 
-    if kind == "intro":
+    if kind == "underscore":
+        # Keep the key and instruments of the main theme under the dialogue.
+        cycle = [root, answer, root, tension, answer, root, answer, tension]
+        first, second = cycle[variation % 8], cycle[(variation + 1) % 8]
+        strings(0, length * .61, first, .79)
+        strings(length * .39, length * .61, second, .74)
+        note = (first[1]+12, first[2], first[3])[variation % 3]
+        key(length * .24, note, .47, -.23)
+        key(length * .24 + pulse * 2, first[2], .31, .23)
+        if variation % 3 != 1:
+            key(length * .68, second[1]+12, .38, .18)
+    elif kind == "intro":
         strings(0, length * 0.62, root, 0.85)
         strings(length * 0.48, length * 0.52, answer, 0.61)
         key(0.14, root[0] + 12, 0.74, -0.26)

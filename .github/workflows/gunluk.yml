@@ -75,6 +75,10 @@ jobs:
           path: pilot-state
           key: ${{ steps.plan.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ steps.plan.outputs.prefix }}
+      - uses: actions/setup-python@v5
+        if: steps.plan.outputs.run == 'yes' || steps.plan.outputs.run == 'preview'
+        with:
+          python-version: '3.12'
       - name: Ses araçlarını hazırla
         if: steps.plan.outputs.run == 'yes' || steps.plan.outputs.run == 'preview'
         run: |
@@ -82,6 +86,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
+          python3 -m pip install --disable-pip-version-check numpy==2.3.5
       - name: Onaylı başlangıcı kota kullanmadan dinlemeye hazırla
         if: steps.plan.outputs.run == 'preview'
         env:

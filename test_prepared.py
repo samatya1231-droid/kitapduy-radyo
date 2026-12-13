@@ -161,6 +161,36 @@ class PreparedTest(unittest.TestCase):
         self.assertEqual(self.store.load(), saved)
         self.assertEqual({p: p.read_bytes() for p in daily.STATE.iterdir()}, before)
 
+    def test_missed_word_keeps_pair_for_one_more_take_even_after_quota_pause(self):
+        first = self.start()
+        heard = []
+
+        def check(pcm, *args, **kwargs):
+            if pcm == b"miss":
+                raise pilot.QualityMismatch("eksik")
+
+        def pair(turns, *args):
+            heard.append(turns)
+            if len(heard) == 1:
+                return b"miss"
+            if len(heard) == 2:
+                raise QuotaPause("429")
+            return b"pair"
+
+        def render(scenes, state, out):
+            (out / "pilot.mp3").write_bytes(b"offline")
+
+        with patch.object(pilot, "speak", return_value=b"ok"), patch.object(pilot, "verify", side_effect=check), \
+                patch.object(pilot, "speak_dialogue", side_effect=pair), patch.object(pilot, "render", side_effect=render), \
+                patch.object(pilot, "recover_exchange", side_effect=AssertionError("unnecessary split")):
+            self.assertEqual(daily.produce(first), "quota")
+            daily.finish(self.store, first, "quota", False, True)
+            job = daily.prepare(self.store, "schedule", {}, "2026-12-13", "334")
+            self.assertEqual(daily.produce(job), "ready")
+        self.assertNotEqual(heard[0][0]["direction"], heard[1][0]["direction"])
+        self.assertEqual(heard[1], heard[2])
+        self.assertEqual([l["text"] for l in heard[0]], [l["text"] for l in heard[2]])
+
     def test_quota_and_resume_avoid_groq_and_keep_approved_recording(self):
         def render(scenes, state, out):
             (out / "pilot.mp3").write_bytes(b"offline")

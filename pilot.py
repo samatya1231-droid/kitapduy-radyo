@@ -84,7 +84,7 @@ _PERSPECTIVES = {
     "inner": "İçinden düşün, alçak ve net söyle.",
     "scene": "Karşındaki kişiye anlık tepki ver.",
 }
-TAKE_POLICY = "scene-v4"
+TAKE_POLICY = "scene-v5"
 
 
 def apply_studio_notes(script, source, episode):
@@ -202,15 +202,18 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False):
 def recording_scenes(script, model):
     format_id = script.get("recording_format")
     grouped = format_id in ("dialogue-v1", "dialogue-v2") and model.startswith("gemini-3.8-")
-    max_turns = (4 if format_id == "dialogue-v2" else 2) if grouped else 1
     # Never re-index the recordings of a previously approved production.
     policy = script.get("take_policy")
-    modern = policy in ("scene-v1", "scene-v2", "scene-v3", TAKE_POLICY)
+    studio = policy in ("scene-v4", TAKE_POLICY)
+    max_turns = (6 if policy == TAKE_POLICY else 4) if format_id == "dialogue-v2" else 2
+    if not grouped:
+        max_turns = 1
+    modern = policy in ("scene-v1", "scene-v2", "scene-v3") or studio
     gap_limit = 400 if modern else 250
     scenes = []
     for scene in script["scenes"]:
         lines = (directed_lines(scene["lines"], responsive=policy != "scene-v1",
-                                projected=policy in ("scene-v3", TAKE_POLICY), studio=policy == TAKE_POLICY)
+                                projected=policy == "scene-v3" or studio, studio=studio)
                  if modern else scene["lines"])
         takes = []
         i = 0
@@ -218,7 +221,9 @@ def recording_scenes(script, model):
             first = lines[i]
             turns = [first]
             length = len(first["text"])
-            for following in lines[i + 1:i + max_turns]:
+            # Avoid a 6+1 split while still allowing 6+6 on longer exchanges.
+            lookahead = 2 if policy == TAKE_POLICY and max_turns == 6 else 0
+            for following in lines[i + 1:i + max_turns + lookahead]:
                 previous = turns[-1]
                 length += 1 + len(following["text"])
                 if (previous["speaker"] == following["speaker"]
@@ -230,6 +235,8 @@ def recording_scenes(script, model):
                         or previous["pause_ms"] > gap_limit or following["before"] != "none" or length > 450):
                     break
                 turns.append(following)
+            if len(turns) > max_turns:
+                turns = turns[:max_turns - 1 if len(turns) == max_turns + 1 else max_turns]
             if len(turns) > 1:
                 takes.append({"speaker": "AB", "turns": turns, "before": first["before"],
                               "text": " ".join(t["text"] for t in turns), "pause_ms": turns[-1]["pause_ms"]})
@@ -282,7 +289,30 @@ def verify_take(pcm, text, text_model, word_check, pending):
     pending.unlink(missing_ok=True)
 
 
-def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices):
+def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_check):
+    if not coach:
+        return pcm
+    from radio_voice import role
+
+    def record_verified(suspect):
+        retry = []
+        for line in lines:
+            note = line["direction"]
+            if role(line) in suspect:
+                note = clear_delivery(note, "Doğal konuşma perdende kal. Duyguyu ritim ve vurguyla ver.")
+            retry.append({**line, "direction": note})
+        if len(lines) == 1:
+            candidate = speak(retry[0]["text"], retry[0]["direction"], voices[retry[0]["speaker"]], voice_model)
+        else:
+            candidate = speak_dialogue(retry, voices, voice_model)
+        verify(candidate, " ".join(t["text"] for t in lines), text_model,
+               transcribe=word_check, second_opinion=True)
+        return candidate
+
+    return coach.select(slot, pcm, lines, record_verified)
+
+
+def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices, coach=None):
     """Keep each verified turn if the rest of the exchange needs a retake."""
     parts, spans = [], []
     cursor = 0
@@ -305,8 +335,11 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
                     if attempt:
                         raise
                     print("Ses kontrolü başarısız. Yalnızca bu replik yeniden kaydedilecek.", flush=True)
+            pcm = choose_take(coach, slot + f"-{index}", pcm, [turn], voices, voice_model, text_model, word_check)
             save(path, pcm)
             save(receipt, hashlib.sha256(pcm).hexdigest().encode("ascii"))
+        if coach:
+            coach.learn(pcm, [turn])
         start, end = _dialogue_bounds(io.BytesIO(pcm), len(pcm))
         if index:
             parts.append(bytes(48 * turns[index - 1]["pause_ms"]))
@@ -446,8 +479,10 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             snapshot = store.load()
         pending = script.pop("series_cast_pending", False)
         script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
-        if pending and script.get("take_policy") in ("scene-v3", TAKE_POLICY):
+        if pending and script.get("take_policy") in ("scene-v3", "scene-v4", TAKE_POLICY):
             apply_studio_notes(script, source, episode)
+        if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
+            script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
     voices = VOICES
@@ -465,6 +500,10 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     prefix = []
     preview_frames = 0
     scenes = recording_scenes(script, voice_model)
+    coach = None
+    if not preview and script.get("take_policy") == TAKE_POLICY and script.get("recording"):
+        from radio_voice import VoiceCoach
+        coach = VoiceCoach(script, state)
     if not preview:
         total = sum(len(scene["lines"]) for scene in scenes)
         words = sum(len(line["text"].split()) for scene in scenes for line in scene["lines"])
@@ -489,6 +528,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 saved = receipt.read_text(encoding="ascii")
                 if saved == signature + digest:
                     print(f"{slot} onaylı kayıt kullanılıyor.", flush=True)
+                    if coach:
+                        coach.restore(pcm_file, turns or [line])
                     if preview:
                         if ln == 1:
                             prefix.append({**scene, "lines": []})
@@ -503,10 +544,12 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 return render_preview(prefix, state, output)
             split_marker = state / (slot + "-" + signature + ".separate")
             pending = split_marker.with_suffix(".pending")
-            for attempt in range(2):
+            joint_retry = split_marker.with_suffix(".joint")
+            for attempt in range(3 if turns and coach else 2):
                 print(f"{slot} seslendiriliyor (deneme {attempt + 1}).", flush=True)
                 if turns and split_marker.is_file():
-                    pcm = recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices)
+                    pcm = recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check,
+                                           voices, coach)
                     save(pcm_file, pcm)
                     save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                     break
@@ -514,25 +557,41 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     print(f"{slot} önceki ses kaydı tekrar kontrol ediliyor.", flush=True)
                     pcm = pending.read_bytes()
                 elif turns:
-                    pcm = speak_dialogue(turns, voices, voice_model)
+                    directed = turns
+                    if joint_retry.is_file():
+                        directed = [{**t, "direction": clear_delivery(t["direction"])} for t in turns]
+                    pcm = speak_dialogue(directed, voices, voice_model)
                 else:
                     direction = clear_delivery(line["direction"]) if attempt else line["direction"]
                     pcm = speak(line["text"], direction, voice, voice_model)
                 try:
                     verify_take(pcm, line["text"], text_model, word_check, pending)
                 except QualityMismatch:
-                    if attempt:
-                        raise
                     if turns:
+                        if coach and not joint_retry.exists():
+                            save(joint_retry, b"")
+                            print("Sözler uyuşmadı. Aynı iki oyuncu birlikte bir kez daha deneyecek.", flush=True)
+                            continue
                         save(split_marker, b"")
                         print("Ortak kayıt kelime kontrolünden geçmedi. İki oyuncu ayrı doğrulanacak.", flush=True)
+                    elif attempt:
+                        raise
                     continue
+                if coach:
+                    if not attempt and not joint_retry.exists():
+                        pcm = choose_take(coach, slot, pcm, turns or [line], voices, voice_model, text_model, word_check)
+                    coach.learn(pcm, turns or [line])
                 save(pcm_file, pcm)
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                 break
     if preview:
         return render_preview(prefix, state, output)
     result = render(scenes, state, output)
+    if coach and word_check and (output / "pilot.mp3").is_file():
+        try:
+            coach.persist(store)
+        except (OSError, RuntimeError):
+            print("Ses profilleri kaydedilemedi. Tamamlanan MP3 korundu.", flush=True)
     if script.get("continuity") and (output / "pilot.mp3").is_file():
         for _ in range(3):
             roster, version = store.load()

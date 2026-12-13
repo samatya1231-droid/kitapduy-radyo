@@ -4,17 +4,73 @@
   "actors": [
     {
       "name": "Holmes",
-      "aliases": ["Sherlock Holmes", "Bay Holmes", "Sherlock"],
+      "aliases": [
+        "Sherlock Holmes",
+        "Bay Holmes",
+        "Sherlock"
+      ],
       "profile": "Olgun, serinkanlı ve keskin. Çıkarım yaparken hızlanır. Watson’a kuru mizahla takılır. Holmes adını Holms diye söyle.",
       "voice": "Orus",
       "delivery": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş."
     },
     {
       "name": "Watson",
-      "aliases": ["Dr. Watson", "Doktor Watson", "John Watson", "John H. Watson"],
+      "aliases": [
+        "Dr. Watson",
+        "Doktor Watson",
+        "John Watson",
+        "John H. Watson"
+      ],
       "profile": "Olgun bir doktor. Dinleyiciyle sıcak, Holmes ile sitemli ama dostça konuşur. Watson adını Vatsın diye söyle.",
       "voice": "Charon",
       "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru."
     }
-  ]
+  ],
+  "voice_profiles": {
+    "model": "gemini-3.8-flash-tts",
+    "voices": {
+      "Orus": {
+        "name": "Holmes",
+        "scene": {
+          "pitch": 125.0,
+          "color": [
+            20.4,
+            14.16,
+            -4.62,
+            -4.89,
+            -8.34,
+            -15.63
+          ],
+          "samples": 5
+        }
+      },
+      "Charon": {
+        "name": "Watson",
+        "scene": {
+          "pitch": 110.9,
+          "color": [
+            18.38,
+            12.78,
+            -6.58,
+            -3.1,
+            -6.33,
+            -15.56
+          ],
+          "samples": 6
+        },
+        "narration": {
+          "pitch": 99.6,
+          "color": [
+            19.57,
+            13.32,
+            -3.9,
+            -3.21,
+            -6.42,
+            -20.26
+          ],
+          "samples": 3
+        }
+      }
+    }
+  }
 }

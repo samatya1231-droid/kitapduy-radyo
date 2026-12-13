@@ -13,6 +13,8 @@ import numpy as np
 from radio_profiles import EVENTS, THEMES
 from radio_score import SR, effect, lay, motif, seed
 from radio_listen import analyze, review, split_turns
+from radio_tone import direct, local_references
+from radio_voice import read_profiles
 from radio_player import player
 
 
@@ -138,8 +140,11 @@ def timeline(script, meta, signal):
                     "line": len(rows) + 1,
                     "group": k,
                     "scene": take["scene"],
-                    "name": line.get("character", line.get("speaker", "N")),
-                    "mode": line.get("perspective", "scene"),
+                    "name": line.get("character") or line.get("speaker", "N"),
+                    "mode": "narration" if line.get("speaker") == "N" else line.get("perspective", "scene"),
+                    "ambience": script["scenes"][take["scene"]-1].get("ambience", "none"),
+                    "start_frame": a,
+                    "end_frame": b,
                     "boundary": quality,
                     "start_ms": round(1000 * a / SR),
                     "end_ms": round(1000 * b / SR),
@@ -185,6 +190,22 @@ def balance(base, takes, rows):
     return {k: round(v, 2) for k, v in centers.items()}
 
 
+def underscoring(windows, series):
+    """Overlap music edges without accumulating a long full-resolution music stem."""
+    variation = seed(series, "bed") % 8
+    for (a, d, _), (b, length, _) in zip(windows, windows[1:]):
+        if b - (a + d) < .8:
+            continue
+        left = a + d - min(3.6, d * .42)
+        right = b + min(3.3, length * .4)
+        overlap = 3.3
+        count = max(1, math.ceil((right - left - overlap) / 12))
+        step = (right - left - overlap) / count
+        for i in range(count):
+            yield left + step * i, step + overlap, "underscore", variation
+            variation += 1
+
+
 def score(stereo, rows, theme, series, level):
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     mix = np.pad(stereo, ((round(lead * SR), round(tail * SR)), (0, 0)))
@@ -207,7 +228,7 @@ def score(stereo, rows, theme, series, level):
             {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000)}
         )
     if theme != "kapali":
-        # Keep fast exchanges dry. Release music into pauses and important transitions.
+        # Main motifs lead; a quieter, varied accompaniment bridges long silences.
         windows = [(0, min(n * 0.44, 21), "intro"), (max(n * 0.52, n - 17), min(n * 0.48, 17), "outro")]
         last = windows[0][1]
         for r in rows:
@@ -217,10 +238,12 @@ def score(stereo, rows, theme, series, level):
             if rows[r["line"] - 2]["scene"] != r["scene"] or t > last + 38:
                 windows.append((t - 2.0, 9.5, "bridge"))
                 last = t + 7.5
-        for t, d, kind in windows:
+        windows.sort()
+        arrangement = [(a, d, k, 0) for a, d, k in windows] + list(underscoring(windows, series))
+        for t, d, kind, variation in sorted(arrangement):
             if d < 4:
                 continue
-            clip = motif(theme, series, kind, d)
+            clip = motif(theme, series, kind, d, variation)
             start = round(t * SR)
             size = min(len(clip), len(mix) - start)
             # Smooth attenuation under actual speech.
@@ -232,11 +255,16 @@ def score(stereo, rows, theme, series, level):
                 if b <= a:
                     continue
                 v = np.arange(a, b)
-                depth = 0.72 if r["mode"] == "narration" else 0.50
+                depth = 0.84 if r["mode"] == "narration" else 0.63
+                if r.get("ambience") in ("rain", "harbor", "station"):
+                    depth *= .86
+                if r["after"] != "none":
+                    depth *= .82
                 env[a:b] = np.minimum(
                     env[a:b], np.interp(v, [left - SR // 4, left, right, right + SR], [1, depth, depth, 1])
                 )
-            mix[start : start + size] += clip[:size] * env[:, None] * 10 ** (level / 20.0)
+            gain = (2.0 if kind == "underscore" else 1.3) + level
+            mix[start : start + size] += clip[:size] * env[:, None] * 10 ** (gain / 20.0)
             events.append({"music": kind, "start_ms": round(t * 1000), "end_ms": round((t + d) * 1000)})
     return mix, round(1000 * lead), events
 
@@ -273,8 +301,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None):
         raise ValueError("Geçersiz tema.")
     base = audio(source)
     rows = timeline(script, meta, base.mean(axis=1))
-    report = review(rows)
+    locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
+    report = review(rows, {**local_references(rows), **locked})
     report["solo_levels"] = balance(base, meta["takes"], rows)
+    report["voice_profiles"] = direct(base, rows, locked)
     mix, offset, events = score(base, rows, theme, script.get("series_cast", script["title"]), level)
     report["master"] = export(folder / "radyo.mp3", mix)
     report["duration_s"] = round(len(mix) / SR, 3)

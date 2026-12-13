@@ -82,7 +82,7 @@ def distance(a, b):
     return 0.5 * pitch + color
 
 
-def review(rows):
+def review(rows, profiles=None):
     """Only a non-overlapping solo take can establish a character's reference."""
     reference, warnings = {}, []
     for r in rows:
@@ -102,19 +102,33 @@ def review(rows):
             if m["level"] < -39:
                 notes.append("Konuşma düzeyi düşük.")
             ref = reference.get(r["name"])
-            if ref and "pitch" in m and r is not ref:
-                d = distance(ref["measure"], m)
+            anchor = (profiles or {}).get((r["name"], r.get("mode", "scene")))
+            if (anchor or ref) and "pitch" in m and (anchor or r is not ref):
+                target = anchor or ref["measure"]
+                d = distance(target, m)
+                r["pitch_delta"] = round(float(12 * np.log2(m["pitch"] / target["pitch"])), 2)
                 other = [(distance(s["measure"], m), n) for n, s in reference.items() if n != r["name"]]
                 if other and d > 6 and min(other)[0] + 2.4 < d:
                     notes.append("Tını başka bir role yaklaştı. Konuşan kişiyi dinleyerek kontrol et.")
-                elif d > 9:
+                elif d > 5.7 or abs(r["pitch_delta"]) > 3.4:
                     notes.append("Tını veya perde belirgin değişti. Oyunculuğu dinle.")
-            if "pitch" not in m or not ref:
+            if "pitch" not in m or not (ref or anchor):
                 r["comparison"] = "yetersiz örnek"
-            elif r is ref:
+            elif r is ref and not anchor:
                 r["comparison"] = "referans"
             else:
                 r["comparison"] = "karşılaştırıldı"
         if notes:
             warnings.append({"line": r["line"], "start_ms": r["start_ms"], "notes": notes})
+    # A representative line is a listening shortcut. The comparison itself uses the full profile.
+    def closeness(r):
+        key = (r["name"], r.get("mode", "scene"))
+        if key not in (profiles or {}):
+            return float("inf")
+        return distance(profiles[key], r["measure"])
+
+    for r in rows:
+        if r["boundary"] != "tahmini" and r["measure"] and "pitch" in r["measure"]:
+            if closeness(r) < closeness(reference[r["name"]]):
+                reference[r["name"]] = r
     return {"references": {n: r["line"] for n, r in reference.items()}, "listen": warnings}
