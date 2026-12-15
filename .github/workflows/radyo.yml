@@ -24,7 +24,7 @@ on:
       dakika:
         description: Hedef süre (yaklaşık dakika)
         type: choice
-        options: ['2', '3', '5', '15', '20']
+        options: ['2', '3', '5', '10', '15', '20']
         default: '3'
         required: true
       otomatik_bol:
@@ -77,7 +77,7 @@ jobs:
       PILOT_AUTO_SPLIT: ${{ inputs.otomatik_bol && 'true' || 'false' }}
       SERIES: ${{ inputs.seri }}
       PILOT_NARRATOR: ${{ inputs.anlatan }}
-    timeout-minutes: ${{ (inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
+    timeout-minutes: ${{ (inputs.dakika == '10' || inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -208,7 +208,7 @@ jobs:
           args=()
           if [[ -n "$PREVIOUS_RUN" ]]; then args+=(--resume); fi
           budget=50m
-          if [[ "$MINUTES" == 15 || "$MINUTES" == 20 ]]; then budget=165m; fi
+          if [[ "$MINUTES" == 10 || "$MINUTES" == 15 || "$MINUTES" == 20 ]]; then budget=165m; fi
           timeout --kill-after=20s "$budget" python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
       - name: MP3 ve senaryoyu indirilebilir yap
         id: publish

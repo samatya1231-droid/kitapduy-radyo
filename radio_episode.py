@@ -8,7 +8,8 @@ from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEM
 from radio_profiles import THEMES, align_cast, name_key
 from pilot_writer import request_json, writing_session
 
-DURATIONS = (2, 3, 5, 15, 20)
+LONG_SCENES = {10: 4, 15: 5, 20: 6}
+DURATIONS = (2, 3, 5, *LONG_SCENES)
 ENDINGS = ("Otomatik", "Devamı var", "Final")
 
 
@@ -44,7 +45,7 @@ _SCENE_OPENING = re.compile(
 def source_limit(minutes):
     if minutes not in DURATIONS:
         raise ValueError("Hedef süreyi kontrol edin.")
-    return 64000 if minutes in (15, 20) else 16000
+    return 64000 if minutes in LONG_SCENES else 16000
 
 
 def _split_book(text, target, limit):
@@ -224,8 +225,9 @@ def scene_sources(source, count):
 
 @writing_session()
 def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None):
-    count = 5 if minutes == 15 else 6
+    count = LONG_SCENES[minutes]
     words = round(minutes * 110 / count)
+    example_lines = round(words / 16)
     guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending) + cast_context + narrator_guide(narrator)
     cast_schema = _SCRIPT_SCHEMA["properties"]["cast"]
     passages = scene_sources(source, count)
@@ -268,7 +270,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             scene_guide += (narrator_guide(narrator) if index == 0 else
                             f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")
         brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {words} konuşulan "
-                 "sözcük, en fazla 32 replik kullan. Örneğin 20–24 repliğe ortalama 15–17 sözcük dağıt. "
+                 f"sözcük, en fazla 32 replik kullan. Örneğin {example_lines} repliğe ortalama 15–17 sözcük dağıt. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":

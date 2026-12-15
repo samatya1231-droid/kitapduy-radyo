@@ -118,8 +118,14 @@ class EpisodeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 episode.select_episode(book, number, 20, "Otomatik")
 
-    def test_both_long_durations_resume_before_spending_speech_quota(self):
-        for minutes, count in ((15, 5), (20, 6)):
+    def test_workflow_durations_match_cli(self):
+        options = str([str(m) for m in episode.DURATIONS])
+        for name in ("radyo.yml", "gunluk.yml"):
+            workflow = (pilot.ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            self.assertIn("options: " + options, workflow.split("      dakika:\n")[1].split("      bolum:\n")[0])
+
+    def test_long_durations_resume_before_spending_speech_quota(self):
+        for minutes, count in ((10, 4), (15, 5), (20, 6)):
             with self.subTest(minutes=minutes), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / "stories").mkdir()

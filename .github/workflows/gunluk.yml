@@ -24,7 +24,7 @@ on:
       dakika:
         description: Bölüm başına hedef dakika
         type: choice
-        options: ['2', '3', '5', '15', '20']
+        options: ['2', '3', '5', '10', '15', '20']
         default: '3'
       bolum:
         description: İlk üretilecek bölüm

@@ -50,7 +50,7 @@ Oda, liman, istasyon, yağmur ve dört temel efekt (`bell`, `knock`, `footsteps`
 
 `events` listesinde yeniden seslendirme yapmadan sahne ve replik bazında `before`, `during` ve `after` foley atamalarını güncelleyebilirsin. Metin bittiğinde üretim durur. `complete` yalnızca son parçanın nasıl kapanacağını belirler. Açıkça seçilen **Final** veya **Devamı var** önceliklidir. Sherlock'un yüklü dosyası bir parçadır. İki dakikalık otomatik planda, anlatan kişi Watson ve seri alanı boşken günlük seri ve otomatik kapanışlı manuel pilot aynı onaylı uyarlamayı kullanır.
 
-Kadroda farklı adlar `aliases`, kişilik, ritim ve telaffuz `profile` altında tutulur. Yazar daha önceki bölümün son sözlerini ve varsa süreklilik notunu görür. 15 ve 20 dakikalık uyarlamalarda ilk plan bütün kaynağı görür. Yeterince uzun kaynakta sahneler sıra ile kendilerine ayrılan dilimi alır. Planın ses isteği sayısı tahmindir. Hata ve doğrulama tekrarları bu sayıyı artırabilir.
+Kadroda farklı adlar `aliases`, kişilik, ritim ve telaffuz `profile` altında tutulur. Yazar daha önceki bölümün son sözlerini ve varsa süreklilik notunu görür. 10, 15 ve 20 dakikalık uyarlamalarda ilk plan bütün kaynağı görür. Yeterince uzun kaynakta sahneler sıra ile kendilerine ayrılan dilimi alır. Planın ses isteği sayısı tahmindir. Hata ve doğrulama tekrarları bu sayıyı artırabilir.
 
 Yerel denetim için Python 3.12, FFmpeg ve `python -m pip install numpy==2.3.5 praat-parselmouth==0.4.7` gerekir. `python -B -m unittest` çevrimdışı testleri çalıştırır. `python -B radio_studio.py --folder output --theme otomatik --gain 0` mevcut kayıtları yeniden miksler. Önce temel arşivi ayrı bir klasöre çıkar. Bu komut aynı klasördeki stüdyo çıktılarını günceller. Zaman bilgileri eklenmeden önceki Sherlock kaydı için yalnız doğrulanmış arşivde `--archive 49085083582` seçeneği desteklenir.
 
@@ -116,7 +116,7 @@ Birinci bölümün kaynak metni burada.
 İkinci bölümün kaynak metni burada.
 ```
 
-1. **Actions → Radyo tiyatrosu → Run workflow → Pilot üret** seç. Dosya adını, hedef süreyi (**15** veya **20**) ve bölüm numarasını gir. Her çalıştırma bir bölüm üretir. Uzun oyunlarda her kaynak bölüm en fazla 64.000 karakter olabilir.
+1. **Actions → Radyo tiyatrosu → Run workflow → Pilot üret** seç. Dosya adını, hedef süreyi (**10**, **15** veya **20**) ve bölüm numarasını gir. Her çalıştırma bir bölüm üretir. Uzun oyunlarda her kaynak bölüm en fazla 64.000 karakter olabilir.
 2. **Otomatik** kapanışta, dosyada sırada bir bölüm varsa senaryo bir olayı sonuca bağlar ve sonraki gelişmenin sonucunu merak ettiren anda keser. Son bölümde öykünün finalini oynar. Her bölüm ayrı dosyadaysa bölüm numarasını **1** bırak ve ara bölümler için **Devamı var**, son bölüm için **Final** seç.
 3. Aynı dosyadan sonraki bölümü üretirken bölüm numarasını artır ve **Önceki üretim numarası** alanını boş bırak. Bu alan yarım kalan çalışmayı sürdürmek veya önizlemek içindir. Sürdürürken aynı dosya, bölüm, süre, kapanış ve denetimi seç.
 
@@ -126,7 +126,7 @@ Her bölümde `A`–`F` yuvalarıyla altı konuşan karaktere kadar rol dağıt�
 
 Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.
 
-15 dakikalık bölüm beş, 20 dakikalık bölüm altı sahne olarak yazılır. Her sahnenin konuşulan sözcük sayısı seslendirmeden önce kontrol edilir. Gerçek dinleme süresi oyuncuların hızına, efektlere ve duraklamalara bağlıdır. Kota yüzünden kesilen uzun üretimde yazılmış sahneler ve onaylı ses kayıtları GitHub önbelleğinden geri alınabilir.
+10 dakikalık bölüm dört, 15 dakikalık bölüm beş, 20 dakikalık bölüm altı sahne olarak yazılır. Her sahnenin konuşulan sözcük sayısı seslendirmeden önce kontrol edilir. Gerçek dinleme süresi oyuncuların hızına, efektlere ve duraklamalara bağlıdır. Kota yüzünden kesilen uzun üretimde yazılmış sahneler ve onaylı ses kayıtları GitHub önbelleğinden geri alınabilir.
 
 ## Onaylı replikleri dinleme
 

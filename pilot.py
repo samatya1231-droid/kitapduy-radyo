@@ -19,7 +19,7 @@ from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide
-from radio_episode import DURATIONS, ENDINGS, long_script, select_episode, source_limit, source_sections
+from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
 AMBIENCES = {"none", "room", "rain", "station", "harbor"}
@@ -77,7 +77,7 @@ def valid_script(script, minutes=3):
                     or len(line["text"]) > 450 or not isinstance(line.get("direction"), str)
                     or len(line["direction"]) > 250):
                 raise ValueError(f"{count}. repliğin senaryo alanları geçersiz.")
-    limit = {15: 160, 20: 192}.get(minutes, 48)
+    limit = 32 * LONG_SCENES[minutes] if minutes in LONG_SCENES else 48
     if count > limit:
         raise ValueError(f"Seçilen sürede en fazla {limit} replik kullanılabilir.")
     return script
@@ -590,7 +590,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         ending_guide = SERIAL_ENDING if continues else FINAL_ENDING
         if prepared is not None:
             script = prepared
-        elif minutes in (15, 20):
+        elif minutes in LONG_SCENES:
             script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context, narrator,
                                  roster=snapshot[0])
         else:
@@ -615,7 +615,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             if notes.get("continuity"):
                 script["continuity"] = notes["continuity"]
         valid_script(script, minutes)
-        if minutes in (15, 20) or continues or episode > 1:
+        if minutes in LONG_SCENES or continues or episode > 1:
             script["episode"] = {"number": episode, "target_minutes": minutes,
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
