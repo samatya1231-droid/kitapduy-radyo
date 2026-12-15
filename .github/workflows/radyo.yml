@@ -180,6 +180,7 @@ jobs:
           path: |
             output/onizleme.mp3
             output/onizleme-studyo.mp3
+            output/onizleme-efektler.json
           retention-days: 7
           if-no-files-found: error
       - name: Oyunu uyarla, seslendir ve miksle

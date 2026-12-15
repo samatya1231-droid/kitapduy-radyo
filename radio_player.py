@@ -232,9 +232,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             return
         if when == "during":
             raw_align = aligned or ("continuous" if cue_name in _DURING_CONT else "valley")
-            align_kind = raw_align if raw_align in ("continuous", "valley", "fallback") else "valley"
+            align_kind = raw_align if raw_align in ("action", "continuous", "valley", "fallback") else "valley"
             align_tr = (
-                "sürekli"
+                "hareket" if align_kind == "action" else "sürekli"
                 if align_kind == "continuous"
                 else ("boşluk hizalı" if align_kind == "valley" else "orta")
             )
@@ -280,7 +280,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         lno = item["line_no"]
         r_start = item["radio_start"]
         b_cue = str(r.get("before") or line.get("before") or "none")
-        if b_cue != "none" and lno not in explicit_before_lines:
+        if b_cue != "none" and lno not in explicit_before_lines and not r.get("before_replaced"):
             add_foley("before", b_cue, max(0, r_start - 420), r_start, line_ref=lno)
         m_cue = str(r.get("music_cue") or line.get("music_cue") or "none")
         if m_cue != "none" and (lno, m_cue) not in explicit_music_keys:

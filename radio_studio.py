@@ -19,6 +19,8 @@ from radio_profiles import (
     validate_production_settings,
 )
 import radio_score as _rs
+import radio_actions
+import radio_chamber
 from radio_score import (
     SR,
     TARGET_RMS,
@@ -363,6 +365,8 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
         tail = min(max(0, span), round(CUE_TAIL.get(cue, 0.2) * SR))
         lead_frames = max(0, len(sig) - tail)
         before_leads.setdefault((r["scene"], r["group"]), lead_frames)
+        if r.get("_before"):
+            continue
         start = r["start_frame"] - lead_frames
         src = sig
         if start < 0:
@@ -901,6 +905,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
     events = []
 
     for idx, r in enumerate(rows):
+        radio_actions.mix_actions(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         during_name = r.get("during", "none")
         if during_name and during_name != "none":
             if during_name not in EVENTS:
@@ -1024,7 +1029,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
                             )
 
         name = r.get("after", "none")
-        if name == "none":
+        if name == "none" or r.get("_after"):
             continue
         if name not in EVENTS:
             raise ValueError("Bilinmeyen efekt.")
@@ -1055,7 +1060,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
             {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000)}
         )
 
-    if theme != "kapali":
+    chamber = theme == "polisiye" and radio_chamber.has_direction(rows)
+    if chamber:
+        bed_bus = np.zeros_like(mix)
+        radio_chamber.arrange(bed_bus, rows, lead, events)
+        bed_gate = np.ones(len(mix), dtype=np.float32)
+        cue_bus = None
+    elif theme != "kapali":
         # Compute per-scene spans and explicit music_mode settings.
         scene_order = []
         scene_rows = {}
@@ -1249,7 +1260,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
                 }
             )
 
-        raw_voice = voice_mono if voice_mono is not None else _extract_voice_guide(stereo, rows)
+        bed_gate = none_mode_gate * cut_gate
+
+    if theme != "kapali":
         padded_voice = np.pad(raw_voice, (lead_frames, tail_frames))
         if len(padded_voice) < len(mix):
             padded_voice = np.pad(padded_voice, (0, len(mix) - len(padded_voice)))
@@ -1267,11 +1280,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
         ref_scale = (voice_ref_rms / TARGET_RMS) * (10.0 ** (level / 20.0))
 
         duck_env, pocket_weight = speech_duck_envelope(padded_voice, rows, lead_s=lead, sr=SR)
-        bed_gate = none_mode_gate * cut_gate
         bed_bus *= bed_gate[:, None]
         shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
         shaped_bed *= bed_gate[:, None]
-        if np.any(cue_bus):
+        if cue_bus is not None and np.any(cue_bus):
             shaped_cues = _apply_voice_pocket(cue_bus, pocket_weight, dip_db=-3.5)
             shaped_cues *= cue_post_gate[:, None]
             shaped_music = shaped_bed + shaped_cues
@@ -1341,7 +1353,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["solo_levels"] = balance(base, meta["takes"], rows)
     clean_voice_mono = base.mean(axis=1).copy() if use_dry else None
     report["voice_profiles"] = direct(base, rows, locked)
+    lines = [line for scene in script["scenes"] for line in scene["lines"]]
+    if theme == "polisiye":
+        radio_chamber.mark(rows, lines)
     if use_dry:
+        radio_actions.plan(rows, lines, clean_voice_mono, find_speech_valleys)
         _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono)
 
     mix, offset, events = score(
@@ -1357,6 +1373,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["music"] = theme
     report["music_gain_db"] = level
     for r in rows:
+        if r.pop("_before", False):
+            r["before_replaced"] = True
+        r.pop("_after", None)
+        r.pop("_actions", None)
+        r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset
         r["radio_end_ms"] = r["end_ms"] + offset
     write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})

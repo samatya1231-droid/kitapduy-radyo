@@ -100,6 +100,12 @@ def render_preview(scenes, state, output, script=None):
             from radio_studio import render_studio
             render_studio(Path(temp), "otomatik", 0)
             (Path(temp) / "radyo.mp3").replace(output / "onizleme-studyo.mp3")
+            timing = Path(temp) / "zamanlama.json"
+            if timing.exists():
+                # Export cues only, without dry stems, voice measurements or transcript.
+                events = json.loads(timing.read_text(encoding="utf8"))["events"]
+                events.sort(key=lambda event: event["start_ms"])
+                save(output / "onizleme-efektler.json", json.dumps(events, ensure_ascii=False, indent=2).encode())
         path = mp3.replace(output / "onizleme.mp3")
     count = sum(len(line.get("turns", [line])) for scene in scenes for line in scene["lines"])
     print(f"Önizleme hazır. Başlangıçtan itibaren {count} onaylı replik kullanıldı.", flush=True)

@@ -13,3 +13,13 @@ Kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yay�
 | `room.flac` ve `station.flac` | [The Shop](https://opengameart.org/content/the-shop) · LEGIT Audio · ilk iki mağaza soğutucusu kaydı | İki farklı filtreyle hafif bir oda havası ve daha derin bir kapalı salon uğultusu oluşturuldu. |
 
 Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesilmez. Yalnız mekân değiştiğinde ortamlar iç içe geçer.
+
+## Hareket sesleri ve müzik
+
+`actions/` içindeki sesler kısa, birlikte çalınacak parçalar halinde hazırlanmıştır. Aşağıdaki kaynakların lisansı CC0 1.0'dır.
+
+* Kapı vuruşları, kitap düşmesi ve kâğıt katmanları için rubberduck'ın [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) paketindeki ahşap, darbe ve kâğıt sesleri farklı perdelerde üst üste getirildi.
+* Mandal, kilit, para ve sayfa için laleksic'in [Various Sound Effects](https://opengameart.org/content/various-sound-effects) kayıtları kullanıldı. Gazete ve kitap seslerine Voltiment555'in [Book Flip Sounds](https://opengameart.org/content/book-flip-sounds) paketinden sayfa hışırtıları eklendi.
+* Uzaklaşan adımlar için mikeask'in [Steps in wood floor](https://opengameart.org/content/steps-in-wood-floor) kaydı kesilip yeniden sıralandı. Kalem için süzülmüş gürültü ve kısa temas sesleri kullanıldı.
+
+`score/` içindeki altı kısa müzik parçası bu yapım için bestelendi. Piyano, yaylı ve pizzicato çalgı örnekleri Sam Gossner ve Simon Dalzell'in [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) kütüphanesinden alındı. [Örneklerin lisansı](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) CC0 1.0. Çalgılar ayrı ayrı perdelendi, zamanlandı ve oda yansımasıyla birleştirildi.

@@ -1,0 +1,100 @@
+"""Play short, through-composed acoustic cues from the scene and story, leaving space for acting."""
+import re
+from itertools import groupby
+from pathlib import Path
+
+import numpy as np
+
+from radio_actions import words
+from radio_score import MUSIC_DIR, SR, STEM_NAMES, _decode_stem_file, apply_space_to_sfx
+
+SCORE = Path(__file__).resolve().parent / "audio" / "score"
+MOODS = (
+    ("empty_chair", r"\b(?:aradan .*yil gecti|hasret|ozlem|hatirladim|yalniz kalmistim|yasini tutuyordum)\b"),
+    ("street", r"\b(?:kaldirimda|sokaga ciktim|caddeye ciktik|pesine dustum|izini surdum)\b"),
+    ("inquiry", r"\b(?:sorusturma|sorguya|ifadeleri|bulmacayi|ayni noktaya|silah yoktu)\b"),
+    ("trace", r"\b(?:banknot|ipucu|delil|kanit|izleri|supheli|gizemi|gizemli|o penceredeydi)\b"),
+    ("memory", r"\b(?:dostumun|eski gunlerdeki|gecmisi|anilarim|hatirliyorum)\b"),
+)
+BY_MODE = {"drone": "trace", "theme": "memory", "tension": "trace", "pulse": "inquiry"}
+BY_CUE = {"theme_enter": "memory", "sting_reveal": "reveal", "sting_bridge": "reveal"}
+
+
+def mark(rows, lines):
+    # An explicitly installed stem takes precedence over the bundled score.
+    if any((MUSIC_DIR / "polisiye" / (name + ext)).exists() for name in STEM_NAMES for ext in (".wav", ".flac")):
+        return
+    if not all((SCORE / (name + ".flac")).is_file() for name in {m for m, _ in MOODS} | {"reveal"}):
+        return
+    for row, line in zip(rows, lines, strict=True):
+        text = words(line["text"])
+        row["_mood"] = next((mood for mood, pattern in MOODS if re.search(pattern, text)), None)
+
+
+def has_direction(rows):
+    # One isolated keyword should not change the musical treatment of a whole episode.
+    hits = [r for r in rows if r.get("_mood")]
+    return len(hits) >= 2 or any(r.get("music_mode") for r in hits)
+
+
+def arrange(bus, rows, lead, events):
+    """One voice-led music track. A cut holds to the next scene or explicit entrance."""
+    end = len(bus) / SR
+    previous = None
+    last_end = -10.0
+    scenes = [list(group) for _, group in groupby(rows, lambda r: r["scene"])]
+    for i, scene in enumerate(scenes):
+        mode = scene[0].get("music_mode")
+        enabled = mode != "none"
+        limit = end if i + 1 == len(scenes) else lead + scenes[i + 1][0]["start_ms"] / 1000 - .25
+        pending = []
+        for index, row in enumerate(scene):
+            start = lead + row["start_ms"] / 1000
+            cue = row.get("music_cue", "none")
+            if cue == "cut_to_silence":
+                pending.append((start, row, None))
+                enabled = False
+                continue
+            if cue in BY_CUE:
+                if cue == "theme_enter":
+                    enabled = True
+                pending.append((max(0, start - .17), row, BY_CUE[cue]))
+                continue
+            if not enabled:
+                continue
+            mood = row.get("_mood")
+            if index == 0 and not mood:
+                mood = BY_MODE.get(mode, "memory" if not i else "trace")
+            if mood:
+                # Open a little space for a paper/pen gesture before the first pizzicato.
+                delay = min(4.9, (row["end_ms"] - row["start_ms"]) / 2000) if mood == "inquiry" and row.get("_actions") else 0
+                pending.append((start + delay, row, mood))
+        for j, (at, row, mood) in enumerate(pending):
+            cue = row.get("music_cue", "none")
+            if mood is None:
+                events.append({"line": row["line"], "when": "music", "cue": cue,
+                               "start_ms": round(at * 1000), "end_ms": round(at * 1000)})
+                continue
+            if cue == "none" and row is not scene[0] and (at < last_end + 1 or (previous == mood and at < last_end + 14)):
+                continue
+            stop = next((t for t, r, _ in pending[j + 1:] if r.get("music_cue", "none") != "none"), limit)
+            stop = min(stop, limit)
+            if mood == "reveal":
+                stop = min(stop, at + (4.5 if cue == "sting_bridge" else 6.8))
+            elif j + 1 < len(pending) and pending[j + 1][0] - at > 15:
+                stop = min(stop, pending[j + 1][0] - 1.2)
+            if stop - at < .22:
+                continue
+            source = _decode_stem_file(SCORE / (mood + ".flac"))
+            start = round(at * SR)
+            count = min(len(source), round(stop * SR) - start, len(bus) - start)
+            sound = apply_space_to_sfx(source[:count, 0], "wood_room", -.055)[:count]
+            fade = min(round(1.32 * SR), count // 3)
+            sound[-fade:] *= np.cos(np.linspace(0, np.pi / 2, fade))[:, None] ** 2
+            bus[start:start + count] += sound * (.98 if mood == "inquiry" else 1.10)
+            last_end = (start + count) / SR
+            previous = mood
+            events.append({"line": row["line"], "when": "music", "piece": mood,
+                           "music": ("bridge" if i else "intro") if row is scene[0] else "underscore",
+                           "cue": mood if cue == "none" else cue, "start_ms": round(at * 1000),
+                           "end_ms": round(last_end * 1000)})

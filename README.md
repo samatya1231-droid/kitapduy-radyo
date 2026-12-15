@@ -132,6 +132,10 @@ Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. B�
 
 **Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, bölüm, anlatıcı ve denetim ayarları önceki üretimle eşleşmeli. Önizleme ilk eksik kayıtta durur. **Artifacts** içindeki `onizleme-studyo.mp3` müzik ve efektlerle hazırlanan sürümdür. `onizleme.mp3` ilk mikstir. Bu işlem yeni seslendirme yapmaz ve altyazı ya da ses için API çağırmaz.
 
+Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
+
+Polisiye teması, yeterli sahne ipucu olduğunda anı, sorgu, ipucu, keşif ve sokak hareketi için farklı çalgı düzenlemeleri kullanır. `none` sahneyi sessiz başlatır. Açık bir `theme_enter` işareti müziği başlatabilir. `cut_to_silence` ile bir sonraki sahneye veya açık girişe kadar ara verilir. Özel polisiye müzik dosyaları önceliklidir. Kayıtların kaynakları [ses arşivinde](audio/README.md) listelenir.
+
 Yeni bölümlerde karakterin temel söyleyişi sabit kalır. Oyuncu, son sözü kimin söylediğine ve yarım kalan bir düşünceye ya da bir soruya karşılık verip vermediğine göre kısa bir yönlendirme alır. Replik metni değişmez. Seslendirme için verilen yönergeler konuşma metninden ayrı tutulur.
 
 Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı, konuşanın dinleyiciye mi yoksa sahnedeki kişiye mi seslendiğini hissettirir. Diyaloğa yapay yankı eklenmez. Ortam sesi konuşma başladığında geri çekilir. Son miks iki geçişte ölçülür ve yaklaşık −16 LUFS hedeflenir.
