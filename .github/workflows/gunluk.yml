@@ -88,10 +88,7 @@ jobs:
       - name: Ses araçlarını hazırla
         if: steps.plan.outputs.run == 'yes' || steps.plan.outputs.run == 'preview'
         run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y ffmpeg
-          fi
+          bash scripts/audio-tools.sh
           python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Onaylı başlangıcı kota kullanmadan dinlemeye hazırla
         if: steps.plan.outputs.run == 'preview'
