@@ -24,6 +24,24 @@
       "profile": "Olgun bir doktor. Dinleyiciyle sıcak, Holmes ile sitemli ama dostça konuşur. Watson adını Vatsın diye söyle.",
       "voice": "Charon",
       "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru."
+    },
+    {
+      "name": "Leydi",
+      "voice": "Sulafat",
+      "delivery": "Olgun, özenli söyleyiş. Kaygını oğlundan saklamaya çalış.",
+      "archetype": "female_warm_mature"
+    },
+    {
+      "name": "Hizmetçi",
+      "voice": "Leda",
+      "delivery": "Genç, açık bir tınıyla kısa ve doğrudan konuş.",
+      "archetype": "female_crisp_young"
+    },
+    {
+      "name": "Sorgu Yargıcı",
+      "voice": "Iapetus",
+      "delivery": "Orta yaşlı, resmi ve açık konuş. Soruların için zaman tanı.",
+      "archetype": "male_crisp_adult"
     }
   ],
   "voice_profiles": {
