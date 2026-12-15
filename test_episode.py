@@ -180,6 +180,18 @@ class EpisodeTests(unittest.TestCase):
             self.assertEqual(props["character"]["enum"], ["Elif", "Ali"])
             self.assertNotIn("enum", episode._SCENE_FIELDS["lines"]["items"]["properties"]["character"])
 
+    def test_short_final_scene_uses_remaining_episode_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            responses = [plan(4), scene(218), scene(213), scene(226), scene(234), scene(350)]
+            with patch.object(episode, "request_json", side_effect=responses) as ask:
+                result = episode.long_script("Metin", 10, "model", SERIAL_ENDING, draft, pilot.valid_script)
+            self.assertEqual(len(result["scenes"]), 4)
+            self.assertIn("en az 293", ask.call_args.args[1])
+            self.assertIn("137 sözcük daha ekle", ask.call_args.args[1])
+            fields = pilot_writer._strict_schema(ask.call_args.args[3])["properties"]["lines"]
+            self.assertEqual((fields["minItems"], fields["maxItems"]), (26, 32))
+
     def test_too_short_scene_rewritten_before_recording(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
                 episode, "request_json", side_effect=[plan(5), scene(10), scene(20), scene(25)]) as write:

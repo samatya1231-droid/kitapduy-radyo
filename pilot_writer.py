@@ -114,7 +114,8 @@ def _strict_schema(schema):
     """Strict structured decoders require closed objects and explicit nullable fields."""
     kind = schema["type"]
     if kind == "array":
-        return {"type": kind, "items": _strict_schema(schema["items"])}
+        return {"type": kind, "items": _strict_schema(schema["items"]),
+                **{k: schema[k] for k in ("minItems", "maxItems") if k in schema}}
     if kind != "object":
         return {k: schema[k] for k in ("type", "enum", "maxLength") if k in schema}
     required = schema.get("required", [])

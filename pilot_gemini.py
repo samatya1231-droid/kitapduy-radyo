@@ -667,7 +667,7 @@ ilk sahnedeki tepkiye taşı. Sonraki bölümün başı bağlamdır, oradaki ola
 {duration} Sayıları, sıra sayılarını, saatleri ve kısaltmaları doğal Türkçe okunuşlarıyla yaz.
 En çok {line_limit} replik yaz. Bir replikte en çok 450 karakter, genellikle bir veya iki cümle kullan.
 Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değişimini dinleyici ilk
-kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgi için kısa bir N anlatımı kullan.
+kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgiyi seçilen anlatıcı kısaca aktarsın.
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
 
 Sahneyi kaynakta geçen somut bir eylemle aç. Her sahnede biri bir şey istesin, karşısındakinin

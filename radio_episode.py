@@ -274,8 +274,13 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         # Keep the closing scene within reach even if earlier scenes were short.
         prior_words = sum(len(line["text"].split()) for s in scenes for line in s["lines"])
         target = round((minutes * 110 - prior_words) / (count - index))
-        target = max(round(words * .85), min(round(words * 1.20), target))
-        example_lines = round(target / 16)
+        target = max(round(words * .85), min(round(words * 1.35), target))
+        minimum = minutes * 95 - prior_words if index == count - 1 else round(words * .75)
+        maximum = minutes * 125 - prior_words if index == count - 1 else round(words * 1.25)
+        target = max(minimum, min(maximum, target))
+        example_lines = min(28, round(target / 14))
+        scene_schema = deepcopy(schema)
+        scene_schema["properties"]["lines"].update(minItems=example_lines, maxItems=32)
         scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
                                    ending if index == count - 1 else "Sonraki sahneye alan bırak.",
                                    scene_words=target, narrator=narrator)
@@ -283,14 +288,16 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             scene_guide += (narrator_guide(narrator) if index == 0 else
                             f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")
         brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {target} konuşulan "
-                 f"sözcük, en fazla 32 replik kullan. Örneğin {example_lines} repliğe ortalama 15–17 sözcük dağıt. "
+                 f"sözcük kullan. {example_lines}–32 replik yaz. Toplam en az {minimum}, en çok {maximum} sözcük gerekli. "
+                 "Kısa tepkileri kaynaktaki gözlemler, duygular ve somut ayrıntıları anlatan daha uzun "
+                 "konuşmalarla dengele. Replik başına ortalama 14 sözcük hedefle. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
-            raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), schema)
+            raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), scene_schema)
             try:
                 if not isinstance(raw, dict) or not isinstance(raw.get("lines"), list) or not 1 <= len(raw["lines"]) <= 32:
                     raise ValueError("Sahne 1–32 replik içermeli.")
@@ -319,6 +326,12 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 else:
                     within_target = .75 * words <= actual <= 1.25 * words
                 if not within_target:
+                    if actual < minimum:
+                        delta = min(32 - len(raw["lines"]), (target - actual + 13) // 14)
+                        bounds = scene_schema["properties"]["lines"]
+                        bounds["minItems"] = max(bounds["minItems"], len(raw["lines"]) + delta)
+                        raise ValueError(f"Sahnede {actual} sözcük var. Olay sırasını koruyarak sahneye "
+                                         f"yaklaşık {target - actual} sözcük daha ekle. Dolgu veya tekrar kullanma.")
                     raise ValueError(f"Sahnede {actual} sözcük var. Hedef yaklaşık {target}.")
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 print(f"{index + 1}. sahne düzeltme gerektiriyor ({type(exc).__name__}).", flush=True)
