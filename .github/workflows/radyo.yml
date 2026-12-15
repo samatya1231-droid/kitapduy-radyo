@@ -17,6 +17,7 @@ on:
         default: "son-vapur.txt"
         options:
           - "son-vapur.txt"
+          - "sherlock holmes boş ev.txt"
           - "sherlocl1.bölüm.txt"
         # stories:end
         required: true
