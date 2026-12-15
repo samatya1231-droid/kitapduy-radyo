@@ -34,7 +34,7 @@ class SceneDetails(unittest.TestCase):
         for sentence in ("Kapıya vurdum.", "Kapı çalındı.", "Kapıya vur!", "Kapıyı çaldım."):
             self.assertEqual(cues(setup([sentence])[0]), ["door_soft"])
         self.assertFalse(cues(setup(["Kapıya vurmadı.", "Kapıyı çaldı mı?", "Gazete nerede?",
-                                     "Gazeteyi açmadım.", "Gazeteyi okudum.", "Kapı açıktı."])[0]))
+                                     "Gazeteyi açmadım.", "Gazeteyi açtı mı?", "Gazeteyi okudum.", "Kapı açıktı."])[0]))
 
     def test_clues_and_memory_are_local(self):
         rows, _, _ = setup(["İlk iki vuruşun ardından, nedense hep bir üçüncüsünü bekledim.",
@@ -77,7 +77,15 @@ class SceneDetails(unittest.TestCase):
         loud, positions = render(0)
         soft, shifted = render(.12)
         self.assertEqual(positions, shifted)
-        self.assertTrue(.4 * loud < soft < .7 * loud)
+        self.assertTrue(.72 * loud < soft < .86 * loud)
+
+    def test_door_request_and_scripted_reply_share_one_knock(self):
+        rows, lines, voice = setup(["Kapıya vur!", "Girin."])
+        rows[0].pop("_actions")
+        rows[1]["before"] = "knock"
+        fx.plan(rows, lines, voice, find_speech_valleys)
+        self.assertEqual(cues(rows), ["door_soft"])
+        self.assertTrue(rows[1]["_before"])
 
     def test_score_leaves_silence_and_respects_user_stems(self):
         rows, lines, voice = setup(["Bir ipucu.", "Hatırladım.", "Sus.", "Delil."], music_mode="none")

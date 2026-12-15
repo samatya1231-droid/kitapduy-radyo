@@ -31,6 +31,8 @@ ACTIONS = (
 )
 PAN = {"door_soft": -.24, "door_urgent": -.24, "latch": -.24, "pair": -.19, "third": -.19,
        "newsprint": .18, "page_turn": .19, "coins": -.14, "hurry": .28, "volumes": -.19}
+# Rustle and graphite have little low-mid energy. Retain their transients under a voiced clause.
+SPEECH_GAIN = {"newsprint": .80, "page_turn": .72, "pencil": .66}
 PAPER = {"paper", "pages_rapid", "page_single"}
 
 
@@ -50,7 +52,7 @@ def plan(rows, lines, voice, find_pauses):
     previous_scene = None
     last_knock = None
     last_end = -SR
-    for row, line in zip(rows, lines, strict=True):
+    for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
         text = words(line["text"])
         a, b = row["start_frame"], row["end_frame"]
         before, after = row["before"], row["after"]
@@ -76,6 +78,8 @@ def plan(rows, lines, voice, find_pauses):
                 match = re.search(r"\b(?:" + pattern + r")\b", text)
                 if not match:
                     continue
+                if text[match.end():].startswith((" mi ", " mu ")) or text[match.end():] in (" mi", " mu"):
+                    continue
                 if name == "door_soft" and ("?" in line["text"] or explicit & {"knock", "bell"}):
                     continue
                 if name == "latch" and explicit & {"handle_rattle", "lock_click"}:
@@ -92,7 +96,10 @@ def plan(rows, lines, voice, find_pauses):
                     pauses = find_pauses(voice[a:b], min_ms=115, thresh_db=-41)
                 at = _anchor(row, text, match, fraction, pauses)
                 if name == "door_soft" and text.endswith(("kapiya vur", "kapiyi cal")):
-                    at = b + round(.04 * SR)
+                    following = rows[index + 1] if index + 1 < len(rows) else None
+                    if following and (following["scene"] != row["scene"] or following["before"] == "knock"):
+                        continue
+                    at = b + round(.04 * SR) if following else max(a, b - round(.85 * SR))
                 add(name, at, 1, replaces)
                 if name == "underline":
                     again = re.search(r"\bbir daha cizdim\b", text)
@@ -141,7 +148,8 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         sums = np.r_[0, np.cumsum(np.square(window, dtype=np.float64))]
         pos = np.arange(0, length, 240)
         rms = np.sqrt((sums[pos + 1440] - sums[pos]) / 1440)
-        sig *= np.interp(np.arange(length), pos, 1 - .47 * np.clip(rms / .085, 0, 1))
+        depth = 1 - SPEECH_GAIN.get(name, .53)
+        sig *= np.interp(np.arange(length), pos, 1 - depth * np.clip(rms / .085, 0, 1))
         sound = apply_space_to_sfx(sig, space, pan=PAN.get(name, .12))[:len(mix) - at]
         fade = min(round(.05 * SR), len(sound) // 3)
         sound[-fade:] *= np.linspace(1, 0, fade)[:, None]
