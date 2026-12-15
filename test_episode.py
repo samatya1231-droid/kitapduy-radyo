@@ -155,6 +155,31 @@ class EpisodeTests(unittest.TestCase):
                 with patch.object(pilot, "ROOT", root), self.assertRaisesRegex(ValueError, "senaryo bulunamadı"):
                     pilot.run(*args, episode=2, resume=True)
 
+    def test_named_narrator_on_resume_keeps_approved_scenes_and_cast(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / "draft.json"
+            outline = plan(4)
+            outline["cast"]["B"] = {"name": "Ali", "delivery": "Kararlı konuş."}
+            first = scene(218, perspective="narration")
+            first["id"] = "ilk"
+            episode._prepare_performances({"cast": outline["cast"], "scenes": [first]})
+            episode.save_draft(draft, outline, [first])
+            wrong = scene(290, character="Ali", perspective="narration")
+            generic = scene(290, character="Anlatıcı", perspective="narration")
+            with patch.object(episode, "request_json", side_effect=[wrong, generic, scene(290), scene(290)]) as ask:
+                script = episode.long_script("Metin", 10, "model", SERIAL_ENDING, draft,
+                                             pilot.valid_script, narrator="Elif")
+            self.assertEqual(script["scenes"][0], first)
+            self.assertEqual(ask.call_count, 4)
+            self.assertEqual(wrong["lines"][0]["character"], "Ali")
+            self.assertEqual(script["scenes"][1]["lines"][0]["speaker"], "A")
+            guide = ask.call_args_list[0].args[1]
+            self.assertIn('character="Elif"', guide)
+            self.assertNotIn('character="Anlatıcı"', guide)
+            props = ask.call_args.args[3]["properties"]["lines"]["items"]["properties"]
+            self.assertEqual(props["character"]["enum"], ["Elif", "Ali"])
+            self.assertNotIn("enum", episode._SCENE_FIELDS["lines"]["items"]["properties"]["character"])
+
     def test_too_short_scene_rewritten_before_recording(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
                 episode, "request_json", side_effect=[plan(5), scene(10), scene(20), scene(25)]) as write:

@@ -646,7 +646,14 @@ def _check_direction_variety(script):
             )
 
 
-def acting_guide(target_minutes, scene_count, line_limit, ending, *, scene_words=None):
+def acting_guide(target_minutes, scene_count, line_limit, ending, *, scene_words=None, narrator=""):
+    narration = (
+        f'Tüm narration repliklerinde character={json.dumps(narrator, ensure_ascii=False)} kullan. '
+        'Dış ses ekleme. Diğer oyuncular olayı anlatsalar bile karşılarındaki kişiye scene kipinde konuşur.'
+        if narrator else
+        'Bağımsız dış ses N için Schedar kullanılır. Bağımsız Anlatıcı cast listesine girmez. '
+        'Onu yalnız repliklerde character="Anlatıcı", perspective="narration" olarak göster.'
+    )
     duration = (f"Bu sahne yaklaşık {scene_words} konuşulan sözcük içersin." if scene_words else
                 f"Hedef {target_minutes} dakika, yaklaşık {target_minutes * 95}–{target_minutes * 115} konuşulan sözcük.")
     return f"""Kullanıcı iletisindeki öyküyü Türkçe radyo oyununa uyarla. Olayın sebep ve sonucunu,
@@ -673,9 +680,8 @@ Bir ipucunun kimden öğrenildiğini ve ne zaman bilindiğini değiştirme. Kayn
 soruyu uydurma bir sonla kapatma. continuity alanına kronoloji, kimin ne bildiği ve açık
 ipuçlarını özetle. theme alanına türe uygun tek bir müzik seç. Yalnız şemada istenen alanları ver.
 
-Oyuncu dağılımı oyun boyunca sabit. Bağımsız dış ses N için Schedar kullanılır.
-Bağımsız Anlatıcı cast listesine girmez. Onu yalnız repliklerde character="Anlatıcı",
-perspective="narration" olarak göster. Her oyuncuya tek yuva ayır. Kullanılmayan yuvalar null olsun.
+Oyuncu dağılımı oyun boyunca sabit. {narration}
+Her oyuncuya tek yuva ayır. Kullanılmayan yuvalar null olsun.
 cast içinde A ve kullanılıyorsa B–F yuvaları (en çok 6 karakter) için name alanına kaynakta geçen adı
 veya adsız kişinin rolünü yaz. Her karakterin voice_type alanını kaynak metindeki kişiye göre seç.
 Erkek sesi için male, kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A–F harfleri
@@ -688,7 +694,7 @@ Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, konuşma ritmi
 gerilimdeki tavır ve özel isimlerin Türkçe okunuşunu 240 karakter içinde sabitle.
 Bu profile dayanarak her repliğin direction alanında değişen tek niyeti, karşısındaki
 kişiden ne istediğini, tepkiyi veya vurguyu kısa ver. Gerekli telaffuzu bu alana taşı.
-Her repliğin character alanında bu adı birebir kullan. Yalnız bağımsız dış ses için "Anlatıcı" yaz.
+Her repliğin character alanında bu adı birebir kullan.
 Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
 anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.
 Her replikte perspective seç. Dinleyiciye aktarılan anı için narration, o an karşısındakine
@@ -776,7 +782,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
           cast_context="", validate=None, narrator="", roster=None,
           two_stage: bool | None = None) -> dict:
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
-    base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending)
+    base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending, narrator=narrator)
                   + cast_context + narrator_guide(narrator))
     if validate:
         source_text = story

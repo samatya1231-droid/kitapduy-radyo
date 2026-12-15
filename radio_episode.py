@@ -2,6 +2,7 @@
 import json
 import re
 from bisect import bisect_right
+from copy import deepcopy
 
 from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
                           _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
@@ -227,8 +228,8 @@ def scene_sources(source, count):
 def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None):
     count = LONG_SCENES[minutes]
     words = round(minutes * 110 / count)
-    example_lines = round(words / 16)
-    guide = acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending) + cast_context + narrator_guide(narrator)
+    guide = (acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending, narrator=narrator)
+             + cast_context + narrator_guide(narrator))
     cast_schema = _SCRIPT_SCHEMA["properties"]["cast"]
     passages = scene_sources(source, count)
     plan_schema = {"type": "object", "required": ["title", "cast", "beats", *_EDITOR], "properties": {
@@ -260,16 +261,28 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
         save_draft(draft_path, plan, scenes)
-    schema = {"type": "object", "properties": _SCENE_FIELDS, "required": _SCENE_REQUIRED}
+    schema = {"type": "object", "properties": deepcopy(_SCENE_FIELDS), "required": _SCENE_REQUIRED}
+    if narrator:
+        names = [role["name"] for role in plan["cast"].values()]
+        narrator = next((name for name in names if name_key(name) == name_key(narrator)), None)
+        if narrator is None:
+            raise ValueError("Seçilen anlatıcı kayıtlı sahne planında yok.")
+        fields = schema["properties"]["lines"]["items"]["properties"]
+        fields["character"]["enum"] = names
     for index in range(len(scenes), count):
         passage = passages[index]
+        # Keep the closing scene within reach even if earlier scenes were short.
+        prior_words = sum(len(line["text"].split()) for s in scenes for line in s["lines"])
+        target = round((minutes * 110 - prior_words) / (count - index))
+        target = max(round(words * .85), min(round(words * 1.20), target))
+        example_lines = round(target / 16)
         scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
                                    ending if index == count - 1 else "Sonraki sahneye alan bırak.",
-                                   scene_words=words)
+                                   scene_words=target, narrator=narrator)
         if narrator:
             scene_guide += (narrator_guide(narrator) if index == 0 else
                             f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")
-        brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {words} konuşulan "
+        brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {target} konuşulan "
                  f"sözcük, en fazla 32 replik kullan. Örneğin {example_lines} repliğe ortalama 15–17 sözcük dağıt. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
@@ -285,6 +298,12 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 if "aralık" in passage:
                     raw["source_range"] = passage["aralık"]
                 align_cast({"cast": plan["cast"], "scenes": [raw]}, roster)
+                # A generic narration label has no actor of its own in first-person mode.
+                # Keep named dialogue untouched and retain the strict narrator check.
+                if narrator:
+                    for line in raw["lines"]:
+                        if line.get("perspective") == "narration" and name_key(line["character"]) == name_key("Anlatıcı"):
+                            line["character"] = narrator
                 piece = _prepare_performances({"title": plan["title"], "cast": plan["cast"], "scenes": [raw]})
                 if narrator and (index == 0 or any(line.get("perspective") == "narration" or line["speaker"] == "N"
                                                    for line in raw["lines"])):
@@ -293,14 +312,14 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 validate(piece)
                 actual = sum(len(line["text"].split()) for line in raw["lines"])
                 if index == count - 1:
-                    episode_words = actual + sum(len(line["text"].split()) for s in scenes for line in s["lines"])
+                    episode_words = actual + prior_words
                     within_target = minutes * 95 <= episode_words <= minutes * 125
                     if within_target:
                         print(f"Kapanış {actual} sözcük; bölüm toplamı hedef aralıkta ({episode_words} sözcük).", flush=True)
                 else:
                     within_target = .75 * words <= actual <= 1.25 * words
                 if not within_target:
-                    raise ValueError(f"Sahnede {actual} sözcük var. Hedef yaklaşık {words}.")
+                    raise ValueError(f"Sahnede {actual} sözcük var. Hedef yaklaşık {target}.")
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 print(f"{index + 1}. sahne düzeltme gerektiriyor ({type(exc).__name__}).", flush=True)
                 if attempt == 2:

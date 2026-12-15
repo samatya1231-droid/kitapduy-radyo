@@ -229,11 +229,12 @@ def _request_provider(provider_name, model, key, guide, source, schema):
         "max_completion_tokens": 2500 if "beats" in schema.get("properties", {}) else min(5500, 4500 + len(source) // 12),
     }
     effort = _reasoning_effort(model)
-    # A complete play carries dialogue, direction, foley and music for every line.
+    # Full scenes carry dialogue, direction, foley and music for every line.
     # Leave more of the existing completion budget for the JSON on the fallback path.
     if (provider_name == "openrouter" and effort == "medium"
             and not os.environ.get("PILOT_REASONING_EFFORT", "").strip()
-            and "cast" in schema.get("properties", {}) and "scenes" in schema["properties"]):
+            and ("lines" in schema.get("properties", {}) or
+                 ("cast" in schema.get("properties", {}) and "scenes" in schema["properties"]))):
         effort = "low"
     if effort:
         payload["reasoning_effort"] = effort
