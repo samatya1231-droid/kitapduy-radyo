@@ -54,7 +54,7 @@ def check_plan(story, minutes, split):
     return len(sections), pilot.identity(story, minutes, split, sections)
 
 
-def prepared_episode(queue):
+def prepared_episode(queue, *, manual=False):
     """Match a checked-in adaptation to this exact daily plan, never by title alone."""
     path = pilot.ROOT / Path(queue["story"]).with_suffix(".radio.json").name
     locked = queue.get("adaptation")
@@ -63,6 +63,11 @@ def prepared_episode(queue):
             raise ValueError("Kayıtlı uyarlama eksik. Başka bir senaryo üretilmedi.")
         return None
     book = json.loads(path.read_text(encoding="utf-8-sig"))
+    single = book.get("pilot_episode")
+    if single is not None and (not manual or single != queue["episode"]):
+        if locked:
+            raise ValueError("Kayıtlı seri uyarlaması değişti.")
+        return None
     fingerprint = pilot.identity(book)
     if locked and locked != fingerprint:
         raise ValueError("Kayıtlı uyarlama değişti. Bölüm ilerletilmedi.")
@@ -70,11 +75,11 @@ def prepared_episode(queue):
         if locked:
             raise ValueError("Uyarlama ayarları değişti.")
         return None
-    if book["plan"] != queue["plan"] or len(book["episodes"]) != queue["count"]:
+    if book["plan"] != queue["plan"] or len(book["episodes"]) != (1 if single else queue["count"]):
         raise ValueError("Hazır senaryonun kaynak metni veya bölüm planı farklı.")
     if not locked and (queue["checkpoint"] or queue.get("last_completed")):
         return None  # Don't switch an existing Groq production to a newly added script.
-    episode = book["episodes"][queue["episode"] - 1]
+    episode = book["episodes"][0 if single else queue["episode"] - 1]
     actors = {line["character"] for scene in episode["scenes"] for line in scene["lines"]}
     roles = {k: v for k, v in book["cast"].items() if v["name"] in actors}
     script = _prepare_performances({"title": episode["title"], "cast": roles, "scenes": episode["scenes"]})
@@ -97,7 +102,7 @@ def match_pilot(story, minutes, split, episode, narrator, series, ending, state)
     if not 1 <= episode <= count:
         raise ValueError("Bölüm numarasını kontrol edin.")
     return prepared_episode(dict(story=story, minutes=minutes, split=split, episode=episode,
-                                 narrator=narrator, series=series, plan=plan, count=count, checkpoint=False))
+                                 narrator=narrator, series=series, plan=plan, count=count, checkpoint=False), manual=True)
 
 
 def update(store, queue, version):

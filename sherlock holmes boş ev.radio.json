@@ -1,0 +1,540 @@
+{
+  "story": "sherlock holmes boş ev.txt",
+  "minutes": 10,
+  "narrator": "Watson",
+  "split": true,
+  "plan": "0e70198ab3b6004c688542b060f9a7f2aff2c9d63640c29dc01e1592d982e5b7",
+  "pilot_episode": 1,
+  "cast": {
+    "B": {
+      "name": "Holmes",
+      "delivery": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş.",
+      "voice_type": "male"
+    },
+    "A": {
+      "name": "Watson",
+      "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru.",
+      "voice_type": "male"
+    },
+    "C": {
+      "name": "Leydi",
+      "delivery": "Olgun, özenli söyleyiş. Kaygını oğlundan saklamaya çalış.",
+      "voice_type": "female",
+      "archetype": "female_warm_mature"
+    },
+    "D": {
+      "name": "Hizmetçi",
+      "delivery": "Genç, açık bir tınıyla kısa ve doğrudan konuş.",
+      "voice_type": "female",
+      "archetype": "female_crisp_young"
+    },
+    "E": {
+      "name": "Sorgu Yargıcı",
+      "delivery": "Orta yaşlı, resmi ve açık konuş. Soruların için zaman tanı.",
+      "voice_type": "male",
+      "archetype": "male_crisp_adult"
+    }
+  },
+  "episodes": [
+    {
+      "title": "Boş Ev – Birinci Bölüm",
+      "scenes": [
+        {
+          "id": "kapinin-ardinda",
+          "ambience": "room",
+          "space": "stone_corridor",
+          "music_mode": "none",
+          "lines": [
+            {
+              "character": "Leydi",
+              "perspective": "scene",
+              "text": "Ronald? Ben geldim oğlum. Uyanıksan bir dakika açar mısın?",
+              "direction": "Neşeli gel, cevabı bekle.",
+              "before": "knock",
+              "pause_ms": 420
+            },
+            {
+              "character": "Hizmetçi",
+              "perspective": "scene",
+              "text": "İçeride hanımefendi. Işık da yanıyor. Kapının altından görünüyor, bakın.",
+              "direction": "Merdiveni yeni çıkmış gibi soluklan.",
+              "before": "none",
+              "pause_ms": 240
+            },
+            {
+              "character": "Leydi",
+              "perspective": "scene",
+              "text": "Uyuyakaldı herhalde. Şu kapıyı sen bir denesene. Ben yine beceremedim.",
+              "direction": "Yüzünde bir gülümseme, artık biraz sabırsız.",
+              "before": "none",
+              "pause_ms": 310
+            },
+            {
+              "character": "Hizmetçi",
+              "perspective": "scene",
+              "text": "Yok, dönmüyor. İçeriden kilitlemiş.",
+              "direction": "Kolu yokla, sonra ciddileş.",
+              "before": "none",
+              "pause_ms": 350
+            },
+            {
+              "character": "Leydi",
+              "perspective": "scene",
+              "text": "Ronald! Yavrum, cevap versene. Bir ses ver, yeter.",
+              "direction": "Sesini kapının ötesine gönder, sonunda ürk.",
+              "before": "knock",
+              "pause_ms": 930
+            },
+            {
+              "character": "Hizmetçi",
+              "perspective": "scene",
+              "text": "Birini çağırayım mı aşağıdan?",
+              "direction": "Karar veremeyip son anda harekete geç.",
+              "before": "none",
+              "pause_ms": 260
+            },
+            {
+              "character": "Leydi",
+              "perspective": "scene",
+              "text": "Çabuk! Ne duruyorsun? Kırsınlar kapıyı!",
+              "direction": "İlk sözü keskin, devamı korkuyla hızlansın.",
+              "before": "none",
+              "pause_ms": 780,
+              "after": "running"
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "O kadının kapıyı nasıl çaldığını size söyleyemem. Orada değildim. Ama o geceden sonra ne zaman muayenehanemin kapısı çalınsa, ilk iki vuruşun ardından, nedense hep bir üçüncüsünü bekledim. Daha sert, daha telaşlı bir üçüncüsünü.",
+              "direction": "Çok iyi hatırladığın bir sesi tarif eder gibi başla.",
+              "before": "none",
+              "pause_ms": 680,
+              "after": "none",
+              "music_cue": "theme_enter"
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Ertesi sabah gazeteyi açtığımda karşıma bir delikanlının resmi çıktı. Ronald Adair. Londra'nın en iyi ailelerinden birinin oğlu. Önceki gece, evlerinin üst katında, çalışma masasının yanı başında ölü bulunmuştu. Odaya ilk giren annesiydi.",
+              "direction": "Gazete başlığından kendi hatırana geç.",
+              "before": "paper",
+              "pause_ms": 450
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Aradan neredeyse on yıl geçti. Birazdan anlatacaklarımın bir kısmını belki o gün gazetelerde okudunuz. Geri kalanını bugüne kadar kendime sakladım. Bir dosta söz vermiştim. Geçen ayın üçünde o dostum nihayet bana, artık yazabilirsin, dedi.",
+              "direction": "Söylemeye sonunda izin verilmesinin rahatlığını duyur.",
+              "before": "none",
+              "pause_ms": 540
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Genç adam annesi ve kız kardeşiyle birlikte kalıyordu. Annesi bir göz ameliyatı için ta Avustralya'dan gelmişti. Oğlunun yüzünü daha iyi görebilmeyi uman bu kadının Londra'da başına gelenleri düşününce, gazetenin o sayfasını çevirip bir kenara koydum.",
+              "direction": "Adı okurken bir doktorun sakin gözlemine dön.",
+              "before": "none",
+              "pause_ms": 460
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "O sabah, elimde gazeteyle, hemen yanımdaki koltuğa dönüp yüksek sesle bir şey söylemeye hazırlanmıştım. Sonra durdum. O koltuk üç yıldır boştu. Sherlock Holmes öleli üç yıl olmuştu. Ben hâlâ gazeteyi onunla birlikte okuyordum.",
+              "direction": "Sıradan bir alışkanlığın içindeki özlemi fark et.",
+              "before": "none",
+              "pause_ms": 700,
+              "after": "none",
+              "music_cue": "cut_to_silence"
+            }
+          ]
+        },
+        {
+          "id": "tutanak",
+          "ambience": "room",
+          "space": "wood_room",
+          "music_mode": "pulse",
+          "lines": [
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Soruşturma tutanağında bir cümlenin altını çizdim. Sonra bir daha çizdim. Genç adamın eve gelişinden kapının kırılışına kadar geçen süre içinde, odadan tek bir ses bile gelmemişti. O akşam evde bulunan hizmetçinin ifadesini hatırlıyorum.",
+              "direction": "Hekim dikkatiyle kanıtları ayır.",
+              "before": "paper",
+              "pause_ms": 420
+            },
+            {
+              "character": "Sorgu Yargıcı",
+              "perspective": "scene",
+              "text": "Efendinizin eve döndüğünü nereden biliyorsunuz? Yüzünü gördünüz mü?",
+              "direction": "Tutanağı bırakıp tanığa dön.",
+              "before": "none",
+              "pause_ms": 260
+            },
+            {
+              "character": "Hizmetçi",
+              "perspective": "scene",
+              "text": "Hayır efendim. Ayak sesinden tanıdım. Merdiveni çıktı, her akşam oturduğu odaya girdi. Ben de o sırada aşağıdaydım.",
+              "direction": "Önce açık cevap ver, sonra hatırladığını ekle.",
+              "before": "none",
+              "pause_ms": 220
+            },
+            {
+              "character": "Sorgu Yargıcı",
+              "perspective": "scene",
+              "text": "Saatten emin misiniz?",
+              "direction": "Soruyu dürüstçe daralt.",
+              "before": "none",
+              "pause_ms": 190
+            },
+            {
+              "character": "Hizmetçi",
+              "perspective": "scene",
+              "text": "Evet. Saat tam ondu. Hanımefendiler döndüğünde de on biri yirmi geçiyordu.",
+              "direction": "Kesin bir anıyı işaret et.",
+              "before": "none",
+              "pause_ms": 360
+            },
+            {
+              "character": "Sorgu Yargıcı",
+              "perspective": "scene",
+              "text": "Peki o soğukta pencereyi kim açmış olabilir?",
+              "direction": "Pencere sözcüğünü belirgin söyle.",
+              "before": "none",
+              "pause_ms": 290
+            },
+            {
+              "character": "Hizmetçi",
+              "perspective": "scene",
+              "text": "Onu ben açtım. Beyefendi gelmeden önce şömineyi yakmıştım. Birden bütün odayı duman bastı. Havalandırayım dedim. Sonra kapatmaya fırsatım olmadı.",
+              "direction": "Mahcup başla, açıklarken rahatla.",
+              "before": "none",
+              "pause_ms": 510,
+              "after": "fire"
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Masanın üstünde iki banknot vardı. Yanlarında küçük küçük yığınlar halinde gümüş ve altın paralar. Bir kâğıdın sol tarafına birtakım isimler yazılmış, her ismin karşısına bir rakam konmuştu. Ronald o akşam kulüpte kâğıt oynamıştı. Belli ki hesabını çıkarıyordu.",
+              "direction": "Paraların dizilişini göz önüne getir.",
+              "before": "none",
+              "pause_ms": 400
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Oyun arkadaşlarına bakılırsa o gece en fazla beş sterlin kaybetmişti. Onun için pek küçük bir para. Oysa birkaç hafta önce, ortağı Albay Moran ile birlikte, tek bir oturuşta dört yüz yirmi sterlin kazanmışlardı. Bu adı bir kenara yazdım.",
+              "direction": "Önemsiz kaybı geçip büyük miktara ağırlık ver.",
+              "before": "none",
+              "pause_ms": 410
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Dostumun bir huyu vardı. Ben böyle bir kâğıdın başına geçip de bir sürü rakam sıraladığımda sabırla dinler, sonra parmağını kâğıtta boş kalmış bir yere koyardı. Benim hiç aklıma gelmemiş bir soru sorardı. Şimdi o soruyu kendi kendime sormam gerekiyordu.",
+              "direction": "Bir arkadaşının masaya eğilip sana sorduğu soruyu hatırla.",
+              "before": "none",
+              "pause_ms": 450
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Genç adam vurulmuştu. Odada silah yoktu. Paraya el sürülmemişti. Kapı içeriden kilitliydi. Bir an açık pencereye takıldı aklım. Pencerenin tam altında bir çiçek tarhı vardı. Tek bir çiğdem bile ezilmemişti.",
+              "direction": "Tek tek ihtimallerin kapandığını hissettir.",
+              "before": "none",
+              "pause_ms": 550
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Üstelik aşağısı günün her saatinde gelip geçenlerle dolu bir caddeydi. Biraz ötede arabacılar müşteri bekliyordu. Polis hepsini ayrı ayrı sorgulamıştı. Hiçbiri o gece olağan dışı bir ses duymamıştı. Ne evin içindekiler ne de sokaktakiler.",
+              "direction": "Önce sokaktan gelen gürültüyü, sonra sessizliği dinle.",
+              "before": "none",
+              "pause_ms": 420
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Bütün gün hastalarımın arasında dönüp dolaşıp aynı noktaya geldim. Diyelim ki içeri birinin nasıl girdiğini buldum. İyi de, nasıl çıkmıştı?",
+              "direction": "Son sözü kendine sorar gibi bırak.",
+              "before": "none",
+              "pause_ms": 630
+            }
+          ]
+        },
+        {
+          "id": "kitaplar",
+          "ambience": "none",
+          "space": "exterior_open",
+          "music_mode": "drone",
+          "lines": [
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Akşam altıya doğru kendimi o evin karşısında buldum. Kaldırımda bir kalabalık toplanmıştı. Renkli gözlük takmış, ince uzun bir adam, dinleyenlere cinayeti nasıl çözdüğünü anlatıyordu. Öyle bir hevesle sokuldum ki yanına, neredeyse ayağına basacaktım.",
+              "direction": "Kalabalığın arasından yol bulur gibi hızlan.",
+              "before": "footsteps",
+              "pause_ms": 370
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Ne yazık ki adamın akıl yürütme tarzı, gözlükleri kadar renkliydi. Daha fazla dayanamadım. Bir adım geri çekilmemle arkamdan gelen ihtiyara çarpmam bir oldu. Adamın kucağındaki bütün kitaplar kaldırıma saçıldı.",
+              "direction": "Kendi sabırsızlığınla eğlen.",
+              "before": "none",
+              "pause_ms": 300,
+              "after": "pages_rapid"
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Çok özür dilerim. Bir yerinize bir şey olmadı ya?",
+              "direction": "Eğilerek aceleyle özür dile.",
+              "before": "none",
+              "pause_ms": 220
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Ayağınız! Çekin ayağınızı, kapağın üstüne basıyorsunuz!",
+              "direction": "Yaşlı kitapçı kılığında, çatallı ve huysuz bir tonda çıkış.",
+              "before": "none",
+              "pause_ms": 170
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Affedersiniz. Bir tane de şuraya yuvarlanmış. İzin verin, alayım.",
+              "direction": "Kendini toparlarken eliyle bir yeri işaret et.",
+              "before": "none",
+              "pause_ms": 200
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Sırtından tutmayın! Verin, ben alırım.",
+              "direction": "Aynı yaşlı adamın telaşı, kitabı koru.",
+              "before": "none",
+              "pause_ms": 230
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Ağaca Tapınmanın Kökeni. Doğrusu böyle bir kitap olduğunu bilmiyordum. Buyurun. Sahi, bir zarar verdiysem...",
+              "direction": "Kitabın adına şaşırıp gönül almaya çalış.",
+              "before": "none",
+              "pause_ms": 310
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Yeterince yardım ettiniz zaten.",
+              "direction": "Aynı yaşlı adamın kırgın homurtusuyla kestir.",
+              "before": "none",
+              "pause_ms": 420,
+              "after": "steps_gravel"
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Bembeyaz favorileri, iki büklüm sırtı ve kitaplarıyla kalabalığın içinde kayboldu. Bir süre daha evin karşısında oyalandım. Gündüz vakti işlek bir caddede gözden kaçacak pek az şey vardı. Ama ben ne aradığımı bile bilmiyordum.",
+              "direction": "Bir an geriye bakıp asıl derdine dön.",
+              "before": "none",
+              "pause_ms": 460
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Karşımda, yerden epey yüksekte, son derece sıradan bir pencere duruyordu. O pencereyi gözümde kapatınca her şey kolaylaşıyor, bu sefer de kilitli kapı karşıma çıkıyordu. Hava kararmaya başlamıştı. Sonunda yakamı kaldırıp eve doğru yürüdüm.",
+              "direction": "Tıkanmış bir akıl yürütmeyi kesip başını kaldır.",
+              "before": "none",
+              "pause_ms": 480
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Eve döndüğümde aklım hâlâ o penceredeydi. Çalışma odamda daha beş dakika oturmamıştım ki bir ziyaretçim olduğunu haber verdiler. Elimle gazeteyi şöyle bir kenara ittim. Kapı açıldı. Bir de baktım, bizim ihtiyar!",
+              "direction": "Günü bitirecekken gelen davetsiz misafire hayret et.",
+              "before": "none",
+              "pause_ms": 540,
+              "after": "door_creak_open"
+            }
+          ]
+        },
+        {
+          "id": "raftaki-bosluk",
+          "ambience": "room",
+          "space": "wood_room",
+          "music_mode": "tension",
+          "lines": [
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Beni burada görünce şaşırdınız galiba efendim.",
+              "direction": "Kitapçının yaşlı, çatallı sesiyle şakayla karışık yokla.",
+              "before": "none",
+              "pause_ms": 320
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Doğrusu evet. Nereden bildiniz burada oturduğumu?",
+              "direction": "Tanıdığını belli et, daha çok merak et.",
+              "before": "none",
+              "pause_ms": 240
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Arkanızdan geliyordum. Şu kapıdan girdiğinizi gördüm. O kibar beye biraz ters davrandın, dedim kendi kendime. Oysa eğilip kitaplarını toplamıştı. İnsan bir teşekkür eder, öyle değil mi?",
+              "direction": "Yaşlı kitapçı gibi ağırdan al, mazeret bul.",
+              "before": "none",
+              "pause_ms": 230
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Aman efendim, zahmet etmişsiniz. Bunca yolu bir de o yükle yürüdünüz.",
+              "direction": "Aceleyle gönlünü al.",
+              "before": "none",
+              "pause_ms": 280
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Ne yolu? Komşu sayılırız. Köşede küçük bir dükkânım var. Siz de kitap meraklısısınız anlaşılan. Şöyle bir bakmak ister misiniz?",
+              "direction": "İhtiyarın sesini koruyup satışa geç.",
+              "before": "none",
+              "pause_ms": 300
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Sanırım bugün yeterince kitabınıza dokundum.",
+              "direction": "Biraz gülerek karşılık ver.",
+              "before": "none",
+              "pause_ms": 210
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Bakın, İngiliz Kuşları. Şu da Kutsal Savaş. Bu beş cildi yan yana koydunuz mu, tam arkanızdaki o boşluğu doldurur. İkinci rafta. Görüyor musunuz?",
+              "direction": "Yaşlı sesle son sözde bakışı rafa yönelt.",
+              "before": "paper",
+              "pause_ms": 340
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Rafa şöyle bir göz attım. Döndüğümde ihtiyar gitmişti. Masamın öbür ucunda, yüzünde o pek iyi tanıdığım ince gülümsemeyle, Sherlock Holmes duruyordu.",
+              "direction": "Bakışın dönerken yavaşla, gördüğün şeyin ağırlığını taşı.",
+              "before": "none",
+              "pause_ms": 820,
+              "after": "chair",
+              "music_cue": "sting_reveal"
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Sonrasını hatırlamıyorum. Hayatımda ilk ve son defa bayılmışım. Gözümü açtığımda yakam çözülmüştü. Dudaklarım yanıyordu. Bir el başımı tutuyor, öteki el ağzıma bir bardak dayıyordu.",
+              "direction": "Kendine gelirken hatırladığın dokunuşlarla başla.",
+              "before": "none",
+              "pause_ms": 550,
+              "after": "glass_set",
+              "music_cue": "cut_to_silence"
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Sevgili Watson. Beni affet. Seni bu kadar sarsacağını düşünemedim.",
+              "direction": "Artık kendi doğal tok sesinle, dostunu ürkütmekten pişmansın.",
+              "before": "none",
+              "pause_ms": 300
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Holmes... Gerçekten sen misin? Bir dakika, bırak da kolunu tutayım.",
+              "direction": "Yutkun, sesini toparla, inanmak iste.",
+              "before": "none",
+              "pause_ms": 330
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Tut bakalım. Daha iyi misin? Biraz daha içmek ister misin?",
+              "direction": "Önce endişeli, sonra rahatlayarak gülümse.",
+              "before": "none",
+              "pause_ms": 220
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Hayır. Hayır, böyle iyiyim. Tanrım, seni gördüğüme ne kadar sevindim. Otursana. Ne olur otur. Hâlâ gözlerime inanamıyorum.",
+              "direction": "İçten bir sevinç, sözü yarıda kesmeden duyur.",
+              "before": "none",
+              "pause_ms": 330
+            },
+            {
+              "character": "Watson",
+              "perspective": "narration",
+              "text": "Karşıma oturdu. Masanın üzerinde bir yığın beyaz saç, takma favoriler ve eski kitaplar duruyordu. Yüzü incelmişti. Ne kadar solgun olduğunu ancak o zaman fark ettim. Bir şey söyleyecektim. Benden önce davrandı.",
+              "direction": "Eski dostunu baştan aşağı süzerek anlat.",
+              "before": "none",
+              "pause_ms": 420
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "İnsan kendi boyundan otuz santim kısa dolaşınca sırtını doğrultmanın ne büyük bir nimet olduğunu anlıyor.",
+              "direction": "Gerinen bir adamın rahatlığıyla eski şakacılığına dön.",
+              "before": "none",
+              "pause_ms": 250
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Peki ya uçurum? O kayalardan nasıl tırmandın? Ben oradaydım. Ayak izlerini kendi gözlerimle gördüm.",
+              "direction": "Şakayı bırakıp nihayet asıl soruyu sor.",
+              "before": "none",
+              "pause_ms": 180
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Onu yarına bıraksak? Önümüzde uzun bir gece var. Üstelik tehlikeli bir gece. Benimle gelir misin?",
+              "direction": "Vakit hesabı yapıp ciddi bir teklife geç.",
+              "before": "none",
+              "pause_ms": 220
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Ne zaman, nereye istersen. Ama önce anlatacaksın.",
+              "direction": "Tereddütsüz yanıtla, ardından tatlı bir inatla diren.",
+              "before": "none",
+              "pause_ms": 200
+            },
+            {
+              "character": "Holmes",
+              "perspective": "scene",
+              "text": "Tıpkı eski günlerdeki gibi. Pekâlâ, yemeğe kadar biraz vaktimiz var. O uçurumdan kurtulmam hiç de zor olmadı, sevgili dostum. Çünkü ben o uçuruma hiç düşmedim.",
+              "direction": "Dostunun ısrarından memnun ol. Son cümleyi sade ve kesin söyle.",
+              "before": "none",
+              "pause_ms": 370
+            },
+            {
+              "character": "Watson",
+              "perspective": "scene",
+              "text": "Düşmedin mi?",
+              "direction": "Duyduğunu anlamaya çalış, son kelime havada kalsın.",
+              "before": "none",
+              "pause_ms": 1200,
+              "after": "none",
+              "music_cue": "sting_bridge"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -38,6 +38,21 @@ class PreparedTest(unittest.TestCase):
     def start(self):
         return daily.prepare(self.store, "Başlat", self.opts, "2026-12-12", "333")
 
+    def test_single_pilot_matches_only_the_reviewed_episode_and_plan(self):
+        name = "sherlock holmes boş ev.txt"
+        source = Path(daily.__file__).parent / Path(name).with_suffix(".radio.json")
+        shutil.copyfile(source, self.root / source.name)
+        def match(number, minutes=10):
+            return daily.match_pilot(name, minutes, True, number, "Watson", "", "Otomatik", daily.STATE)
+        script = match(1)
+        self.assertEqual(len(script["scenes"]), 4)
+        lines = [line for s in script["scenes"] for line in s["lines"]]
+        self.assertTrue(950 <= sum(len(l["text"].split()) for l in lines) <= 1250)
+        self.assertEqual({l["character"] for l in lines if l["perspective"] == "narration"}, {"Watson"})
+        self.assertIsNone(match(2))
+        self.assertIsNone(match(1, 5))
+        self.assertIsNone(daily.prepared_episode(dict(story=name, episode=1)))
+
     def test_new_recording_projects_narration_and_keeps_character_and_dialogue(self):
         job = self.start()
         script = daily.prepared_episode(job)
