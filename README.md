@@ -130,7 +130,7 @@ Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. B�
 
 ## Onaylı replikleri dinleme
 
-**Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, model ve denetim ayarları önceki üretimle eşleşmeli. Başlangıçtan itibaren art arda onaylı replikler yeni miksle birleştirilir. Önizleme ilk eksik replikte veya yaklaşık 90 saniyelik konuşmadan sonra replik sonunda biter. Ortam, efektler ve duraklamalar süreye eklenir. **Artifacts** içindeki `onizleme.mp3` dinleme kopyasıdır. Bu işlem Gemini veya Groq isteği göndermez.
+**Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, bölüm, anlatıcı ve denetim ayarları önceki üretimle eşleşmeli. Önizleme ilk eksik kayıtta durur. **Artifacts** içindeki `onizleme-studyo.mp3` müzik ve efektlerle hazırlanan sürümdür. `onizleme.mp3` ilk mikstir. Bu işlem yeni seslendirme yapmaz ve altyazı ya da ses için API çağırmaz.
 
 Yeni bölümlerde karakterin temel söyleyişi sabit kalır. Oyuncu, son sözü kimin söylediğine ve yarım kalan bir düşünceye ya da bir soruya karşılık verip vermediğine göre kısa bir yönlendirme alır. Replik metni değişmez. Seslendirme için verilen yönergeler konuşma metninden ayrı tutulur.
 

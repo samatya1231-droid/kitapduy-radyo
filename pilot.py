@@ -83,11 +83,23 @@ def valid_script(script, minutes=3):
     return script
 
 
-def render_preview(scenes, state, output):
+def render_preview(scenes, state, output, script=None):
     if not scenes:
         raise ValueError("Oyunun başlangıcında önizlenebilecek onaylı replik bulunamadı.")
     with TemporaryDirectory(dir=output) as temp:
+        if script is not None:
+            # A take can contain several turns. Exclude everything past the first gap.
+            clipped = []
+            for source, scene in zip(script["scenes"], scenes, strict=False):
+                size = sum(len(t.get("turns", [t])) for t in scene["lines"])
+                clipped.append({**source, "lines": source["lines"][:size]})
+            preview_script = {**script, "scenes": clipped}
+            save(Path(temp) / "senaryo.json", json.dumps(preview_script, ensure_ascii=False).encode())
         mp3 = render(scenes, state, Path(temp))
+        if script is not None:
+            from radio_studio import render_studio
+            render_studio(Path(temp), "otomatik", 0)
+            (Path(temp) / "radyo.mp3").replace(output / "onizleme-studyo.mp3")
         path = mp3.replace(output / "onizleme.mp3")
     count = sum(len(line.get("turns", [line])) for scene in scenes for line in scene["lines"])
     print(f"Önizleme hazır. Başlangıçtan itibaren {count} onaylı replik kullanıldı.", flush=True)
@@ -530,7 +542,8 @@ def show_plan(story_file, minutes, auto_split):
 
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
         episode=1, ending="Otomatik", series="", auto_split=False, narrator="", prepared=None,
-        isolated=False):
+        isolated=False, full_preview=False):
+    preview = preview or full_preview
     stories = (ROOT / "stories").resolve()
     source = story_path(story_file)
     book = source.read_text(encoding="utf-8-sig")
@@ -696,13 +709,13 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                             prefix.append({**scene, "lines": []})
                         prefix[-1]["lines"].append(line)
                         preview_frames += pcm_file.stat().st_size // 2
-                        if preview_frames >= 90 * 24000:
+                        if not full_preview and preview_frames >= 90 * 24000:
                             return render_preview(prefix, state, output)
                     continue
                 if (resume or preview) and saved.endswith(digest):
                     raise ValueError("Onaylı kaydın ayarları farklı. Önceki model ve denetim seçimiyle devam edin.")
             if preview:
-                return render_preview(prefix, state, output)
+                return render_preview(prefix, state, output, script if full_preview else None)
             split_marker = state / (slot + "-" + signature + ".separate")
             pending = split_marker.with_suffix(".pending")
             joint_retry = split_marker.with_suffix(".joint")
@@ -751,7 +764,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                 break
     if preview:
-        return render_preview(prefix, state, output)
+        return render_preview(prefix, state, output, script if full_preview else None)
     result = render(scenes, state, output)
     if not isolated and coach and word_check and (output / "pilot.mp3").is_file():
         try:
@@ -790,6 +803,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=Path("output"))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--full-preview", action="store_true", help="İlk eksik kayda kadar stüdyo önizlemesi hazırla")
     parser.add_argument("--auto-split", action="store_true", default=os.getenv("PILOT_AUTO_SPLIT") == "true",
                         help="Ayraçsız kitabı hedef süreye göre böl")
     parser.add_argument("--plan-only", action="store_true", help="API çağırmadan bölüm planını göster")
@@ -806,4 +820,4 @@ if __name__ == "__main__":
         print(run(args.story, args.minutes, args.qa == "kelime", args.state, args.output,
                   resume=args.resume, preview=args.preview, episode=args.episode, ending=args.ending,
                   series=args.series, auto_split=args.auto_split, narrator=args.narrator, prepared=prepared,
-                  isolated=args.isolated))
+                  isolated=args.isolated, full_preview=args.full_preview))

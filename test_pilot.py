@@ -13,6 +13,37 @@ from pilot_qa import QualityMismatch, verify
 
 
 class PilotTest(unittest.TestCase):
+    def test_full_preview_stops_before_gap_and_clips_studio_script(self):
+        lines = [{"speaker": "A", "text": text, "direction": "Bekle.", "before": "none", "pause_ms": 50}
+                 for text in ("Bir.", "İki.", "Üç.")]
+        script = {"title": "Deneme", "scenes": [{"id": "one", "ambience": "room", "lines": lines}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            state, out = Path(tmp) / "state", Path(tmp) / "out"
+            args = ("son-vapur.txt", 2, False, state, out)
+            with patch.object(pilot, "adapt", return_value=script), patch.object(pilot, "verify"), \
+                    patch.object(pilot, "speak", side_effect=[b"12" * (91 * 24000), b"34", RuntimeError("kesinti")]):
+                with self.assertRaisesRegex(RuntimeError, "kesinti"):
+                    pilot.run(*args)
+            saved = {p.name: p.read_bytes() for p in state.iterdir()}
+
+            def mix(scenes, folder, target):
+                self.assertEqual(len(scenes[0]["lines"]), 2)
+                path = target / "pilot.mp3"
+                path.write_bytes(b"preview")
+                return path
+
+            def studio(folder, *_):
+                clipped = json.loads((folder / "senaryo.json").read_text(encoding="utf8"))
+                self.assertEqual(clipped["scenes"][0]["lines"], lines[:2])
+                (folder / "radyo.mp3").write_bytes(b"studio")
+
+            with patch.object(pilot, "speak", side_effect=AssertionError), patch.object(
+                    pilot, "render", side_effect=mix), patch("radio_studio.render_studio", side_effect=studio):
+                pilot.run(*args, full_preview=True)
+            self.assertEqual((out / "onizleme-studyo.mp3").read_bytes(), b"studio")
+            self.assertEqual((out / "onizleme.mp3").read_bytes(), b"preview")
+            self.assertEqual({p.name: p.read_bytes() for p in state.iterdir()}, saved)
+
     def test_build_and_resume(self):
         lines = [
             {"speaker": "A", "text": "Bu ses de ne?", "direction": "merakla",

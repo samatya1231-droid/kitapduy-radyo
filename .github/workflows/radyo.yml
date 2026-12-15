@@ -171,13 +171,15 @@ jobs:
           QA: ${{ inputs.denetim }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview
+        run: python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview --full-preview
       - name: Dinleme kopyasını indirilebilir yap
         if: inputs.islem == 'Kayıttan önizle'
         uses: actions/upload-artifact@v4
         with:
           name: radyo-onizleme-${{ github.run_id }}-${{ github.run_attempt }}
-          path: output/onizleme.mp3
+          path: |
+            output/onizleme.mp3
+            output/onizleme-studyo.mp3
           retention-days: 7
           if-no-files-found: error
       - name: Oyunu uyarla, seslendir ve miksle
