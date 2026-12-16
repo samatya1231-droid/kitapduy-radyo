@@ -7,7 +7,7 @@ on:
       islem:
         description: Çalıştırılacak işlem
         type: choice
-        options: [Pilot üret, Bölüm planını göster, Kayıttan önizle, Efekt yönetmeniyle önizle (Groq), Son Vapur oyunculuk provası, Kurulum testi, Bağlantı testi]
+        options: [Pilot üret, Bölüm planını göster, Kayıttan önizle, Efekt yönetmeniyle önizle, Son Vapur oyunculuk provası, Kurulum testi, Bağlantı testi]
         default: Pilot üret
         required: true
       oyku:
@@ -143,12 +143,12 @@ jobs:
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: python3 -B check_models.py
       - name: Önceki çalıştırma numarasını doğrula
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle (Groq)' || (inputs.islem == 'Pilot üret' && inputs.onceki_calistirma != '')
+        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle' || (inputs.islem == 'Pilot üret' && inputs.onceki_calistirma != '')
         env:
           PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
         run: '[[ "$PREVIOUS_RUN" =~ ^[1-9][0-9]{0,19}$ ]]'
       - name: Onaylı replikleri geri al
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle (Groq)' || (inputs.islem == 'Pilot üret' && (github.run_attempt != '1' || inputs.onceki_calistirma != ''))
+        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle' || (inputs.islem == 'Pilot üret' && (github.run_attempt != '1' || inputs.onceki_calistirma != ''))
         uses: actions/cache/restore@v4
         with:
           path: pilot-state
@@ -157,11 +157,17 @@ jobs:
             radyo-v1-${{ github.run_id }}-
             radyo-v1-${{ inputs.onceki_calistirma || github.run_id }}-
           fail-on-cache-miss: ${{ inputs.onceki_calistirma != '' }}
+      - name: GitHub makinesinde efekt yönetmenini hazırla
+        if: (inputs.islem == 'Efekt yönetmeniyle önizle' || inputs.islem == 'Pilot üret') && (vars.RADIO_DIRECTOR == '' || vars.RADIO_DIRECTOR == 'qwen')
+        run: |
+          if ! bash scripts/director-model.sh; then
+            echo "::warning::Qwen kurulamadı. Efektler yerel kurallarla yerleştirilecek."
+          fi
       - name: Onaylı repliklerden dinleme kopyası hazırla
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle (Groq)'
+        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle'
         env:
-          RADIO_DIRECTOR: ${{ inputs.islem == 'Efekt yönetmeniyle önizle (Groq)' && 'groq' || 'local' }}
-          GROQ_API_KEY: ${{ inputs.islem == 'Efekt yönetmeniyle önizle (Groq)' && secrets.GROQ_API_KEY || '' }}
+          RADIO_DIRECTOR: ${{ inputs.islem == 'Efekt yönetmeniyle önizle' && (vars.RADIO_DIRECTOR || 'qwen') || 'local' }}
+          GROQ_API_KEY: ${{ inputs.islem == 'Efekt yönetmeniyle önizle' && vars.RADIO_DIRECTOR == 'groq' && secrets.GROQ_API_KEY || '' }}
           STORY: ${{ inputs.oyku }}
           MINUTES: ${{ inputs.dakika }}
           EPISODE: ${{ inputs.bolum || '1' }}
@@ -171,7 +177,7 @@ jobs:
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview --full-preview
       - name: Dinleme kopyasını indirilebilir yap
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle (Groq)'
+        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle'
         uses: actions/upload-artifact@v4
         with:
           name: radyo-onizleme-${{ github.run_id }}-${{ github.run_attempt }}
@@ -185,7 +191,7 @@ jobs:
       - name: Oyunu uyarla, seslendir ve miksle
         if: inputs.islem == 'Pilot üret'
         env:
-          RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'groq' }}
+          RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'qwen' }}
           PILOT_CAST_TOKEN: ${{ github.token }}
           PILOT_CAST_BRANCH: ${{ github.event.repository.default_branch }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

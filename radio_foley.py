@@ -74,7 +74,7 @@ def candidates(line, plan):
             continue
         match = re.compile(r"\b" + re.escape(text[start:end]) + r"\b").match(text, start)
         if match and visible(line["text"], start, end):
-            yield cue, match, distance, "groq"
+            yield cue, match, distance, "qwen" if plan.get("engine") == "qwen" else "groq"
     for cue, pattern, distance in RULES:
         match = re.search(r"\b(?:" + pattern + r")\b", text)
         if match and visible(line["text"], *match.span()):
@@ -144,6 +144,14 @@ def apply(rows, lines, plan, voice, find_pauses, series):
 
 
 def performance(cue, variant, series, line_no):
+    if cue == "bump":
+        # A collision with a passerby has a clothing rustle as well as a dull impact.
+        rustle = read_sample("cloth", variant % len(INDEX["cloth"]))
+        hit = read_sample("cloth_drop", variant % len(INDEX["cloth_drop"]))
+        result = np.zeros(max(len(rustle), len(hit) + 840), np.float32)
+        result[:len(rustle)] += rustle
+        result[840:840+len(hit)] += 1.15 * hit
+        return result
     if cue not in STEPS:
         return read_sample(cue, variant)
     rng = np.random.default_rng(seed(series, line_no, cue))
@@ -153,6 +161,12 @@ def performance(cue, variant, series, line_no):
         foot = read_sample(cue, (variant + step) % len(INDEX[cue]))
         n = min(len(foot), len(output) - at)
         output[at:at+n] += foot[:n] * (1.28 if step % 2 else 1.53)
+        if cue == "board":
+            # Add a heel and a short sole scuff to the bass-heavy wooden impact.
+            scuff = read_sample("path", (variant + step) % len(INDEX["path"]))
+            start = at + round(.033 * SR)
+            length = min(len(scuff), len(output) - start)
+            output[start:start+length] += scuff[:length] * 1.35
         at += round(SR * rng.uniform(.36, .475))
     return output
 
@@ -166,6 +180,9 @@ def mix_details(mix, voice, row, space, lead, events):
         envelope = {"near": (1, 1), "far": (.58, .58), "approach": (.36, 1.03),
                     "away": (1, .31), "pass": (.49, .49)}[distance]
         gain = np.linspace(*envelope, n, dtype=np.float32)
+        if cue in BEDS:
+            # A diffuse background is already mastered well below one-shot actions.
+            gain *= 2.35 if distance == "far" else 1.45
         if distance == "pass":
             gain += .42 * np.sin(np.pi * motion)
         pos = np.arange(0, n, 240)

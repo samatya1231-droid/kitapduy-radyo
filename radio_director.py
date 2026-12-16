@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import time
 
 from radio_actions import visible, words
 from pilot_writer import DEFAULT_SCRIPT_MODEL, _extract_json, _request_issue
@@ -74,6 +76,27 @@ def ask(batch, key):
         conn.close()
 
 
+def offline(batch, model_dir, timeout):
+    """Run only on the ephemeral Linux runner, with a clean environment and fixed arguments."""
+    root = Path(model_dir).resolve()
+    content = json.dumps(batch, ensure_ascii=False, separators=(",", ":")).replace("<|", "< |")
+    prompt = ("<|im_start|>system\n" + GUIDE + " /no_think<|im_end|>\n"
+              "<|im_start|>user\n" + content + "<|im_end|>\n"
+              "<|im_start|>assistant\n<think>\n\n</think>\n\n")
+    cmd = [str(root / "llama-completion"), "-m", str(root / "director.gguf"),
+           "-t", "4", "-c", "8192", "-n", "1350", "--no-display-prompt", "--no-warmup",
+           "--no-conversation", "--no-escape", "--temp", "0.1", "--seed", "81", "-p", prompt]
+    result = subprocess.run(cmd, cwd=root, env={"LD_LIBRARY_PATH": str(root), "HOME": str(root),
+                            "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+    if result.returncode:
+        raise ValueError("engine")
+    obj = _extract_json(result.stdout.decode("utf8", "replace"))
+    if not isinstance(obj, dict) or not isinstance(obj.get("effects"), list):
+        raise ValueError("format")
+    return obj
+
+
 def batches(lines):
     part, length = [], 0
     for line in lines:
@@ -119,28 +142,40 @@ def validated(plan, lines):
 
 
 def prepare(script, folder):
-    if os.getenv("RADIO_DIRECTOR") != "groq":
+    mode = os.getenv("RADIO_DIRECTOR")
+    if mode not in ("groq", "qwen"):
+        return
+    name = "Qwen" if mode == "qwen" else "Groq"
+    model_dir = os.getenv("RADIO_MODEL_DIR")
+    if mode == "qwen" and not model_dir:
+        print("Efekt yönetmeni · Qwen hazır değil, yerel kurgu kullanılacak.")
         return
     key = os.getenv("GROQ_API_KEY", "").strip()
-    if not key:
+    if mode == "groq" and not key:
         print("Efekt yönetmeni · Groq anahtarı yok, yerel sesler kullanılacak.")
         return
     lines = script_lines(script)
-    plan = dict(version=1, script=signature(lines), effects=[], music=[])
+    plan = dict(version=1, script=signature(lines), engine=mode, effects=[], music=[])
     completed = 0
+    deadline = time.monotonic() + 480
     for batch in batches(lines):
+        remaining = deadline - time.monotonic()
+        if remaining < 15:
+            break
         try:
-            accepted = validated(ask(batch, key), batch)
-        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:
-            detail = str(exc) if re.fullmatch(r"HTTP \d{3}(?: [a-z_]+)?", str(exc)) else "yanıt alınamadı"
-            print(f"Efekt yönetmeni · Groq {detail}, kalan kısım yerel kurguya bırakıldı.")
+            answer = offline(batch, model_dir, min(230, remaining)) if mode == "qwen" else ask(batch, key)
+            accepted = validated(answer, batch)
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError,
+                RecursionError, subprocess.TimeoutExpired) as exc:
+            detail = str(exc) if re.fullmatch(r"HTTP \d{3}(?: [a-z_]+)?|engine|format", str(exc)) else type(exc).__name__
+            print(f"Efekt yönetmeni · {name} {detail}, kalan kısım yerel kurguya bırakıldı.")
             break
         plan["effects"].extend(accepted["effects"])
         plan["music"].extend(accepted["music"])
         completed += 1
     if completed:
         (folder / PLAN).write_text(json.dumps(plan, indent=2), encoding="utf8")
-    print(f"Efekt yönetmeni · {completed} Groq yanıtı, {len(plan['effects'])} ses ve "
+    print(f"Efekt yönetmeni · {completed} {name} yanıtı, {len(plan['effects'])} ses ve "
           f"{len(plan['music'])} müzik önerisi. Son seçim miks sırasında yapılır.")
 
 

@@ -105,11 +105,17 @@ jobs:
           path: output/onizleme.mp3
           retention-days: 7
           if-no-files-found: error
+      - name: GitHub makinesinde efekt yönetmenini hazırla
+        if: steps.plan.outputs.run == 'yes' && (vars.RADIO_DIRECTOR == '' || vars.RADIO_DIRECTOR == 'qwen')
+        run: |
+          if ! bash scripts/director-model.sh; then
+            echo "::warning::Qwen kurulamadı. Efektler yerel kurallarla yerleştirilecek."
+          fi
       - name: Yalnızca sıradaki bölümü seslendir ve doğrula
         id: record
         if: steps.plan.outputs.run == 'yes'
         env:
-          RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'groq' }}
+          RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'qwen' }}
           PILOT_CAST_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
