@@ -23,6 +23,7 @@ import radio_actions
 import radio_chamber
 import radio_director
 import radio_foley
+import radio_staging
 from radio_score import (
     SR,
     TARGET_RMS,
@@ -909,6 +910,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
     for idx, r in enumerate(rows):
         radio_actions.mix_actions(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         radio_foley.mix_details(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
+        radio_staging.render(mix, r, raw_voice, lead_frames, events)
         during_name = r.get("during", "none")
         if during_name and during_name != "none":
             if during_name not in EVENTS:
@@ -1361,8 +1363,14 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_chamber.mark(rows, lines)
     if use_dry:
         radio_actions.plan(rows, lines, clean_voice_mono, find_speech_valleys)
-        radio_foley.apply(rows, lines, radio_director.load(script, folder), clean_voice_mono,
+        plan = radio_director.load(script, folder)
+        era = plan.get("period") or radio_staging.period(script)
+        for row in rows:
+            row["_period"] = era
+        radio_foley.apply(rows, lines, plan, clean_voice_mono,
                           find_speech_valleys, script.get("series_cast", script["title"]))
+        report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
+        radio_staging.stage_period(rows, lines)
         _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono)
 
     mix, offset, events = score(
@@ -1383,6 +1391,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
+        for key in ("_period", "_tone", "_turns", "_setting"):
+            r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset
         r["radio_end_ms"] = r["end_ms"] + offset

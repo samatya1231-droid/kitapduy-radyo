@@ -140,7 +140,13 @@ Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Pl
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
-Polisiye teması, yeterli sahne ipucu olduğunda anı, sorgu, ipucu, keşif ve sokak hareketi için farklı çalgı düzenlemeleri kullanır. `none` sahneyi sessiz başlatır. Açık bir `theme_enter` işareti müziği başlatabilir. `cut_to_silence` ile bir sonraki sahneye veya açık girişe kadar ara verilir. Özel polisiye müzik dosyaları önceliklidir. Kayıtların kaynakları [ses arşivinde](audio/README.md) listelenir.
+### Sahne yorumu, dönem ve müzik
+
+Qwen, her sahne için baskın duyguyu seçer. Önerilen bir hareketin yakında mı, uzakta mı duyulacağına, hareket edip etmediğine veya atlanmasına karar verebilir. Cümle numaraları sayesinde her öneri tekrar metinle eşleştirilir. Model çalışamazsa stüdyo yerel Türkçe kalıplarla devam eder.
+
+Stüdyo, kadro dosyasıyla aynı adı taşıyan kaynak metnin ilk 650 karakterine yerel olarak bakar. Dönem tahmininde açılıştaki tarih, konuşmalar ve güncel teknoloji işaretleri kullanılır. Kaynak metnin bu ek kısmı modele gönderilmez. Eski dönemlerde mekân ve eylem de uygunsa sarkaç, uzaktaki koşum takımı veya yoldan geçen at arabası duyulabilir. Dönem belirsizse bu sesler eklenmez. Bu ilk ses grubu özellikle 19. yüzyıl kent sahnelerine yöneliktir.
+
+Polisiye temasında bir ipucunu fark etme, geçmişi hatırlama ve şüphe için kısa müzik cümleleri var. Örneğin müzik sorudan önce yükselip Watson soruyu sorduğunda çekilebilir. Çarpışma sırasında müzik kitapların düşüşüne yer açar. Yerel kalıplar olayları bulur, Qwen o olay için izin verilen tepkilerden birini seçer. `none` sahneyi sessiz başlatır. Açık bir `theme_enter` işareti müziği başlatabilir. `cut_to_silence` ile bir sonraki sahneye veya açık girişe kadar ara verilir. Özel polisiye müzik dosyaları önceliklidir. Kayıtların kaynakları [ses arşivinde](audio/README.md) listelenir.
 
 Yeni bölümlerde karakterin temel söyleyişi sabit kalır. Oyuncu, son sözü kimin söylediğine ve yarım kalan bir düşünceye ya da bir soruya karşılık verip vermediğine göre kısa bir yönlendirme alır. Replik metni değişmez. Seslendirme için verilen yönergeler konuşma metninden ayrı tutulur.
 

@@ -63,19 +63,25 @@ def read_sample(cue, variant):
 
 def candidates(line, plan):
     text = words(line["text"])
+    omitted = set()
     for item in entries(plan, "effects"):
         if item["line"] != line["line"]:
             continue
         cue, distance = item.get("cue"), item.get("distance")
         start, end = item.get("start"), item.get("end")
-        if not isinstance(cue, str) or cue not in INDEX or distance not in DISTANCE:
+        if not isinstance(cue, str) or cue not in INDEX or distance not in (*DISTANCE, "skip"):
             continue
         if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
             continue
         match = re.compile(r"\b" + re.escape(text[start:end]) + r"\b").match(text, start)
         if match and visible(line["text"], start, end):
+            if distance == "skip":
+                omitted.add(cue)
+                continue
             yield cue, match, distance, "qwen" if plan.get("engine") == "qwen" else "groq"
     for cue, pattern, distance in RULES:
+        if cue in omitted:
+            continue
         match = re.search(r"\b(?:" + pattern + r")\b", text)
         if match and visible(line["text"], *match.span()):
             yield cue, match, distance, "local"
@@ -103,6 +109,15 @@ def apply(rows, lines, plan, voice, find_pauses, series):
         text = words(line["text"])
         placed, pauses = [], None
         for cue, match, distance, source in candidates({"text": line["text"], "line": r["line"]}, plan):
+            if r.get("_period") == "horse_age" and cue in ("switch", "motor"):
+                continue
+            if cue in ("open", "swing", "shut", "slam") and not re.search(
+                    r"\b(?:actim|actik|acti|acildi|acildi\w*|acip|acarken|ittim|kapadi|kapat\w*|kapandi|carpildi)\b", text):
+                continue
+            if cue == "horse" and not re.search(r"\b(?:at|ati|atlar|atli|arabacilar|fayton\w*|nal)\b", text):
+                continue
+            if cue in ("crowd", "crowd_room") and not re.search(r"\b(?:kalabalik\w*|topluluk\w*|insanlar\w*|ugultu\w*|gelip gecenler\w*)\b", text):
+                continue
             if family(cue) & authored:
                 continue
             ambient = cue in BEDS
