@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+import radio_floor
 from radio_score import SR, apply_space_to_sfx, lay
 
 ROOT = Path(__file__).resolve().parent / "audio" / "actions"
@@ -48,13 +49,19 @@ ACTIONS = (
     ("underline", r"altini (?:cizdim|cizdi)", .91),
     ("pencil", r"(?:not (?:aldim|aldi)|bir kenara (?:yazdim|yazdi)|kalemle yazdim)", .60),
     ("coins", r"(?:gumus ve altin paralar|bozuk paralari (?:saydi|saydim|doktu|doktum))", .73),
-    ("volumes", r"kitaplar(?:i)? (?:yere|kaldirima|zemine) (?:sacildi|dustu|dusurdu|dusurdum)", .61),
+    ("volumes", r"kitaplar(?:i|im|ini|imiz|imi|imizi)? (?:elimden |elinden |kucagindan |kucagimdan )?"
+                rf"(?P<target>{radio_floor.LANDING}) "
+                r"(?:sacildi|sacildilar|dustu|dustuler|dusurdu|dusurdum|dokuldu|yayildi)", .61),
 )
 PAN = {"door_soft": -.24, "door_urgent": -.24, "latch": -.24, "pair": -.19, "third": -.19,
-       "newsprint": .18, "page_turn": .19, "coins": -.14, "hurry": .28, "volumes": -.19}
+       "newsprint": .18, "page_turn": .19, "coins": -.14, "hurry": .28, "volumes": 0}
 # Rustle and graphite have little low-mid energy. Retain their transients under a voiced clause.
 SPEECH_GAIN = {"newsprint": .80, "page_turn": .72, "pencil": .66, "volumes": .31}
 PAPER = {"paper", "pages_rapid", "page_single"}
+SURFACE_SAMPLES = {
+    "volumes": {"stone": "volumes_stone", "wood": "volumes_wood", "carpet": "volumes_carpet"},
+    "hurry": {"stone": "hurry_stone", "carpet": "hurry_carpet"},
+}
 
 
 def _anchor(row, text, match, fraction, valleys):
@@ -77,6 +84,11 @@ def plan(rows, lines, voice, find_pauses):
         text = words(line["text"])
         a, b = row["start_frame"], row["end_frame"]
         before, after = row["before"], row["after"]
+        if index and previous_scene == row["scene"] and rows[index-1].get("space") == row.get("space"):
+            past = lines[index-1]["text"]
+            floor = radio_floor.recent(previous, lambda start, end: visible(past, start, end))
+            if floor:
+                row["_previous_floor"] = floor
         explicit = {before, row["during"], after} - {"none"}
         hits = []
 
@@ -88,6 +100,7 @@ def plan(rows, lines, voice, find_pauses):
             add("door_urgent" if urgent else "door_soft", max(0, a - round(.99 * SR)), 1, "before")
             last_knock = row["scene"]
         if after == "running":
+            row["_run_floor"] = radio_floor.resolve("", text, row.get("_previous_floor"), row.get("space"))
             add("hurry", b - round(.035 * SR), 1.06, "after")
         if (previous_scene == row["scene"] and "kapi" in previous and "dene" in previous
                 and "donmuyor" in text and "kilitlemis" in text and not explicit):
@@ -116,6 +129,9 @@ def plan(rows, lines, voice, find_pauses):
                 if pauses is None:
                     pauses = find_pauses(voice[a:b], min_ms=115, thresh_db=-41)
                 at = _anchor(row, text, match, fraction, pauses)
+                if name == "volumes":
+                    row["_book_floor"] = radio_floor.resolve(match["target"], text[:match.start()],
+                                                             row.get("_previous_floor"), row.get("space"))
                 if name == "door_soft" and text.endswith(("kapiya vur", "kapiyi cal")):
                     following = rows[index + 1] if index + 1 < len(rows) else None
                     if following and (following["scene"] != row["scene"] or following["before"] == "knock"):
@@ -157,22 +173,34 @@ def _sample(name):
         return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768
 
 
+def surface_sample(name, row):
+    floor = row.get("_book_floor" if name == "volumes" else "_run_floor")
+    variant = SURFACE_SAMPLES.get(name, {}).get(floor)
+    if variant and (ROOT / (variant + ".wav")).is_file():
+        return variant, floor
+    if name == "volumes":
+        return name, "neutral"
+    return name, "wood" if name == "hurry" else None
+
+
 def mix_actions(mix, voice, row, space, lead_frames, events):
     for name, frame, gain in row.get("_actions", []):
+        sample, surface = surface_sample(name, row)
+        take = _sample(sample)
         # Keep the last verb intelligible. When replacing an authored trailing
         # rustle, let the books land in the gap, only if the entire hit fits.
         if name == "volumes" and row.get("_after") and row.get("after") == "pages_rapid":
             landing = row["end_frame"] + round(.035 * SR)
-            stop = landing + len(_sample(name))
+            stop = landing + len(take)
             if (0 <= landing - frame <= .95 * SR and stop + lead_frames <= len(mix)
                     and np.max(np.abs(voice[landing:stop]), initial=0) < .012):
                 frame = landing
                 gain *= .86
         at = frame + lead_frames
-        length = min(len(_sample(name)), len(mix) - at)
+        length = min(len(take), len(mix) - at)
         if length < .06 * SR:
             continue
-        sig = _sample(name)[:length].copy()
+        sig = take[:length].copy()
         # 60 ms RMS at 10 ms intervals. Soften only hits covered by actual words.
         window = np.pad(voice[frame:frame + length], (0, length + 1440))[:length + 1440]
         sums = np.r_[0, np.cumsum(np.square(window, dtype=np.float64))]
@@ -181,9 +209,18 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         depth = 1 - SPEECH_GAIN.get(name, .53)
         sig *= np.interp(np.arange(length), pos, 1 - depth * np.clip(rms / .085, 0, 1))
         sound = apply_space_to_sfx(sig, space, pan=PAN.get(name, .12))[:len(mix) - at]
+        if name == "volumes":
+            # Each binding lands in a different spot. The last cover slides outwards.
+            t = np.arange(len(sound)) / SR
+            position = np.interp(t, [0, .115, .154, .34, .411, .58, .68, 1.23],
+                                 [-.19, -.19, .18, .18, -.32, -.32, .21, .48])
+            sound[:, 0] *= np.sqrt(1-position)
+            sound[:, 1] *= np.sqrt(1+position)
         fade = min(round(.05 * SR), len(sound) // 3)
         sound[-fade:] *= np.linspace(1, 0, fade)[:, None]
         lay(mix, at / SR, sound, gain)
         when = "before" if frame < row["start_frame"] else "after" if frame >= row["end_frame"] else "during"
         events.append({"line": row["line"], "when": when, "cue": name, "aligned": "action",
                        "start_ms": round(1000 * at / SR), "end_ms": round(1000 * (at + len(sound)) / SR)})
+        if surface:
+            events[-1]["surface"] = surface

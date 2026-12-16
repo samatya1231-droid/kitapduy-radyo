@@ -5,6 +5,7 @@ import wave
 
 import numpy as np
 
+import radio_floor
 from radio_actions import _anchor, visible, words
 from radio_director import BANK, INDEX, MOODS, DISTANCE, entries
 from radio_score import SR, apply_space_to_sfx, lay, seed
@@ -32,7 +33,8 @@ RULES = (
     ("glass_put", r"(?:bardagi|fincani|kadehi) (?:masaya |sehpaya )?(?:koydu|koydum|birakti|biraktim)", "near"),
     ("book_open", r"(?:kitabi|defteri) (?:actim|acti|acip|acarken)", "near"),
     ("book_close", r"(?:kitabi|defteri) (?:kapattim|kapatti|kapatip)", "near"),
-    ("board", r"merdiven(?:i|leri|lerden) (?:cikti|ciktim|indi|indim|inerken|cikarken)", "away"),
+    ("board", rf"{radio_floor.STAIRS} (?:cikti|ciktim|ciktik|indi|indim|indik|inerken|cikarken)", "away"),
+    ("path", rf"{radio_floor.WALK} (?:yurudu|yurudum|yuruduk|ilerledi|ilerledim|ilerledik)", "near"),
     ("crowd", r"(?:kaldirimda|sokakta|meydanda) (?:bir )?kalabalik (?:toplanmisti|vardi|toplandi)", "far"),
     ("horse", r"(?:at arabasi|fayton|nal sesleri) (?:geciyordu|gecti|yaklasti|uzaklasti)", "pass"),
     ("match", r"kibrit(?:i)? (?:cakti|caktim|yakti|yaktim)", "near"),
@@ -109,6 +111,8 @@ def apply(rows, lines, plan, voice, find_pauses, series):
         text = words(line["text"])
         placed, pauses = [], None
         for cue, match, distance, source in candidates({"text": line["text"], "line": r["line"]}, plan):
+            if cue in STEPS:
+                cue = radio_floor.step_cue(match[0], cue, r.get("space"), r.get("_previous_floor"))
             if r.get("_period") == "horse_age" and cue in ("switch", "motor"):
                 continue
             if cue in ("open", "swing", "shut", "slam") and not re.search(
@@ -216,3 +220,5 @@ def mix_details(mix, voice, row, space, lead, events):
         lay(mix, at, sound, 1.0)
         events.append(dict(line=row["line"], cue=cue, variant=variant+1, when="during", aligned="action",
                            distance=distance, source=source, start_ms=round(at*1000), end_ms=round((at+n/SR)*1000)))
+        if cue in STEPS:
+            events[-1]["surface"] = {"board": "wood", "pavement": "stone"}.get(cue, cue)

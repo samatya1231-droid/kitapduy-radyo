@@ -27,7 +27,8 @@ Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesil
 
 `actions/` içindeki sesler kısa, birlikte çalınacak parçalar halinde hazırlanmıştır. Aşağıdaki kaynakların lisansı CC0 1.0'dır.
 
-* Kapı vuruşları, kitap düşmesi ve kâğıt katmanları için rubberduck'ın [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) paketindeki ahşap, darbe ve kâğıt sesleri farklı perdelerde üst üste getirildi.
+* Kapı vuruşları ve kâğıt katmanları için rubberduck'ın [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) paketindeki ahşap, darbe ve kâğıt sesleri farklı perdelerde üst üste getirildi.
+* `volumes` kayıtlarında Kenney'nin kitap, deri, zemin teması ve kart sesleri, sayfa kayıtları ve GboxMikeFozzy'nin adım örnekleri kullanıldı. Taş sürümünde kapak sürtünmesi için süzülmüş gürültü ve kısa darbeler eklendi. Taş ve halı üzerindeki koşu sesleri de aynı arşivdeki ayak, kumaş ve darbe kayıtlarından hazırlandı.
 * Mandal, kilit, para ve sayfa için laleksic'in [Various Sound Effects](https://opengameart.org/content/various-sound-effects) kayıtları kullanıldı. Gazete ve kitap seslerine Voltiment555'in [Book Flip Sounds](https://opengameart.org/content/book-flip-sounds) paketinden sayfa hışırtıları eklendi.
 * Uzaklaşan adımlar için mikeask'in [Steps in wood floor](https://opengameart.org/content/steps-in-wood-floor) kaydı kesilip yeniden sıralandı. Kalem için süzülmüş gürültü ve kısa temas sesleri kullanıldı.
 

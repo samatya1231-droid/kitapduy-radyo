@@ -1391,7 +1391,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
-        for key in ("_period", "_tone", "_turns", "_setting"):
+        for key in ("_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor", "_previous_floor"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset
