@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from radio_actions import visible, words
-from pilot_writer import DEFAULT_SCRIPT_MODEL
+from pilot_writer import DEFAULT_SCRIPT_MODEL, _extract_json, _request_issue
 
 BANK = Path(__file__).resolve().parent / "audio" / "foley"
 INDEX = json.loads((BANK / "index.json").read_text("utf8"))
@@ -48,8 +48,8 @@ def signature(lines):
 def ask(batch, key):
     # One short, bounded attempt. Never fail over to a paid writer or a voice provider.
     model = os.getenv("PILOT_SCRIPT_MODEL") or DEFAULT_SCRIPT_MODEL
-    payload = {"model": model, "temperature": .12, "max_completion_tokens": 2100,
-               "response_format": {"type": "json_object"},
+    # Use the script writer's plain-text path. Some deployments reject forced JSON.
+    payload = {"model": model, "max_completion_tokens": 2500,
                "messages": [{"role": "system", "content": GUIDE},
                             {"role": "user", "content": json.dumps(batch, ensure_ascii=False)}]}
     if "gpt-oss-" in model:
@@ -61,11 +61,15 @@ def ask(batch, key):
                      headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
-            raise ValueError("HTTP " + str(response.status))
+            code = _request_issue(response.read(100_000))
+            raise ValueError(f"HTTP {response.status} {code}")
         result = json.loads(response.read(250_000))["choices"][0]
         if result.get("finish_reason") == "length":
             raise ValueError("incomplete")
-        return json.loads(result["message"]["content"])
+        data = _extract_json(result["message"]["content"])
+        if not isinstance(data, dict) or not isinstance(data.get("effects"), list):
+            raise ValueError("format")
+        return data
     finally:
         conn.close()
 
@@ -128,7 +132,7 @@ def prepare(script, folder):
         try:
             accepted = validated(ask(batch, key), batch)
         except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:
-            detail = str(exc) if re.fullmatch(r"HTTP \d{3}", str(exc)) else "yanıt alınamadı"
+            detail = str(exc) if re.fullmatch(r"HTTP \d{3}(?: [a-z_]+)?", str(exc)) else "yanıt alınamadı"
             print(f"Efekt yönetmeni · Groq {detail}, kalan kısım yerel kurguya bırakıldı.")
             break
         plan["effects"].extend(accepted["effects"])

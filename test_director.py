@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -58,6 +59,19 @@ class DirectionTests(unittest.TestCase):
                 director.prepare({"scenes": self.script["scenes"] * 40}, self.folder)
             self.assertEqual(ask.call_count, 1)
         self.assertFalse((self.folder / director.PLAN).exists())
+
+    def test_groq_plain_json_accepts_fences_and_hides_error_body(self):
+        with patch.object(director.http.client, "HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            message = {"content": "```json\n" + json.dumps(suggestion()) + "\n```"}
+            response.read.return_value = json.dumps({"choices": [{"message": message}]}).encode()
+            self.assertEqual(director.ask([], "test"), suggestion())
+            self.assertNotIn("response_format", json.loads(connection.return_value.request.call_args.kwargs["body"]))
+            response.status = 400
+            response.read.return_value = b'{"error":{"code":"json_validate_failed","message":"private"}}'
+            with self.assertRaisesRegex(ValueError, "^HTTP 400 json_validate_failed$"):
+                director.ask([], "test")
 
     def test_no_untrusted_path_no_unspoken_or_imagined_motion(self):
         for obj in (suggestion("../../private"), suggestion(quote="Baktım"), suggestion(line=88),
