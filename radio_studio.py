@@ -21,6 +21,8 @@ from radio_profiles import (
 import radio_score as _rs
 import radio_actions
 import radio_chamber
+import radio_context
+import radio_diction
 import radio_director
 import radio_emotion
 import radio_foley
@@ -1336,6 +1338,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             raise ValueError("Kuru ses kanalı (dry_voices.flac) değişmiş.")
 
     script = json.loads(path.read_text(encoding="utf8"))
+    config = {}
     if legacy:
         config = json.loads((Path(__file__).parent / "stories" / meta["settings"]).read_text(encoding="utf-8-sig"))
         apply_production_cues(script, config)
@@ -1370,7 +1373,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["solo_levels"] = balance(base, meta["takes"], rows)
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
     gaps = []
+    edits = []
     if use_dry:
+        edits = radio_diction.apply(base, rows, lines)
+        print(f"Diksiyon · {len(edits)} kayıt doğrulanarak düzeltildi.")
+        radio_context.apply(script, rows, config)
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     if use_dry:
@@ -1402,10 +1409,13 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         level,
         voice_mono=clean_voice_mono,
     )
+    events.extend(radio_diction.events(edits, rows, offset))
     if gaps:
         events.extend(radio_rhythm.events(gaps, offset))
-        report["replies"] = {"count": len(gaps), "trimmed_ms": round(sum(g.trim for g in gaps)*1000/SR)}
-        print(f"Diyalog ritmi · {len(gaps)} cevap arası düzenlendi.")
+        short = [g for g in gaps if g.trim > 0]
+        report["replies"] = {"count": len(short), "trimmed_ms": round(sum(g.trim for g in short)*1000/SR),
+                             "bridges": len(gaps)-len(short)}
+        print(f"Diyalog ritmi · {len(short)} cevap arası ve {len(gaps)-len(short)} anlatıcı geçişi düzenlendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
     acting = list(radio_emotion.events(rows, offset))
     if acting:

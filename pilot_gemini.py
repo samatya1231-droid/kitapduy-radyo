@@ -58,6 +58,7 @@ _LINE_FIELDS = {
     "music_cue": {"type": "string", "enum": list(MUSIC_CUES)},
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
+    "action_frame": {"type": "string", "enum": ["present", "reported"]},
     "pause_ms": {"type": "integer", "minimum": -250, "maximum": 1500},
 }
 _SCENE_REQUIRED = ["id", "ambience", "lines"]
@@ -598,6 +599,8 @@ def _prepare_performances(script):
                 line.pop("movement", None)
             if line.get("emotion") not in EMOTIONS or line.get("perspective") != "scene":
                 line.pop("emotion", None)
+            if line.get("action_frame") not in ("reported", "present"):
+                line.pop("action_frame", None)
             if "music_cue" in line and line["music_cue"] not in MUSIC_CUES:
                 raise ValueError("Replik müzik işareti geçersiz.")
             voice = delivery.get(role_id)
@@ -749,7 +752,9 @@ Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızl
 art arda kur. İçine kapanma ve susma anlarını ayrıca zamanla.
 
 ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
-sahnelerde harbor kullanabilirsin. Uygun ortam yoksa none kullan. before alanı
+sahnelerde harbor seç. Tanıklık, aktarılan olay ve anı için action_frame reported, tüm efektler none.
+O anda canlandırılan harekette present seç. İkisini ayrı repliklere böl. Belirsizse alanı atla.
+Uygun ortam yoksa none kullan. before alanı
 repliğin hemen önünde duyulacak efekttir. Eylem veya tepki o sesi gerektiriyorsa çan (bell),
 kapı vuruşu (knock), adım (footsteps), kâğıt (paper) seç. Aynı sesi ayrıca replikte anlatma.
 after bir sözün hemen SONUNDA gerçekten gerçekleşen harekettir. Çoğu replikte none seç.

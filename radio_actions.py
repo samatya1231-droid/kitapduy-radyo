@@ -48,7 +48,7 @@ ACTIONS = (
     ("latch", r"(?:kapi(?:nin)? kolunu|tokmagi) (?:cevirdi|cevirdim|zorladim|zorladi|indirdi|indirdim)", .68),
     ("underline", r"altini (?:cizdim|cizdi)", .91),
     ("pencil", r"(?:not (?:aldim|aldi)|bir kenara (?:yazdim|yazdi)|kalemle yazdim)", .60),
-    ("coins", r"(?:gumus ve altin paralar|bozuk paralari (?:saydi|saydim|doktu|doktum))", .73),
+    ("coins", r"(?:bozuk |gumus |altin )?paralari (?:saydi|saydim|doktu|doktum|sacildi|sacildilar)", .73),
     ("volumes", r"kitaplar(?:i|im|ini|imiz|imi|imizi)? (?:elimden |elinden |kucagindan |kucagimdan )?"
                 rf"(?P<target>{radio_floor.LANDING}) "
                 r"(?:sacildi|sacildilar|dustu|dustuler|dusurdu|dusurdum|dokuldu|yayildi)", .61),
@@ -83,6 +83,9 @@ def plan(rows, lines, voice, find_pauses):
     for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
         text = words(line["text"])
         a, b = row["start_frame"], row["end_frame"]
+        if row.get("action_frame") == "reported":
+            previous, previous_scene = "", None
+            continue
         before, after = row["before"], row["after"]
         if index and previous_scene == row["scene"] and rows[index-1].get("space") == row.get("space"):
             past = lines[index-1]["text"]
@@ -183,10 +186,32 @@ def surface_sample(name, row):
     return name, "wood" if name == "hurry" else None
 
 
+def falling_books(take, surface):
+    """Several staggered bindings, a sprung cover and sliding paper on the local surface."""
+    from radio_foley import read_sample
+    dry = take * .69
+    weight = .42 if surface == "carpet" else 1.
+    for sample, variant, delay, gain in (
+            ("book_set", 2, .006, 1.13), ("bag_drop", 1, .041, 1.05),
+            ("book_close", 0, .141, .84), ("leaf", 1, .182, .42),
+            ("book_set", 0, .358, 1.08), ("bag_drop", 0, .409, .83),
+            ("book_open", 0, .469, .74), ("book_set", 1, .629, .92),
+            ("sheet", 4, .495, .46), ("leather", 0, .733, .32)):
+        layer = read_sample(sample, variant)
+        start = round(delay * SR)
+        n = min(len(layer), len(dry) - start)
+        if n > 0:
+            dry[start:start+n] += gain * weight * layer[:n]
+    dry *= min(1., .37 / max(1e-6, float(np.max(np.abs(dry)))))
+    return dry
+
+
 def mix_actions(mix, voice, row, space, lead_frames, events):
     for name, frame, gain in row.get("_actions", []):
         sample, surface = surface_sample(name, row)
         take = _sample(sample)
+        if name == "volumes":
+            take = falling_books(take, surface)
         # Keep the last verb intelligible. When replacing an authored trailing
         # rustle, let the books land in the gap, only if the entire hit fits.
         if name == "volumes" and row.get("_after") and row.get("after") == "pages_rapid":
@@ -195,7 +220,6 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
             if (0 <= landing - frame <= .95 * SR and stop + lead_frames <= len(mix)
                     and np.max(np.abs(voice[landing:stop]), initial=0) < .012):
                 frame = landing
-                gain *= .86
         at = frame + lead_frames
         length = min(len(take), len(mix) - at)
         if length < .06 * SR:

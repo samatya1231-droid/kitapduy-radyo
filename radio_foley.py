@@ -40,7 +40,8 @@ RULES = (
     ("match", r"kibrit(?:i)? (?:cakti|caktim|yakti|yaktim)", "near"),
     ("switch", r"isigi (?:actim|acti|kapattim|kapatti|sondurdu|sondurdum)", "near"),
     ("cloth", r"(?:paltomu|paltosunu|ceketimi|ceketini) (?:cikardim|cikardi|giydim|giydi)", "near"),
-    ("bump", r"(?:ihtiyara|adama|birine) (?:carptim|carpmam|carpti)", "near"),
+    ("bump", r"(?:ihtiyara|adama|birine|birbirimize|cocuga|kadina|yasliya|ona|bana) "
+             r"(?:carptim|carpmam|carpti|carptik|carpmasi)|carpistik", "near"),
 )
 
 
@@ -101,16 +102,25 @@ def apply(rows, lines, plan, voice, find_pauses, series):
                 and a >= next_music.get(scene, 0) and r.get("music_mode") != "none"):
             r["_mood"] = music[r["line"]]
             next_music[scene] = a + 32 * SR
-        if r.get("during") != "none" or b - a < .20 * SR:
+        if r.get("action_frame") == "reported" or r.get("during") != "none" or b - a < .20 * SR:
             continue
         authored = {r.get("before"), r.get("after")}
         fixed = r.get("_actions", [])
         authored.update(name for name, _, _ in fixed)
-        if len(fixed) >= 2 or (fixed and b - a < 9 * SR):
+        falling = any(name == "volumes" for name, _, _ in fixed)
+        if len(fixed) >= 2 or (fixed and b - a < 9 * SR and not falling):
             continue
         text = words(line["text"])
         placed, pauses = [], None
         for cue, match, distance, source in candidates({"text": line["text"], "line": r["line"]}, plan):
+            paired = cue == "bump" and falling
+            if cue == "bump" and re.search(r"\b(?:neredeyse|az kalsin|kil payi)\b", text[max(0, match.start()-32):match.end()]):
+                continue
+            if falling and not paired and b - a < 9 * SR:
+                continue
+            if cue in ("coins", "change", "chip", "chips") and not re.search(
+                    r"\b(?:saydi\w*|dokt\w*|sacil\w*|sikird\w*|cingird\w*|birakt\w*|atti\w*)\b", text):
+                continue
             if cue in STEPS:
                 cue = radio_floor.step_cue(match[0], cue, r.get("space"), r.get("_previous_floor"))
             if r.get("_period") == "horse_age" and cue in ("switch", "motor"):
@@ -129,14 +139,23 @@ def apply(rows, lines, plan, voice, find_pauses, series):
                 continue
             if ambient and (scene, cue) in used:
                 continue
-            if not ambient and authored - {"none", None} and b - a < 5 * SR:
+            if not ambient and not paired and authored - {"none", None} and b - a < 5 * SR:
                 continue
             if pauses is None:
                 pauses = find_pauses(voice[a:b], min_ms=120, thresh_db=-41)
             at = _anchor(r, text, match, .25 if ambient else .72, pauses)
+            if cue == "bump":
+                # The shoulder hits ~135 ms into the clip. Put it just inside
+                # the breath after the action verb, before the falling objects.
+                pockets = [a + u - round(.068 * SR) for u, v in pauses if v-u >= .14 * SR
+                           and -.18 * SR <= a + u - at <= 1.18 * SR and u > .07 * SR]
+                if pockets:
+                    at = pockets[0]
+                if paired and at + .43 * SR > fixed[0][1]:
+                    continue
             if at < used.get((scene, cue), -100 * SR) + 6 * SR:
                 continue
-            if any(abs(at - hit) < SR * 1.4 for _, hit, _ in fixed):
+            if not paired and any(abs(at - hit) < SR * 1.4 for _, hit, _ in fixed):
                 continue
             if any(start - .22 * SR < at < end + .38 * SR and bed == ambient for start, end, bed in occupied):
                 continue
@@ -165,11 +184,16 @@ def apply(rows, lines, plan, voice, find_pauses, series):
 def performance(cue, variant, series, line_no):
     if cue == "bump":
         # A collision with a passerby has a clothing rustle as well as a dull impact.
-        rustle = read_sample("cloth", variant % len(INDEX["cloth"]))
-        hit = read_sample("cloth_drop", variant % len(INDEX["cloth_drop"]))
-        result = np.zeros(max(len(rustle), len(hit) + 840), np.float32)
-        result[:len(rustle)] += rustle
-        result[840:840+len(hit)] += 1.15 * hit
+        result = np.zeros(round(.62 * SR), np.float32)
+        for name, version, delay, gain, speed in (
+                ("cloth", variant, .012, .77, 1), ("bag_drop", variant, .107, 1.32, 1),
+                ("bump", 2, .124, 1.53, .72), ("leather", variant, .21, .46, 1)):
+            layer = read_sample(name, version % len(INDEX[name]))
+            if speed != 1:
+                layer = np.interp(np.arange(0, len(layer), speed), np.arange(len(layer)), layer)
+            start = round(delay * SR)
+            result[start:start+len(layer)] += gain * layer
+        result *= min(1., .42 / max(1e-6, float(np.max(np.abs(result)))))
         return result
     if cue not in STEPS:
         return read_sample(cue, variant)

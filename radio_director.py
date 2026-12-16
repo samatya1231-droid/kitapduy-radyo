@@ -9,6 +9,7 @@ import subprocess
 import time
 
 import radio_drama
+import radio_context
 from radio_actions import visible, words
 from pilot_writer import DEFAULT_SCRIPT_MODEL, _extract_json, _request_issue
 
@@ -264,6 +265,7 @@ def prepare(script, folder):
         print("Efekt yönetmeni · Groq anahtarı yok, yerel sesler kullanılacak.")
         return
     lines = script_lines(script)
+    reported = {i for i, frame in enumerate(radio_context.frames(script), 1) if frame == "reported"}
     plan = dict(version=1, script=signature(lines), engine=mode, effects=[], music=[], scenes=[], turns=[],
                 period=radio_drama.period(script))
     completed = 0
@@ -275,6 +277,7 @@ def prepare(script, folder):
         try:
             answer = offline(batch, model_dir, min(230, remaining), plan["period"]) if mode == "qwen" else ask(batch, key)
             accepted = validated(answer, batch)
+            accepted["effects"] = [e for e in accepted["effects"] if e["line"] not in reported]
             print(f"Efekt yönetmeni · {name} hareket adayları {len(list(entries(answer, 'effects')))}, "
                   f"metinle eşleşen {len(accepted['effects'])}.", flush=True)
         except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError,

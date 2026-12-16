@@ -142,6 +142,12 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 ### Sahne yorumu, dönem ve müzik
 
+Stüdyo miksinde senarist, o anda gerçekleşen hareketleri (action_frame = present) ve sonradan anlatılan olayları (reported) ayrı repliklere yazar. Eski senaryolarda sistem aynı sahnedeki soruyu, yanıtı ve zaman ifadelerini inceler. Tanığın anlattığı merdiven çıkışını otomatik olarak seslendirmez. Yapım dosyasında elle belirlediğin efektler önceliklidir. Aynı replik hem anı hem güncel hareket içeriyorsa en güvenilir sonuç için ikiye ayır.
+
+Anlatıcıya geçerken sistem ayrı kayıtlardaki sessizliği gerektiğinde uzatır. Birine çarpma ve ardından kitapların düşmesi gibi bağlantılı hareketlerde ilk darbeyi konuşmadaki uygun boşluğa yerleştirir. Zaman çizelgesinde bridge ile eklenen süreyi, diction ile dinlenip düzeltilen telaffuzları bulabilirsin.
+
+Yeni kayıtlarda benzer seslerin karışabileceği sözcükler için oyuncuya kısa bir söyleyiş notu verilir. Onaylı seslerde kendiliğinden hece değiştirilmez. mixes/diction.json içindeki elle incelenmiş düzeltmeler yalnızca aynı anlatıcının eşleşen tekli kayıtlarında ve ses denetimi geçerse stüdyo kopyasına uygulanır. Kaynak sesler ve onaylı kayıtlar korunur.
+
 **Duygu sürekliliği** her oyuncu için sahne başında ayrı başlar. Karşısındaki konuşurken, anlatıcı araya girdiğinde veya replikler ayrı kayıtlara bölündüğünde oyuncunun son duygusu korunur. Yeni senaryolarda isteğe bağlı `emotion` alanı duygu değişimini belirtir. Örneğin kaygı için `worry`, korku için `fear`, rahatlama için `relief` kullanılabilir. `neutral` önceki duyguyu sonlandırır. Bir işaret yoksa sistem oyunculuk yönergesindeki belirgin ipuçlarına bakar. İpucu da yoksa o oyuncunun son durumunu sürdürür.
 
 Yeni seslendirmelerde bu bilgi yalnızca oyuncunun söyleyiş yönergesine girer. Önceki kayıtların imzaları ve replik metinleri korunur. Ayrı konuşma kanalı bulunan stüdyo mikslerinde ses seviyesi replik boyunca en fazla 1,65 dB değişir. Bu işlem anlatıcıya, iç sese veya üst üste binen repliklere uygulanmaz. Kayıtlı oyunculuğun duygusunu yeniden üretemez. Tam bölümün `dinle.html` oynatıcısında oyuncunun yanında duygu bilgisi görünür. Zamanlama dosyasında `when` alanı `acting` olan kayıtlarda duygu, aşama ve uygulanmışsa ses seviyesi ayarı bulunur.

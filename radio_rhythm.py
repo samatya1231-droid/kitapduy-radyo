@@ -1,4 +1,4 @@
-"""Shorten only verified quiet time between dialogue turns in the studio copy."""
+"""Shape verified silent gaps between dialogue turns and transitions into narration."""
 from bisect import bisect_right
 from dataclasses import dataclass
 
@@ -48,6 +48,21 @@ def identify(rows, lines, voice):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
+        # A change of addressee needs a beat. Extend only real gaps between
+        # separate takes, before ambience and motion have been mixed in.
+        left, right = prev["end_frame"], curr["start_frame"]
+        if (prev["mode"] == "scene" and curr["mode"] == "narration"
+                and prev["group"] != curr["group"] and right-left >= 60*MS
+                and curr["before"] == "none" and prev["during"] == "none"):
+            target = 1150 if prev["name"] != curr["name"] else 740
+            if prev["after"] in ("running", "stairs", "steps", "door_close", "outside_walk"):
+                target = 2250
+            elif before["text"].rstrip().endswith("!"):
+                target = 1500
+            extra = target*MS - (right-left)
+            if extra > 80*MS and np.max(abs(voice[left:right]), initial=0.) < .0001:
+                gaps.append(Gap(curr["line"], "narration", left, right, -extra))
+            continue
         if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
                 or prev["mode"] != "scene" or curr["mode"] != "scene"
                 or prev["end_frame"] > curr["start_frame"]
@@ -84,12 +99,20 @@ def identify(rows, lines, voice):
 
 
 def shorten(base, gaps):
-    """Remove the middle only, retaining at least 37 ms of quiet at either edge."""
+    """Edit the middle only. Negative trims insert silence between takes."""
     out = np.empty((len(base)-sum(g.trim for g in gaps), 2), dtype=base.dtype)
     cursor = dest = 0
     fade = 6*MS
     weight = (.5-.5*np.cos(np.linspace(0, np.pi, fade)))[:, None]
     for gap in gaps:
+        if gap.trim < 0:
+            pos = (gap.left + gap.right)//2
+            count = pos-cursor
+            out[dest:dest+count] = base[cursor:pos]
+            dest += count
+            out[dest:dest-gap.trim] = 0
+            cursor, dest = pos, dest-gap.trim
+            continue
         pos = (gap.left + gap.right - gap.trim - fade)//2
         n = pos-cursor
         out[dest:dest+n] = base[cursor:pos]
@@ -147,9 +170,10 @@ def interruptions(rows, offset):
 def events(gaps, offset):
     shift = 0
     for g in gaps:
-        yield dict(line=g.line, when="reply", response=g.response,
+        change = {"added_ms": round(-g.trim/MS)} if g.trim < 0 else {"removed_ms": round(g.trim/MS)}
+        yield dict(line=g.line, when="bridge" if g.trim < 0 else "reply", response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),
                    start_ms=offset+round((g.left-shift)/MS),
                    end_ms=offset+round((g.right-shift-g.trim)/MS),
-                   removed_ms=round(g.trim/MS))
+                   **change)
         shift += g.trim

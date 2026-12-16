@@ -69,7 +69,7 @@ def stage_period(rows, lines):
     """Use location and action evidence as well as the era. Never just loop a costume-drama bed."""
     used = set()
     for row, line in zip(rows, lines, strict=True):
-        if row.get("_period") != "horse_age" or row.get("during") != "none":
+        if row.get("action_frame") == "reported" or row.get("_period") != "horse_age" or row.get("during") != "none":
             continue
         text = words(line["text"])
         occupied = {v[0] for v in row.get("_details", [])}

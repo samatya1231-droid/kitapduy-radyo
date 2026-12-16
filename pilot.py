@@ -277,6 +277,8 @@ def recording_scenes(script, model):
                                 projected=policy == "scene-v3" or studio, studio=studio,
                                 reactions=script.get("response_style") == "responsive-v1")
                  if modern else scene["lines"])
+        if script.get("diction_style") == "tr-v1":
+            lines = [articulate(line) for line in lines]
         takes = []
         i = 0
         while i < len(lines):
@@ -308,6 +310,14 @@ def recording_scenes(script, model):
             i += len(turns)
         scenes.append({**scene, "lines": takes})
     return scenes
+
+
+def articulate(line):
+    # Keep the text and cached performances intact. Cue only a risky word.
+    if not any("ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
+        return line
+    cue = "Türkçe ş sesini s'ye çevirmeden doğal ve net söyle."
+    return {**line, "direction": clear_delivery(line["direction"], cue)}
 
 
 def clear_delivery(direction, cue="Bu kez sözcükleri birbirine bağlamadan, doğal ve net söyle."):
@@ -671,6 +681,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["response_style"] = "responsive-v1"
             script["emotion_style"] = "scene-v1"
             script["turn_style"] = "dialogue-v1"
+            script["diction_style"] = "tr-v1"
             if narrator:
                 script["narrated_by"] = narrator
             script["series_cast"] = store.file

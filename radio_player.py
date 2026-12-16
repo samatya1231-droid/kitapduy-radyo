@@ -489,7 +489,7 @@ em:not(:empty){color:#f2bc74;margin-top:8px}
     files_json = _safe_json([track("pilot.mp3"), track("radyo.mp3")])
     draft_json = _safe_json(draft_meta)
     gaps = sorted([ev["base_start_ms"], ev["base_end_ms"], ev["start_ms"], ev["end_ms"]]
-                  for ev in raw_events if isinstance(ev, dict) and ev.get("when") == "reply")
+                  for ev in raw_events if isinstance(ev, dict) and ev.get("when") in ("reply", "bridge"))
     page += f"<script>const lead={int(offset)},totalMs={int(total_ms)},files={files_json},draftMeta={draft_json};"
     page += f"const replyGaps={_safe_json(gaps)};"
     page += """
