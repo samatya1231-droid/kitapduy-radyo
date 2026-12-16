@@ -4,7 +4,7 @@ import base64
 import html
 import json
 
-from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, THEMES
+from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
 _PERSP_LABELS = {"narration": "anlatım", "scene": "sahne", "inner": "iç ses"}
 _PERSP_KNOWN = frozenset(_PERSP_LABELS)
@@ -148,6 +148,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         is_overlap = item["overlap_ms"] > 0
 
         label = r["name"] + (" · anlatım" if r.get("mode") == "narration" else "")
+        motion = (r.get("motion") or {}).get("kind")
+        if motion in MOVEMENTS and motion != "still":
+            label += " · " + MOVEMENTS[motion]
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(
@@ -220,6 +223,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
                 "before": before_val,
                 "during": during_val,
                 "after": after_val,
+                "can_move": r.get("mode") == "scene" and r.get("space") not in ("telephone", "none"),
             }
         )
 
@@ -334,6 +338,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         f'<option value="{d["idx"]}">'
         f'S{d["scene"]}·R{d["line"]} (#{d["idx"]}) {h(d["speaker"])}: {h(d["text"][:48])}</option>'
         for d in draft_lines
+    )
+    motion_opts = '<option value="">— Değiştirme —</option>' + "".join(
+        f'<option value="{key}">{h(value)}</option>' for key, value in MOVEMENTS.items()
     )
     before_opts = '<option value="">— Değiştirme —</option>' + "".join(
         f'<option value="{h(e)}">{h(e)}</option>' for e in _BEFORE_OPTIONS
@@ -454,6 +461,7 @@ em:not(:empty){color:#f2bc74;margin-top:8px}
         f'<label>Önce (before)<select id="draft-before">{before_opts}</select></label>'
         f'<label>Sırasında (during)<select id="draft-during">{full_event_opts}</select></label>'
         f'<label>Sonra (after)<select id="draft-after">{full_event_opts}</select></label>'
+        f'<label>Oyuncu hareketi<select id="draft-motion">{motion_opts}</select></label>'
         "</div>"
         '<label>Stüdyo notu (isteğe bağlı)'
         '<input id="draft-note" type="text" maxlength="240" placeholder="Geçiş, vurgu veya efekt notu...">'
@@ -540,13 +548,15 @@ audio.addEventListener('seeked',mark);
 audio.addEventListener('play',()=>{cancelAnimationFrame(rafId);rafId=requestAnimationFrame(tick)});
 audio.addEventListener('pause',()=>{cancelAnimationFrame(rafId);syncPlayhead()});
 const dLine=document.getElementById('draft-line'),dBefore=document.getElementById('draft-before'),dDuring=document.getElementById('draft-during'),dAfter=document.getElementById('draft-after'),dNote=document.getElementById('draft-note'),dOut=document.getElementById('draft-json'),dStatus=document.getElementById('draft-status');
+const dMotion=document.getElementById('draft-motion');
 const byIdx=Object.fromEntries(draftMeta.lines.map(x=>[String(x.idx),x]));
 const savedDrafts=new Map();
 function currentEntry(){
  const item=byIdx[dLine.value];
  if(!item)return null;
  const entry={idx:item.idx,scene:item.scene,line:item.line,speaker:item.speaker,text:item.text,before:dBefore.value,during:dDuring.value,after:dAfter.value,note:dNote.value.trim()};
- return (entry.before||entry.during||entry.after||entry.note)?entry:null;
+ entry.movement=item.can_move?dMotion.value:'';
+ return (entry.before||entry.during||entry.after||entry.movement||entry.note)?entry:null;
 }
 function renderDraftJson(){
  const merged=new Map(savedDrafts);
@@ -554,11 +564,12 @@ function renderDraftJson(){
  if(live)merged.set(String(live.idx),live);
  const events=[],notesList=[];
  [...merged.values()].sort((a,b)=>a.idx-b.idx).forEach(e=>{
-  if(e.before||e.during||e.after){
+  if(e.before||e.during||e.after||e.movement){
    const ev={scene:e.scene,line:e.line};
    if(e.before)ev.before=e.before;
    if(e.during)ev.during=e.during;
    if(e.after)ev.after=e.after;
+   if(e.movement)ev.movement=e.movement;
    ev.text=e.text;
    events.push(ev);
   }
@@ -576,6 +587,8 @@ function loadLineForm(){
  dBefore.value=saved?saved.before:'';
  dDuring.value=saved?saved.during:'';
  dAfter.value=saved?saved.after:'';
+ dMotion.disabled=!byIdx[dLine.value]?.can_move;
+ dMotion.value=saved?saved.movement:'';
  dNote.value=saved?saved.note:'';
  renderDraftJson();
 }
@@ -585,7 +598,7 @@ function selectDraftLine(idxStr){
  loadLineForm();
 }
 dLine.onchange=loadLineForm;
-[dBefore,dDuring,dAfter,dNote].forEach(el=>el.oninput=renderDraftJson);
+[dBefore,dDuring,dAfter,dMotion,dNote].forEach(el=>el.oninput=renderDraftJson);
 document.getElementById('draft-add').onclick=()=>{
  const live=currentEntry();
  if(live){savedDrafts.set(String(live.idx),live);dStatus.textContent='Replik #'+live.idx+' taslağa eklendi.'}
@@ -593,7 +606,7 @@ document.getElementById('draft-add').onclick=()=>{
  renderDraftJson();
 };
 document.getElementById('draft-clear').onclick=()=>{
- savedDrafts.clear();dBefore.value='';dDuring.value='';dAfter.value='';dNote.value='';dStatus.textContent='Taslak temizlendi.';renderDraftJson();
+ savedDrafts.clear();dBefore.value='';dDuring.value='';dAfter.value='';dMotion.value='';dNote.value='';dStatus.textContent='Taslak temizlendi.';renderDraftJson();
 };
 document.getElementById('draft-copy').onclick=()=>{
  renderDraftJson();
@@ -601,7 +614,7 @@ document.getElementById('draft-copy').onclick=()=>{
   navigator.clipboard.writeText(dOut.value).then(()=>{dStatus.textContent='JSON panoya kopyalandı.'}).catch(()=>{dOut.select();document.execCommand('copy');dStatus.textContent='JSON seçildi.'});
  }else{dOut.select();document.execCommand('copy');dStatus.textContent='JSON kopyalandı.'}
 };
-renderDraftJson();
+loadLineForm();
 choose(1);
 </script></html>"""
     (folder / "dinle.html").write_text(page, encoding="utf-8")

@@ -142,6 +142,10 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 ### Sahne yorumu, dönem ve müzik
 
+**Oyuncu hareketi** ayrı konuşma kanalı bulunan stüdyo miksinde otomatik çalışır. Konuşan kişi yürürken sesin yönü, uzaklığı ve odadan gelen yansımalar birlikte değişir. Birine döndüğünde ses yön değiştirir, oyuncu yerinde kalır. Konum aynı sahnedeki cevaplardan sonra da korunur. Anlatım ve iç ses ortada kalır. Ortak kayıtta replik sınırı tahminiyse hareket hafifletilir.
+
+Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
+
 Kitapların düşüşü, adımlar ve koşu için stüdyo zemini de değerlendirir. “Kitaplar kaldırıma saçıldı” cümlesinde dört kitap hafifçe farklı yönlere düşer. Taş, ahşap ve halı için ayrı kayıtlar kullanılır. Belirsiz bir düşüşte aynı sahnenin yakınındaki yer tarifine ve mekân ayarına bakılır. İpucu yoksa sade bir kitap sesi çalınır. Replikten sonra sayfa efekti işaretliyse ve yeterli boşluk varsa ilk darbe son sözcükten sonra gelir. Kullanılan zemin, zamanlama dosyasındaki `surface` alanında görülebilir.
 
 Qwen, her sahne için baskın duyguyu seçer. Önerilen bir hareketin yakında mı, uzakta mı duyulacağına, hareket edip etmediğine veya atlanmasına karar verebilir. Cümle numaraları sayesinde her öneri tekrar metinle eşleştirilir. Model çalışamazsa stüdyo yerel Türkçe kalıplarla devam eder.

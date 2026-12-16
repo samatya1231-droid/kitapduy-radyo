@@ -2,6 +2,7 @@
 
 import numpy as np
 
+import radio_motion
 from radio_score import SR
 from radio_voice import profile, difference
 
@@ -207,17 +208,26 @@ def direct(stereo, rows, locked):
         ramp = max(1.0, min(0.035 * SR, len(mono) / 4.0))
         env = np.sin(np.clip(np.minimum(t, (len(mono) - 1) - t) / ramp, 0.0, 1.0) * (np.pi / 2.0)) ** 2
 
-        if mode == "scene":
-            pan = positions.get(name, 0.0) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
+        wet_gain = 1.
+        if mode == "scene" and row.get("motion") and space not in ("none", "telephone"):
+            pan, depth, off = radio_motion.curve(row, t)
+            # Roll off a little top end off-axis. No time warp or pitch change.
+            softer = _fft_eq(shaped, [20., 850., 2600., 5300., 11500.], [0., 0., -.7, -2.3, -3.6])
+            shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
+            dry_gain = 10 ** ((-3.55*depth - .65*off)/20)
+            wet_gain = 1. + .36*depth + .12*off
+            gains = np.column_stack((np.sqrt(1.-pan), np.sqrt(1.+pan))) * dry_gain[:, None]
+        elif mode == "scene":
+            pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
+            gains = np.sqrt([1.0 - pan, 1.0 + pan])
         else:
-            pan = 0.0
-        gains = np.sqrt([1.0 - pan, 1.0 + pan])
+            gains = 1.
         out[a:b] += env[:, None] * (shaped[:, None] * gains - stereo[a:b])
 
         if mode != "scene" or space == "none":
             continue
 
-        wet_source = _damp_reflections(shaped * env, SPACE_LPF_HZ.get(space, 4200.0))
+        wet_source = _damp_reflections(shaped * env * wet_gain, SPACE_LPF_HZ.get(space, 4200.0))
         for delay_s, left_g, right_g in SPACE_TAPS.get(space, SPACE_TAPS["wood_room"]):
             at = a + round(delay_s * SR)
             if at >= len(out):

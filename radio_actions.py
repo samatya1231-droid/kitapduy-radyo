@@ -208,7 +208,8 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         rms = np.sqrt((sums[pos + 1440] - sums[pos]) / 1440)
         depth = 1 - SPEECH_GAIN.get(name, .53)
         sig *= np.interp(np.arange(length), pos, 1 - depth * np.clip(rms / .085, 0, 1))
-        sound = apply_space_to_sfx(sig, space, pan=PAN.get(name, .12))[:len(mix) - at]
+        pan = row.get("_run_pan", PAN["hurry"]) if name == "hurry" else PAN.get(name, .12)
+        sound = apply_space_to_sfx(sig, space, pan=pan)[:len(mix) - at]
         if name == "volumes":
             # Each binding lands in a different spot. The last cover slides outwards.
             t = np.arange(len(sound)) / SR

@@ -18,7 +18,7 @@ from pilot_mix import _apply_edge_fades, _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
-from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide
+from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -72,6 +72,7 @@ def valid_script(script, minutes=3):
                     or line.get("before") not in CUES
                     or (during is not None and (not isinstance(during, str) or during not in EVENTS))
                     or (music_cue is not None and music_cue not in MUSIC_CUES)
+                    or ("movement" in line and not valid_cue("movement", line["movement"]))
                     or type(line.get("pause_ms")) is not int or not -250 <= line["pause_ms"] <= 1500
                     or not isinstance(line.get("text"), str) or not 1 <= len(line["text"].strip()) <= 450
                     or len(line["text"]) > 450 or not isinstance(line.get("direction"), str)
@@ -632,7 +633,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 if (not slots
                         or ("text" in event and line["text"] != event["text"])
                         or ("before" in event and event["before"] not in CUES)
-                        or any(event[slot] not in EVENTS for slot in slots if slot != "before")):
+                        or any(not valid_cue(slot, event[slot]) for slot in slots if slot != "before")):
                     raise ValueError("Efekt işareti güncel replikle eşleşmiyor.")
                 for slot in slots:
                     line[slot] = event[slot]

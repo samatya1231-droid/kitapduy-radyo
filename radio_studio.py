@@ -23,6 +23,7 @@ import radio_actions
 import radio_chamber
 import radio_director
 import radio_foley
+import radio_motion
 import radio_staging
 from radio_score import (
     SR,
@@ -908,6 +909,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
     events = []
 
     for idx, r in enumerate(rows):
+        if r.get("motion"):
+            events.append(radio_motion.event(r, lead_frames))
         radio_actions.mix_actions(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         radio_foley.mix_details(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         radio_staging.render(mix, r, raw_voice, lead_frames, events)
@@ -939,7 +942,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
                         max_jitter_ms=10.0,
                     )
                     bed_mono = _loop_foley_mono(varied, target_frames)
-                    stereo_sfx = apply_space_to_sfx(bed_mono, space=foley_space, pan=pan)
+                    if r.get("motion") and during_name in radio_motion.WALK:
+                        pos, depth, _ = radio_motion.curve(r, np.arange(target_frames) + offset_frames)
+                        stereo_sfx = apply_space_to_sfx(bed_mono * 10**(-4*depth/20), space=foley_space)
+                        stereo_sfx[:target_frames, 0] *= np.sqrt(1-pos)
+                        stereo_sfx[:target_frames, 1] *= np.sqrt(1+pos)
+                    else:
+                        stereo_sfx = apply_space_to_sfx(bed_mono, space=foley_space, pan=pan)
                     at_s = lead + start_frame / SR
                     gain = 10.0 ** (-8.5 / 20.0)
                     lay(mix, at_s, stereo_sfx, gain)
@@ -1357,8 +1366,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
     report["solo_levels"] = balance(base, meta["takes"], rows)
     clean_voice_mono = base.mean(axis=1).copy() if use_dry else None
-    report["voice_profiles"] = direct(base, rows, locked)
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
+    if use_dry:
+        radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys)
+    report["voice_profiles"] = direct(base, rows, locked)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
     if use_dry:
@@ -1391,7 +1402,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
-        for key in ("_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor", "_previous_floor"):
+        for key in ("_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
+                    "_previous_floor", "_run_pan", "_seat"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

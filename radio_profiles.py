@@ -68,7 +68,18 @@ DURING_CONTINUOUS_EVENTS = (
 DURING_PUNCTUATED_EVENTS = tuple(
     name for name in EVENTS[1:] if name not in DURING_CONTINUOUS_EVENTS
 )
-CUE_SLOTS = ("before", "during", "after")
+MOVEMENTS = {
+    "still": "Yerinde kal", "approach": "Yaklaş", "away": "Uzaklaş",
+    "to_door": "Kapıya yürü", "face_door": "Kapıya dön", "turn": "Karşındakine dön",
+    "left": "Sola yürü", "right": "Sağa yürü",
+}
+CUE_SLOTS = ("before", "during", "after", "movement")
+
+
+def valid_cue(slot, value):
+    return isinstance(value, str) and value in (MOVEMENTS if slot == "movement" else EVENTS)
+
+
 _TITLES = re.compile(r"^(?:(?:dr|doktor|prof|profesör|bay|bayan|mr|mrs|ms|miss|sir)\.?\s+)+")
 
 
@@ -141,7 +152,7 @@ def validate_production_settings(data):
                 ):
                     raise ValueError("Yapım efekt satırı geçersiz.")
                 slots = [slot for slot in CUE_SLOTS if slot in cue]
-                if not slots or any(cue[slot] not in EVENTS for slot in slots):
+                if not slots or any(not valid_cue(slot, cue[slot]) for slot in slots):
                     raise ValueError("Geçersiz yapım efekti.")
     return data
 

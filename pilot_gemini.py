@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import EVENTS, THEMES, actor_index, align_cast, name_key
+from radio_profiles import EVENTS, MOVEMENTS, THEMES, actor_index, align_cast, name_key, valid_cue
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -56,6 +56,7 @@ _LINE_FIELDS = {
     "after": {"type": "string", "enum": list(EVENTS)},
     "during": {"type": "string", "enum": list(EVENTS)},
     "music_cue": {"type": "string", "enum": list(MUSIC_CUES)},
+    "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "pause_ms": {"type": "integer", "minimum": -250, "maximum": 1500},
 }
 _SCENE_REQUIRED = ["id", "ambience", "lines"]
@@ -591,6 +592,9 @@ def _prepare_performances(script):
                 line["during"] = line["during"].strip()
             if "music_cue" in line and line["music_cue"] is None:
                 line.pop("music_cue", None)
+            # A missing or malformed optional staging note must not cost a new script request.
+            if not valid_cue("movement", line.get("movement")) or line.get("perspective") != "scene":
+                line.pop("movement", None)
             if "music_cue" in line and line["music_cue"] not in MUSIC_CUES:
                 raise ValueError("Replik müzik işareti geçersiz.")
             voice = delivery.get(role_id)
@@ -723,6 +727,9 @@ efektli ton talimatı da yazma (efektler yalnız ambience ve before alanındadı
 sahnelerde ambience değerini koru. Yalnız gerçekten duyulacak bir hareket için before seç.
 Hareketi sesinden anlayabiliyorsak anlatıcıya tekrar söyletme. Tınıyı, yaşı, aksanı
 veya ses perdesini her replikte yeniden tarif etme.
+movement alanını yalnız scene kipinde konuşanın kendi hareketi için ekle.
+Yaklaşma approach, uzaklaşma away, kapıya yürüme to_door, kapıya dönme face_door,
+muhataba dönüş turn, sola veya sağa yürüme left veya right. Emir ve anılarda atla.
 Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
 koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Ayrımı karakterin ne istediğinden ve nasıl
 dinlediğinden çıkar.
