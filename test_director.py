@@ -73,6 +73,28 @@ class DirectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "^HTTP 400 json_validate_failed$"):
                 director.ask([], "test")
 
+    def test_qwen_uses_local_model_and_never_inherits_secrets(self):
+        env = dict(RADIO_DIRECTOR="qwen", RADIO_MODEL_DIR=str(self.folder),
+                   GROQ_API_KEY="private", GEMINI_API_KEY="private", GITHUB_TOKEN="private")
+        with patch.dict(os.environ, **env), patch.object(director, "ask", side_effect=AssertionError), \
+                patch.object(director.subprocess, "run") as runner:
+            runner.return_value.returncode = 0
+            runner.return_value.stdout = json.dumps(suggestion()).encode()
+            director.prepare(self.script, self.folder)
+            self.assertFalse(set(runner.call_args.kwargs["env"]) & set(env))
+            self.assertNotIn("private", repr(runner.call_args))
+        plan = director.load(self.script, self.folder)
+        self.assertEqual(plan["engine"], "qwen")
+        fx.apply(self.rows, self.lines, plan, self.voice, find_speech_valleys, "series")
+        self.assertEqual(self.rows[1]["_details"][0][-1], "qwen")
+
+    def test_missing_local_runtime_does_not_call_any_provider(self):
+        with patch.dict(os.environ, RADIO_DIRECTOR="qwen", RADIO_MODEL_DIR=""), \
+                patch.object(director, "ask", side_effect=AssertionError), \
+                patch.object(director, "offline", side_effect=AssertionError):
+            director.prepare(self.script, self.folder)
+        self.assertFalse((self.folder / director.PLAN).exists())
+
     def test_no_untrusted_path_no_unspoken_or_imagined_motion(self):
         for obj in (suggestion("../../private"), suggestion(quote="Baktım"), suggestion(line=88),
                     suggestion(distance="loud"), suggestion(cue=[]), suggestion(line=True)):
