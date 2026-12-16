@@ -79,7 +79,8 @@ class DirectionTests(unittest.TestCase):
         with patch.dict(os.environ, **env), patch.object(director, "ask", side_effect=AssertionError), \
                 patch.object(director.subprocess, "run") as runner:
             runner.return_value.returncode = 0
-            runner.return_value.stdout = json.dumps(suggestion()).encode()
+            runner.return_value.stdout = json.dumps({"effects": [
+                {"id": 2, "cue": "drawer_open", "distance": "near"}]}).encode()
             director.prepare(self.script, self.folder)
             self.assertFalse(set(runner.call_args.kwargs["env"]) & set(env))
             self.assertNotIn("private", repr(runner.call_args))
@@ -87,6 +88,17 @@ class DirectionTests(unittest.TestCase):
         self.assertEqual(plan["engine"], "qwen")
         fx.apply(self.rows, self.lines, plan, self.voice, find_speech_valleys, "series")
         self.assertEqual(self.rows[1]["_details"][0][-1], "qwen")
+
+    def test_numeric_links_only_accept_a_real_clause(self):
+        _, _, _, script = stage(["Hayır. Merdiveni çıktı. Kapıya yöneldi."])
+        lines = director.script_lines(script)
+        table, links = director.segments(lines)
+        self.assertEqual(table[1]["hint"], "board")
+        request = director.restore_ids({"effects": [
+            {"id": n, "cue": "board", "distance": "away", "quote": "wrong"} for n in [2, 94, None]]}, links)
+        result = director.validated(request, lines)
+        self.assertEqual(len(result["effects"]), 1)
+        self.assertEqual(result["effects"][0]["start"], 6)
 
     def test_missing_local_runtime_does_not_call_any_provider(self):
         with patch.dict(os.environ, RADIO_DIRECTOR="qwen", RADIO_MODEL_DIR=""), \
