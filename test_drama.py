@@ -7,6 +7,7 @@ from unittest.mock import patch
 import numpy as np
 
 import radio_drama as drama
+import radio_actions as actions
 import radio_director as director
 import radio_foley as foley
 import radio_chamber as music
@@ -113,3 +114,18 @@ class Direction(unittest.TestCase):
         rows, *_ = direct(["İhtiyara çarptım. Kitaplar kaldırıma saçıldı."])
         self.assertEqual(len(rows[0]["_turns"]), 1)
         self.assertEqual(rows[0]["_turns"][0]["at"], rows[0]["_actions"][0][1])
+
+    def test_falling_books_respect_last_word_and_next_voice(self):
+        rows, _, dry = setup(["Birden döndüm ve bütün kitaplar kaldırıma saçıldı."], seconds=2, after="pages_rapid")
+        row = rows[0]
+        mix = np.zeros((len(dry)+2*SR, 2), np.float32)
+        dry[-SR//2:] = .15
+        events = []
+        actions.mix_actions(mix, dry, row, "exterior_open", 0, events)
+        self.assertEqual(events[0]["when"], "after")
+        self.assertTrue(np.any(mix[len(dry):]))
+        self.assertFalse(np.any(mix[:len(dry)]))
+        for buf, voice in ((mix, np.pad(dry, (0, SR), constant_values=.1)), (mix[:len(dry)], dry)):
+            events = []
+            actions.mix_actions(buf, voice, row, "exterior_open", 0, events)
+            self.assertEqual(events[0]["when"], "during")

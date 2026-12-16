@@ -53,7 +53,7 @@ ACTIONS = (
 PAN = {"door_soft": -.24, "door_urgent": -.24, "latch": -.24, "pair": -.19, "third": -.19,
        "newsprint": .18, "page_turn": .19, "coins": -.14, "hurry": .28, "volumes": -.19}
 # Rustle and graphite have little low-mid energy. Retain their transients under a voiced clause.
-SPEECH_GAIN = {"newsprint": .80, "page_turn": .72, "pencil": .66}
+SPEECH_GAIN = {"newsprint": .80, "page_turn": .72, "pencil": .66, "volumes": .31}
 PAPER = {"paper", "pages_rapid", "page_single"}
 
 
@@ -159,6 +159,15 @@ def _sample(name):
 
 def mix_actions(mix, voice, row, space, lead_frames, events):
     for name, frame, gain in row.get("_actions", []):
+        # Keep the last verb intelligible. When replacing an authored trailing
+        # rustle, let the books land in the gap, only if the entire hit fits.
+        if name == "volumes" and row.get("_after") and row.get("after") == "pages_rapid":
+            landing = row["end_frame"] + round(.035 * SR)
+            stop = landing + len(_sample(name))
+            if (0 <= landing - frame <= .95 * SR and stop + lead_frames <= len(mix)
+                    and np.max(np.abs(voice[landing:stop]), initial=0) < .012):
+                frame = landing
+                gain *= .86
         at = frame + lead_frames
         length = min(len(_sample(name)), len(mix) - at)
         if length < .06 * SR:
