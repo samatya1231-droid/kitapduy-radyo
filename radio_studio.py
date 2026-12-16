@@ -24,6 +24,7 @@ import radio_chamber
 import radio_director
 import radio_foley
 import radio_motion
+import radio_rhythm
 import radio_staging
 from radio_score import (
     SR,
@@ -1365,8 +1366,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report = review(rows, {**local_references(rows), **locked})
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
     report["solo_levels"] = balance(base, meta["takes"], rows)
-    clean_voice_mono = base.mean(axis=1).copy() if use_dry else None
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
+    gaps = []
+    if use_dry:
+        base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
+    clean_voice_mono = base.mean(axis=1) if use_dry else None
     if use_dry:
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys)
     report["voice_profiles"] = direct(base, rows, locked)
@@ -1392,6 +1396,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         level,
         voice_mono=clean_voice_mono,
     )
+    if gaps:
+        events.extend(radio_rhythm.events(gaps, offset))
+        report["replies"] = {"count": len(gaps), "trimmed_ms": round(sum(g.trim for g in gaps)*1000/SR)}
+        print(f"Diyalog ritmi · {len(gaps)} cevap arası düzenlendi.")
     report["master"] = export(folder / "radyo.mp3", mix)
     report["duration_s"] = round(len(mix) / SR, 3)
     report["music"] = theme
@@ -1408,6 +1416,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset
         r["radio_end_ms"] = r["end_ms"] + offset
+        if gaps:
+            for edge in ("start", "end"):
+                key = edge + "_frame"
+                r[key] = r.pop("base_" + key)
+                r[edge + "_ms"] = round(r[key]*1000/SR)
     write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
     write(folder / "kontrol.json", report)
     player(folder, script, rows, report, offset)

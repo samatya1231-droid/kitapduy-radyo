@@ -19,6 +19,7 @@ from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
+import radio_reaction
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -158,7 +159,7 @@ def apply_studio_notes(script, source, episode):
                              if any(line["character"] == k for line in lines)}
 
 
-def _performance_note(line, previous, *, projected=False):
+def _performance_note(line, previous, *, projected=False, reactions=False):
     """Give a playable response cue without putting any dialogue in the style field."""
     mode = "narration" if line["speaker"] == "N" else line.get("perspective", "scene")
     prior = (previous or {}).get("perspective", "scene")
@@ -187,7 +188,10 @@ def _performance_note(line, previous, *, projected=False):
         action = "Anıdan o ana dön. Şimdi karşındaki kişiye seslen."
     elif previous and previous["speaker"] != line["speaker"]:
         last = previous["text"].rstrip().rstrip('”»"')
-        if last.endswith("?"):
+        if reactions:
+            kind = radio_reaction.classify(previous, line)
+            action = radio_reaction.RESPONSES[kind][1]
+        elif last.endswith("?"):
             action = "Soruyu az önce duydun. Cevabı o anda buluyormuş gibi konuş."
         elif last.endswith(("…", "...")):
             action = "Karşındakinin yarım bıraktığı düşünceye karşılık ver."
@@ -225,7 +229,7 @@ def narration_direction(line):
     return "Mikrofona yakın, sıcak ve dolgun anlat. " + instruction[-208:].split(" ", 1)[-1]
 
 
-def directed_lines(lines, *, responsive=False, projected=False, studio=False):
+def directed_lines(lines, *, responsive=False, projected=False, studio=False, reactions=False):
     """Keep the actor's baseline while changing addressee and distance."""
     result = []
     for source in lines:
@@ -234,7 +238,8 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False):
         if studio and (mode == "narration" or line["speaker"] == "N"):
             line["direction"] = narration_direction(line)
         elif responsive:
-            line["direction"] = _performance_note(line, result[-1] if result else None, projected=projected)
+            line["direction"] = _performance_note(line, result[-1] if result else None, projected=projected,
+                                                  reactions=reactions)
         elif mode in _PERSPECTIVES and line["speaker"] != "N":
             note = _PERSPECTIVES[mode] + " " + line["direction"]
             line["direction"] = note if len(note) <= 250 else note[:249].rsplit(" ", 1)[0] + "."
@@ -260,7 +265,8 @@ def recording_scenes(script, model):
     scenes = []
     for scene in script["scenes"]:
         lines = (directed_lines(scene["lines"], responsive=policy != "scene-v1",
-                                projected=policy == "scene-v3" or studio, studio=studio)
+                                projected=policy == "scene-v3" or studio, studio=studio,
+                                reactions=script.get("response_style") == "responsive-v1")
                  if modern else scene["lines"])
         takes = []
         i = 0
@@ -408,13 +414,13 @@ def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_c
 
 
 def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_000) -> bytes:
-    """Tighten excessive internal dead pauses (>=420 ms, < -44 dBFS) in rapid banter takes.
-
-    Only runs for multi-turn dialogue takes where every internal turn requested
-    pause_ms <= 250. Preserves breaths by keeping ~200 ms of valley with a 15 ms
-    half-cosine crossfade across the trimmed middle.
-    """
-    if not turns or len(turns) < 2 or not pcm or len(pcm) % 2:
+    """Conservative pass for a fast two-speaker take with just one clear gap."""
+    if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
+        return pcm
+    if any(not t.get("text") for t in turns) or turns[0].get("speaker") == turns[1].get("speaker") or any(
+            t.get("perspective", "scene") != "scene" or radio_reaction.may_pause(t) for t in turns):
+        return pcm
+    if turns[0].get("after", "none") != "none" or turns[1].get("before", "none") != "none":
         return pcm
     if any(t.get("pause_ms", 0) > 250 for t in turns[:-1]):
         return pcm
@@ -426,12 +432,12 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     samples = array("h", pcm)
     if sys.byteorder != "little":
         samples.byteswap()
-    threshold_sq = (32768.0 * (10.0 ** (-44.0 / 20.0))) ** 2
+    threshold_sq = (32768.0 * (10.0 ** (-55.0 / 20.0))) ** 2
     quiet = []
     for w in range(n_wins):
         off = w * win
         window = samples[off:off + win]
-        quiet.append((sum(x * x for x in window) / win) < threshold_sq)
+        quiet.append((sum(x * x for x in window) / win) < threshold_sq and max(map(abs, window)) < 196)
     valleys = []
     idx = 0
     while idx < n_wins:
@@ -444,7 +450,15 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
         if idx > 0 and end_idx < n_wins and (end_idx - idx) >= min_valley_wins:
             valleys.append((idx * win, end_idx * win))
         idx = end_idx
-    if not valleys:
+    # Leave ambiguous takes and expressive pauses intact for the boundary-aware
+    # studio pass. Never shorten all the gaps inside one actor's speech.
+    if len(valleys) != 1:
+        return pcm
+    if radio_reaction.classify(*turns) in ("hesitant", "reluctant"):
+        return pcm
+    weights = [max(3, len(t["text"].replace(" ", ""))) for t in turns]
+    expected = len(samples) * weights[0] / sum(weights)
+    if not valleys[0][0] <= expected <= valleys[0][1]:
         return pcm
     target_frames = round(0.200 * sample_rate)
     xfade_frames = round(0.015 * sample_rate)
@@ -645,6 +659,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
+            script["response_style"] = "responsive-v1"
             if narrator:
                 script["narrated_by"] = narrator
             script["series_cast"] = store.file

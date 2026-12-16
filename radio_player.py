@@ -63,7 +63,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
     # Compute radio-mix coordinates for all rows and determine total timeline duration.
     enriched = []
     max_ms = round(float(report.get("duration_s", 0)) * 1000)
-    prev_base_end = 0
+    prev_radio_end = offset
     for idx, r in enumerate(rows):
         if idx < len(flat_lines):
             s_idx, l_idx, scene_cfg, line = flat_lines[idx]
@@ -75,10 +75,10 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         radio_end = max(radio_start + 40, int(r.get("radio_end_ms", base_end + offset)))
         max_ms = max(max_ms, radio_end)
 
-        overlap_ms = max(0, prev_base_end - base_start) if idx > 0 else 0
-        gap_ms = (base_start - prev_base_end) if idx > 0 else 0
-        prev_gap_end_radio = prev_base_end + offset
-        prev_base_end = max(prev_base_end, base_end)
+        overlap_ms = max(0, prev_radio_end - radio_start) if idx > 0 else 0
+        gap_ms = (radio_start - prev_radio_end) if idx > 0 else 0
+        prev_gap_end_radio = prev_radio_end
+        prev_radio_end = max(prev_radio_end, radio_end)
 
         raw_mode = (
             r.get("mode")
@@ -479,16 +479,29 @@ em:not(:empty){color:#f2bc74;margin-top:8px}
     page += "".join(cues)
     files_json = _safe_json([track("pilot.mp3"), track("radyo.mp3")])
     draft_json = _safe_json(draft_meta)
+    gaps = sorted([ev["base_start_ms"], ev["base_end_ms"], ev["start_ms"], ev["end_ms"]]
+                  for ev in raw_events if isinstance(ev, dict) and ev.get("when") == "reply")
     page += f"<script>const lead={int(offset)},totalMs={int(total_ms)},files={files_json},draftMeta={draft_json};"
+    page += f"const replyGaps={_safe_json(gaps)};"
     page += """
 const audio=document.querySelector('audio'),cues=[...document.querySelectorAll('.line')],voiceBars=[...document.querySelectorAll('.tl-voice')],buttons=['base','mix'].map(k=>document.getElementById(k));
 const playhead=document.getElementById('playhead'),tlClock=document.getElementById('tl-clock'),tlStage=document.getElementById('tl-stage');
 let mode=1,waiting=false,seek=0,resume=false,rafId=0;
-const start=b=>(Number(b.dataset.ms)+lead*mode)/1000;
+function mapTime(ms,toRadio){
+ const a=toRadio?0:2,b=2-a;
+ let delta=toRadio?lead:-lead;
+ for(const gap of replyGaps){
+  if(ms<gap[a])break;
+  if(ms<=gap[a+1])return gap[b]+(ms-gap[a])*(gap[b+1]-gap[b])/(gap[a+1]-gap[a]);
+  delta=gap[b+1]-gap[a+1];
+ }
+ return Math.max(0, ms+delta);
+}
+const start=b=>(mode?mapTime(Number(b.dataset.ms),true):Number(b.dataset.ms))/1000;
 const fmt=s=>[Math.floor(s/60),s%60].map(t=>String(Math.max(0,Math.floor(t))).padStart(2,'0')).join(':');
 function syncPlayhead(){
  const curSec=waiting?seek:audio.currentTime;
- const radioMs=Math.max(0,curSec*1000+(mode===1?0:lead));
+ const radioMs=mode?curSec*1000:mapTime(curSec*1000,true);
  const pct=Math.max(0,Math.min(100,100*radioMs/totalMs));
  playhead.style.left=pct.toFixed(2)+'%';
  const durSec=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:(totalMs-(mode===1?0:lead))/1000;
@@ -506,7 +519,7 @@ function mark(){
  syncPlayhead();
 }
 function seekToRadioMs(radioMs){
- seek=Math.max(0,(radioMs-(mode===1?0:lead))/1000);
+ seek=(mode?radioMs:mapTime(radioMs,false))/1000;
  resume=true;
  if(!waiting){
   audio.currentTime=Number.isFinite(audio.duration)?Math.min(seek,audio.duration):seek;
@@ -515,7 +528,7 @@ function seekToRadioMs(radioMs){
  }
 }
 function choose(m){
- if(!waiting){seek=audio.currentTime===0?0:Math.max(0,audio.currentTime-mode*lead/1000+m*lead/1000);resume=!audio.paused}
+ if(!waiting){seek=audio.currentTime===0||mode===m?audio.currentTime:mapTime(audio.currentTime*1000,m===1)/1000;resume=!audio.paused}
  waiting=true;audio.pause();mode=m;
  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===m)));
  cues.forEach(b=>{const s=Math.floor(start(b));b.querySelector('time').textContent=fmt(s)});

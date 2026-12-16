@@ -1,0 +1,135 @@
+"""Shorten only verified quiet time between dialogue turns in the studio copy."""
+from bisect import bisect_right
+from dataclasses import dataclass
+
+import numpy as np
+
+from radio_reaction import RESPONSES, classify, plain
+from radio_score import SR
+
+MS = SR // 1000
+
+
+@dataclass(frozen=True)
+class Gap:
+    line: int
+    response: str
+    left: int
+    right: int
+    trim: int
+
+
+def quiet_at(voice, start, end, boundary):
+    """Find a contiguous, very quiet stretch at the change of speaker.
+
+    A breath, consonant or click breaks the run. Never look past those to
+    find a more convenient silence elsewhere inside the line.
+    """
+    step = 5 * MS
+    a = max(start, boundary - SR)
+    b = min(end, boundary + SR)
+    n = (b-a)//step
+    if n < 4:
+        return None
+    frames = voice[a:a+n*step].reshape(n, step)
+    quiet = (np.mean(frames**2, axis=1) < 10**(-55/10)) & (np.max(abs(frames), axis=1) < .006)
+    edges = np.flatnonzero(np.diff(np.r_[False, quiet, False].astype(np.int8))).reshape(-1, 2)
+    for i,j in edges:
+        left, right = a+i*step, a+j*step
+        if left <= boundary <= right and i and j < n:
+            return left, right
+    return None
+
+
+def identify(rows, lines, voice):
+    gaps = []
+    for i in range(1, len(rows)):
+        prev, curr = rows[i-1], rows[i]
+        before, answer = lines[i-1], lines[i]
+        if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
+                or prev["mode"] != "scene" or curr["mode"] != "scene"
+                or prev["end_frame"] > curr["start_frame"]
+                or prev["after"] != "none" or curr["before"] != "none"
+                or prev["during"] != "none" or curr["during"] != "none"
+                or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
+            continue
+        pause = before.get("pause_ms")
+        if type(pause) is not int or not 0 <= pause <= 400:
+            continue
+        # Leave physical business, e.g. trying the door handle, room to play.
+        cue = plain(answer.get("direction", ""))
+        if ("kolu yokla" in cue or ("kapi" in plain(before["text"]) and "dene" in plain(before["text"]))
+                or any(s in cue for s in ("uzun es", "uzun bir es", "uzun bir durak", "sessizce bekle"))):
+            continue
+        boundary = (prev["end_frame"]+curr["start_frame"])//2
+        span = quiet_at(voice, prev["start_frame"], curr["end_frame"], boundary)
+        if span is None:
+            continue
+        left, right = span
+        # Treat authored timing between independent takes as a lower bound.
+        # Inside a joint take, timing is an estimate, not a hard splice point.
+        kind = classify(before, answer)
+        target = RESPONSES[kind][0]
+        if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
+            target = max(target, round(.65*pause))
+        else:
+            target = max(target, pause)
+        trim = min((right-left)-target*MS, 440*MS)
+        if trim >= 90*MS and (not gaps or left > gaps[-1].right):
+            gaps.append(Gap(curr["line"], kind, left, right, trim))
+    return gaps
+
+
+def shorten(base, gaps):
+    """Remove the middle only, retaining at least 80 ms of quiet at either edge."""
+    out = np.empty((len(base)-sum(g.trim for g in gaps), 2), dtype=base.dtype)
+    cursor = dest = 0
+    fade = 6*MS
+    weight = (.5-.5*np.cos(np.linspace(0, np.pi, fade)))[:, None]
+    for gap in gaps:
+        pos = (gap.left + gap.right - gap.trim - fade)//2
+        n = pos-cursor
+        out[dest:dest+n] = base[cursor:pos]
+        dest += n
+        skip = pos+gap.trim
+        out[dest:dest+fade] = base[pos:pos+fade]*(1-weight) + base[skip:skip+fade]*weight
+        cursor, dest = skip+fade, dest+fade
+    out[dest:] = base[cursor:]
+    return out
+
+
+def arrange(base, rows, lines, meta):
+    gaps = identify(rows, lines, base[:, 0])
+    if not gaps:
+        return base, meta, []
+    starts = [g.left for g in gaps]
+    sums = [0]
+    for g in gaps:
+        sums.append(sums[-1]+g.trim)
+
+    def remap(frame):
+        i = bisect_right(starts, frame)
+        if i and frame < gaps[i-1].right:
+            g = gaps[i-1]
+            return frame-sums[i-1]-round((frame-g.left)*g.trim/(g.right-g.left))
+        return frame-sums[i]
+
+    for row in rows:
+        for edge in ("start", "end"):
+            key = edge+"_frame"
+            row["base_"+key] = row[key]
+            row[key] = remap(row[key])
+            row[edge+"_ms"] = round(row[key]/MS)
+    takes = [dict(t, start=remap(t["start"]), end=remap(t["end"])) for t in meta["takes"]]
+    return shorten(base, gaps), dict(meta, takes=takes), gaps
+
+
+def events(gaps, offset):
+    shift = 0
+    for g in gaps:
+        yield dict(line=g.line, when="reply", response=g.response,
+                   base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),
+                   start_ms=offset+round((g.left-shift)/MS),
+                   end_ms=offset+round((g.right-shift-g.trim)/MS),
+                   removed_ms=round(g.trim/MS))
+        shift += g.trim

@@ -142,6 +142,10 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 ### Sahne yorumu, dönem ve müzik
 
+**Karşılıklı konuşma** için yeni senaryolarda oyuncu, karşısındakinin son sözüne ve kendi rolüne göre bir tepki yönergesi alır. Örneğin acele bir uyarı daha çabuk gelirken kararsız bir cevapta oyuncuya düşünme payı kalır. Metne dolgu sözcüğü veya yapay nefes eklenmez.
+
+Stüdyo, eski kayıtlar da dahil olmak üzere ayrı konuşma kanalı varsa iki oyuncu arasındaki sessizliği ölçer. Yalnızca kesintisiz ve çok sessiz bir aralığın ortasından en fazla 440 ms alır. Uzun yazılmış beklemeleri, anlatıcı geçişlerini ve efektle işaretli araları korur. Kaynak ses değişmez. Oynatıcı iki sürümün zamanlarını eşler. `zamanlama.json` içinde `when` alanı `reply` olan kayıtlar hangi cevabın ne kadar öne geldiğini gösterir.
+
 **Oyuncu hareketi** ayrı konuşma kanalı bulunan stüdyo miksinde otomatik çalışır. Konuşan kişi yürürken sesin yönü, uzaklığı ve odadan gelen yansımalar birlikte değişir. Birine döndüğünde ses yön değiştirir, oyuncu yerinde kalır. Konum aynı sahnedeki cevaplardan sonra da korunur. Anlatım ve iç ses ortada kalır. Ortak kayıtta replik sınırı tahminiyse hareket hafifletilir.
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
