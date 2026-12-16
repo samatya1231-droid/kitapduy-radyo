@@ -3,6 +3,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 
 import numpy as np
+import radio_turns
 
 from radio_reaction import RESPONSES, classify, plain
 from radio_score import SR
@@ -60,7 +61,7 @@ def identify(rows, lines, voice):
         # Leave physical business, e.g. trying the door handle, room to play.
         cue = plain(answer.get("direction", ""))
         if ("kolu yokla" in cue or ("kapi" in plain(before["text"]) and "dene" in plain(before["text"]))
-                or any(s in cue for s in ("uzun es", "uzun bir es", "uzun bir durak", "sessizce bekle"))):
+                or radio_turns.WAIT.search(cue)):
             continue
         boundary = (prev["end_frame"]+curr["start_frame"])//2
         span = quiet_at(voice, prev["start_frame"], curr["end_frame"], boundary)
@@ -69,20 +70,21 @@ def identify(rows, lines, voice):
         left, right = span
         # Treat authored timing between independent takes as a lower bound.
         # Inside a joint take, timing is an estimate, not a hard splice point.
-        kind = classify(before, answer)
-        target = RESPONSES[kind][0]
+        entry = radio_turns.choose(before, answer)
+        kind = entry or classify(before, answer)
+        target = radio_turns.GAPS[entry] if entry else RESPONSES[kind][0]
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
-            target = max(target, round(.65*pause))
+            target = max(target, round((.30 if entry else .65)*pause))
         else:
             target = max(target, pause)
-        trim = min((right-left)-target*MS, 440*MS)
+        trim = min((right-left)-target*MS, (550 if entry else 440)*MS)
         if trim >= 90*MS and (not gaps or left > gaps[-1].right):
             gaps.append(Gap(curr["line"], kind, left, right, trim))
     return gaps
 
 
 def shorten(base, gaps):
-    """Remove the middle only, retaining at least 80 ms of quiet at either edge."""
+    """Remove the middle only, retaining at least 37 ms of quiet at either edge."""
     out = np.empty((len(base)-sum(g.trim for g in gaps), 2), dtype=base.dtype)
     cursor = dest = 0
     fade = 6*MS
@@ -121,8 +123,25 @@ def arrange(base, rows, lines, meta):
             row["base_"+key] = row[key]
             row[key] = remap(row[key])
             row[edge+"_ms"] = round(row[key]/MS)
+    by_line = {g.line: g.response for g in gaps if g.response in radio_turns.LABELS}
+    for row in rows:
+        if row["line"] in by_line:
+            row["handoff"] = by_line[row["line"]]
     takes = [dict(t, start=remap(t["start"]), end=remap(t["end"])) for t in meta["takes"]]
     return shorten(base, gaps), dict(meta, takes=takes), gaps
+
+
+def interruptions(rows, offset):
+    """Record actual overlap only. A short silence stays a reply, not a cut."""
+    for left, right in zip(rows, rows[1:]):
+        if (left["scene"] != right["scene"] or left["mode"] != "scene" or right["mode"] != "scene"
+                or left["name"] == right["name"]):
+            continue
+        start = right["start_ms"]
+        end = min(left["end_ms"], right["end_ms"])
+        if end > start:
+            yield dict(line=right["line"], when="interruption", overlap_ms=end-start,
+                       start_ms=start+offset, end_ms=end+offset)
 
 
 def events(gaps, offset):

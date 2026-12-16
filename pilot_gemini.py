@@ -757,12 +757,14 @@ Düşünceye, anıya veya yalnızca adı geçen bir nesneye efekt ekleme. Aynı 
 after hem sonraki before kullanma. Hareket gerekiyorsa sonraki cevaba yeterli süre bırak.
 Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
 kullan. Her repliği aynı uzunlukta bekletme. Değer -250 ile 1500 milisaniye arasında olmalı;
-negatif değer (-250..-80) yalnız başka bir konuşmacının sözünü kesen anlık üst üste binmelerde seçilir.
+Negatif pause_ms yalnız yarım kalan sözde, acil bir itirazda veya uyarıda olsun.
+Araya girenin direction alanında "sözünü kes" yaz. Bunu seyrek kullan. Sorunun, adın,
+sayının ve olumsuzluğun sonu duyulsun. Bir sözü geri sorarken son kelimeyi vurgula.
 
 NTV Radyo kurgu ilkeleri:
 - Ses köprüsü ve eylemi sözle tekrarlamama: Fiziksel eylemi during/after foley taşısın; 1. şahıs anlatıcı eylemi tekrar etmek yerine o anda gördüğü ayrıntıyı veya düşüncesini söylesin.
 - 1. şahıs sahne pivotu: Açılış anlatımından sahneye "yanlarına gidip dedim ki" olmadan ses köprüsü (after / music_cue: "sting_bridge") + doğrudan perspective: "scene" diyaloğuyla gir.
-- Doğal söz kesme ve insan kusurları: Hızlı itiraz veya onayda negatif pause_ms (-160..-80), alaycı fark edişte kısa "Hıh...", el yazısı ya da belge çözerken heceleme ("P... p-p-papağan") kullan.
+- Doğal söz kesmede -160..-80 ms, alaycı fark edişte kısa "Hıh...", el yazısı ya da belge çözerken heceleme ("P... p-p-papağan") kullan.
 - Müzik dramaturjisi: Sahnede space ve music_mode (none/drone/pulse/theme/tension) ile kontrast kur; replikte keşifte sting_reveal, duygusal çözülmelerde theme_enter, gerilim zirvesinde cut_to_silence, geçişlerde sting_bridge (music_cue) seç."""
 
 

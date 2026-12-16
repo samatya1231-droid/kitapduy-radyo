@@ -218,13 +218,27 @@ def phrase_dynamics(shaped, row):
     return out
 
 
+def share_overlap(env, spans, index, *, suffix=""):
+    """Weight the two treatments of a shared mono region once in total."""
+    start, end = "start"+suffix, "end"+suffix
+    item = spans[index]
+    if index:
+        n = min(len(env), spans[index-1][end] - item[start])
+        if n > 0:
+            env[:n] *= .5 - .5*np.cos(np.linspace(0, np.pi, n))
+    if index + 1 < len(spans):
+        n = min(len(env), item[end] - spans[index+1][start])
+        if n > 0:
+            env[-n:] *= .5 + .5*np.cos(np.linspace(0, np.pi, n))
+
+
 def direct(stereo, rows, locked):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     positions = {}
     out = stereo.astype(np.float64, copy=True)
 
-    for row in rows:
+    for index, row in enumerate(rows):
         mode = row.get("mode", "scene")
         name = row["name"]
         key = (name, mode)
@@ -240,7 +254,8 @@ def direct(stereo, rows, locked):
         mono = stereo[a:b].mean(axis=1, dtype=np.float64)
         spoken = mono
         m = row.get("measure")
-        if row.get("boundary") != "tahmini" and key in refs and m and "pitch" in m and m["level"] > -39:
+        if (not row.get("_overlap") and row.get("boundary") != "tahmini"
+                and key in refs and m and "pitch" in m and m["level"] > -39):
             spoken, changes = match(mono, m, refs[key])
             row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
 
@@ -251,6 +266,8 @@ def direct(stereo, rows, locked):
         t = np.arange(len(mono), dtype=np.float64)
         ramp = max(1.0, min(0.035 * SR, len(mono) / 4.0))
         env = np.sin(np.clip(np.minimum(t, (len(mono) - 1) - t) / ramp, 0.0, 1.0) * (np.pi / 2.0)) ** 2
+        if row.get("_overlap"):
+            share_overlap(env, rows, index, suffix="_frame")
 
         wet_gain = 1.
         if mode == "scene" and row.get("motion") and space not in ("none", "telephone"):

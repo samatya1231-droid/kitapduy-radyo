@@ -168,6 +168,37 @@ def _line_speakers(line):
     return speaker, speaker
 
 
+def _clear_overlap(tail, head, requested):
+    """Slide an intentional interruption back out if two strong syllables collide.
+
+    Work on the original takes before summing them. Preserve every speech sample
+    and limit the overlap to a fifth of either line. Never chase a quiet vowel
+    farther into the previous word.
+    """
+    step = SAMPLE_RATE // 100
+    maximum = min(requested, len(tail)//10, len(head)//10, 13*step)
+    if maximum < 4*step:
+        return 0
+
+    def energies(pcm):
+        samples = array("h", pcm)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        return [sum(v*v for v in samples[i:i+step]) / step
+                for i in range(0, len(samples)-step+1, step)]
+
+    n = min(50, len(tail)//(2*step), len(head)//(2*step))
+    a, b = energies(tail[-2*n*step:]), energies(head[:2*n*step])
+    # Require an unambiguous low-energy landing. A loud ending takes priority.
+    if min(max(a), max(b)) < 100**2:
+        return 0
+    left, right = max(a)*.06, max(b)*.06
+    for count in range(maximum//step, 3, -1):
+        if all(x < left or y < right for x, y in zip(a[-count:], b[:count])):
+            return count*step
+    return 0
+
+
 def _effective_pauses(lines):
     """Validate pause_ms (-250..5000) and clamp negative pauses unless speakers differ."""
     pauses = []
@@ -387,6 +418,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                 cursor = scene_start + SAMPLE_RATE // 4
                 prev_start = prev_end = cursor
                 prev_stem = None
+                prev_tail = b""
                 for idx, line in enumerate(lines):
                     line_num = idx + 1
                     cue = line["before"]
@@ -414,6 +446,11 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                     if idx > 0 and prev_pause < 0:
                         requested = abs(prev_pause) * SAMPLE_RATE // 1000
                         overlap = min(requested, max(0, prev_end - prev_start - 1))
+                        opening = line.get("turns", [line])[0]
+                        if opening.get("_handoff") == "cut_in":
+                            overlap = _clear_overlap(prev_tail, pcm_bytes, overlap)
+                            print(f"Araya giriş · {scene_num:02d}-{line_num:02d} · "
+                                  f"{round(overlap * 1000 / SAMPLE_RATE)} ms", flush=True)
                         first_frame = prev_end - overlap
                         if cue != "none":
                             recording = cues[cue]
@@ -456,6 +493,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                     tail_end = max(prev_end, end_frame) if (idx > 0 and prev_pause < 0) else end_frame
                     cursor = tail_end + (cur_pause * SAMPLE_RATE // 1000 if cur_pause > 0 else 0)
                     prev_start, prev_end, prev_stem = first_frame, end_frame, active
+                    prev_tail = pcm_bytes[-2*SAMPLE_RATE:]
                 scene_end = max(cursor, dialogue.frames, narrator.frames, effects.frames) + SAMPLE_RATE // 4
                 dialogue.pad_to(scene_end)
                 narrator.pad_to(scene_end)

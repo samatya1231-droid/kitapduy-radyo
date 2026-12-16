@@ -40,7 +40,7 @@ from radio_score import (
     vary_sfx,
 )
 from radio_listen import analyze, review, split_turns
-from radio_tone import AMBIENCE_TO_SPACE, direct, local_references
+from radio_tone import AMBIENCE_TO_SPACE, direct, local_references, share_overlap
 from radio_voice import read_profiles
 from radio_player import player
 
@@ -256,7 +256,7 @@ def balance(base, takes, rows):
     center = float(np.median(levels))
     neutral = float(np.median(list(centers.values()))) if centers else 0.0
     cursor = 0
-    for t, level in zip(takes, levels):
+    for index, (t, level) in enumerate(zip(takes, levels)):
         name = rows[cursor]["name"]
         offset = (neutral - centers.get(name, neutral)) if t["count"] == 1 else 0.0
         change = np.clip(0.7 * (center - level) + 0.15 * offset, -3.0, 3.0)
@@ -266,6 +266,7 @@ def balance(base, takes, rows):
         if f:
             env[:f] = np.linspace(0, 1, f)
             env[-f:] = env[:f][::-1]
+        share_overlap(env, takes, index)
         base[start:end] *= (10 ** (env * change / 20))[:, None]
         cursor += t["count"]
     return {k: round(v, 2) for k, v in centers.items()}
@@ -1375,9 +1376,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if use_dry:
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys)
         radio_emotion.mark(rows, script)
-        for left, right in zip(rows, rows[1:]):
-            if left["end_frame"] > right["start_frame"]:
-                left["_overlap"] = right["_overlap"] = True
+    for left, right in zip(rows, rows[1:]):
+        if left["end_frame"] > right["start_frame"]:
+            left["_overlap"] = right["_overlap"] = True
     report["voice_profiles"] = direct(base, rows, locked)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
@@ -1405,6 +1406,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         events.extend(radio_rhythm.events(gaps, offset))
         report["replies"] = {"count": len(gaps), "trimmed_ms": round(sum(g.trim for g in gaps)*1000/SR)}
         print(f"Diyalog ritmi · {len(gaps)} cevap arası düzenlendi.")
+    events.extend(radio_rhythm.interruptions(rows, offset))
     acting = list(radio_emotion.events(rows, offset))
     if acting:
         events.extend(acting)

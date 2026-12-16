@@ -5,6 +5,7 @@ import html
 import json
 
 from radio_emotion import FEELING, STAGE
+from radio_turns import LABELS as HANDOFFS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
 _PERSP_LABELS = {"narration": "anlatım", "scene": "sahne", "inner": "iç ses"}
@@ -149,6 +150,10 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         is_overlap = item["overlap_ms"] > 0
 
         label = r["name"] + (" · anlatım" if r.get("mode") == "narration" else "")
+        if is_overlap:
+            label += f" · Söz kesme ({item['overlap_ms']} ms)"
+        elif r.get("handoff") in HANDOFFS:
+            label += " · " + HANDOFFS[r["handoff"]]
         motion = (r.get("motion") or {}).get("kind")
         if motion in MOVEMENTS and motion != "still":
             label += " · " + MOVEMENTS[motion]

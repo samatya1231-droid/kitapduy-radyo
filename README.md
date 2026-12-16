@@ -148,7 +148,11 @@ Yeni seslendirmelerde bu bilgi yalnızca oyuncunun söyleyiş yönergesine girer
 
 **Karşılıklı konuşma** için yeni senaryolarda oyuncu, karşısındakinin son sözüne ve kendi rolüne göre bir tepki yönergesi alır. Örneğin acele bir uyarı daha çabuk gelirken kararsız bir cevapta oyuncuya düşünme payı kalır. Metne dolgu sözcüğü veya yapay nefes eklenmez.
 
-Stüdyo, eski kayıtlar da dahil olmak üzere ayrı konuşma kanalı varsa iki oyuncu arasındaki sessizliği ölçer. Yalnızca kesintisiz ve çok sessiz bir aralığın ortasından en fazla 440 ms alır. Uzun yazılmış beklemeleri, anlatıcı geçişlerini ve efektle işaretli araları korur. Kaynak ses değişmez. Oynatıcı iki sürümün zamanlarını eşler. `zamanlama.json` içinde `when` alanı `reply` olan kayıtlar hangi cevabın ne kadar öne geldiğini gösterir.
+**Söz kesme ve son söze tepki** için yeni senaryolarda oyuncuya önceki sözü nasıl karşılayacağı anlatılır. “Hiç düşmedim.” sözüne gelen “Düşmedin mi?” sorusu aynı kelimeyi vurgular. Oyuncu yönergeleri konuşma metninin dışında kalır. Son sözcüğü geri sormak, söz kesmeyi gerektirmez.
+
+Ayrı kayıtlarda yarım kalan bir söz veya açık bir söz kesme yönergesi varsa miks iki sesi en fazla 130 ms üst üste getirebilir. Güçlü heceler çakışıyorsa bu süre kısalır veya sıfıra iner. Sahne başına sabit sayıda söz kesme yoktur. İki söz kesme arasında en az dört başka geçiş bırakılır. Anlatıcı ve iç ses bu düzenlemenin dışında kalır.
+
+Stüdyo, eski kayıtlar da dahil olmak üzere ayrı konuşma kanalı varsa iki oyuncu arasındaki sessizliği ölçer. Ortak kayıtta yalnızca kesintisiz ve çok sessiz bir aralığın ortasından en fazla 440 ms, hızlı bir karşılıkta en fazla 550 ms alır. Yazılmış uzun beklemeleri, anlatıcı geçişlerini ve efektle işaretli araları korur. Kaynak ses değişmez. Oynatıcı iki sürümün zamanlarını eşler. `zamanlama.json` içinde `when` alanı `reply` olan kayıtlar sessizliğin ne kadar kısaldığını, `interruption` olanlar iki kaydın kaç milisaniye örtüştüğünü gösterir.
 
 **Oyuncu hareketi** ayrı konuşma kanalı bulunan stüdyo miksinde otomatik çalışır. Konuşan kişi yürürken sesin yönü, uzaklığı ve odadan gelen yansımalar birlikte değişir. Birine döndüğünde ses yön değiştirir, oyuncu yerinde kalır. Konum aynı sahnedeki cevaplardan sonra da korunur. Anlatım ve iç ses ortada kalır. Ortak kayıtta replik sınırı tahminiyse hareket hafifletilir.
 

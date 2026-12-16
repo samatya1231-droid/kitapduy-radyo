@@ -21,6 +21,7 @@ from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persi
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 import radio_emotion
 import radio_reaction
+import radio_turns
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -189,7 +190,9 @@ def _performance_note(line, previous, *, projected=False, reactions=False):
         action = "Anıdan o ana dön. Şimdi karşındaki kişiye seslen."
     elif previous and previous["speaker"] != line["speaker"]:
         last = previous["text"].rstrip().rstrip('”»"')
-        if reactions:
+        if line.get("_handoff") in radio_turns.NOTES:
+            action = radio_turns.NOTES[line["_handoff"]]
+        elif reactions:
             kind = radio_reaction.classify(previous, line)
             action = radio_reaction.RESPONSES[kind][1]
         elif last.endswith("?"):
@@ -204,8 +207,8 @@ def _performance_note(line, previous, *, projected=False, reactions=False):
         action = "Karşındaki kişiye doğal bir konuşma tonuyla seslen."
     # The stored delivery and the scene-specific intention must stay intact.
     direction = line["direction"]
-    for note in (f"Ses rengini koru. {action} Yalnız temiz, yankısız konuşma.",
-                 action, "Ses rengini koru."):
+    short = action.partition(". ")[0] + "." if line.get("_handoff") else "Ses rengini koru."
+    for note in (f"Ses rengini koru. {action} Yalnız temiz, yankısız konuşma.", action, short):
         if len(direction) + len(note) < 250:
             return direction + " " + note
     return direction
@@ -268,6 +271,8 @@ def recording_scenes(script, model):
         source = scene["lines"]
         if modern and script.get("emotion_style") == "scene-v1":
             source = radio_emotion.coach(source, script)
+        if modern and script.get("turn_style") == "dialogue-v1":
+            source = radio_turns.prepare(source, scene["lines"])
         lines = (directed_lines(source, responsive=policy != "scene-v1",
                                 projected=policy == "scene-v3" or studio, studio=studio,
                                 reactions=script.get("response_style") == "responsive-v1")
@@ -665,6 +670,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["take_policy"] = TAKE_POLICY
             script["response_style"] = "responsive-v1"
             script["emotion_style"] = "scene-v1"
+            script["turn_style"] = "dialogue-v1"
             if narrator:
                 script["narrated_by"] = narrator
             script["series_cast"] = store.file
