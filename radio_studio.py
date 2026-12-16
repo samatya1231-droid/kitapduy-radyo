@@ -22,6 +22,7 @@ import radio_score as _rs
 import radio_actions
 import radio_chamber
 import radio_director
+import radio_emotion
 import radio_foley
 import radio_motion
 import radio_rhythm
@@ -1373,6 +1374,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     if use_dry:
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys)
+        radio_emotion.mark(rows, script)
+        for left, right in zip(rows, rows[1:]):
+            if left["end_frame"] > right["start_frame"]:
+                left["_overlap"] = right["_overlap"] = True
     report["voice_profiles"] = direct(base, rows, locked)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
@@ -1400,6 +1405,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         events.extend(radio_rhythm.events(gaps, offset))
         report["replies"] = {"count": len(gaps), "trimmed_ms": round(sum(g.trim for g in gaps)*1000/SR)}
         print(f"Diyalog ritmi · {len(gaps)} cevap arası düzenlendi.")
+    acting = list(radio_emotion.events(rows, offset))
+    if acting:
+        events.extend(acting)
+        report["acting"] = {"marked": len(acting), "shaped": sum("gain_db" in e for e in acting)}
+        print(f"Oyunculuk · {len(acting)} replikte duygu takibi, {report['acting']['shaped']} ses eğrisi.")
     report["master"] = export(folder / "radyo.mp3", mix)
     report["duration_s"] = round(len(mix) / SR, 3)
     report["music"] = theme
@@ -1410,7 +1420,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
-        for key in ("_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
+        for key in ("_overlap", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat"):
             r.pop(key, None)
         r.pop("_mood", None)

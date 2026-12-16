@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import EVENTS, MOVEMENTS, THEMES, actor_index, align_cast, name_key, valid_cue
+from radio_profiles import EMOTIONS, EVENTS, MOVEMENTS, THEMES, actor_index, align_cast, name_key, valid_cue
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -57,6 +57,7 @@ _LINE_FIELDS = {
     "during": {"type": "string", "enum": list(EVENTS)},
     "music_cue": {"type": "string", "enum": list(MUSIC_CUES)},
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
+    "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "pause_ms": {"type": "integer", "minimum": -250, "maximum": 1500},
 }
 _SCENE_REQUIRED = ["id", "ambience", "lines"]
@@ -595,6 +596,8 @@ def _prepare_performances(script):
             # A missing or malformed optional staging note must not cost a new script request.
             if not valid_cue("movement", line.get("movement")) or line.get("perspective") != "scene":
                 line.pop("movement", None)
+            if line.get("emotion") not in EMOTIONS or line.get("perspective") != "scene":
+                line.pop("emotion", None)
             if "music_cue" in line and line["music_cue"] not in MUSIC_CUES:
                 raise ValueError("Replik müzik işareti geçersiz.")
             voice = delivery.get(role_id)
@@ -696,8 +699,7 @@ vocal_persona alanıyla (en çok 95 karakter) yaş, hafif yöresel ritim/şive v
 aliases listesine sadece metinde aynı kişiye ait olduğu kesin olan diğer adları ekle.
 Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, konuşma ritmi, ilişkiler,
 gerilimdeki tavır ve özel isimlerin Türkçe okunuşunu 240 karakter içinde sabitle.
-Bu profile dayanarak her repliğin direction alanında değişen tek niyeti, karşısındaki
-kişiden ne istediğini, tepkiyi veya vurguyu kısa ver. Gerekli telaffuzu bu alana taşı.
+direction ile repliğin tek niyetini, vurguyu ve gerekli telaffuzu ver.
 Her repliğin character alanında bu adı birebir kullan.
 Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
 anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.
@@ -710,9 +712,11 @@ konuşmaya geçtiğinde yaşını, aksanını ve ses rengini korur. Anlatıcı d
 bir olayı açık, dolgun ve doğal konuşma sesiyle aktarır. Anlatımda sesini kısma veya fısıltı
 yönergesi verme. Gerilimi kısa bir durakla, cümlenin ritmiyle ve seçili kelime vurgusuyla kur.
 Anlatıcının temel söyleyişini kısık ya da soluklu bir ses üzerine kurma. Sözcük sonları net duyulsun.
-Sahneye döndüğünde karşısındaki kişiye tepki verir. Sesinin ritmi olayın havasına göre şekil alır.
-Sahne içinde her cevabı önceki sözün etkisiyle başlat. Oyuncuya somut bir amaç ver. Örneğin bir
-sırrı saklarken söze rahat girip son kelimeyi tartabilir. Her cümleyi aynı heyecanla bitirme.
+Her cevabı önceki sözün etkisiyle başlat. Sesin ritmi olayın havasına göre şekil alır.
+Oyuncuya somut bir amaç ver. Örneğin sırrını saklarken söze rahat girip son kelimeyi tartabilir.
+Araya başkası girse de her oyuncunun duygusunu koru. Değişimi bir olaya bağla.
+Yalnız scene kipinde duygu değişince emotion yaz. Sürüyorsa null, çözülürken relief,
+bittiğinde neutral kullan. Geçici duyguyu direction ile oynat.
 Bir soru veya itirafın karşı tarafta bıraktığı etkiyi kısa, anlamlı bir duraklamayla duyur.
 Kısa bir itirazda beklemeyi kısalt. Uzun duraklamayı bir karar veya fark ediş anına sakla.
 Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi anlatı ekleri söylemez.
@@ -730,14 +734,11 @@ veya ses perdesini her replikte yeniden tarif etme.
 movement alanını yalnız scene kipinde konuşanın kendi hareketi için ekle.
 Yaklaşma approach, uzaklaşma away, kapıya yürüme to_door, kapıya dönme face_door,
 muhataba dönüş turn, sola veya sağa yürüme left veya right. Emir ve anılarda atla.
-Bir kişilik öyküye ikinci bir konuşmacı icat etme. Her oyuncunun delivery alanına tüm sahnelerde
-koruyacağı duyulur bir alışkanlık yaz (en çok 65 karakter). Ayrımı karakterin ne istediğinden ve nasıl
-dinlediğinden çıkar.
+Bir kişilik öyküye ikinci bir konuşmacı icat etme. delivery için kalıcı bir ses özelliği yaz (en çok 65 karakter).
 cast içindeki delivery cümlesini repliklerin direction alanına asla kopyalama veya başına ekleme; aynı
 yönerge kalıbını bir oyuncunun birden fazla repliğinde tekrarlama. Her replik için o ana özgü,
-birbirinden farklı bir direction yaz (en çok 175 karakter). Oyuncu önceki sesi duymayacak. Bir önceki
-söze veya harekete tepkisini ve sesin olaya göre nasıl şekil alacağını kısa ve oynanabilir emirlerle
-bu yönergeye taşı (örneğin açılışta durgun, gerilimde aceleci, fark edişte şaşkın, kapanışta sıcak).
+birbirinden farklı bir direction yaz (en çok 175 karakter). Oyuncu önceki sesi duymayacak.
+Tepkisini kısa ve oynanabilir emirlerle belirt.
 Repliğin text alanına yalnız ağızdan çıkacak Türkçe sözleri yaz.
 Doğal hitaplar kullan, ardışık repliklere isimle başlama. Açıklama yapmak için karakterlere
 ikisinin de bildiği şeyleri tekrar söyletme.

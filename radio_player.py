@@ -4,6 +4,7 @@ import base64
 import html
 import json
 
+from radio_emotion import FEELING, STAGE
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
 _PERSP_LABELS = {"narration": "anlatım", "scene": "sahne", "inner": "iç ses"}
@@ -151,6 +152,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         motion = (r.get("motion") or {}).get("kind")
         if motion in MOVEMENTS and motion != "still":
             label += " · " + MOVEMENTS[motion]
+        acting = r.get("acting") or {}
+        if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
+            label += " · " + FEELING[acting["emotion"]][0] + " " + STAGE[acting["stage"]]
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(

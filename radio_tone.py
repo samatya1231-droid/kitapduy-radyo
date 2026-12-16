@@ -175,6 +175,49 @@ def _damp_reflections(w, cutoff_hz):
     return _fft_eq(w, knots, gains)
 
 
+def phrase_dynamics(shaped, row):
+    """Follow the actor across a phrase, without time or pitch processing."""
+    beat = row.get("acting")
+    if not beat or row.get("mode") != "scene" or row.get("_overlap"):
+        return shaped
+    # Only the dry channel is marked for this pass. Estimate a single spoken
+    # span, never gate individual syllables or turn up the space between them.
+    frame = SR // 50
+    n = len(shaped) // frame
+    if n < 10:
+        return shaped
+    power = np.mean(shaped[:n*frame].reshape(n, frame)**2, axis=1)
+    active = np.flatnonzero(power > max(1e-5, float(power.max()) * .007))
+    if len(active) < 6:
+        return shaped
+    a = int(active[0]) * frame
+    b = (int(active[-1]) + 1) * frame
+    kind, stage = beat["emotion"], beat["stage"]
+    soft = kind in ("shame", "sorrow", "doubt")
+    start, end = {
+        "held": (-1.20, -.55),
+        "begin": ((-.85, -.20) if soft else (-.25, .55)),
+        "carry": ((-.40, -.20) if soft else (.30, .15)),
+        "rise": ((-.20, .65) if kind == "worry" else (.20, 1.35)),
+        "peak": (1.65, 1.00),
+        "release": ((-.95, .20) if soft else (.45, -.65)),
+    }[stage]
+    # Leave extra margin for an uncertain joint-take boundary and strong peaks.
+    scale = .72 if row.get("boundary") == "tahmini" else 1.
+    headroom = max(0., 20*np.log10(.93 / max(.001, float(np.max(np.abs(shaped))))))
+    start, end = (float(min(scale*x, headroom)) for x in (start, end))
+    beat["gain_db"] = [round(start, 2), round(end, 2)]
+    # One slow curve across the line. Enter and leave the curve at unity.
+    pad = SR // 12
+    lo, hi = max(0, a-pad), min(len(shaped), b+pad)
+    t = np.arange(lo, hi)
+    position = .5 - .5*np.cos(np.pi*np.clip((t-a)/(b-a), 0, 1))
+    ramp = np.sin(.5*np.pi*np.clip(np.minimum(t-lo, hi-1-t)/pad, 0, 1))**2
+    out = shaped.copy()
+    out[lo:hi] *= 10**((start+(end-start)*position)*ramp/20)
+    return out
+
+
 def direct(stereo, rows, locked):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
@@ -203,6 +246,7 @@ def direct(stereo, rows, locked):
 
         space = resolve_space(row)
         shaped = shape_perspective(spoken, mode, space)
+        shaped = phrase_dynamics(shaped, row)
 
         t = np.arange(len(mono), dtype=np.float64)
         ramp = max(1.0, min(0.035 * SR, len(mono) / 4.0))

@@ -5,6 +5,8 @@ import re
 import unicodedata
 
 THEMES = ("polisiye", "dram", "macera", "gerilim", "tarih", "kapali")
+EMOTIONS = ("worry", "fear", "anger", "sorrow", "shame", "joy", "surprise",
+            "urgency", "resolve", "doubt", "relief", "neutral")
 EVENTS = (
     "none",
     "clock",

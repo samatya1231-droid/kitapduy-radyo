@@ -19,6 +19,7 @@ from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
+import radio_emotion
 import radio_reaction
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
@@ -264,7 +265,10 @@ def recording_scenes(script, model):
     gap_limit = 400 if modern else 250
     scenes = []
     for scene in script["scenes"]:
-        lines = (directed_lines(scene["lines"], responsive=policy != "scene-v1",
+        source = scene["lines"]
+        if modern and script.get("emotion_style") == "scene-v1":
+            source = radio_emotion.coach(source, script)
+        lines = (directed_lines(source, responsive=policy != "scene-v1",
                                 projected=policy == "scene-v3" or studio, studio=studio,
                                 reactions=script.get("response_style") == "responsive-v1")
                  if modern else scene["lines"])
@@ -660,6 +664,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
             script["response_style"] = "responsive-v1"
+            script["emotion_style"] = "scene-v1"
             if narrator:
                 script["narrated_by"] = narrator
             script["series_cast"] = store.file
