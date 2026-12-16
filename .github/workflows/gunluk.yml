@@ -109,6 +109,7 @@ jobs:
         id: record
         if: steps.plan.outputs.run == 'yes'
         env:
+          RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'groq' }}
           PILOT_CAST_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
@@ -136,6 +137,7 @@ jobs:
             output/dry_voices.flac
             output/senaryo.json
             output/kayitlar.json
+            output/ses-plani.json
           retention-days: 7
           if-no-files-found: error
       - name: Eksik bölümün senaryosunu ve seslerini sakla

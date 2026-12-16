@@ -1,0 +1,186 @@
+"""Select and place brief details from the bundled library on the dry timeline."""
+from functools import lru_cache
+import re
+import wave
+
+import numpy as np
+
+from radio_actions import _anchor, visible, words
+from radio_director import BANK, INDEX, MOODS, DISTANCE, entries
+from radio_score import SR, apply_space_to_sfx, lay, seed
+
+STEPS = {"board", "carpet", "stone", "pavement", "snow", "grass", "path"}
+BEDS = {"crowd", "crowd_room", "horse"}
+FAMILIES = (
+    STEPS | {"footsteps", "outside_walk", "running", "steps", "stairs", "steps_wood", "steps_gravel", "steps_corridor"},
+    {"newsprint", "page_turn", "volumes", "book_close", "book_open", "book_set", "sheet", "leaf", "paper", "pages", "pages_rapid", "page_single"},
+    {"knock", "door_soft", "door_urgent", "wood_tap", "wood_hit", "pair", "third", "latch", "rattle", "handle_rattle"},
+    {"open", "swing", "door_open", "creak_open", "door_creak_open"},
+    {"shut", "slam", "door_close", "creak_close"},
+    {"glass", "glass_set", "glass_put", "glass_hit", "saucer"},
+    {"change", "coins", "chip", "chips"}, {"keys", "keyring", "keys_jingle"},
+    {"drawer", "drawer_wood", "drawer_open", "desk_rummage"},
+    {"crowd", "crowd_room"}, {"bell", "bell_large", "chime"},
+)
+# High-certainty cues work offline too. Inference can also resolve indirect references.
+RULES = (
+    ("drawer_open", r"cekmece(?:yi|sini)? (?:cektim|cekti|actim|acti|acip|acildi)", "near"),
+    ("drawer_shut", r"cekmece(?:yi|sini)? (?:ittim|itti|kapatti|kapattim|kapandi)", "near"),
+    ("open", r"kapi(?:yi|sini)? (?:actim|acti|acildi|acip|acarken)", "near"),
+    ("shut", r"kapi(?:yi|sini)? (?:kapattim|kapadi|kapatip|kapatti|kapandi)", "near"),
+    ("keyring", r"anahtar(?:lari|larini|i|ligini) (?:aldim|aldi|cikardim|cikardi|salladi)", "near"),
+    ("glass_put", r"(?:bardagi|fincani|kadehi) (?:masaya |sehpaya )?(?:koydu|koydum|birakti|biraktim)", "near"),
+    ("book_open", r"(?:kitabi|defteri) (?:actim|acti|acip|acarken)", "near"),
+    ("book_close", r"(?:kitabi|defteri) (?:kapattim|kapatti|kapatip)", "near"),
+    ("board", r"merdiven(?:i|leri|lerden) (?:cikti|ciktim|indi|indim|inerken|cikarken)", "away"),
+    ("crowd", r"(?:kaldirimda|sokakta|meydanda) (?:bir )?kalabalik (?:toplanmisti|vardi|toplandi)", "far"),
+    ("horse", r"(?:at arabasi|fayton|nal sesleri) (?:geciyordu|gecti|yaklasti|uzaklasti)", "pass"),
+    ("match", r"kibrit(?:i)? (?:cakti|caktim|yakti|yaktim)", "near"),
+    ("switch", r"isigi (?:actim|acti|kapattim|kapatti|sondurdu|sondurdum)", "near"),
+    ("cloth", r"(?:paltomu|paltosunu|ceketimi|ceketini) (?:cikardim|cikardi|giydim|giydi)", "near"),
+    ("bump", r"(?:ihtiyara|adama|birine) (?:carptim|carpmam|carpti)", "near"),
+)
+
+
+def family(cue):
+    return next((f for f in FAMILIES if cue in f), {cue})
+
+
+@lru_cache(maxsize=64)
+def read_sample(cue, variant):
+    sequence = INDEX[cue]
+    start = sequence[variant - 1][1] if variant else 0
+    end = sequence[variant][1]
+    with wave.open(str(BANK / (cue + ".wav")), "rb") as wav:
+        if (wav.getnchannels(), wav.getframerate(), wav.getsampwidth()) != (1, SR, 2):
+            raise ValueError("Geçersiz efekt biçimi.")
+        wav.setpos(start)
+        data = wav.readframes(end - start)
+    if len(data) != 2 * (end - start):
+        raise ValueError("Eksik hareket kaydı.")
+    return np.frombuffer(data, "<i2").astype(np.float32) / 32768.0
+
+
+def candidates(line, plan):
+    text = words(line["text"])
+    for item in entries(plan, "effects"):
+        if item["line"] != line["line"]:
+            continue
+        cue, distance = item.get("cue"), item.get("distance")
+        start, end = item.get("start"), item.get("end")
+        if not isinstance(cue, str) or cue not in INDEX or distance not in DISTANCE:
+            continue
+        if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
+            continue
+        match = re.compile(r"\b" + re.escape(text[start:end]) + r"\b").match(text, start)
+        if match and visible(line["text"], start, end):
+            yield cue, match, distance, "groq"
+    for cue, pattern, distance in RULES:
+        match = re.search(r"\b(?:" + pattern + r")\b", text)
+        if match and visible(line["text"], *match.span()):
+            yield cue, match, distance, "local"
+
+
+def apply(rows, lines, plan, voice, find_pauses, series):
+    used, occupied = {}, []
+    next_music = {}
+    music = {e["line"]: e["mood"] for e in entries(plan, "music") if e.get("mood") in MOODS}
+    last_variant = {}
+    limits = {r["scene"]: r["end_frame"] for r in rows}
+    for r, line in zip(rows, lines, strict=True):
+        a, b, scene = r["start_frame"], r["end_frame"], r["scene"]
+        if (r["line"] in music and "_mood" in r and not r["_mood"] and r.get("music_cue") == "none"
+                and a >= next_music.get(scene, 0) and r.get("music_mode") != "none"):
+            r["_mood"] = music[r["line"]]
+            next_music[scene] = a + 32 * SR
+        if r.get("during") != "none" or b - a < .20 * SR:
+            continue
+        authored = {r.get("before"), r.get("after")}
+        fixed = r.get("_actions", [])
+        authored.update(name for name, _, _ in fixed)
+        if len(fixed) >= 2 or (fixed and b - a < 9 * SR):
+            continue
+        text = words(line["text"])
+        placed, pauses = [], None
+        for cue, match, distance, source in candidates({"text": line["text"], "line": r["line"]}, plan):
+            if family(cue) & authored:
+                continue
+            ambient = cue in BEDS
+            if not ambient and fixed and cue != "bump":
+                continue
+            if ambient and (scene, cue) in used:
+                continue
+            if not ambient and authored - {"none", None} and b - a < 5 * SR:
+                continue
+            if pauses is None:
+                pauses = find_pauses(voice[a:b], min_ms=120, thresh_db=-41)
+            at = _anchor(r, text, match, .25 if ambient else .72, pauses)
+            if at < used.get((scene, cue), -100 * SR) + 6 * SR:
+                continue
+            if any(abs(at - hit) < SR * 1.4 for _, hit, _ in fixed):
+                continue
+            if any(start - .22 * SR < at < end + .38 * SR and bed == ambient for start, end, bed in occupied):
+                continue
+            count = len(INDEX[cue])
+            variant = seed(series, scene, r["line"], cue) % count
+            if last_variant.get(cue) == variant:
+                variant = (variant + 1) % count
+            try:
+                sound = performance(cue, variant, series, r["line"])
+            except (OSError, ValueError, wave.Error, EOFError):
+                continue
+            stop = min(limits[scene], at + len(sound), b + round(.25 * SR))
+            if stop - at < SR * (.85 if ambient else .055):
+                continue
+            placed.append((cue, at, sound[:stop-at], variant, distance, source))
+            last_variant[cue] = variant
+            occupied.append((at, stop, ambient))
+            used[scene, cue] = at
+            authored.add(cue)
+            if len(placed) + len(fixed) >= (2 if b - a > 7 * SR else 1):
+                break
+        if placed:
+            r["_details"] = placed
+
+
+def performance(cue, variant, series, line_no):
+    if cue not in STEPS:
+        return read_sample(cue, variant)
+    rng = np.random.default_rng(seed(series, line_no, cue))
+    output = np.zeros(round(SR * 2.1), np.float32)
+    at = 0
+    for step in range(4):
+        foot = read_sample(cue, (variant + step) % len(INDEX[cue]))
+        n = min(len(foot), len(output) - at)
+        output[at:at+n] += foot[:n] * (1.28 if step % 2 else 1.53)
+        at += round(SR * rng.uniform(.36, .475))
+    return output
+
+
+def mix_details(mix, voice, row, space, lead, events):
+    for cue, frame, mono, variant, distance, source in row.get("_details", []):
+        # Keep the centre free for actors. Motion, surface, and playback level are local decisions.
+        n = len(mono)
+        side = .26 if seed(cue, row["scene"]) % 2 else -.26
+        motion = np.linspace(0, 1, n, dtype=np.float32)
+        envelope = {"near": (1, 1), "far": (.58, .58), "approach": (.36, 1.03),
+                    "away": (1, .31), "pass": (.49, .49)}[distance]
+        gain = np.linspace(*envelope, n, dtype=np.float32)
+        if distance == "pass":
+            gain += .42 * np.sin(np.pi * motion)
+        pos = np.arange(0, n, 240)
+        dry = np.pad(voice[frame:frame+n], (0, 1440))
+        energy = np.r_[0, np.cumsum(dry.astype(np.float64)**2)]
+        rms = np.sqrt((energy[pos + 1440] - energy[pos]) / 1440)
+        gain *= np.interp(np.arange(n), pos, 1 - .39 * np.clip(rms / .095, 0, 1))
+        fade = min(n // 3, round((.68 if cue in BEDS else .045) * SR))
+        gain[-fade:] *= np.linspace(1, 0, fade)
+        sound = apply_space_to_sfx(mono * gain, space, pan=0 if distance == "pass" else side)[:n]
+        if distance == "pass":
+            pan = side * 2 * (motion * 2 - 1)
+            sound[:, 0] *= np.sqrt(1 - pan)
+            sound[:, 1] *= np.sqrt(1 + pan)
+        at = (lead + frame) / SR
+        lay(mix, at, sound, 1.0)
+        events.append(dict(line=row["line"], cue=cue, variant=variant+1, when="during", aligned="action",
+                           distance=distance, source=source, start_ms=round(at*1000), end_ms=round((at+n/SR)*1000)))

@@ -88,6 +88,7 @@ def render_preview(scenes, state, output, script=None):
         raise ValueError("Oyunun başlangıcında önizlenebilecek onaylı replik bulunamadı.")
     with TemporaryDirectory(dir=output) as temp:
         if script is not None:
+            import radio_director
             # A take can contain several turns. Exclude everything past the first gap.
             clipped = []
             for source, scene in zip(script["scenes"], scenes, strict=False):
@@ -95,10 +96,14 @@ def render_preview(scenes, state, output, script=None):
                 clipped.append({**source, "lines": source["lines"][:size]})
             preview_script = {**script, "scenes": clipped}
             save(Path(temp) / "senaryo.json", json.dumps(preview_script, ensure_ascii=False).encode())
+            radio_director.prepare(preview_script, Path(temp))
         mp3 = render(scenes, state, Path(temp))
         if script is not None:
             from radio_studio import render_studio
             render_studio(Path(temp), "otomatik", 0)
+            plan = Path(temp) / radio_director.PLAN
+            if plan.exists():
+                plan.replace(output / radio_director.PLAN)
             (Path(temp) / "radyo.mp3").replace(output / "onizleme-studyo.mp3")
             timing = Path(temp) / "zamanlama.json"
             if timing.exists():
@@ -772,6 +777,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     if preview:
         return render_preview(prefix, state, output, script if full_preview else None)
     result = render(scenes, state, output)
+    if (output / "pilot.mp3").is_file():
+        from radio_director import prepare as prepare_sound_plan
+        prepare_sound_plan(script, output)
     if not isolated and coach and word_check and (output / "pilot.mp3").is_file():
         try:
             coach.persist(store)

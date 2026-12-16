@@ -18,6 +18,27 @@ def words(text):
     return " ".join(re.findall("[a-z0-9]+", simple))
 
 
+def visible(text, start, end):
+    """Reject negated, imagined and questioned actions in the same clause."""
+    parts = re.findall(r"[^.?!;…]+[.?!;…]*", text)
+    cursor = 0
+    for part in parts:
+        plain = words(part)
+        right = cursor + len(plain)
+        if cursor <= start < end <= right:
+            if "?" in part:
+                return False
+            return not re.search(
+                r"\b(?:diyelim|sanki|keske|eger|belki|hayal|dusundum|olabilir|hicbir|degil|yoktu|"
+                r"\w+(?:madi|medi|miyor|mamis|memis|mamislar|memisler|mayacak|meyecek|masaydi|meseydi)"
+                r"(?:m|n|k|lar|ler|siniz|niz)?|\w+(?:saydi|seydi)(?:m|n|k|niz|lar|ler)?|"
+                r"(?:ac|kapat|cek|vur|gir|cal|yuru|kos)(?:sa|se)(?:m|n|k)?|"
+                r"\w+(?:mayi|meyi) (?:dusun\w*|planla\w*|iste\w*))\b", plain)
+        if plain:
+            cursor = right + 1
+    return False
+
+
 # Match actions, not objects. In particular "kapı", "gazete" or "çalmadı" are not cues.
 ACTIONS = (
     ("newsprint", r"gazete(?:yi|mi|sini)? (?:elime |eline |elimize )?(?:aldim|aldi|aldik|ac(?:tim|ti|tigimda|tiginda)|katladim|actik|alip|acip)", .20),
@@ -76,7 +97,7 @@ def plan(rows, lines, voice, find_pauses):
         if row["during"] == "none":
             for name, pattern, fraction in ACTIONS:
                 match = re.search(r"\b(?:" + pattern + r")\b", text)
-                if not match:
+                if not match or not visible(line["text"], *match.span()):
                     continue
                 if text[match.end():].startswith((" mi ", " mu ")) or text[match.end():] in (" mi", " mu"):
                     continue

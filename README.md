@@ -132,6 +132,12 @@ Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. B�
 
 **Kayıttan önizle** ile önceki üretimin numarasını gir. Öykü, süre, bölüm, anlatıcı ve denetim ayarları önceki üretimle eşleşmeli. Önizleme ilk eksik kayıtta durur. **Artifacts** içindeki `onizleme-studyo.mp3` müzik ve efektlerle hazırlanan sürümdür. `onizleme.mp3` ilk mikstir. Bu işlem yeni seslendirme yapmaz ve altyazı ya da ses için API çağırmaz.
 
+**Efekt yönetmeniyle önizle (Groq)** aynı kayıtları açar. Yalnızca onaylanmış kısımdaki replikler, konuşmacı kodları, mekân ve efekt işaretleri Groq'a gönderilir. Seslendirme başlatılmaz. GitHub'daki Groq kotasından kullanılır. Bu işlemde Gemini ve OpenRouter çağrılmaz.
+
+Tam üretimde ve günlük seride bu plan otomatik hazırlanır. Sadece yerel kuralları kullanmak için deponun Actions değişkenlerine `RADIO_DIRECTOR=local` ekleyebilirsin. Kota veya bağlantı sorununda kalan sahneler yerel kurallarla işlenir. Her istek en çok 36 replik ve 4.800 karakter diyalog içerir. Aynı grubu planlamak için ikinci bir istek gönderilmez.
+
+Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Planda replik numarası, sadeleştirilmiş metin içindeki yaklaşık konum, efekt, mesafe ve polisiye için müzik önerileri yer alır. Kopyayı stüdyoda tekrar mikslemek için Groq gerekmez. Onaylı konuşmaların dosyaları değişmez. Zamanlama sözcüklerin konumundan ve ses boşluklarından tahmin edilir. `onizleme-efektler.json` ve tam sürümün `zamanlama.json` dosyasında yeni seslerin kaynağı, kullanılan kayıt numarası ve giriş zamanı görülebilir.
+
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
 Polisiye teması, yeterli sahne ipucu olduğunda anı, sorgu, ipucu, keşif ve sokak hareketi için farklı çalgı düzenlemeleri kullanır. `none` sahneyi sessiz başlatır. Açık bir `theme_enter` işareti müziği başlatabilir. `cut_to_silence` ile bir sonraki sahneye veya açık girişe kadar ara verilir. Özel polisiye müzik dosyaları önceliklidir. Kayıtların kaynakları [ses arşivinde](audio/README.md) listelenir.

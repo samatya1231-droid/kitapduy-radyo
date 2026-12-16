@@ -78,3 +78,4 @@ jobs:
             output/zamanlama.json
             output/kontrol.json
             output/kayitlar.json
+            output/ses-plani.json

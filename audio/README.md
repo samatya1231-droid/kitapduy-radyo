@@ -16,6 +16,15 @@ Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesil
 
 ## Hareket sesleri ve müzik
 
+`foley/` arşivindeki 340 kısa kayıt 78 gruba ayrıldı. Aynı gruptaki farklı kayıtlar tek bir WAV içinde ardışık tutulur. `index.json` her kayıt için kaynak adını ve son örnekten sonraki konumu içerir. Kanallar birleştirildi, 24 kHz'e örneklendi, uçları temizlendi ve ses düzeyleri ayarlandı. Kalabalık kayıtlarında tek tek konuşmaları anlaşılmaz kılmak için bölümler üst üste bindirildi ve tizler azaltıldı. Kayıtlar CC0 1.0 ile sunulan paketlerden seçildi.
+
+| Dizin anahtarı | Kaynak |
+|---|---|
+| `impact`, `rpg`, `cards` | Kenney · [Impact Sounds](https://kenney.nl/assets/impact-sounds), [RPG Audio](https://kenney.nl/assets/rpg-audio), [Casino Audio](https://kenney.nl/assets/casino-audio) |
+| `rubberduck`, `laleksic`, `flip` | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx), [Various Sound Effects](https://opengameart.org/content/various-sound-effects), Voltiment555 · [Book Flip Sounds](https://opengameart.org/content/book-flip-sounds) |
+| `gbox`, `ezduzziteh` | GboxMikeFozzy · [Footsteps](https://opengameart.org/content/footsteps-0), ezduzziteh · [Horse Trotting](https://opengameart.org/content/horse-trotting) |
+| `breviceps` | Breviceps · [Busy Room Ambience](https://freesound.org/people/Breviceps/sounds/457043/), [People talking](https://freesound.org/people/Breviceps/sounds/473586/) |
+
 `actions/` içindeki sesler kısa, birlikte çalınacak parçalar halinde hazırlanmıştır. Aşağıdaki kaynakların lisansı CC0 1.0'dır.
 
 * Kapı vuruşları, kitap düşmesi ve kâğıt katmanları için rubberduck'ın [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) paketindeki ahşap, darbe ve kâğıt sesleri farklı perdelerde üst üste getirildi.
