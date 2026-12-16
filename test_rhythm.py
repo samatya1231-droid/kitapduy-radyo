@@ -1,3 +1,4 @@
+import json
 import unittest
 
 import numpy as np
@@ -53,6 +54,8 @@ class RhythmTest(unittest.TestCase):
         np.testing.assert_array_equal(base, original)
         np.testing.assert_array_equal(out[out[:,0] != 0], original[original[:,0] != 0])
         timing = list(events(gaps, 1350))
+        # Retimed frames also feed nested motion and effects in zamanlama.json.
+        json.dumps(dict(lines=rows, takes=updated["takes"], events=timing))
         self.assertEqual([e["end_ms"]-e["start_ms"] for e in timing], [175, 235])
         self.assertEqual(timing[1]["base_start_ms"], 1700)
         self.assertEqual(timing[1]["start_ms"], 1700+1350-425)

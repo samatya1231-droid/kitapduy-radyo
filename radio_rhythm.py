@@ -37,7 +37,8 @@ def quiet_at(voice, start, end, boundary):
     for i,j in edges:
         left, right = a+i*step, a+j*step
         if left <= boundary <= right and i and j < n:
-            return left, right
+            # Keep NumPy indices out of all downstream timeline arithmetic.
+            return int(left), int(right)
     return None
 
 
