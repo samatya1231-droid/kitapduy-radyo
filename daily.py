@@ -98,6 +98,8 @@ def match_pilot(story, minutes, split, episode, narrator, series, ending, state)
     saved = list(state.glob("*.json"))
     if saved and not any(json.loads(p.read_text(encoding="utf-8")).get("adaptation") for p in saved):
         return None
+    if saved:
+        split, narrator = pilot.saved_options(state)
     count, plan = check_plan(story, minutes, split)
     if not 1 <= episode <= count:
         raise ValueError("Bölüm numarasını kontrol edin.")

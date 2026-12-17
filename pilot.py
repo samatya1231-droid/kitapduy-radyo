@@ -612,6 +612,14 @@ def show_plan(story_file, minutes, auto_split):
             out.write(summary)
 
 
+def saved_options(state):
+    """Resolve the same episode boundaries and narrator for matching and rendering."""
+    split_mode = state / "source-mode.txt"
+    saved_name = state / "narrator.txt"
+    return (split_mode.is_file() and split_mode.read_text(encoding="ascii") == "auto-v1",
+            saved_name.read_text(encoding="utf-8").strip() if saved_name.is_file() else "")
+
+
 def run(story_file, minutes, word_check, state, output, resume=False, preview=False,
         episode=1, ending="Otomatik", series="", auto_split=False, narrator="", prepared=None,
         isolated=False, full_preview=False):
@@ -621,12 +629,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     book = source.read_text(encoding="utf-8-sig")
     # Restored jobs must use the original boundaries, even if the UI default changes.
     # Caches predating automatic splitting always used explicit dividers.
-    split_mode = state / "source-mode.txt"
     restoring = (resume or preview) and any(state.glob("*.json"))
     if restoring:
-        auto_split = split_mode.is_file() and split_mode.read_text(encoding="ascii") == "auto-v1"
-        saved_name = state / "narrator.txt"
-        narrator = saved_name.read_text(encoding="utf-8") if saved_name.is_file() else ""
+        auto_split, narrator = saved_options(state)
     narrator = narrator.strip()
     if len(narrator) > 75 or (narrator and not narrator.isprintable()):
         raise ValueError("Anlatıcı için tek satırda yalnız karakterin adını girin.")
@@ -666,7 +671,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         raise ValueError("Önceki çalıştırmada bu öykü, süre ve model için senaryo bulunamadı.")
     else:
         if not restoring:
-            save(split_mode, b"auto-v1" if auto_split else b"manual")
+            save(state / "source-mode.txt", b"auto-v1" if auto_split else b"manual")
             save(state / "selected-story.txt", source.relative_to(stories).as_posix().encode())
             save(state / "narrator.txt", narrator.encode())
         snapshot = store.load()
@@ -923,6 +928,8 @@ if __name__ == "__main__":
         show_plan(args.story, args.minutes, args.auto_split)
     else:
         from daily import match_pilot
+        if restoring and any(args.state.glob("*.json")):
+            args.resume = True
         prepared = match_pilot(args.story, args.minutes, args.auto_split, args.episode,
                                args.narrator, args.series, args.ending, args.state)
         if prepared:

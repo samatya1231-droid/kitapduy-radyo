@@ -88,6 +88,17 @@ class DirectorTests(unittest.TestCase):
             self.assertNotIn("Final", logs.call_args.args[0])
             self.assertIn("Devamı var", logs.call_args.args[0])
 
+    def test_preview_matches_prepared_script_before_requiring_narrator_again(self):
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / "source-mode.txt").write_text("auto-v1", encoding="ascii")
+            (state / "narrator.txt").write_text("Watson", encoding="utf8")
+            (state / "episode.json").write_text(json.dumps(prepared()), encoding="utf8")
+            self.assertEqual(daily.match_pilot(STORY, 2, False, 1, "", "", "Otomatik", state), prepared())
+            self.assertIsNone(daily.match_pilot(STORY, 3, False, 1, "", "", "Otomatik", state))
+            (state / "episode.json").write_text("{}", encoding="utf8")
+            self.assertIsNone(daily.match_pilot(STORY, 2, True, 1, "Watson", "", "Otomatik", state))
+
     def test_slicing_preserves_every_word_and_limits_context(self):
         for count in (5, 6):
             text = "".join(f"Paragraf {i} sona erdi. " for i in range(150))
