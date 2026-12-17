@@ -667,6 +667,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     else:
         if not restoring:
             save(split_mode, b"auto-v1" if auto_split else b"manual")
+            save(state / "selected-story.txt", source.relative_to(stories).as_posix().encode())
             save(state / "narrator.txt", narrator.encode())
         snapshot = store.load()
         context = cast_hint(snapshot[0]) + story_guide(snapshot[0], episode)
@@ -709,6 +710,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["emotion_style"] = "dialogue-v2"
             script["turn_style"] = "dialogue-v1"
             script["diction_style"] = "tr-v1"
+            if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
+                # Never add probes to a cached production, even after a quota pause.
+                script["rehearsal_style"] = "cast-v1"
             if narrator:
                 script["narrated_by"] = narrator
             script["series_cast"] = store.file
@@ -761,8 +765,31 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
               f"İlk geçişte {total} ses ve {total if word_check else 0} döküm isteği öngörülüyor.", flush=True)
         print(f"Senaryo için {total} ses kaydı planlandı. Onaylı kayıtlar yeniden kullanılır. "
               "Tekrarlar ek istek gerektirebilir.", flush=True)
-    for sn, scene in enumerate(scenes, 1):
-        for ln, line in enumerate(scene["lines"], 1):
+    takes = [(sn, ln, line) for sn, scene in enumerate(scenes, 1)
+             for ln, line in enumerate(scene["lines"], 1)]
+    batches = [takes]
+    if coach and script.get("rehearsal_style") == "cast-v1":
+        import radio_rehearsal as rehearsal
+        if not word_check:
+            raise ValueError("Karakter provası olan kayıt için kelime denetimiyle devam edin.")
+        folder = state / ("prova-" + script_path.stem)
+        if script.get("rehearsed"):
+            if (folder / rehearsal.PAGE).is_file():
+                save(output / rehearsal.PAGE, (folder / rehearsal.PAGE).read_bytes())
+        else:
+            roles, early, remaining = rehearsal.plan(takes, coach.refs)
+            batches = [early, remaining]
+            missing = {name for name, mode in roles if (name, mode) not in coach.refs}
+            print(f"Karakter provası · Önce bölümün {len(early)} bağımsız kaydı okunacak. "
+                  f"Eksik sesler için en fazla {2*len(missing)} ek kısa kayıt gerekebilir.", flush=True)
+    for batch_index, batch in enumerate(batches):
+        if batch_index:
+            rehearsal.rehearse(script, coach, roles, folder, text_model, speak, verify, save)
+            save(script_path, json.dumps(script, ensure_ascii=False).encode())
+            save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
+            save(output / rehearsal.PAGE, (folder / rehearsal.PAGE).read_bytes())
+        for sn, ln, line in batch:
+            scene = scenes[sn-1]
             slot = f"{sn:02d}-{ln:02d}"
             pcm_file, receipt = state / (slot + ".pcm"), state / (slot + ".ok")
             turns = line.get("turns")
@@ -888,6 +915,10 @@ if __name__ == "__main__":
     parser.add_argument("--plan-only", action="store_true", help="API çağırmadan bölüm planını göster")
     parser.add_argument("--isolated", action="store_true", help="Paylaşılan seri dosyalarını değiştirmeden çalıştır")
     args = parser.parse_args()
+    from sync_stories import resolve_choice
+    restoring = args.resume or args.preview or args.full_preview or os.getenv("GITHUB_RUN_ATTEMPT", "1") != "1"
+    args.story = resolve_choice(args.story, "radyo.yml", ROOT,
+                                restored=args.state if restoring and not args.plan_only else None)
     if args.plan_only:
         show_plan(args.story, args.minutes, args.auto_split)
     else:

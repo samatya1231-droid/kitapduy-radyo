@@ -388,6 +388,18 @@ def _room_track(ffmpeg, stream, scenes):
                    stdout=stream, check=True)
 
 
+def _mix_pass(cmd, seconds, **options):
+    """Bound both loudness passes. Outputs are null or a private temporary MP3."""
+    timeout = max(30, math.ceil(seconds * .5))
+    try:
+        return subprocess.run(cmd, timeout=timeout, **options)
+    except subprocess.TimeoutExpired:
+        print("Miks zaman aşımına uğradı. Aynı seslerle tek iş parçacığında yeniden deneniyor.", flush=True)
+    # run() has stopped and reaped the first encoder. Only replace its partial output.
+    retry = [cmd[0], "-y", "-filter_complex_threads", "1", *cmd[1:]]
+    return subprocess.run(retry, timeout=timeout * 2, **options)
+
+
 def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
     """Anchor each cue to its line of dialogue, mix all scenes, and return the MP3."""
     ffmpeg = shutil.which("ffmpeg")
@@ -522,10 +534,11 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
             "[voice][fx][room]amix=inputs=3:duration=first:normalize=0,"
         )
         target = "loudnorm=I=-16:TP=-2:LRA=11"
-        measure = subprocess.run(
+        seconds = stems[0].stat().st_size / (2 * SAMPLE_RATE)
+        measure = _mix_pass(
             [ffmpeg, "-nostdin", "-nostats", "-hide_banner", *inputs, "-filter_complex",
              filters + target + ":print_format=json[a]", "-map", "[a]", "-f", "null", "-"],
-            check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            seconds, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         stats = json.loads(measure.stderr[measure.stderr.rindex("{"):measure.stderr.rindex("}") + 1])
         measured = {"measured_I": float(stats["input_i"]), "measured_LRA": float(stats["input_lra"]),
@@ -534,10 +547,10 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
         if all(math.isfinite(v) for v in measured.values()):
             target += ":linear=true" + "".join(f":{key}={value}" for key, value in measured.items())
         staged = work / "pilot.mp3"
-        subprocess.run(
+        _mix_pass(
             [ffmpeg, "-nostdin", "-v", "error", *inputs, "-filter_complex", filters + target + "[a]",
              "-map", "[a]", "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "160k", str(staged)],
-            check=True,
+            seconds, check=True,
         )
         metadata = {
             "sample_rate": SAMPLE_RATE,

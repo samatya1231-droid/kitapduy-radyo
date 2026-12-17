@@ -20,6 +20,7 @@ on:
           - "son-vapur.txt"
           - "sherlock holmes boş ev.txt"
           - "sherlocl1.bölüm.txt"
+          - "Listede olmayan tek TXT"
         # stories:end
       dakika:
         description: Bölüm başına hedef dakika
@@ -115,6 +116,7 @@ jobs:
         id: record
         if: steps.plan.outputs.run == 'yes'
         env:
+          PILOT_REHEARSAL: auto
           RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'qwen' }}
           PILOT_CAST_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -140,12 +142,20 @@ jobs:
           name: radyo-bolum-${{ steps.plan.outputs.episode }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             output/pilot.mp3
+            output/karakter-provasi.html
             output/dry_voices.flac
             output/senaryo.json
             output/kayitlar.json
             output/ses-plani.json
           retention-days: 7
           if-no-files-found: error
+      - name: Yarım kalan bölümün doğrulanmış karakter provasını indirilebilir yap
+        if: always() && steps.plan.outputs.run == 'yes' && steps.publish.outcome != 'success' && hashFiles('output/karakter-provasi.html') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: karakter-provasi-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/karakter-provasi.html
+          retention-days: 7
       - name: Eksik bölümün senaryosunu ve seslerini sakla
         id: save
         if: always() && steps.plan.outputs.run == 'yes' && steps.publish.outcome != 'success' && hashFiles('pilot-state/*.json') != ''

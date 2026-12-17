@@ -79,13 +79,15 @@ Kota dolarsa aynı bölüm bir sonraki günlük çalıştırmada yeniden ele al�
 
 1. **Settings → Secrets and variables → Actions** bölümünde `GROQ_API_KEY` ve/veya `OPENROUTER_API_KEY` senaryo yazımı için, `GEMINI_API_KEY` (ve isteğe bağlı yedekler `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEY_4`) seslendirme ve döküm için kullanılır (`GROQ_API_KEY` ayrıca Whisper kelime kontrolünü hızlandırır). `PILOT_SCRIPT_PROVIDER` değişkeni `auto` (varsayılan: önce Groq, erişim veya kota engeli varsa OpenRouter yedeği), `groq` veya `openrouter` olarak ayarlanabilir. Senaryo modeli varsayılan olarak `openai/gpt-oss-120b`; `PILOT_SCRIPT_MODEL` ve OpenRouter için `PILOT_OPENROUTER_MODEL` ile farklı yapılandırılmış çıktı modelleri seçilebilir. Kısa oyunlarda `PILOT_TWO_STAGE=1` tanımlandığında senarist önce sahne, akustik mekân (`space`), ses köprüsü ve müzik yayını planlar, ikinci adımda tam diyalog ve `during` foley koreografisini yazar. Eski bir üretimi sürdürdüğünde kayıtlı plan ve bitmiş sahneler korunur.
 2. **Actions → Radyo tiyatrosu → Run workflow** yolunu aç. **Pilot üret**, `son-vapur.txt`, **3** dakika ve **kelime** denetimi ilk dinleme için önerilen ayarlardır. **Kurulum testi** teknik denemedir ve API kotası kullanmaz.
-3. Çalıştırma tamamlandığında sayfanın **Artifacts** bölümündeki **radyo-pilotu** arşivini indir. `pilot.mp3` son miks, `senaryo.json` ise replikler, efektler ve oyunculuk yönergeleridir.
+3. Tam miks için **Artifacts** altında **radyo-studyo** ile başlayan arşivi indir. `radyo.mp3` müzik ve efektleri içerir. `dinle.html` dosyasını açarak zaman çizelgesini takip edebilirsin. **radyo-pilotu** arşivinde temel miks `pilot.mp3` ve senaryo `senaryo.json` bulunur.
 
 Örnek öykü *Son Vapur* bu pilot için yazıldı. Kendi öykün için `stories/` altına uyarlama hakkı sende olan UTF-8 kodlu bir `.txt` dosyası koy. **Günlük radyo serisi → Başlat** veya **Radyo tiyatrosu** ekranında **Hikâye seç (stories)** listesinden dosyayı seç. Günlük seriyi sürdürürken kayıtlı hikâye kullanılır. 2, 3 ve 5 dakikalık oyunlarda seçilen kaynak bölüm en fazla 16.000 karakter olabilir.
 
 **Hikâye listesini güncelle** iş akışı `main` dalındaki `stories/` değiştiğinde alt klasörler dahil tüm TXT adlarını tarar. Her iki menüye yazabilmesi için depoya özel yazma yetkili deploy key'in özel kısmı `STORY_SYNC_KEY` adlı Actions secret olarak ayarlanmalıdır. Anahtar yoksa güncelleme indirilebilir bir yama olarak hazırlanır. Yerelde de `python3 -B sync_stories.py` ile iki menüyü güncelleyip değişiklikleri hikâyeyle birlikte gönderebilirsin. İşlem bittikten sonra açık Actions sayfasını yenile.
 
 İkinci bir OpenRouter anahtarını `OPENROUTER_API_KEY_2` adlı Actions secret olarak ekleyebilirsin. İlk anahtar geçersizse, kredisi biterse veya kota beklemesi aynı istek için yapılan denemeleri aşarsa senarist yedek anahtarı dener. **Bağlantı testi** kayıtlı anahtarları ayrı ayrı denetler. İki anahtar aynı hesaba bağlıysa ortak bir sınıra takılabilir.
+
+Dosyanın adı henüz menüye gelmediyse **Listede olmayan tek TXT** seçeneğiyle önce **Bölüm planını göster** işlemini çalıştır. Günlük seri ve pilot aynı seçeneği destekler. Listede olmayan tek bir dosya varsa adı işlem günlüğünde görünür. Hiç yoksa veya birden çoksa işlem API kullanmadan durur. Yarım kalan üretime kayıtlarından devam ettiğinde ilk dosya adı korunur.
 
 ### Senaryo denetimi
 
@@ -187,6 +189,14 @@ Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı
 Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Hızlı itiraz veya doğal söz kesmelerde negatif `pause_ms` (`-250` ile `0` ms arası) kullanılarak repliklerin uç uca örtüşmesi sağlanabilir. Akıcı karşılıklı konuşmalarda en çok altı replik, toplam 450 karakter ve 400 milisaniyeye kadar pozitif ara ile ortak kaydedilebilir. Arada efekt, söz kesme örtüşmesi, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
 ## Anlatım ve oyunculuk notları
+
+**Karakter provası** yeni bir **Pilot üret** çalıştırmasında `kelime` denetimiyle ve yeni günlük bölümlerde otomatik çalışır. Farklı bir kitabı yeni bir dosya adıyla yükle ve seri adını boş bırak. Böylece uyarlamada o kitaba ait kadro kullanılır. Ortak seri adı yalnızca aynı yapımın farklı dosyaları içindir.
+
+1. Sistem aynı serideki karakterin doğrulanmış ses profilini arar. Profil yoksa önce bölümde tek başına söyleyeceği uygun replikleri kaydeder. Bunlar son mikste senaryodaki yerlerinde çalar.
+2. Yeterli uyumlu örnek yoksa eksik karakter başına en fazla **iki kısa ek kayıt** alır ve kelimeleri denetler. Bu sınır o bölümde karakterin diyalog, anlatım ve iç sesi için ortaktır. Prova cümleleri bölüme girmez. Ek kayıt ve döküm API kotası kullanır. Bölümün kendi repliklerindeki kalite tekrarları ayrı sayılır.
+3. Sistem güvenilir iki örnek bulursa sonraki repliklerin perdesini ve ses rengini bu profille karşılaştırır. Uyuşma yetersizse seçilen oyuncuyu korur. Başarılı bölümden sonra doğrulanmış profiller aynı seride tekrar kullanılabilir. **radyo-studyo**, **radyo-pilotu** veya **radyo-bolum** arşivindeki `karakter-provasi.html` dosyasında mevcut örnekleri dinleyebilirsin.
+
+Yerel çalıştırmada bu özellik `PILOT_REHEARSAL=auto` ile açılır. Teknik denetim, eski kaydın devamı ve kayıttan önizleme yeni bir prova başlatmaz. Kota nedeniyle kesilen provaya ara kayıtlar geri yüklenerek devam edilirse kaydedilmiş örnekler yeniden üretilmez.
 
 Uzun bir anlatım yüksek veya düşük bir perdeden başlayıp kendi kendine normale dönebilir. Böyle bir girişte stüdyo, güvenilir bir referans ve belirgin bir susma bulduğunda yalnız ilk cümle grubunun perdesini ayarlar. Dinleme kaydında `opening_ms` bu kısmın süresini gösterir.
 

@@ -145,7 +145,8 @@ def prepare(store, action, options, today, run_id):
             raise ValueError("Kayıtlı bir seri var. Önce onu sürdürün veya kapatın.")
         if queue and queue["session"] == run_id:
             raise ValueError("Bu başlatma isteği daha önce işlendi.")
-        story = options["STORY"]
+        from sync_stories import resolve_choice
+        story = resolve_choice(options["STORY"], "gunluk.yml", pilot.ROOT)
         minutes = int(options["MINUTES"])
         split = options["SPLIT"] == "true"
         count, plan = check_plan(story, minutes, split)

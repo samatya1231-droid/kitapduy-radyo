@@ -10,6 +10,7 @@ import sys
 from array import array
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from pilot_mix import SAMPLE_RATE, _room_track, _read_cue, _cast_gains, _dialogue_bounds, render
 
@@ -34,6 +35,21 @@ def decode_s16le(path):
 
 
 class MixTest(unittest.TestCase):
+    def test_mix_timeout_reuses_stems_and_retries_only_once(self):
+        from pilot_mix import _mix_pass
+        cmd = ["ffmpeg", "-i", "stem.pcm", "pilot.mp3"]
+        timeout = subprocess.TimeoutExpired(cmd, 30)
+        with patch("pilot_mix.subprocess.run", side_effect=[timeout, "ok"]) as run:
+            self.assertEqual(_mix_pass(cmd, 9, check=True), "ok")
+            self.assertEqual(run.call_args_list[0].kwargs["timeout"], 30)
+            run.assert_called_with(["ffmpeg", "-y", "-filter_complex_threads", "1", *cmd[1:]],
+                                   timeout=60, check=True)
+        with patch("pilot_mix.subprocess.run", side_effect=timeout) as run:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                _mix_pass(cmd, 1200, check=True)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args.kwargs["timeout"], 1200)
+
     def test_harbor_has_swell_and_exact_scene_length(self):
         with tempfile.TemporaryFile("w+b") as bed:
             _room_track(shutil.which("ffmpeg"), bed, [("harbor", 10 * SAMPLE_RATE)])

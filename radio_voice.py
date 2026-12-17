@@ -51,7 +51,7 @@ def drift(ref, measured):
 
 def role(line):
     return line.get("character") or line["speaker"], (
-        "narration" if line["speaker"] == "N" else line.get("perspective", "scene"))
+        "narration" if line["speaker"] == "N" else line.get("perspective") or "scene")
 
 
 def emotional_take(line):
@@ -185,6 +185,8 @@ class VoiceCoach:
 
     def persist(self, store):
         additions = {key: ref for key, v in self.samples.items() if (ref := profile(v))}
+        # A resumed episode may have finished its rehearsal on a different runner.
+        additions.update(self.refs)
         if not additions:
             return
         for _ in range(3):

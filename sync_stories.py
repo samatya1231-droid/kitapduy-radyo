@@ -8,6 +8,7 @@ WORKFLOWS = ("gunluk.yml", "radyo.yml")
 BEGIN = "        # stories:begin\n"
 END = "        # stories:end\n"
 EMPTY = "TXT dosyası bulunamadı"
+UNLISTED = "Listede olmayan tek TXT"
 
 
 def story_choices(folder):
@@ -24,8 +25,33 @@ def story_choices(folder):
     return sorted(names, key=lambda n: (n != "son-vapur.txt", n.casefold(), n)) or [EMPTY]
 
 
+def resolve_choice(choice, workflow, root=ROOT, *, restored=None):
+    """Resolve against the dispatch form, even when menu write access is disabled."""
+    if choice != UNLISTED:
+        return choice
+    if restored and (restored / "selected-story.txt").is_file():
+        name = (restored / "selected-story.txt").read_text(encoding="utf-8")
+        if name == EMPTY or name not in story_choices(root / "stories"):
+            raise ValueError("Önceki çalıştırmanın TXT dosyası stories içinde bulunamadı.")
+        return name
+    form = (root / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    if form.count(BEGIN) != 1 or form.count(END) != 1 or form.index(BEGIN) > form.index(END):
+        raise ValueError("Hikâye menüsü okunamadı.")
+    lines = form.split(BEGIN)[1].split(END)[0].splitlines()
+    listed = {json.loads(line.strip()[2:]) for line in lines if line.strip().startswith("- ")}
+    if UNLISTED not in listed:
+        raise ValueError("Hikâye menüsü eski. Sayfayı yenileyip dosyayı doğrudan seçin.")
+    extra = [name for name in story_choices(root / "stories") if name != EMPTY and name not in listed]
+    if not extra:
+        raise ValueError("Listede olmayan TXT yok. Sayfayı yenileyip kitabı adıyla seçin.")
+    if len(extra) > 1:
+        raise ValueError(f"Listede olmayan {len(extra)} TXT var. Önce hikâye listesini güncelleyin.")
+    print(f"Seçilen hikâye · {extra[0]}", flush=True)
+    return extra[0]
+
+
 def sync(root=ROOT, *, check=False):
-    options = [json.dumps(name, ensure_ascii=False) for name in story_choices(root / "stories")]
+    options = [json.dumps(name, ensure_ascii=False) for name in [*story_choices(root / "stories"), UNLISTED]]
     menu = f"        default: {options[0]}\n        options:\n"
     menu += "".join(f"          - {name}\n" for name in options)
     changes = {}
