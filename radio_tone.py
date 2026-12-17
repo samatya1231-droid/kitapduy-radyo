@@ -74,7 +74,8 @@ def local_references(rows):
     for r in rows:
         m = r["measure"]
         if (
-            r["boundary"] != "tahmini"
+            r["boundary"] != "tahmini" and not r.get("_overlap")
+            and (r.get("acting") or {}).get("stage") not in ("peak", "rise", "release")
             and m
             and "pitch" in m
             and m["level"] > -39
@@ -112,17 +113,18 @@ def shift_pitch(w, step):
     return result
 
 
-def match(w, measured, target):
+def match(w, measured, target, *, protect_delivery=False):
     # Preserve inflection. Do not try to move an octave error or recast a different speaker.
     p, c = difference(target, measured)
     step = 0.0
     corrected = w
-    if 1.1 < abs(p) <= 5.5 and c < 5:
+    if not protect_delivery and 1.1 < abs(p) <= 5.5 and c < 5:
         shift = -np.sign(p) * min(1.35, 0.43 * (abs(p) - 0.9))
         candidate = shift_pitch(w, shift)
         if candidate is not None:
             corrected, step = candidate, float(shift)
-    gains = np.clip(0.48 * np.subtract(target["color"], measured["color"]), -1.85, 1.85)
+    limit = .85 if protect_delivery else 1.85
+    gains = np.clip(0.48 * np.subtract(target["color"], measured["color"]), -limit, limit)
     padded = np.pad(corrected, (1200, 1200))
     freq = np.fft.rfftfreq(len(padded), 1 / SR)
     curve = np.interp(
@@ -256,7 +258,8 @@ def direct(stereo, rows, locked):
         m = row.get("measure")
         if (not row.get("_overlap") and row.get("boundary") != "tahmini"
                 and key in refs and m and "pitch" in m and m["level"] > -39):
-            spoken, changes = match(mono, m, refs[key])
+            expressive = (row.get("acting") or {}).get("stage") in ("peak", "rise", "release")
+            spoken, changes = match(mono, m, refs[key], protect_delivery=expressive)
             row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
 
         space = resolve_space(row)

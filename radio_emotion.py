@@ -1,4 +1,4 @@
-"""Scene-local acting continuity. No calls to a writer or voice service."""
+"""Acting continuity within scenes and across uninterrupted dialogue."""
 
 import re
 
@@ -101,21 +101,63 @@ def _step(line, previous, first, script):
     return dict(emotion=kind, stage=stage, source=source)
 
 
-def plan(lines, script):
+def plan(lines, script, *, memory=None):
     """Build each actor's arc before the scene is split into separate API takes."""
-    memory = {}
-    seen = set()
+    memory = {} if memory is None else memory
+    seen = set(memory)
     beats = []
     for line in lines:
         key = line.get("speaker") or line.get("character")
         if not key or key == "N" or line.get("perspective", "scene") != "scene":
             beats.append(None)
             continue
+        returning = key in memory and key in seen and memory[key] and memory[key].get("_return")
         beat = _step(line, memory.get(key), key not in seen, script)
+        if returning and beat and beat["source"] == "memory":
+            beat["source"] = "previous_scene"
         seen.add(key)
         memory[key] = beat if beat and beat["stage"] != "release" else None
         beats.append(beat)
     return beats
+
+
+TIME_JUMP = re.compile(r"\b(?:ertesi|yillar sonra|aradan|(?:bir|iki|uc|birkac|\d+) "
+                       r"(?:saat|gun|hafta|yil) sonra|o geceyi hatirliyorum|o sabah|gecen gece)\b")
+
+
+def linked(left, right):
+    """A shared setting alone is not evidence of an uninterrupted exchange."""
+    if not left or not left["lines"] or not right["lines"]:
+        return False
+    a, b = left["lines"][-1], right["lines"][0]
+    if any(l.get("speaker") == "N" or l.get("perspective", "scene") != "scene"
+           or l.get("action_frame") == "reported" for l in (a, b)):
+        return False
+    if TIME_JUMP.search(plain(b["text"])):
+        return False
+    if "continues" in right:
+        return right["continues"] is True
+    return (left.get("space") and left["space"] == right.get("space")
+            and left.get("ambience") == right.get("ambience")
+            and a.get("speaker") != b.get("speaker") and a["text"].rstrip().endswith("?")
+            and not b["text"].rstrip().endswith("?")
+            and b.get("before", "none") == "none" and a.get("after", "none") == "none"
+            and not any(l.get("speaker") == "N" or l.get("perspective", "scene") != "scene"
+                        for l in left["lines"][-2:]))
+
+
+def story_beats(script):
+    previous, memory, actors = None, {}, {}
+    for scene in script["scenes"]:
+        current = {l["speaker"]: l.get("character") for l in scene["lines"]
+                   if l.get("speaker") and l.get("perspective", "scene") == "scene"}
+        if linked(previous, scene):
+            memory = {k: dict(v, _return=True) if v else None for k, v in memory.items()
+                      if k in current and k in actors and current[k] == actors[k]}
+        else:
+            memory = {}
+        yield plan(scene["lines"], script, memory=memory)
+        previous, actors = scene, current
 
 
 def note(beat):
@@ -130,13 +172,16 @@ def note(beat):
     if stage == "peak":
         return f"{obj} ilk söze yükle. Bağırmadan net kal."
     if stage == "carry":
+        if beat.get("source") == "previous_scene":
+            return f"{noun} sürüyor. Son cümlendeki tınıyı koru."
         return f"{noun} hâlâ içinde. Aynı tınıyla sürdür."
     return f"{noun} sesine yeni giriyor."
 
 
-def coach(lines, script):
+def coach(lines, script, beats=None):
     result = []
-    for line, beat in zip(lines, plan(lines, script), strict=True):
+    tracked = beats is not None
+    for line, beat in zip(lines, beats if beats is not None else plan(lines, script), strict=True):
         direction = line["direction"]
         delivery, _ = _parts(line, script)
         # A legacy cast card can include a temporary instruction like
@@ -154,12 +199,15 @@ def coach(lines, script):
                 cue = FEELING[beat["emotion"]][0] + " " + STAGE[beat["stage"]] + "."
             if len(direction) + len(cue) < 250:
                 direction += " " + cue
-        result.append(dict(line, direction=direction))
+        actor = dict(line, direction=direction)
+        if tracked and beat and beat["stage"] in ("peak", "rise", "release"):
+            actor["_expressive"] = True
+        result.append(actor)
     return result
 
 
 def mark(rows, script):
-    beats = [beat for scene in script["scenes"] for beat in plan(scene["lines"], script)]
+    beats = [beat for scene in story_beats(script) for beat in scene]
     for row, beat in zip(rows, beats, strict=True):
         if beat:
             row["acting"] = beat

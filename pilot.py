@@ -109,6 +109,10 @@ def render_preview(scenes, state, output, script=None):
             if plan.exists():
                 plan.replace(output / radio_director.PLAN)
             (Path(temp) / "radyo.mp3").replace(output / "onizleme-studyo.mp3")
+            checks = Path(temp) / "ses-kontrol.html"
+            if checks.is_file():
+                save(output / "onizleme-kontrol.html", checks.read_bytes().replace(
+                    b'src="radyo.mp3"', b'src="onizleme-studyo.mp3"'))
             timing = Path(temp) / "zamanlama.json"
             if timing.exists():
                 # Export cues only, without dry stems, voice measurements or transcript.
@@ -267,9 +271,12 @@ def recording_scenes(script, model):
     modern = policy in ("scene-v1", "scene-v2", "scene-v3") or studio
     gap_limit = 400 if modern else 250
     scenes = []
+    continuity = radio_emotion.story_beats(script) if modern and script.get("emotion_style") == "dialogue-v2" else None
     for scene in script["scenes"]:
         source = scene["lines"]
-        if modern and script.get("emotion_style") == "scene-v1":
+        if continuity is not None:
+            source = radio_emotion.coach(source, script, next(continuity))
+        elif modern and script.get("emotion_style") == "scene-v1":
             source = radio_emotion.coach(source, script)
         if modern and script.get("turn_style") == "dialogue-v1":
             source = radio_turns.prepare(source, scene["lines"])
@@ -349,6 +356,13 @@ def retake_direction(direction, mismatch=None, *, expected_word=""):
     if want and want != "∅":
         tokens = want.split()
         if len(tokens) == 1 and len(tokens[0]) <= 35:
+            heard = getattr(mismatch, "heard_word", "")
+            if isinstance(heard, str) and len(heard) == len(want):
+                diff = [(x, y) for x, y in zip(want, heard) if x != y]
+                if len(diff) == 1 and "".join(sorted(diff[0])) in {"sş", "cç", "iı", "gğ", "uü", "oö"}:
+                    return clear_delivery(direction, f"«{want}» sözcüğündeki «{diff[0][0]}» sesini aynı duyguyla net söyle.")
+            if "ş" in want:
+                return clear_delivery(direction, f"«{want}» sözcüğündeki ş sesini yutmadan, aynı duyguyla söyle.")
             return clear_delivery(direction, f"«{tokens[0]}» sözcüğünü yutmadan, aynı duyguyla söyle.")
         if 2 <= len(tokens) <= 3 and len(want) <= 35:
             return clear_delivery(direction, f"«{want}» sözlerini yutmadan, aynı duyguyla söyle.")
@@ -378,6 +392,8 @@ def solo_direction(turns, index, retry, mismatch=None):
     """Keep the reference of a short echo question when the actors record separately."""
     turn = turns[index]
     direction = turn["direction"]
+    if retry and _mismatch_target(mismatch) and getattr(mismatch, "heard_word", ""):
+        return retake_direction(direction, mismatch)
     if index and turn["text"].rstrip().endswith("?"):
         words = re.findall(r"[^\W\d_]+", turn["text"])
         if 1 <= len(words) <= 5:
@@ -679,7 +695,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
             script["response_style"] = "responsive-v1"
-            script["emotion_style"] = "scene-v1"
+            script["emotion_style"] = "dialogue-v2"
             script["turn_style"] = "dialogue-v1"
             script["diction_style"] = "tr-v1"
             if narrator:

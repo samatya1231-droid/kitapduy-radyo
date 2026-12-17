@@ -64,6 +64,7 @@ _LINE_FIELDS = {
 _SCENE_REQUIRED = ["id", "ambience", "lines"]
 _SCENE_FIELDS = {
     "id": {"type": "string"},
+    "continues": {"type": "boolean"},
     "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
     "space": {"type": "string", "enum": list(SPACES)},
     "music_mode": {"type": "string", "enum": list(MUSIC_MODES)},
@@ -749,7 +750,7 @@ Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi k
 her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
 Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa
 önceki repliğin pause_ms değerini 0–250 arasında tut. Akıcı konuşmalarda iki ila dört kısa cevabı
-art arda kur. İçine kapanma ve susma anlarını ayrıca zamanla.
+art arda kur. Yalnız önceki konuşma kesintisiz sürüyorsa yeni sahnede continues true seç.
 
 ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
 sahnelerde harbor seç. Tanıklık, aktarılan olay ve anı için action_frame reported, tüm efektler none.

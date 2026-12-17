@@ -1,0 +1,174 @@
+"""Short listening comparisons for the studio and the approved preview."""
+
+from collections import defaultdict
+from html import escape
+
+from radio_listen import distance
+from radio_voice import drift
+
+MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
+
+
+def expressive(row):
+    return (row.get("acting") or {}).get("stage") in ("rise", "peak", "release")
+
+
+def audit(report, rows, references):
+    """Compare the same role and perspective. Approximate cuts are listening aids only."""
+    notes = {entry["line"]: entry for entry in report["listen"]}
+
+    def warn(row, message):
+        notes.setdefault(
+            row["line"], {"line": row["line"], "start_ms": row["start_ms"], "notes": []}
+        )["notes"].append(message)
+
+    for hit in report["pronunciation"]:
+        if hit["state"] == "listen":
+            warn(
+                rows[hit["line"] - 1],
+                f"«{hit['word']}» sözcüğündeki ş sesini dinle. Olası s benzerliği.",
+            )
+
+    groups = defaultdict(list)
+    for row in rows:
+        if not row.get("_overlap") and row["end_ms"] - row["start_ms"] >= 850:
+            groups[row["name"], row["mode"]].append(row)
+    checks = []
+    for key, group in groups.items():
+        ref = references.get(key)
+        reliable = [
+            r
+            for r in group
+            if r["boundary"] != "tahmini"
+            and not expressive(r)
+            and "pitch" in (r.get("measure") or {})
+            and r["measure"]["level"] > -39
+            and r["measure"]["silence_s"] <= 1.9
+            and r["words"] >= 3
+        ]
+        if ref and reliable:
+            anchor = min(reliable, key=lambda r: distance(ref, r["measure"]))
+        else:
+            anchor = (reliable or group)[0]
+        others = [r for r in group if r["group"] != anchor["group"]]
+        if not others:
+            continue
+        # Report every strong departure, but only feature one comparison per role.
+        flagged = []
+        if ref:
+            for row in reliable:
+                if row is not anchor and row in others and drift(ref, row["measure"]):
+                    flagged.append(row)
+                    warn(
+                        row,
+                        f"Aynı rolün {anchor['line']}. repliğiyle karşılaştır. Perde ve tını birlikte değişti.",
+                    )
+        choices = (
+            flagged or [r for r in others if r["scene"] != anchor["scene"]] or others
+        )
+
+        def priority(row, reliable=reliable, ref=ref, anchor=anchor):
+            return (
+                not expressive(row),
+                row in reliable,
+                distance(ref, row["measure"]) if ref and row in reliable else 0.0,
+                abs(row["line"] - anchor["line"]),
+            )
+
+        candidate = max(choices, key=priority)
+        checks.append(
+            {
+                "anchor": anchor["line"],
+                "line": candidate["line"],
+                "alert": bool(flagged),
+                "estimated": any(
+                    r["boundary"] == "tahmini" for r in (anchor, candidate)
+                ),
+            }
+        )
+    report["comparisons"] = checks
+    report["listen"] = sorted(notes.values(), key=lambda n: n["line"])
+
+
+def page(path, rows, report):
+    """No raw voices, transcripts, acoustic fingerprints or external resources."""
+
+    def jump(number, label, relative=None):
+        row = rows[number - 1]
+        at = row["radio_start_ms"]
+        if relative is not None:
+            at = max(at - 150, at + relative - 780)
+        start = max(0, at - 80)
+        end = min(
+            row["radio_end_ms"] + 100, start + (6600 if relative is None else 3900)
+        )
+        minute, second = divmod(start // 1000, 60)
+        return (
+            f'<button data-start="{start}" data-end="{end}">{label} '
+            f"<time>{minute:02}:{second:02}</time></button>"
+        )
+
+    clips = []
+    for e in report["comparisons"]:
+        a, b = e["anchor"], e["line"]
+        row = rows[a - 1]
+        title = escape(str(row["name"])) + " · " + MODE.get(row["mode"], "Ses")
+        note = (
+            "Perde ve tını değişti. İki kaydı karşılaştır."
+            if e["alert"]
+            else "Aynı karakteri iki ayrı kayıttan dinle."
+        )
+        if e["estimated"]:
+            note += " Ortak kayıttaki başlangıç yaklaşık."
+        clips.append(
+            f"<article><b>{title}</b><p>{note}</p><div>"
+            + jump(a, f"{a}. replik")
+            + jump(b, f"{b}. replik")
+            + "</div></article>"
+        )
+    pronunciation = []
+    for hit in report["pronunciation"]:
+        title = (
+            "Ş sesi yeniden kontrol edildi"
+            if hit["state"] == "rechecked"
+            else "Ş sesini dinle"
+        )
+        pronunciation.append(
+            f"<article><b>{title}</b><div>"
+            + jump(hit["line"], f"{hit['line']}. replik", hit["start_ms"])
+            + "</div></article>"
+        )
+    path.write_text(
+        """<!doctype html><html lang="tr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KitapDuy Radyo · Dinleme kontrolü</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:20px;max-width:700px;background:#081b1c;color:#f8f4ea;font:16px/1.5 system-ui}
+header,time{color:#f6c777}header{letter-spacing:.14em;font-size:.75rem;font-weight:700}
+h1{font:2.1rem Georgia;margin:.6em 0}h2{font-size:1.16rem;margin:1.5em 0 .55em}p{font-size:.9rem;color:#bad2ca;margin:.3em 0 .8em}
+section{position:sticky;top:0;background:#081b1c;padding:12px 0}audio{width:100%;display:block}
+article{padding:16px;background:#112e30;border:1px solid #335252;border-radius:14px;margin:10px 0}
+div{display:flex;flex-wrap:wrap;gap:8px;margin-top:.5em}button{cursor:pointer;background:#0a2123;border:1px solid #557570;
+color:inherit;border-radius:10px;padding:12px;font:inherit;font-size:.88rem;flex:1 1 145px}button:hover,button[aria-pressed=true]{background:#225455}
+time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;color:#b4d2ca;margin-top:10px}
+</style><body><header>KİTAPDUY RADYO</header><h1>Dinleme kontrolü</h1>
+<section><audio src="radyo.mp3" controls preload="metadata"></audio>
+<small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
+<h2>Türkçe söyleyiş</h2><p>Bu tarama, tek konuşmacının net ayrıldığı kayıtlarda ş sesinin s gibi duyulabileceği yerleri arar.
+Diğer harfleri değerlendirmez. Dinleyerek doğrula.</p>"""
+        + ("".join(pronunciation) or "<p>Şüpheli bir kesit işaretlenmedi.</p>")
+        + "<h2>Oyuncu karşılaştırması</h2>"
+        + ("".join(clips) or "<p>Karşılaştırma için ikinci kayıt yok.</p>")
+        + """<script>
+const audio=document.querySelector('audio'),buttons=document.querySelectorAll('button');
+let end=null;
+function reset(){end=null;buttons.forEach(b=>b.setAttribute('aria-pressed','false'))}
+buttons.forEach(b=>b.onclick=()=>{
+ reset();end=Number(b.dataset.end)/1000;b.setAttribute('aria-pressed','true');
+ audio.currentTime=Number(b.dataset.start)/1000;audio.play().catch(reset);
+});
+audio.ontimeupdate=()=>{if(end!==null&&!audio.seeking&&audio.currentTime>=end){reset();audio.pause()}};
+audio.onended=reset;
+</script></body></html>""",
+        encoding="utf8",
+    )

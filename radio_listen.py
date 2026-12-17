@@ -88,7 +88,7 @@ def review(rows, profiles=None):
     for r in rows:
         m = r["measure"]
         key = (r["name"], r.get("mode", "scene"))
-        if m and "pitch" in m and r["boundary"] != "tahmini":
+        if m and "pitch" in m and r["boundary"] != "tahmini" and not r.get("_overlap"):
             reference.setdefault(key, r)
     for r in rows:
         m = r["measure"]
@@ -133,7 +133,7 @@ def review(rows, profiles=None):
 
     for r in rows:
         key = (r["name"], r.get("mode", "scene"))
-        if r["boundary"] != "tahmini" and r["measure"] and "pitch" in r["measure"]:
+        if r["boundary"] != "tahmini" and not r.get("_overlap") and r["measure"] and "pitch" in r["measure"]:
             if closeness(r) < closeness(reference[key]):
                 reference[key] = r
     labels = {

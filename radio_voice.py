@@ -91,7 +91,7 @@ class VoiceCoach:
 
     def learn(self, pcm, lines):
         # A joint take has no reliable speaker timestamps. Never train from guessed cuts.
-        if len(lines) != 1:
+        if len(lines) != 1 or lines[0].get("_expressive"):
             return
         for key, m in measurements(pcm, lines):
             ref = self.reference(key)
@@ -124,6 +124,8 @@ class VoiceCoach:
         scores = self.compare(pcm, lines)
         suspect = set()
         for key, values in scores.items():
+            if len(lines) == 1 and lines[0].get("_expressive") and all(c < 4.7 for _, c, _ in values):
+                continue
             signed = [np.sign(p) for p, _, off in values if off]
             if abs(sum(signed)) >= (1 if len(lines) == 1 else 2):
                 suspect.add(key)

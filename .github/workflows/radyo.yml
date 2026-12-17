@@ -184,6 +184,7 @@ jobs:
           path: |
             output/onizleme.mp3
             output/onizleme-studyo.mp3
+            output/onizleme-kontrol.html
             output/onizleme-efektler.json
             output/ses-plani.json
           retention-days: 7

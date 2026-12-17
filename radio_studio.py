@@ -27,6 +27,8 @@ import radio_director
 import radio_emotion
 import radio_foley
 import radio_motion
+import radio_pronunciation
+import radio_quality
 import radio_rhythm
 import radio_staging
 from radio_score import (
@@ -1368,24 +1370,31 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         rows = timeline(script, meta, base.mean(axis=1))
 
     locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
-    report = review(rows, {**local_references(rows), **locked})
+    for left, right in zip(rows, rows[1:]):
+        if left["end_frame"] > right["start_frame"]:
+            left["_overlap"] = right["_overlap"] = True
+    if use_dry:
+        radio_emotion.mark(rows, script)
+    references = {**local_references(rows), **locked}
+    report = review(rows, references)
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
     report["solo_levels"] = balance(base, meta["takes"], rows)
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
     gaps = []
     edits = []
     if use_dry:
+        flagged = radio_pronunciation.check(base[:, 0], rows, lines)
         edits = radio_diction.apply(base, rows, lines)
+        remaining = radio_pronunciation.check(base[:, 0], rows, lines) if edits else flagged
+        report["pronunciation"] = radio_pronunciation.summarize(flagged, remaining, edits)
+        radio_quality.audit(report, rows, references)
+        print(f"Söyleyiş · {len(flagged)} şüpheli ses, işlemden sonra {len(remaining)} dinleme önerisi.")
         print(f"Diksiyon · {len(edits)} kayıt doğrulanarak düzeltildi.")
         radio_context.apply(script, rows, config)
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     if use_dry:
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys)
-        radio_emotion.mark(rows, script)
-    for left, right in zip(rows, rows[1:]):
-        if left["end_frame"] > right["start_frame"]:
-            left["_overlap"] = right["_overlap"] = True
     report["voice_profiles"] = direct(base, rows, locked)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
@@ -1445,6 +1454,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 r[edge + "_ms"] = round(r[key]*1000/SR)
     write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
     write(folder / "kontrol.json", report)
+    if use_dry:
+        radio_quality.page(folder / "ses-kontrol.html", rows, report)
     player(folder, script, rows, report, offset)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")
     return report
