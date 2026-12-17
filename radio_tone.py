@@ -281,15 +281,14 @@ def direct(stereo, rows, locked, *, dry=False):
         wet_gain = 1.
         if mode == "scene" and row.get("motion") and space not in ("none", "telephone"):
             pan, depth, off = radio_motion.curve(row, t)
-            if row["motion"]["kind"] == "behind_door":
-                barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2., -6., -10.])
-                shaded = .6 if row.get("boundary") == "tahmini" else 1.
-                shaped += shaded * (barrier-shaped)
+            if row["motion"]["kind"] in radio_motion.ROOM_MOVES:
+                barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2.4, -7., -11.])
+                shaped += radio_motion.obstruction(row, t) * (barrier-shaped)
             # Roll off a little top end off-axis. No time warp or pitch change.
             softer = _fft_eq(shaped, [20., 850., 2600., 5300., 11500.], [0., 0., -.7, -2.3, -3.6])
             shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
-            dry_gain = 10 ** ((-3.55*depth - .65*off)/20)
-            wet_gain = 1. + .36*depth + .12*off
+            dry_gain = 10 ** ((-4.05*depth - .65*off)/20)
+            wet_gain = 1. + .48*depth + .12*off
             gains = np.column_stack((np.sqrt(1.-pan), np.sqrt(1.+pan))) * dry_gain[:, None]
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)

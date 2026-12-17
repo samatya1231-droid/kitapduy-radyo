@@ -5,7 +5,9 @@ import wave
 
 import numpy as np
 
+import radio_door
 import radio_floor
+import radio_motion
 from radio_actions import _anchor, visible, words
 from radio_director import BANK, INDEX, MOODS, DISTANCE, entries
 from radio_score import SR, apply_space_to_sfx, lay, seed
@@ -234,11 +236,24 @@ def performance(cue, variant, series, line_no):
     return output
 
 
+def actor_steps(row, series):
+    """Choose an actual footfall recording for an inferred walk."""
+    floor = row["_walk"]
+    if floor == "auto":
+        floor = row.get("_previous_floor") or radio_floor.ROOMS.get(row.get("space"))
+    cue = radio_floor.STEPS.get(floor, "path")
+    variant = seed(series, row["scene"], row["line"], cue) % len(INDEX[cue])
+    take = performance(cue, variant, series, row["line"])
+    return take * (.12/max(1e-6, float(np.max(np.abs(take))))), floor or "path"
+
+
 def mix_details(mix, voice, row, space, lead, events):
     for cue, frame, mono, variant, distance, source in row.get("_details", []):
         # Keep the centre free for actors. Motion, surface, and playback level are local decisions.
         n = len(mono)
         side = .26 if seed(cue, row["scene"]) % 2 else -.26
+        if cue in radio_door.OPEN or cue in radio_door.CLOSE:
+            side = radio_door.SIDE
         motion = np.linspace(0, 1, n, dtype=np.float32)
         envelope = {"near": (1, 1), "far": (.58, .58), "approach": (.36, 1.03),
                     "away": (1, .31), "pass": (.49, .49)}[distance]
@@ -255,7 +270,11 @@ def mix_details(mix, voice, row, space, lead, events):
         gain *= np.interp(np.arange(n), pos, 1 - .39 * np.clip(rms / .095, 0, 1))
         fade = min(n // 3, round((.68 if cue in BEDS else .045) * SR))
         gain[-fade:] *= np.linspace(1, 0, fade)
-        sound = apply_space_to_sfx(mono * gain, space, pan=0 if distance == "pass" else side)[:n]
+        if (cue in STEPS and row.get("motion") and distance not in ("pass", "far")
+                and row["motion"]["kind"] in radio_motion.TRAVEL):
+            sound = radio_motion.walking_sound(mono * gain, row, space, frame-row["start_frame"])[:n]
+        else:
+            sound = apply_space_to_sfx(mono * gain, space, pan=0 if distance == "pass" else side)[:n]
         if distance == "pass":
             pan = side * 2 * (motion * 2 - 1)
             sound[:, 0] *= np.sqrt(1 - pan)

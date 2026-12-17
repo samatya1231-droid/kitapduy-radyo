@@ -74,6 +74,8 @@ MOVEMENTS = {
     "still": "Yerinde kal", "approach": "Yaklaş", "away": "Uzaklaş",
     "to_door": "Kapıya yürü", "face_door": "Kapıya dön", "turn": "Karşındakine dön",
     "behind_door": "Kapının ardından konuş",
+    "next_room": "Yan odadan seslen", "enter_room": "Koridordan içeri gir",
+    "leave_room": "Odadan koridora çık",
     "left": "Sola yürü", "right": "Sağa yürü",
 }
 CUE_SLOTS = ("before", "during", "after", "movement")

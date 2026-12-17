@@ -174,6 +174,12 @@ Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo bekle
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
 
+**Kapı ve mesafe** ayarları her eser için aynı şekilde çalışır. `next_room` yan odadan seslenen oyuncunun o repliğini hafifçe boğuklaştırır. `enter_room` ile yaklaşan ses, oyuncu kapıdan geçerken açılır. `leave_room` ile koridora çıkan karakterin sesi uzaklaşır. Başka bir kişi cevap verse de dışarı çıkan oyuncu aynı mekânda yeni bir hareket yapana kadar uzaktan duyulur. Hareketler anlatım, iç ses ve telefon konuşmasına uygulanmaz.
+
+“Mermerde yürüyerek yaklaş” gibi açık bir yönergede stüdyo uygun adım kaydını oyuncunun konumuna göre taşır. Zaten adım sesi ya da replik sırasında başka bir efekt varsa ikinci bir yürüyüş eklemez. Geçmişteki bir yürüyüş anlatılırken otomatik hareket uygulanmaz. Elle girilen stüdyo notu önceliklidir.
+
+Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
+
 Kitapların düşüşü, adımlar ve koşu için stüdyo zemini de değerlendirir. “Kitaplar kaldırıma saçıldı” cümlesinde dört kitap hafifçe farklı yönlere düşer. Taş, ahşap ve halı için ayrı kayıtlar kullanılır. Belirsiz bir düşüşte aynı sahnenin yakınındaki yer tarifine ve mekân ayarına bakılır. İpucu yoksa sade bir kitap sesi çalınır. Replikten sonra sayfa efekti işaretliyse ve yeterli boşluk varsa ilk darbe son sözcükten sonra gelir. Kullanılan zemin, zamanlama dosyasındaki `surface` alanında görülebilir.
 
 Qwen, her sahne için baskın duyguyu seçer. Önerilen bir hareketin yakında mı, uzakta mı duyulacağına, hareket edip etmediğine veya atlanmasına karar verebilir. Cümle numaraları sayesinde her öneri tekrar metinle eşleştirilir. Model çalışamazsa stüdyo yerel Türkçe kalıplarla devam eder.

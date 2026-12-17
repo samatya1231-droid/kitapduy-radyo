@@ -41,12 +41,14 @@ def apply(script, rows, settings):
     """Suppress speculative sounds, not the user's own production overrides."""
     episode = str((script.get("episode") or {}).get("number", 1))
     events = ((settings or {}).get("episodes") or {}).get(episode, {}).get("events", [])
-    notes = {(e["scene"], e["line"], slot) for e in events for slot in ("before", "during", "after") if slot in e}
+    notes = {(e["scene"], e["line"], slot) for e in events for slot in ("before", "during", "after", "movement") if slot in e}
     counts = {}
     for row, frame in zip(rows, frames(script), strict=True):
         scene = row["scene"]
         counts[scene] = counts.get(scene, 0)+1
         row["action_frame"] = frame
+        if (scene, counts[scene], "movement") in notes:
+            row["_directed_motion"] = True
         if frame == "reported":
             for slot in ("before", "during", "after"):
                 if (scene, counts[scene], slot) not in notes:

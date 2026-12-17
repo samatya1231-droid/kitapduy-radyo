@@ -735,9 +735,11 @@ efektli ton talimatı da yazma (efektler yalnız ambience ve before alanındadı
 sahnelerde ambience değerini koru. Yalnız gerçekten duyulacak bir hareket için before seç.
 Hareketi sesinden anlayabiliyorsak anlatıcıya tekrar söyletme. Tınıyı, yaşı, aksanı
 veya ses perdesini her replikte yeniden tarif etme.
-movement alanını yalnız scene kipinde konuşanın kendi hareketi için ekle.
-Yaklaşma approach, uzaklaşma away, kapıya yürüme to_door, kapıya dönme face_door,
-muhataba dönüş turn, sola veya sağa yürüme left veya right. Emir ve anılarda atla.
+movement yalnız scene'de konuşana ait olsun. Emir ve anıda atla.
+Yaklaş approach, uzaklaş away, kapıya git to_door, kapıya dön face_door,
+muhataba dön turn, sol/sağ left/right, kapı ardı behind_door, yan oda next_room,
+giriş/çıkış enter_room/leave_room. Yürüyüşü direction'a yaz. Kapı açılır/kapanırsa
+during/after kullan. Dışarıda yağmur duyulursa içeride rain ve oda space seç.
 Tek kişilik öyküye konuşmacı ekleme. delivery kalıcı ses özelliğidir (en çok 65 karakter).
 delivery cümlesini direction alanına asla kopyalama. Her repliğe farklı bir direction yaz
 (en çok 175 karakter). Oyuncu önceki sesi duymayacak. Son söze tepkisini ve varsa bir

@@ -21,6 +21,7 @@ from radio_profiles import (
 import radio_score as _rs
 import radio_actions
 import radio_chamber
+import radio_door
 import radio_context
 import radio_diction
 import radio_director
@@ -401,6 +402,14 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
                 r["_entry"] = (start, start+n, float(pos[0]), float(pos[-1]))
                 continue
         if n > 0:
+            if cue in radio_door.OPEN or cue in radio_door.CLOSE:
+                r["_door_before"] = (start, start+n)
+                base[start:start+n] += .85 * src[:n, None] * np.sqrt([1-radio_door.SIDE, 1+radio_door.SIDE])
+                continue
+            if cue in radio_motion.WALK and r.get("motion"):
+                steps = radio_motion.walking_sound(src[:n], r, _resolve_foley_space(r), start-r["start_frame"])
+                base[start:start+n] += .85 * steps[:n]
+                continue
             base[start : start + n, 0] += 0.90 * src[:n]
             base[start : start + n, 1] += 0.80 * src[:n]
 
@@ -467,6 +476,7 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
     right = np.pad(ducked, (delay, 0))[:total_frames]
     base[:, 0] += 0.85 * ducked
     base[:, 1] += right
+    return ducked
 
 
 def _attenuate_after_cue(sound, name, at_s, next_onset_s):
@@ -924,7 +934,7 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
         env[j0:j1] *= 0.5 - 0.5 * np.cos(phase)
 
 
-def score(stereo, rows, theme, series, level, voice_mono=None):
+def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None):
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
     mix = np.pad(stereo, ((lead_frames, tail_frames), (0, 0)))
@@ -933,6 +943,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
     events = []
 
     for idx, r in enumerate(rows):
+        if "_door_before" in r:
+            a, b = r["_door_before"]
+            events.append(dict(line=r["line"], when="before", cue=r["before"],
+                               start_ms=round((lead_frames+a)*1000/SR), end_ms=round((lead_frames+b)*1000/SR)))
         if "_holds" in r:
             kind, a, b = r["_holds"]
             events.append(dict(line=r["line"], when="quiet", beat=kind,
@@ -961,13 +975,20 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
             span_frames = b - a
             if span_frames >= round(0.12 * SR):
                 pan = -0.22 if (seed(series, scene_no, line_no, during_name) % 2 == 0) else 0.22
+                if during_name in radio_door.OPEN or during_name in radio_door.CLOSE:
+                    pan = radio_door.SIDE
                 foley_space = _resolve_foley_space(r)
                 if during_name in DURING_CONTINUOUS:
                     offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
                     start_frame = a + offset_frames
                     target_frames = max(1, b - start_frame)
+                    surface = None
+                    if r.get("_walk"):
+                        sample, surface = radio_foley.actor_steps(r, series)
+                    else:
+                        sample = load_sfx_sample(during_name)
                     varied = vary_sfx(
-                        load_sfx_sample(during_name),
+                        sample,
                         series,
                         scene_no,
                         line_no,
@@ -976,14 +997,11 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
                     )
                     bed_mono = _loop_foley_mono(varied, target_frames)
                     if r.get("motion") and during_name in radio_motion.WALK:
-                        pos, depth, _ = radio_motion.curve(r, np.arange(target_frames) + offset_frames)
-                        stereo_sfx = apply_space_to_sfx(bed_mono * 10**(-4*depth/20), space=foley_space)
-                        stereo_sfx[:target_frames, 0] *= np.sqrt(1-pos)
-                        stereo_sfx[:target_frames, 1] *= np.sqrt(1+pos)
+                        stereo_sfx = radio_motion.walking_sound(bed_mono, r, foley_space, offset_frames)
                     else:
                         stereo_sfx = apply_space_to_sfx(bed_mono, space=foley_space, pan=pan)
                     at_s = lead + start_frame / SR
-                    gain = 10.0 ** (-8.5 / 20.0)
+                    gain = 10.0 ** ((-11.5 if r.get("_walk") else -8.5) / 20.0)
                     lay(mix, at_s, stereo_sfx, gain)
                     events.append(
                         {
@@ -995,6 +1013,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
                             "end_ms": round((at_s + target_frames / SR) * 1000),
                         }
                     )
+                    if surface:
+                        events[-1].update(surface=surface, source="movement")
                 else:
                     valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
                     base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
@@ -1094,7 +1114,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
         if len(sound) < round(0.06 * SR):
             continue
         pan = -0.19 if variant == 0 else 0.16
-        stereo_sfx = apply_space_to_sfx(sound, _resolve_foley_space(r), pan=pan)
+        if name in radio_door.OPEN or name in radio_door.CLOSE:
+            pan = radio_door.SIDE
+        if name in radio_motion.WALK and r.get("motion"):
+            stereo_sfx = radio_motion.walking_sound(sound, r, _resolve_foley_space(r),
+                                                     r["end_frame"] - r["start_frame"])
+        else:
+            stereo_sfx = apply_space_to_sfx(sound, _resolve_foley_space(r), pan=pan)
         if next_onset is not None and (next_onset - at) < len(stereo_sfx) / SR:
             att_l = _attenuate_after_cue(stereo_sfx[:, 0], name, at, next_onset)
             att_r = _attenuate_after_cue(stereo_sfx[:, 1], name, at, next_onset)
@@ -1107,6 +1133,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
             {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000)}
         )
 
+    radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
     chamber = theme == "polisiye" and radio_chamber.has_direction(rows)
     if chamber:
         bed_bus = np.zeros_like(mix)
@@ -1433,6 +1460,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     delivery = []
+    ambience_bed = None
     if use_dry:
         continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
                       if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
@@ -1453,7 +1481,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
         radio_staging.stage_period(rows, lines)
         radio_space.holds(rows, gaps)
-        _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono)
+        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono)
 
     mix, offset, events = score(
         base,
@@ -1462,6 +1490,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         script.get("series_cast", script["title"]),
         level,
         voice_mono=clean_voice_mono,
+        ambience_bed=ambience_bed,
     )
     events.extend(radio_diction.events(edits, rows, offset))
     if use_dry:
@@ -1499,7 +1528,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_actions", None)
         r.pop("_details", None)
         for key in ("_overlap", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
-                    "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds"):
+                    "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
+                    "_walk", "_directed_motion", "_door_before"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset
