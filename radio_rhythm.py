@@ -6,7 +6,7 @@ import re
 import numpy as np
 import radio_turns
 
-from radio_reaction import RESPONSES, classify, plain
+from radio_reaction import PLAYS, RESPONSES, classify, plain, play
 from radio_score import SR
 
 MS = SR // 1000
@@ -85,12 +85,20 @@ def identify(rows, lines, voice):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
-        if type(pause) is not int or not 0 <= pause <= 400:
+        if type(pause) is not int or pause < 0 or any(r.get("_overlap") for r in (prev, curr)):
             continue
         # Leave physical business, e.g. trying the door handle, room to play.
         cue = plain(answer.get("direction", ""))
         if ("kolu yokla" in cue or ("kapi" in plain(before["text"]) and "dene" in plain(before["text"]))
                 or radio_turns.WAIT.search(cue)):
+            continue
+        entry = radio_turns.choose(before, answer)
+        intent = play(before, answer, prev.get("acting"), curr.get("acting"))
+        if entry in ("cut_in", "pickup"):
+            intent = None
+        if intent:
+            curr["response"] = intent
+        if pause > 400:
             continue
         boundary = (prev["end_frame"]+curr["start_frame"])//2
         span = quiet_at(voice, prev["start_frame"], curr["end_frame"], boundary)
@@ -99,13 +107,26 @@ def identify(rows, lines, voice):
         left, right = span
         # Treat authored timing between independent takes as a lower bound.
         # Inside a joint take, timing is an estimate, not a hard splice point.
-        entry = radio_turns.choose(before, answer)
         kind = entry or classify(before, answer)
         target = radio_turns.GAPS[entry] if entry else RESPONSES[kind][0]
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))
         else:
             target = max(target, pause)
+        if intent:
+            kind = intent
+            wait = PLAYS[intent].wait_ms
+            target = max(target, wait)
+            # An admission can need more time than a factual reply. Only
+            # extend a real break. Check *both* sides so the insertion never
+            # separates a consonant or an inhalation from the following word.
+            extra = min(wait*MS-(right-left), 350*MS)
+            mid = (left+right)//2
+            if (extra >= 85*MS and right-left >= 105*MS
+                    and (not gaps or left > gaps[-1].right)
+                    and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
+                gaps.append(Gap(curr["line"], kind, left, right, -extra))
+                continue
         trim = min((right-left)-target*MS, (550 if entry else 440)*MS)
         if trim >= 90*MS and (not gaps or left > gaps[-1].right):
             gaps.append(Gap(curr["line"], kind, left, right, trim))

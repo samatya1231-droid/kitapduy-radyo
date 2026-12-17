@@ -738,14 +738,12 @@ veya ses perdesini her replikte yeniden tarif etme.
 movement alanını yalnız scene kipinde konuşanın kendi hareketi için ekle.
 Yaklaşma approach, uzaklaşma away, kapıya yürüme to_door, kapıya dönme face_door,
 muhataba dönüş turn, sola veya sağa yürüme left veya right. Emir ve anılarda atla.
-Bir kişilik öyküye ikinci bir konuşmacı icat etme. delivery için kalıcı bir ses özelliği yaz (en çok 65 karakter).
-cast içindeki delivery cümlesini repliklerin direction alanına asla kopyalama veya başına ekleme; aynı
-yönerge kalıbını bir oyuncunun birden fazla repliğinde tekrarlama. Her replik için o ana özgü,
-birbirinden farklı bir direction yaz (en çok 175 karakter). Oyuncu önceki sesi duymayacak.
-Tepkisini kısa ve oynanabilir emirlerle belirt.
-Repliğin text alanına yalnız ağızdan çıkacak Türkçe sözleri yaz.
-Doğal hitaplar kullan, ardışık repliklere isimle başlama. Açıklama yapmak için karakterlere
-ikisinin de bildiği şeyleri tekrar söyletme.
+Tek kişilik öyküye konuşmacı ekleme. delivery kalıcı ses özelliğidir (en çok 65 karakter).
+delivery cümlesini direction alanına asla kopyalama. Her repliğe farklı bir direction yaz
+(en çok 175 karakter). Oyuncu önceki sesi duymayacak. Son söze tepkisini ve varsa bir
+duygu değişimini kısa, oynanabilir emirle belirt. Gerilimde ses dolgun kalsın.
+Düşünce değişirken nefes doğal gelsin. text yalnız söylenecek Türkçe sözleri içersin.
+Doğal hitap kullan. Peş peşe isimle başlama. Ortak bilgileri karakterlere tekrarlatma.
 Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi
 her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
 Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa

@@ -1,0 +1,103 @@
+"""Small, reversible-in-source level moves on dry performances. No generated breaths."""
+
+import numpy as np
+
+from radio_reaction import PLAYS
+from radio_score import SR
+
+MS = SR // 1000
+FRAME = 20 * MS
+WINDOW = np.hanning(FRAME)
+FREQ = np.fft.rfftfreq(FRAME, 1 / SR)
+
+
+def runs(mask):
+    edges = np.flatnonzero(np.diff(np.r_[False, mask, False].astype(np.int8)))
+    return [(int(i), int(j)) for i, j in edges.reshape(-1, 2)]
+
+
+def breaths(frames, level, ref):
+    """Only broad, unvoiced air isolated from speech on both sides.
+
+    A quiet vowel can have the same RMS as an inhale. Exclude narrow tones,
+    a sibilant's concentrated high band and short stop releases. Leave faint
+    breaths alone. In doubt do nothing, especially at a word boundary.
+    """
+    for i, j in runs(level < ref - 12):
+        if not i or j == len(level) or j-i < 10 or j-i > 50:
+            continue
+        spec = abs(np.fft.rfft(frames[i:j]*WINDOW))**2
+        spec /= np.maximum(spec.sum(axis=1, keepdims=True), 1e-12)
+        low = spec[:, FREQ < 450].sum(axis=1)
+        high = spec[:, FREQ > 4650].sum(axis=1)
+        center = spec[:, (FREQ >= 900) & (FREQ < 3600)].sum(axis=1)
+        diffuse = (spec.max(axis=1) < .22) & (low < .28) & (high < .37) & (center > .24)
+        # Use the interior only. A fading vowel at one edge of the valley
+        # must not become part of the air or set its target volume.
+        for u, v in runs(diffuse & (level[i:j] > max(ref-34, -62.))):
+            if not 7 <= v-u <= 23 or u < 2 or v > j-i-2:
+                continue
+            a, b = i+u, i+v
+            peak = float(np.percentile(level[a:b], 85))
+            if (peak <= ref-23 or max(level[a-1], level[b]) > peak-6
+                    or np.max(np.abs(np.diff(level[a:b]))) > 13):
+                continue
+            yield a, b, max(-3., ref-23-peak)
+
+
+def ride(data, db, attack, release):
+    """Smooth dB envelope, at unity on the first and final samples."""
+    t = np.arange(len(data))
+    weight = np.clip(np.minimum(t/attack, (len(data)-1-t)/release), 0., 1.)
+    data *= 10**(db*(.5-.5*np.cos(np.pi*weight[:, None]))/20.)
+
+
+def apply(stereo, rows):
+    events = []
+    for row in rows:
+        if row.get("_overlap") or row.get("mode") == "inner":
+            continue
+        start, end = row["start_frame"], row["end_frame"]
+        part = stereo[start:end]
+        n = len(part)//FRAME
+        if n < 12:
+            continue
+        frames = part[:n*FRAME, 0].reshape(n, FRAME)
+        level = 10*np.log10(np.mean(frames**2, axis=1)+1e-12)
+        ref = float(np.percentile(level, 85))
+        voiced = np.flatnonzero(level > ref-11)
+        if ref < -36 or len(voiced) < 5:
+            continue
+
+        def record(a, b, kind, db, **details):
+            events.append(dict(line=row["line"], when=kind, start_ms=round((start+a)/MS),
+                               end_ms=round((start+b)/MS), gain_db=round(float(db), 2), **details))
+
+        # Let the first thought carry the reaction. Release into the first
+        # distinct pause, or relax smoothly within a second of continuous speech.
+        response = row.get("response")
+        if response in PLAYS and row.get("mode") == "scene":
+            first = int(voiced[0])
+            last = next((a for a, b in runs(level < ref-14)
+                         if a-first >= 10 and b-a >= 4), first+48)
+            a, b = max(0, first-2)*FRAME, min(n, last+1, first+48)*FRAME
+            if b-a >= 200*MS:
+                db = PLAYS[response].onset_db
+                if row.get("boundary") == "tahmini":
+                    db *= .75
+                headroom = max(0., 20*np.log10(.92/max(.001, float(abs(part[a:b]).max()))))
+                db = min(db, headroom)
+                if abs(db) >= .1:
+                    ride(part[a:b], db, 65*MS, min((b-a)//2, 240*MS))
+                    record(a, b, "reaction", db, response=response)
+
+        # Air is part of the performance during panic, grief or exertion.
+        if (row.get("acting") or {}).get("emotion") in ("fear", "urgency", "sorrow"):
+            continue
+        for i, j, db in breaths(frames, level, ref):
+            if db > -.6:
+                continue
+            a, b = i*FRAME, j*FRAME
+            ride(part[a:b], db, 35*MS, 45*MS)
+            record(a, b, "breath", db)
+    return events

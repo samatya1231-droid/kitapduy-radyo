@@ -194,7 +194,9 @@ def _performance_note(line, previous, *, projected=False, reactions=False):
         action = "Anıdan o ana dön. Şimdi karşındaki kişiye seslen."
     elif previous and previous["speaker"] != line["speaker"]:
         last = previous["text"].rstrip().rstrip('”»"')
-        if line.get("_handoff") in radio_turns.NOTES:
+        if line.get("_response") in radio_reaction.PLAYS:
+            action = radio_reaction.PLAYS[line["_response"]].cue
+        elif line.get("_handoff") in radio_turns.NOTES:
             action = radio_turns.NOTES[line["_handoff"]]
         elif reactions:
             kind = radio_reaction.classify(previous, line)
@@ -211,7 +213,7 @@ def _performance_note(line, previous, *, projected=False, reactions=False):
         action = "Karşındaki kişiye doğal bir konuşma tonuyla seslen."
     # The stored delivery and the scene-specific intention must stay intact.
     direction = line["direction"]
-    short = action.partition(". ")[0] + "." if line.get("_handoff") else "Ses rengini koru."
+    short = action.partition(". ")[0] + "." if line.get("_handoff") or line.get("_response") else "Ses rengini koru."
     for note in (f"Ses rengini koru. {action} Yalnız temiz, yankısız konuşma.", action, short):
         if len(direction) + len(note) < 250:
             return direction + " " + note
@@ -274,15 +276,24 @@ def recording_scenes(script, model):
     continuity = radio_emotion.story_beats(script) if modern and script.get("emotion_style") == "dialogue-v2" else None
     for scene in script["scenes"]:
         source = scene["lines"]
+        beats = [None] * len(source)
         if continuity is not None:
-            source = radio_emotion.coach(source, script, next(continuity))
+            beats = next(continuity)
+            source = radio_emotion.coach(source, script, beats)
         elif modern and script.get("emotion_style") == "scene-v1":
             source = radio_emotion.coach(source, script)
         if modern and script.get("turn_style") == "dialogue-v1":
             source = radio_turns.prepare(source, scene["lines"])
+        if modern and script.get("response_style") == "responsive-v2":
+            source = [dict(line) for line in source]
+            for i, (before, answer) in enumerate(zip(scene["lines"], scene["lines"][1:]), 1):
+                if source[i].get("_handoff") not in ("cut_in", "pickup"):
+                    intent = radio_reaction.play(before, answer, beats[i-1], beats[i])
+                    if intent:
+                        source[i]["_response"] = intent
         lines = (directed_lines(source, responsive=policy != "scene-v1",
                                 projected=policy == "scene-v3" or studio, studio=studio,
-                                reactions=script.get("response_style") == "responsive-v1")
+                                reactions=script.get("response_style") in ("responsive-v1", "responsive-v2"))
                  if modern else scene["lines"])
         if script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
@@ -694,7 +705,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
-            script["response_style"] = "responsive-v1"
+            script["response_style"] = "responsive-v2"
             script["emotion_style"] = "dialogue-v2"
             script["turn_style"] = "dialogue-v1"
             script["diction_style"] = "tr-v1"

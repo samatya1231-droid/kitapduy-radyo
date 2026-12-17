@@ -188,6 +188,10 @@ Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyi
 
 ## Anlatım ve oyunculuk notları
 
+Yeni senaryolarda bir oyuncunun cevabı önceki repliğe göre yönlendirilir. Örneğin kuşkuyu gideren kısa cevap daha net başlar. Utanarak yapılan bir itirafın başında düşünme payı kalır. Kayıt başlamışsa eski oyunculuk yönergeleri ve onaylı sesler korunur.
+
+Stüdyo, kuru konuşma kanalında iki oyuncu arasındaki sessizliği ölçer. Uygun bir boşluk varsa tepki için en fazla 350 ms ekler. İlk sözün vurgusu en fazla 1,55 dB değişir. Konuşmadan ayrılabilen belirgin nefesleri en fazla 3 dB hafifletir. Yeni nefes sesi eklemez. Üst üste konuşmalarda bu ayarları atlar. Nefes tespiti yaklaşık olduğundan şüpheli yerleri dinleyerek kontrol et. Önizlemenin `onizleme-efektler.json` dosyasında `reaction` ve `breath` işaretleriyle ilgili zamanları bulabilirsin.
+
 Yeni kayıtlarda anlatıcı normal konuşma gücünü korur. Gerilimi duraklama, tempo ve sözcük vurgusuyla aktarır. Öykünün gerektirdiği bir fısıltı, sahnedeki karakterin konuşmasında kullanılabilir.
 
 Hazır senaryoda isteğe bağlı `*.yorum.json` dosyası kullanabilirsin. Örnek olarak [Sherlock oyunculuk notlarına](sherlocl1.bölüm.yorum.json) bak. `adaptation` değeri kayıtlı uyarlamayla eşleşmelidir. `actors` bölümünde oyuncu adlarına temel söyleyişler, `episodes` bölümünde ise her bölüm için replik sırasına göre kısa yönergeler yer alır. Kayıt başladığında notlar sabitlenir. Senaryodaki sözcükler, karakter sesleri ve önceki kayıtlar korunur.

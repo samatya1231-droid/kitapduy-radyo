@@ -1,6 +1,7 @@
 """A response belongs to a pair of spoken turns. Keep the acting cues out of the text."""
 import re
 import unicodedata
+from typing import NamedTuple
 
 # Natural reply gaps in milliseconds. Explicit pauses and actual breathing take precedence.
 RESPONSES = {
@@ -47,3 +48,60 @@ def may_pause(line):
     return (line["text"].rstrip().endswith(("…", "...")) or
             re.search(r"\b(?:soluklan|nefes\w*|durak\w*|tereddut\w*|suskun\w*|bekle|kararsiz\w*|"
                       r"uzun es|kisa bir es)\b", plain(line.get("direction", ""))) is not None)
+
+
+class Response(NamedTuple):
+    label: str
+    cue: str
+    wait_ms: int
+    onset_db: float
+
+
+# One playable intention at a change of speaker. Never put spoken text in a cue.
+PLAYS = {
+    "admit": Response("İtiraf", "Bir an tart. İlk sözü güçlükle çıkar, sonra açıl.", 645, -1.55),
+    "decide": Response("Karar anı", "Cevabı ararken kısa bir es ver, kararınla netleş.", 510, -1.15),
+    "steady": Response("Yatıştırma", "Telaşını duy. İlk sözü yumuşak, devamını güvenle ver.", 325, -1.25),
+    "check": Response("Kuşkuyla sorma", "Son ayrıntı aklına takıldı. Soruyu sakin ama ısrarlı sor.", 230, .75),
+    "insist": Response("Kesin cevap", "Sorudaki kuşkuyu duy. İlk sözü netleştir, sonra açıkla.", 210, .95),
+    "offer": Response("Yardım teklifi", "Telaşını duyunca yardıma yönel. Sonunda cevabını bekle.", 240, .85),
+    "shock": Response("Şaşkınlık", "Duyduğun seni durdursun. İlk söze şaşkınlıkla dön.", 395, .85),
+}
+_CHECK = re.compile(r"\b(?:emin mi\w*|gercekten mi|kesin mi|yanilmiyor mu\w*|dogru mu)\b")
+
+
+def play(before, line, previous=None, current=None):
+    """Read the other actor's last *turn*, not a feeling mentioned in the plot."""
+    if (any(t.get("speaker") in (None, "N") or t.get("perspective", "scene") != "scene"
+            for t in (before, line)) or before["speaker"] == line["speaker"]
+            or (before.get("pause_ms") or 0) < 0 or line.get("emotion") == "neutral"):
+        return None
+    mood = (current or {}).get("emotion") or line.get("emotion")
+    last = (previous or {}).get("emotion") or before.get("emotion")
+    ask, reply = (t["text"].rstrip(' ”»"\t\n') for t in (before, line))
+    words = plain(reply)
+    question = ask.endswith("?")
+    cue = plain(line.get("direction"))
+    if re.search(r"\b(?:sozunu kes|araya gir|beklemeden|tereddutsuz|duraksama|duraklama yapma)\b", cue):
+        return None
+    if reply.endswith("?"):
+        if mood == "surprise":
+            return "shock"
+        if last in ("fear", "urgency", "worry") and re.search(r"\b\w*(?:ayim|eyim) mi\b", words):
+            return "offer"
+        if _CHECK.search(words):
+            return "check"
+        return None
+    if last in ("worry", "fear", "urgency") and re.match(
+            r"(?:sakin ol|merak etme|korkma|iyiyim|yanindayim|gececek|her sey yolunda)\b", words):
+        return "steady"
+    if not question or classify(before, line) == "urgent":
+        return None
+    if (mood == "shame" or re.search(r"\b(?:itiraf et|itiraf ederken|mahcup bir)\b", cue)
+            or re.match(r"(?:itiraf ediyorum|benim sucum|bendim)\b", words)):
+        return "admit"
+    if mood == "doubt" or re.search(r"\b(?:karar veremeyip|tereddut ederek|cekinerek)\b", cue):
+        return "decide"
+    if _CHECK.search(plain(ask)) and classify(before, line) == "certain":
+        return "insist"
+    return None

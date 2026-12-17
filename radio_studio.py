@@ -25,6 +25,7 @@ import radio_context
 import radio_diction
 import radio_director
 import radio_emotion
+import radio_breath
 import radio_foley
 import radio_motion
 import radio_pronunciation
@@ -1430,11 +1431,13 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_context.apply(script, rows, config)
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
+    delivery = []
     if use_dry:
         continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
                       if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
                       and radio_emotion.linked(left, right)}
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
+        delivery = radio_breath.apply(base, rows)
     report["voice_profiles"] = direct(base, rows, locked)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
@@ -1460,6 +1463,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         voice_mono=clean_voice_mono,
     )
     events.extend(radio_diction.events(edits, rows, offset))
+    for move in delivery:
+        events.append(dict(move, start_ms=move["start_ms"]+offset, end_ms=move["end_ms"]+offset))
+    if delivery:
+        breaths = sum(e["when"] == "breath" for e in delivery)
+        report["delivery"] = {"breaths": breaths, "responses": len(delivery)-breaths}
+        print(f"Diyalog · {len(delivery)-breaths} tepki ve {breaths} belirgin nefes dengelendi.")
     if gaps:
         events.extend(radio_rhythm.events(gaps, offset))
         short = [g for g in gaps if g.trim > 0]
