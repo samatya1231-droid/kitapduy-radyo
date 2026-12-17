@@ -1315,6 +1315,18 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
     return mix, round(1000 * lead), events
 
 
+def listening_pauses(rows, voice, offset):
+    """The dry stem already includes all bridges and cuts but not the music lead."""
+    pauses = {}
+    for row in rows:
+        a = round((row["radio_start_ms"]-offset)*SR/1000)
+        b = round((row["radio_end_ms"]-offset)*SR/1000)
+        if b-a > 3.6*SR:
+            pauses[row["line"]] = [round(500*(u+v)/SR) for u, v in
+                                   find_speech_valleys(voice[a:b], min_ms=175, thresh_db=-40)]
+    return pauses
+
+
 def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None):
     folder = Path(folder)
     if not -12 <= level <= 3:
@@ -1455,12 +1467,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
     write(folder / "kontrol.json", report)
     if use_dry:
-        pauses = {}
-        for row in rows:
-            a, b = row["start_frame"], row["end_frame"]
-            if b-a > 3.6*SR:
-                pauses[row["line"]] = [round(500*(u+v)/SR) for u, v in
-                                       find_speech_valleys(clean_voice_mono[a:b], min_ms=175, thresh_db=-40)]
+        pauses = listening_pauses(rows, clean_voice_mono, offset)
         radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses)
     player(folder, script, rows, report, offset)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")

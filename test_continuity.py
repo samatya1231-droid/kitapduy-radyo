@@ -210,6 +210,21 @@ class Pronunciation(unittest.TestCase):
         )
         self.assertEqual(quality.clip_end(row, 1120, 5400, {}), 12000)
 
+    def test_listening_clock_follows_studio_bridge_not_original_take(self):
+        from radio_studio import listening_pauses
+
+        voice = np.full(10 * SR, 0.15)
+        voice[7 * SR : 7 * SR + SR // 2] = 0
+        row = {
+            "line": 3,
+            "start_frame": SR,
+            "end_frame": 9 * SR,
+            "radio_start_ms": 3350,
+            "radio_end_ms": 11350,
+        }
+        cuts = listening_pauses([row], voice, 1350)
+        self.assertAlmostEqual(quality.clip_end(row, 3270, 5400, cuts), 8600, delta=20)
+
     def test_known_letter_difference_guides_retake_without_accepting_bad_text(self):
         for word, wrong, letter in [
             ("koştu", "kostu", "ş"),
