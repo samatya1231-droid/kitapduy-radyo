@@ -3,6 +3,7 @@
 import numpy as np
 
 import radio_motion
+import radio_space
 from radio_score import SR
 from radio_voice import profile, difference
 
@@ -245,7 +246,7 @@ def direct(stereo, rows, locked):
         name = row["name"]
         key = (name, mode)
         if mode == "scene":
-            positions.setdefault(name, (-0.11, 0.11, -0.055, 0.055)[len(positions) % 4])
+            positions.setdefault(name, radio_motion.SEATS[len(positions) % len(radio_motion.SEATS)])
 
         a = max(0, int(row.get("start_frame", 0)))
         b = min(len(stereo), int(row.get("end_frame", len(stereo))))
@@ -275,6 +276,10 @@ def direct(stereo, rows, locked):
         wet_gain = 1.
         if mode == "scene" and row.get("motion") and space not in ("none", "telephone"):
             pan, depth, off = radio_motion.curve(row, t)
+            if row["motion"]["kind"] == "behind_door":
+                barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2., -6., -10.])
+                shaded = .6 if row.get("boundary") == "tahmini" else 1.
+                shaped += shaded * (barrier-shaped)
             # Roll off a little top end off-axis. No time warp or pitch change.
             softer = _fft_eq(shaped, [20., 850., 2600., 5300., 11500.], [0., 0., -.7, -2.3, -3.6])
             shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
@@ -292,6 +297,15 @@ def direct(stereo, rows, locked):
             continue
 
         wet_source = _damp_reflections(shaped * env * wet_gain, SPACE_LPF_HZ.get(space, 4200.0))
+        limit = b + round(.45*SR)
+        for following in rows[index+1:]:
+            if following["start_frame"] >= limit:
+                break
+            if (following.get("mode") != "scene" or following.get("scene") != row.get("scene")
+                    or resolve_space(following) != space):
+                limit = min(limit, max(b, following["start_frame"]) + round(.08*SR))
+                break
+        radio_space.reflect(out, a, wet_source, space, stop=limit)
         for delay_s, left_g, right_g in SPACE_TAPS.get(space, SPACE_TAPS["wood_room"]):
             at = a + round(delay_s * SR)
             if at >= len(out):

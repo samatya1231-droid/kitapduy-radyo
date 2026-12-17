@@ -30,6 +30,7 @@ import radio_motion
 import radio_pronunciation
 import radio_quality
 import radio_rhythm
+import radio_space
 import radio_staging
 from radio_score import (
     SR,
@@ -384,6 +385,19 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
             src = sig[-start:]
             start = 0
         n = min(total_frames - start, len(src))
+        if n >= SR and r.get("_pavement") and not r.get("_overlap"):
+            try:
+                steps = radio_foley.sidewalk(n, script.get("series_cast", script.get("title", "")), r["line"])
+            except (OSError, KeyError, ValueError, wave.Error, EOFError):
+                pass  # Keep the original take if an optional sample is unavailable.
+            else:
+                pos = np.linspace(-.34, -.045, n)
+                if r.get("motion"):
+                    pos = np.linspace(r["motion"]["origin"][0], r["motion"]["target"][0], n)
+                base[start:start+n, 0] += steps * np.sqrt(1-pos)
+                base[start:start+n, 1] += steps * np.sqrt(1+pos)
+                r["_entry"] = (start, start+n, float(pos[0]), float(pos[-1]))
+                continue
         if n > 0:
             base[start : start + n, 0] += 0.90 * src[:n]
             base[start : start + n, 1] += 0.80 * src[:n]
@@ -446,6 +460,7 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
         np.float32
     )
     ducked = amb_mono * amb_gain
+    radio_space.quieten(ducked, rows)
     delay = round(0.008 * SR)  # 8 ms Haas stereo decorrelation matching pilot_mix
     right = np.pad(ducked, (delay, 0))[:total_frames]
     base[:, 0] += 0.85 * ducked
@@ -916,6 +931,15 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
     events = []
 
     for idx, r in enumerate(rows):
+        if "_holds" in r:
+            kind, a, b = r["_holds"]
+            events.append(dict(line=r["line"], when="quiet", beat=kind,
+                               start_ms=round((lead_frames+a)*1000/SR), end_ms=round((lead_frames+b)*1000/SR)))
+        if "_entry" in r:
+            a, b, origin, target = r["_entry"]
+            events.append(dict(line=r["line"], when="before", cue="footsteps", surface="stone",
+                               pan=[origin, target], start_ms=round((lead_frames+a)*1000/SR),
+                               end_ms=round((lead_frames+b)*1000/SR)))
         if r.get("motion"):
             events.append(radio_motion.event(r, lead_frames))
         radio_actions.mix_actions(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
@@ -1304,6 +1328,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None):
         bed_bus *= bed_gate[:, None]
         shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
         shaped_bed *= bed_gate[:, None]
+        radio_space.quieten(shaped_bed, rows, lead_frames)
         if cue_bus is not None and np.any(cue_bus):
             shaped_cues = _apply_voice_pocket(cue_bus, pocket_weight, dip_db=-3.5)
             shaped_cues *= cue_post_gate[:, None]
@@ -1406,7 +1431,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     if use_dry:
-        radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys)
+        continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
+                      if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
+                      and radio_emotion.linked(left, right)}
+        radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
     report["voice_profiles"] = direct(base, rows, locked)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
@@ -1420,6 +1448,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                           find_speech_valleys, script.get("series_cast", script["title"]))
         report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
         radio_staging.stage_period(rows, lines)
+        radio_space.holds(rows, gaps)
         _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono)
 
     mix, offset, events = score(
@@ -1436,7 +1465,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         short = [g for g in gaps if g.trim > 0]
         report["replies"] = {"count": len(short), "trimmed_ms": round(sum(g.trim for g in short)*1000/SR),
                              "bridges": len(gaps)-len(short)}
-        print(f"Diyalog ritmi · {len(short)} cevap arası ve {len(gaps)-len(short)} anlatıcı geçişi düzenlendi.")
+        print(f"Diyalog ritmi · {len(short)} cevap arası ve {len(gaps)-len(short)} sahne geçişi düzenlendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
     acting = list(radio_emotion.events(rows, offset))
     if acting:
@@ -1454,7 +1483,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_actions", None)
         r.pop("_details", None)
         for key in ("_overlap", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
-                    "_previous_floor", "_run_pan", "_seat"):
+                    "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

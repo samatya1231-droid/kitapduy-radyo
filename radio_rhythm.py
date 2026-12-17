@@ -1,6 +1,7 @@
 """Shape verified silent gaps between dialogue turns and transitions into narration."""
 from bisect import bisect_right
 from dataclasses import dataclass
+import re
 
 import numpy as np
 import radio_turns
@@ -51,6 +52,19 @@ def identify(rows, lines, voice):
         # A change of addressee needs a beat. Extend only real gaps between
         # separate takes, before ambience and motion have been mixed in.
         left, right = prev["end_frame"], curr["start_frame"]
+        # Let the lack of an answer register before the next knock. Only use
+        # silent space between independent recordings, never a shared breath.
+        if (curr["before"] == "knock" and prev["scene"] == curr["scene"]
+                and prev["mode"] == curr["mode"] == "scene" and prev["group"] != curr["group"]
+                and prev["after"] == prev["during"] == "none" and right-left >= 60*MS
+                and all(r.get("action_frame") != "reported" for r in (prev, curr))
+                and re.search(r"\b(?:kilitli\w*|kilitlemis\w*|acilmiyor|cevap yok|ses yok|kimse acmadi)\b",
+                              plain(before["text"]))
+                and not before["text"].strip().endswith("?")):
+            extra = 1630*MS - (right-left)
+            if 80*MS < extra <= 850*MS and np.max(abs(voice[left:right]), initial=0.) < .0001:
+                gaps.append(Gap(curr["line"], "suspense", left, right, -extra))
+            continue
         if (prev["mode"] == "scene" and curr["mode"] == "narration"
                 and prev["group"] != curr["group"] and right-left >= 60*MS
                 and curr["before"] == "none" and prev["during"] == "none"):

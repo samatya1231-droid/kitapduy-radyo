@@ -181,6 +181,26 @@ def apply(rows, lines, plan, voice, find_pauses, series):
             r["_details"] = placed
 
 
+def sidewalk(frames, series, number):
+    """Three heel-to-toe contacts inside the existing entrance cue."""
+    step = np.zeros(frames, np.float32)
+    rng = np.random.default_rng(seed(series, number, "sidewalk"))
+    variants = rng.permutation([0, 1, 2, 5])
+    for index, (moment, weight) in enumerate(((.024, .63), (.351, .82), (.705, .96))):
+        pos = round(frames*(moment + rng.uniform(-.009, .009)))
+        for cue, variant, lag, gain in (("path", variants[index], .0, .59),
+                                       ("bag_drop", index, .004, .47),
+                                       ("stone", (index + number) % 5, .009, .48),
+                                       ("pavement", (index + number) % 6, .036, .27)):
+            sound = read_sample(cue, int(variant))
+            a = pos + round(SR*lag)
+            n = min(len(sound), frames - a)
+            if n > 0:
+                step[a:a+n] += sound[:n] * gain * weight
+    step *= min(1., .196/max(.001, float(np.max(abs(step)))))
+    return step
+
+
 def performance(cue, variant, series, line_no):
     if cue == "bump":
         # A collision with a passerby has a clothing rustle as well as a dull impact.

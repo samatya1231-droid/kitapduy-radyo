@@ -73,6 +73,7 @@ DURING_PUNCTUATED_EVENTS = tuple(
 MOVEMENTS = {
     "still": "Yerinde kal", "approach": "Yaklaş", "away": "Uzaklaş",
     "to_door": "Kapıya yürü", "face_door": "Kapıya dön", "turn": "Karşındakine dön",
+    "behind_door": "Kapının ardından konuş",
     "left": "Sola yürü", "right": "Sağa yürü",
 }
 CUE_SLOTS = ("before", "during", "after", "movement")

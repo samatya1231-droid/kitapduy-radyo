@@ -7,7 +7,7 @@ from radio_actions import words
 from radio_profiles import valid_cue
 from radio_score import SR
 
-SEATS = (-.11, .11, -.055, .055)
+SEATS = (-.17, .17, -.075, .075)
 WALK = {"footsteps", "steps", "steps_wood", "steps_gravel", "steps_corridor", "outside_walk", "stairs", "running"}
 # Only interpret staging imperatives in actor directions. A spoken instruction
 # to somebody else should not move the current speaker.
@@ -29,6 +29,10 @@ def infer(line, others):
     if re.search(r"\b(?:kipirdama|hareket etme|yerinde kal)\b", direction):
         return "still", "direction", None
     if not re.search(r"\b(?:sanki|gibi|hayal)\b", direction):
+        if (not re.search(r"\b(?:degil|seslenme|konusma|bagirma|sanma)\b", direction)
+                and re.search(r"\b(?:(?:kapali )?kapinin (?:arkasindan|ardindan|otesinden)|"
+                              r"(?:yan|obur|diger) odadan) (?:konus|seslen|cevap ver|yanit ver|bagir)\b", direction)):
+            return "behind_door", "direction", None
         for motion, rx in DIRECTIONS:
             if re.search(r"\b(?:" + rx + r")\b", direction):
                 return motion, "direction", .78 if "son anda" in direction else None
@@ -65,6 +69,8 @@ def destination(kind, start, home, partner):
         return (-.28 + .075*side, .66, .65)
     if kind == "face_door":
         return (max(-.45, home-.19), depth, .85)
+    if kind == "behind_door":
+        return (-.24, .76, .55)
     if kind == "turn":
         sign = (1 if partner > home else -1) if partner is not None else -side
         return (home + .16*sign, depth, 0.)
@@ -92,7 +98,7 @@ def window(voice, kind, anchor, pauses):
     return round(n*start), round(n*.96)
 
 
-def plan(rows, lines, voice, pauses):
+def plan(rows, lines, voice, pauses, *, continuous=()):
     """Carry poses across turns of the same scene. Never pan voice-over or a phone call."""
     actors = {}
     for row in rows:
@@ -100,30 +106,41 @@ def plan(rows, lines, voice, pauses):
             actors.setdefault(row["scene"], {})[row["name"]] = words(row["name"])
     previous = None
     scene = None
+    homes, poses, entrances = {}, {}, {}
     for row, line in zip(rows, lines, strict=True):
         if scene != row["scene"]:
-            scene, previous = row["scene"], None
-            homes, poses = {}, {}
+            scene = row["scene"]
+            if scene not in continuous:
+                homes, poses, entrances, previous = {}, {}, {}, None
         if row["mode"] != "scene" or row.get("space") in ("telephone", "none"):
             continue
         actor = row["name"]
         home = homes.setdefault(actor, SEATS[len(homes) % len(SEATS)])
+        entrance = entrances.setdefault(actor, home)
         row["_seat"] = home
         a, b = row["start_frame"], row["end_frame"]
         if b-a < .24*SR:
             continue
         others = [name for part, name in actors[scene].items() if part != actor]
         kind, source, anchor = infer(line, others)
+        if row.get("action_frame") == "reported" and source != "script":
+            kind, source, anchor = None, None, None
+        if kind == "behind_door" and source != "script" and row.get("space") in ("exterior_open", "harbor_open"):
+            kind, source = None, None
         start = poses.get(actor, (home, 0., 0.))
         if kind == "approach" and actor not in poses:
             start = (.33 if home >= 0 else -.33, .72, .1)
         partner = homes.get(previous) if previous != actor else None
-        end = destination(kind, start, home, partner)
-        if source == "handle" or (kind == "face_door" and line.get("before") == "knock" and actor not in poses):
+        # A visit to the door must not swap the actor's side of the room.
+        end = destination(kind, start, entrance if kind == "away" else home, partner)
+        if kind == "behind_door" or source == "handle" or (kind == "face_door" and line.get("before") == "knock" and actor not in poses):
             start = end
         if kind in ("to_door", "approach", "away", "left", "right"):
             homes[actor] = end[0]
-        poses[actor] = end
+        # Filtering is local to an explicit direction. A cut back to the room
+        # or the next actor must not inherit a closed door.
+        if kind != "behind_door":
+            poses[actor] = end
         # The previous speaker can be leaving while a second actor calls after them.
         if row.get("after") == "running" and previous != actor and previous in poses:
             x, distance, _ = poses[previous]

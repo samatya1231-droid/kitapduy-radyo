@@ -164,7 +164,11 @@ Ayrı kayıtlarda yarım kalan bir söz veya açık bir söz kesme yönergesi va
 
 Stüdyo, eski kayıtlar da dahil olmak üzere ayrı konuşma kanalı varsa iki oyuncu arasındaki sessizliği ölçer. Ortak kayıtta yalnızca kesintisiz ve çok sessiz bir aralığın ortasından en fazla 440 ms, hızlı bir karşılıkta en fazla 550 ms alır. Yazılmış uzun beklemeleri, anlatıcı geçişlerini ve efektle işaretli araları korur. Kaynak ses değişmez. Oynatıcı iki sürümün zamanlarını eşler. `zamanlama.json` içinde `when` alanı `reply` olan kayıtlar sessizliğin ne kadar kısaldığını, `interruption` olanlar iki kaydın kaç milisaniye örtüştüğünü gösterir.
 
-**Oyuncu hareketi** ayrı konuşma kanalı bulunan stüdyo miksinde otomatik çalışır. Konuşan kişi yürürken sesin yönü, uzaklığı ve odadan gelen yansımalar birlikte değişir. Birine döndüğünde ses yön değiştirir, oyuncu yerinde kalır. Konum aynı sahnedeki cevaplardan sonra da korunur. Anlatım ve iç ses ortada kalır. Ortak kayıtta replik sınırı tahminiyse hareket hafifletilir.
+**Oyuncu hareketi** ayrı konuşma kanalı bulunan stüdyo miksinde otomatik çalışır. Konuşan kişi yürürken sesin yönü, uzaklığı ve odadan gelen yansımalar birlikte değişir. Birine döndüğünde ses yön değiştirir, oyuncu yerinde kalır. Aynı mekânda kesintisiz süren konuşmalarda konum bir sonraki sahneye taşınır. Kapıya gelen biri uzaklaştığında ilk geldiği tarafa döner. Anlatım ve iç ses ortada kalır. Ortak kayıtta replik sınırı tahminiyse hareket hafifletilir.
+
+Taş koridorda sesin yansıması ahşap odadan daha uzun sürer. Küçük kabinde daha kısa ve hafiftir. Açık alana, telefon sesine ve anlatıcıya oda yankısı eklenmez. “Kapının arkasından seslen” gibi açık bir oyunculuk yönergesi o replikte sesi kapının ardından duyurur. Bu etkiyi yalnızca karakterden söz etmek tetiklemez.
+
+Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo beklemeye biraz daha zaman verir. Gerilim anlarında müzik ve ortam sesi kısa süreliğine geri çekilir. Sözler ve hareket sesleri korunur. Zamanlama dosyasında bu aralıklar “quiet”, uzatılan beklemeler “bridge” ve “suspense” olarak görünür.
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
 

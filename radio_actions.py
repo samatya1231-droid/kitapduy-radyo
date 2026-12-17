@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 import radio_floor
+import radio_space
 from radio_score import SR, apply_space_to_sfx, lay
 
 ROOT = Path(__file__).resolve().parent / "audio" / "actions"
@@ -30,7 +31,7 @@ def visible(text, start, end):
             if "?" in part:
                 return False
             return not re.search(
-                r"\b(?:diyelim|sanki|keske|eger|belki|hayal|dusundum|olabilir|hicbir|degil|yoktu|"
+                r"\b(?:diyelim|sanki|keske|eger|belki|hayal|dusundum|olabilir|hicbir|degil\w*|yoktu|"
                 r"\w+(?:madi|medi|miyor|mamis|memis|mamislar|memisler|mayacak|meyecek|masaydi|meseydi)"
                 r"(?:m|n|k|lar|ler|siniz|niz)?|\w+(?:saydi|seydi)(?:m|n|k|niz|lar|ler)?|"
                 r"(?:ac|kapat|cek|vur|gir|cal|yuru|kos)(?:sa|se)(?:m|n|k)?|"
@@ -87,6 +88,10 @@ def plan(rows, lines, voice, find_pauses):
             previous, previous_scene = "", None
             continue
         before, after = row["before"], row["after"]
+        if (before == "footsteps" and row.get("space") in ("exterior_open", "harbor_open")
+                and any(visible(line["text"], *m.span()) for m in
+                        re.finditer(r"\b(?:kaldirimda|kaldirima|asfaltta|kaldirim taslarinda)\b", text))):
+            row["_pavement"] = True
         if index and previous_scene == row["scene"] and rows[index-1].get("space") == row.get("space"):
             past = lines[index-1]["text"]
             floor = radio_floor.recent(previous, lambda start, end: visible(past, start, end))
@@ -233,7 +238,18 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         depth = 1 - SPEECH_GAIN.get(name, .53)
         sig *= np.interp(np.arange(length), pos, 1 - depth * np.clip(rms / .085, 0, 1))
         pan = row.get("_run_pan", PAN["hurry"]) if name == "hurry" else PAN.get(name, .12)
-        sound = apply_space_to_sfx(sig, space, pan=pan)[:len(mix) - at]
+        route = None
+        if name == "hurry" and space not in ("telephone", "none"):
+            start = pan if "_run_pan" in row else 0.
+            end = .66 if pan >= 0 else -.66
+            sig, route = radio_space.recede(sig, start, end)
+            sound = apply_space_to_sfx(sig, space)[:len(mix) - at]
+            sound[:length, 0] *= np.sqrt(1 - route)
+            sound[:length, 1] *= np.sqrt(1 + route)
+        else:
+            sound = apply_space_to_sfx(sig, space, pan=pan)[:len(mix) - at]
+        if name in ("hurry", "door_soft", "door_urgent", "latch", "door_open", "door_close"):
+            radio_space.reflect(mix, at, sig, space, gain=1.4*gain)
         if name == "volumes":
             # Each binding lands in a different spot. The last cover slides outwards.
             t = np.arange(len(sound)) / SR
@@ -249,3 +265,5 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
                        "start_ms": round(1000 * at / SR), "end_ms": round(1000 * (at + len(sound)) / SR)})
         if surface:
             events[-1]["surface"] = surface
+        if route is not None:
+            events[-1]["pan"] = [round(float(route[0]), 3), round(float(route[-1]), 3)]
