@@ -195,6 +195,21 @@ class Pronunciation(unittest.TestCase):
         self.assertFalse(pronunciation.suspects(self.sample(8100), "Soru sorar."))
         self.assertFalse(pronunciation.suspects(self.sample(8100), "Soruşturma 35."))
 
+    def test_sentence_initial_sibilant_requires_a_pause(self):
+        self.assertFalse(pronunciation.suspects(self.sample(8300), "Biri. Şimdi."))
+        signal = self.sample(8300)
+        signal[int(0.26 * SR) : int(0.40 * SR)] = 0
+        self.assertEqual(
+            pronunciation.suspects(signal, "Biri. Şimdi.")[0]["word"], "şimdi"
+        )
+
+    def test_actor_sample_ends_in_a_breath(self):
+        row = {"line": 2, "radio_start_ms": 1200, "radio_end_ms": 12000}
+        self.assertEqual(
+            quality.clip_end(row, 1120, 5400, {2: [300, 5000, 6150]}), 6200
+        )
+        self.assertEqual(quality.clip_end(row, 1120, 5400, {}), 12000)
+
     def test_known_letter_difference_guides_retake_without_accepting_bad_text(self):
         for word, wrong, letter in [
             ("koştu", "kostu", "ş"),

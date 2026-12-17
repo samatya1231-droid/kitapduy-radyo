@@ -90,7 +90,17 @@ def audit(report, rows, references):
     report["listen"] = sorted(notes.values(), key=lambda n: n["line"])
 
 
-def page(path, rows, report):
+def clip_end(row, start, target, pauses):
+    """Stop in a real breath, or let the actor finish the line."""
+    stop = row["radio_end_ms"]
+    candidates = [row["radio_start_ms"] + t for t in pauses.get(row["line"], ())]
+    choices = [t for t in candidates if 0.58 * target <= t - start <= 1.4 * target]
+    if stop - start > target and choices:
+        return min(choices, key=lambda t: abs(t - start - target))
+    return stop
+
+
+def page(path, rows, report, pauses=None):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
     def jump(number, label, relative=None):
@@ -99,9 +109,7 @@ def page(path, rows, report):
         if relative is not None:
             at = max(at - 150, at + relative - 780)
         start = max(0, at - 80)
-        end = min(
-            row["radio_end_ms"] + 100, start + (6600 if relative is None else 3900)
-        )
+        end = clip_end(row, start, 5400 if relative is None else 3600, pauses or {})
         minute, second = divmod(start // 1000, 60)
         return (
             f'<button data-start="{start}" data-end="{end}">{label} '
@@ -161,14 +169,14 @@ Diğer harfleri değerlendirmez. Dinleyerek doğrula.</p>"""
         + ("".join(clips) or "<p>Karşılaştırma için ikinci kayıt yok.</p>")
         + """<script>
 const audio=document.querySelector('audio'),buttons=document.querySelectorAll('button');
-let end=null;
-function reset(){end=null;buttons.forEach(b=>b.setAttribute('aria-pressed','false'))}
+let end=null, timer=null;
+function reset(){clearInterval(timer);end=null;buttons.forEach(b=>b.setAttribute('aria-pressed','false'))}
 buttons.forEach(b=>b.onclick=()=>{
  reset();end=Number(b.dataset.end)/1000;b.setAttribute('aria-pressed','true');
  audio.currentTime=Number(b.dataset.start)/1000;audio.play().catch(reset);
+ timer=setInterval(()=>{if(end!==null&&!audio.seeking&&audio.currentTime>=end){reset();audio.pause()}},25);
 });
-audio.ontimeupdate=()=>{if(end!==null&&!audio.seeking&&audio.currentTime>=end){reset();audio.pause()}};
-audio.onended=reset;
+audio.onpause=audio.onended=reset;
 </script></body></html>""",
         encoding="utf8",
     )

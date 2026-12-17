@@ -43,8 +43,8 @@ def suspects(signal, text):
         or re.search(r"\d", text)
     ):
         return []
-    tokens = re.findall(r"[a-zçğıöşüâîû]+", text)
-    letters = "".join(tokens)
+    tokens = list(re.finditer(r"[a-zçğıöşüâîû]+", text))
+    letters = "".join(token.group() for token in tokens)
     if not 6 <= len(letters) <= 400:
         return []
     bursts = [
@@ -52,7 +52,8 @@ def suspects(signal, text):
     ]
     hits = []
     offset = 0
-    for word in tokens:
+    for token in tokens:
+        word = token.group()
         for index, letter in enumerate(word):
             if letter != "ş":
                 continue
@@ -65,6 +66,18 @@ def suspects(signal, text):
             a, b, db, x = candidates[0]
             if b - a < 60 or db < 11:
                 continue
+            if (
+                index == 0
+                and offset
+                and re.search(r"[.!?…][\s“”«»\"'-]*$", text[: token.start()])
+            ):
+                # A word-initial ş after a sentence break needs an acoustic
+                # boundary. Otherwise the hit can be an s in the previous clause.
+                before = signal[max(0, a - 100) * 24 : max(0, a - 10) * 24]
+                if len(before) < 60 * 24 or np.std(before) > 0.12 * np.std(
+                    signal[a * 24 : b * 24]
+                ):
+                    continue
             if any(
                 abs(i + 0.5 - x) < abs(expected - x) + 1.6
                 for i, c in enumerate(letters)
