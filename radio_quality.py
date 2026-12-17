@@ -116,6 +116,32 @@ def page(path, rows, report, pauses=None):
             f"<time>{minute:02}:{second:02}</time></button>"
         )
 
+    # Some audit messages quote the script. Only show fixed listening prompts.
+    prompts = {
+        "Ölçüm için": "Otomatik ölçüm için çok kısa. Repliği dinle.",
+        "Replik içinde": "Repliğin içindeki uzun duraklamayı dinle.",
+        "Hızlı konuşma": "Konuşma hızlı. Sözcük sonları anlaşılır mı?",
+        "Konuşma düzeyi": "Ses seviyesi düşük. Replik duyuluyor mu?",
+        "Tını başka": "Ses başka bir role yaklaştı. Konuşan kişiyi kontrol et.",
+        "Tını veya": "Tını veya perde değişti. Oyunculuğu kontrol et.",
+        "«": "Ş sesini kontrol et.",
+    }
+    notices = []
+    for entry in report.get("listen", ()):
+        number = entry["line"]
+        row = rows[number - 1]
+        reasons = [
+            next((label for prefix, label in prompts.items() if note.startswith(prefix)),
+                 "Oyuncunun sesini diğer replikleriyle karşılaştır.")
+            for note in entry["notes"]
+        ]
+        if row.get("boundary") == "tahmini":
+            reasons.append("Ortak kayıttaki başlangıç yaklaşık.")
+        notices.append(
+            f"<article><b>{escape(str(row['name']))}</b><p>{' '.join(dict.fromkeys(reasons))}</p><div>"
+            + jump(number, f"{number}. replik")
+            + "</div></article>"
+        )
     clips = []
     for e in report["comparisons"]:
         a, b = e["anchor"], e["line"]
@@ -162,7 +188,13 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 </style><body><header>KİTAPDUY RADYO</header><h1>Dinleme kontrolü</h1>
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
-<h2>Türkçe söyleyiş</h2><p>Bu tarama, tek konuşmacının net ayrıldığı kayıtlarda ş sesinin s gibi duyulabileceği yerleri arar.
+"""
+        + (
+            "<h2>Dinleme notları</h2><p>Bu işaretler otomatik ölçümlerden gelir. "
+            "Bir ton değişimi veya duraklama sahnenin gereği olabilir.</p>"
+            + "".join(notices) if notices else ""
+        )
+        + """<h2>Türkçe söyleyiş</h2><p>Bu tarama, tek konuşmacının net ayrıldığı kayıtlarda ş sesinin s gibi duyulabileceği yerleri arar.
 Diğer harfleri değerlendirmez. Dinleyerek doğrula.</p>"""
         + ("".join(pronunciation) or "<p>Şüpheli bir kesit işaretlenmedi.</p>")
         + "<h2>Oyuncu karşılaştırması</h2>"

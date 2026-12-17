@@ -154,6 +154,25 @@ class Continuity(unittest.TestCase):
             self.assertNotIn("<Ada>", html)
             self.assertNotIn("güneş", html)
             self.assertIn('data-start="3740"', html)
+            self.assertIn("Dinleme notları", html)
+            self.assertIn("Ş sesini kontrol et.", html)
+            self.assertIn('data-start="6420"', html.split("Türkçe söyleyiş")[0])
+
+    def test_notes_follow_the_mix_and_do_not_expose_script(self):
+        report = {"comparisons": [], "pronunciation": [], "listen": [
+            {"line": 1, "start_ms": 200, "notes": ["Hızlı konuşma.", "<gizli>"]},
+        ]}
+        rows = [{"name": "Ada", "line": 1, "radio_start_ms": 2400, "radio_end_ms": 4700}]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "player.html"
+            quality.page(path, rows, report)
+            html = path.read_text(encoding="utf8")
+            self.assertIn('data-start="2320" data-end="4700"', html)
+            self.assertIn("Sözcük sonları", html)
+            self.assertNotIn("gizli", html)
+            report["listen"] = []
+            quality.page(path, rows, report)
+            self.assertNotIn("Dinleme notları", path.read_text(encoding="utf8"))
 
 
 class Pronunciation(unittest.TestCase):
