@@ -98,6 +98,23 @@ class CharacterSound(unittest.TestCase):
             self.assertEqual(len(out), len(src))
             self.assertEqual(analyze(out, 7)["pitch"], analyze(src, 7)["pitch"])
 
+    def test_high_opening_leaves_the_rest_of_the_narration_untouched(self):
+        src = np.r_[sound(162, .28), np.zeros(SR//2), sound(125), sound(125)]
+        ref = dict(self.ref, samples=3)
+        # A known pitch move avoids depending on Praat for this test.
+        def resynthesize(signal, step):
+            return np.r_[sound(162*2**(step/12), .28), np.zeros(len(signal)-3*SR)]
+
+        trial, step = tone.settle_opening(src, ref, resynthesize)
+        self.assertTrue(-.9 <= step < 0)
+        self.assertTrue(3*SR < len(trial) < 3.5*SR)
+        np.testing.assert_array_equal(trial[-100:], src[len(trial)-100:len(trial)])
+        self.assertIsNone(tone.settle_opening(src, ref, lambda segment, _: segment))
+        self.assertIsNone(tone.settle_opening(src, self.ref, resynthesize))
+        for unsafe in (np.tile(sound(162), 4),
+                       np.r_[src[:int(3.5*SR)], sound(161), sound(162)]):
+            self.assertIsNone(tone.settle_opening(unsafe, ref, Mock(side_effect=AssertionError)))
+
     def test_joint_take_needs_both_actors_and_clear_match(self):
         row = dict(self.row, boundary="tahmini", measure=analyze(self.src, 7))
         a = ("Deniz", "scene")

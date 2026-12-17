@@ -63,6 +63,47 @@ def admissible(measured, ref, refs, key, joint):
     return abs(p) <= 3.5 and c <= 3.5 and bool(rivals) and distance(ref, measured)+1.2 < min(rivals)
 
 
+def settle_opening(w, ref, shift_pitch):
+    """A long narration may start in a new register, then settle on its own."""
+    if len(w) < 9*SR or ref.get("samples", 0) < 3:
+        return None
+    hop = SR//100
+    frames = w[:7*SR].reshape(-1, hop)
+    quiet = (np.mean(frames**2, axis=1) < 1e-5) & (np.max(abs(frames), axis=1) < .009)
+    edges = np.flatnonzero(np.diff(np.r_[False, quiet, False].astype(np.int8))).reshape(-1, 2)
+    cuts = [int((a+b)*hop//2) for a, b in edges if 260 <= a <= 620 and b-a >= 15]
+    if not cuts:
+        return None
+    cut = min(cuts, key=lambda n: abs(n-4.5*SR))
+    first = analyze(w[:cut], 1, contour=True)
+    later = analyze(w[cut:], 1)
+    if not first or not first.get("thirds") or not later or "pitch" not in later:
+        return None
+    p, c = difference(ref, first)
+    tail, _ = difference(ref, later)
+    thirds = 12*np.log2(np.asarray(first["thirds"])/ref["pitch"])
+    if not (3.0 < abs(p) < 7.5 and .7 < c < 4.8 and abs(tail) < 2.1
+            and abs(p)-abs(tail) > 2.5 and min(thirds*np.sign(p)) > 1.5):
+        return None
+    step = float(-np.sign(p)*min(.9, (abs(p)-2)*.3))
+    src = w[:cut]
+    trial = shift_pitch(src, step)
+    if trial is None or trial.shape != src.shape or not np.isfinite(trial).all():
+        return None
+    trial = trial * (np.linalg.norm(src)/max(1e-9, np.linalg.norm(trial)))
+    # Return to the untouched signal inside the pause.
+    ramp = np.sin(np.linspace(0, np.pi/2, SR//20))**2
+    trial[-len(ramp):] += ramp*(src[-len(ramp):]-trial[-len(ramp):])
+    check = analyze(trial, 1)
+    if (not check or "pitch" not in check or np.max(abs(trial)) > max(.98, np.max(abs(src)))
+            or abs(check["level"]-first["level"]) > 1.):
+        return None
+    p2, c2 = difference(ref, check)
+    if abs(p2-p-step) > .4 or abs(p2) >= abs(p)-.25 or c2 > c+.15 or distance(ref, check) >= distance(ref, first):
+        return None
+    return trial, step
+
+
 def align(w, row, refs, shift_pitch):
     key = row["name"], row["mode"]
     ref = refs.get(key)
@@ -105,7 +146,15 @@ def align(w, row, refs, shift_pitch):
             continue
         out = w.copy()
         out[margin:len(w)-margin] = result
+        opening_ms = None
+        if not (step or protect or joint) and row["mode"] == "narration":
+            opening = settle_opening(out, ref, shift_pitch)
+            if opening:
+                trial, step = opening
+                out[:len(trial)] = trial
+                opening_ms = round(len(trial)*1000/SR)
         return out, {"semitones": round(step, 2), "eq_db": gains.round(2).tolist(),
+                     "opening_ms": opening_ms,
                      "verified": True, "protected": protect, "interior": joint}
     return w, None
 
@@ -118,4 +167,5 @@ def events(rows, offset):
             margin = 240 if change["interior"] else 0
             yield dict(line=row["line"], when="voice_match", start_ms=row["start_ms"]+offset+margin,
                        end_ms=row["end_ms"]+offset-margin, pitch_adjusted=bool(change["semitones"]),
-                       protected=change["protected"], interior=change["interior"])
+                       protected=change["protected"], interior=change["interior"],
+                       opening_ms=change.get("opening_ms"))
