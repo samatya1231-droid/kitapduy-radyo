@@ -1,0 +1,121 @@
+"""Check gentle role-specific corrections on the dry track, before room effects."""
+
+import numpy as np
+
+from radio_listen import analyze, distance
+from radio_score import SR
+from radio_voice import difference
+
+
+def equalize(source, original, gains):
+    padded = np.pad(source, (1200, 1200))
+    freq = np.fft.rfftfreq(len(padded), 1 / SR)
+    curve = np.interp(
+        np.log(np.maximum(1, freq)),
+        np.log([65, 190, 420, 770, 1300, 2140, 3400, 7500]),
+        np.r_[0, gains, 0],
+    )
+    result = np.fft.irfft(np.fft.rfft(padded) * 10 ** (curve / 20), n=len(padded))[1200:-1200]
+    result *= np.sqrt(np.mean(original * original) / max(1e-10, np.mean(result * result)))
+    return result
+
+
+def expressive(row):
+    acting = row.get("acting") or {}
+    return (acting.get("stage") in ("rise", "release", "peak", "held")
+            or acting.get("emotion") in ("anger", "fear", "surprise", "sorrow", "urgency", "joy"))
+
+
+def register_shift(measured, ref):
+    pitch, color = difference(ref, measured)
+    thirds = measured.get("thirds")
+    if not thirds or not 1.65 < abs(pitch) <= 5.5 or not .85 < color < 5:
+        return 0.
+    # Only move a register that stayed on one side across the whole line.
+    offsets = 12 * np.log2(np.asarray(thirds) / ref["pitch"])
+    if min(offsets*np.sign(pitch)) < 1. or np.ptp(offsets) > 3.:
+        return 0.
+    return float(-np.sign(pitch) * min(.9, .35 * (abs(pitch) - 1.)))
+
+
+def color_gains(measured, ref, limit):
+    delta = np.subtract(ref["color"], measured["color"])
+    delta -= np.median(delta)
+    # Fundamental crossing the first analysis band can resemble a large
+    # change of bass. Prefer a broad tilt to chasing individual harmonics.
+    delta[0] *= .32
+    broad = np.convolve(np.pad(delta, 1, mode="edge"), [.21, .58, .21], mode="valid")
+    return np.clip(.68*broad, -limit, limit)
+
+
+def admissible(measured, ref, refs, key, joint):
+    if (not measured or "pitch" not in measured or measured["level"] <= -39
+            or measured["silence_s"] > 1.9):
+        return False
+    p, c = difference(ref, measured)
+    if abs(p) > 6 or c > 6:
+        return False
+    if not joint:
+        return True
+    # A shared take is never a source of references. At an uncertain cut
+    # require an independently established, unambiguous match to this role.
+    rivals = [distance(m, measured) for k, m in refs.items() if k[0] != key[0] and k[1] == key[1]]
+    return abs(p) <= 3.5 and c <= 3.5 and bool(rivals) and distance(ref, measured)+1.2 < min(rivals)
+
+
+def align(w, row, refs, shift_pitch):
+    key = row["name"], row["mode"]
+    ref = refs.get(key)
+    joint = row.get("boundary") == "tahmini"
+    words = row.get("words", 0)
+    if not ref or row.get("_overlap") or words < 3 or len(w) < 1.35*SR:
+        return w, None
+    margin = int(.24*SR) if joint else 0
+    part = w[margin:len(w)-margin]
+    if len(part) < 1.35*SR:
+        return w, None
+    before = analyze(part, words, contour=True)
+    if not admissible(before, ref, refs, key, joint):
+        return w, None
+    protect = expressive(row) or bool(row.get("response") or row.get("handoff"))
+    limit = .65 if joint else (.95 if protect else 2.1)
+    shift = 0. if joint or protect else register_shift(before, ref)
+    p, color = difference(ref, before)
+    # Prefer the unshifted EQ pass if pitch resynthesis is unavailable,
+    # misses the target or distorts the original spectral envelope.
+    for step in ([shift, 0.] if shift else [0.]):
+        source = shift_pitch(part, step) if step else part
+        if source is None or source.shape != part.shape or not np.isfinite(source).all():
+            continue
+        gains = color_gains(before, ref, limit)
+        if not step and max(abs(gains)) < .35:
+            continue
+        result = equalize(source, part, gains)
+        if joint:
+            ramp = np.sin(np.linspace(0, np.pi/2, SR//8))**2
+            result[:len(ramp)] = part[:len(ramp)] + ramp*(result[:len(ramp)]-part[:len(ramp)])
+            result[-len(ramp):] = part[-len(ramp):] + ramp[::-1]*(result[-len(ramp):]-part[-len(ramp):])
+        if not np.isfinite(result).all() or np.max(abs(result)) > max(.98, float(np.max(abs(part)))):
+            continue
+        after = analyze(result, words, contour=True)
+        if not after or "pitch" not in after or abs(after["level"]-before["level"]) > 1.:
+            continue
+        p2, color2 = difference(ref, after)
+        if color2 > color-.05 or abs(p2-p-step) > .42 or (step and abs(p2) >= abs(p)):
+            continue
+        out = w.copy()
+        out[margin:len(w)-margin] = result
+        return out, {"semitones": round(step, 2), "eq_db": gains.round(2).tolist(),
+                     "verified": True, "protected": protect, "interior": joint}
+    return w, None
+
+
+def events(rows, offset):
+    # No acoustic fingerprints or dry speech in the public preview.
+    for row in rows:
+        change = row.get("correction") or {}
+        if change.get("verified"):
+            margin = 240 if change["interior"] else 0
+            yield dict(line=row["line"], when="voice_match", start_ms=row["start_ms"]+offset+margin,
+                       end_ms=row["end_ms"]+offset-margin, pitch_adjusted=bool(change["semitones"]),
+                       protected=change["protected"], interior=change["interior"])

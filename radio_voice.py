@@ -11,9 +11,27 @@ from radio_score import SR
 
 
 def profile(samples):
-    """Use several accepted lines, never one isolated exclamation."""
+    """Use a consistent majority. Two contradictory readings cannot lock a role."""
     if len(samples) < 2:
         return None
+    # A high first take, an octave error, or a strong change of microphone
+    # should not establish the baseline used to reject the following takes.
+    def agrees(a, b):
+        p, c = difference(a, b)
+        return abs(p) <= 5 and c < 5 and not drift(a, b)
+
+    pitches = np.array([m["pitch"] for m in samples])
+    colors = np.array([m["color"] for m in samples])
+    center = {"pitch": float(np.median(pitches)), "color": np.median(colors, axis=0)}
+    def rank(m):
+        p, c = difference(center, m)
+        return abs(p)*.5 + c
+
+    representative = min(samples, key=rank)
+    keep = [m for m in samples if agrees(representative, m)]
+    if len(keep) <= len(samples)//2:
+        return None
+    samples = keep
     return {"pitch": round(float(np.median([m["pitch"] for m in samples])), 1),
             "color": np.median([m["color"] for m in samples], axis=0).round(2).tolist(),
             "samples": len(samples)}
@@ -34,6 +52,11 @@ def drift(ref, measured):
 def role(line):
     return line.get("character") or line["speaker"], (
         "narration" if line["speaker"] == "N" else line.get("perspective", "scene"))
+
+
+def emotional_take(line):
+    return (line.get("_expressive") or line.get("_response") or line.get("_handoff")
+            or line.get("emotion") in ("anger", "fear", "surprise", "sorrow", "urgency", "joy"))
 
 
 def valid(ref):
@@ -91,12 +114,16 @@ class VoiceCoach:
 
     def learn(self, pcm, lines):
         # A joint take has no reliable speaker timestamps. Never train from guessed cuts.
-        if len(lines) != 1 or lines[0].get("_expressive"):
+        if len(lines) != 1 or emotional_take(lines[0]):
             return
         for key, m in measurements(pcm, lines):
             ref = self.reference(key)
-            if key in self.refs or len(self.samples[key]) >= 9 or (ref and drift(ref, m)):
+            if key in self.refs or (ref and drift(ref, m)):
                 continue
+            if len(self.samples[key]) >= 9:
+                if ref:
+                    continue
+                self.samples[key].pop(0)
             self.samples[key].append(m)
 
     def restore(self, path, lines):
@@ -124,7 +151,7 @@ class VoiceCoach:
         scores = self.compare(pcm, lines)
         suspect = set()
         for key, values in scores.items():
-            if len(lines) == 1 and lines[0].get("_expressive") and all(c < 4.7 for _, c, _ in values):
+            if any(role(t) == key and emotional_take(t) for t in lines) and all(c < 4.7 for _, c, _ in values):
                 continue
             signed = [np.sign(p) for p, _, off in values if off]
             if abs(sum(signed)) >= (1 if len(lines) == 1 else 2):
@@ -157,7 +184,7 @@ class VoiceCoach:
         return candidate
 
     def persist(self, store):
-        additions = {key: profile(v) for key, v in self.samples.items() if len(v) >= 2}
+        additions = {key: ref for key, v in self.samples.items() if (ref := profile(v))}
         if not additions:
             return
         for _ in range(3):

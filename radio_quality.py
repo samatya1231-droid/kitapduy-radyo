@@ -5,12 +5,9 @@ from html import escape
 
 from radio_listen import distance
 from radio_voice import drift
+from radio_timbre import expressive
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
-
-
-def expressive(row):
-    return (row.get("acting") or {}).get("stage") in ("rise", "peak", "release")
 
 
 def audit(report, rows, references):
@@ -63,9 +60,8 @@ def audit(report, rows, references):
                         row,
                         f"Aynı rolün {anchor['line']}. repliğiyle karşılaştır. Perde ve tını birlikte değişti.",
                     )
-        choices = (
-            flagged or [r for r in others if r["scene"] != anchor["scene"]] or others
-        )
+        marked = [r for r in others if r["line"] in notes]
+        choices = flagged or marked or [r for r in others if r["scene"] != anchor["scene"]] or others
 
         def priority(row, reliable=reliable, ref=ref, anchor=anchor):
             return (
@@ -154,11 +150,14 @@ def page(path, rows, report, pauses=None):
         )
         if e["estimated"]:
             note += " Ortak kayıttaki başlangıç yaklaşık."
+        corrected = [str(n) for n in (a, b) if (rows[n-1].get("correction") or {}).get("verified")]
+        if corrected:
+            note += " " + ". ve ".join(corrected) + ". replikte ses rengi dengelendi."
         clips.append(
             f"<article><b>{title}</b><p>{note}</p><div>"
             + jump(a, f"{a}. replik")
             + jump(b, f"{b}. replik")
-            + "</div></article>"
+            + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>'
         )
     pronunciation = []
     for hit in report["pronunciation"]:
@@ -185,6 +184,7 @@ article{padding:16px;background:#112e30;border:1px solid #335252;border-radius:1
 div{display:flex;flex-wrap:wrap;gap:8px;margin-top:.5em}button{cursor:pointer;background:#0a2123;border:1px solid #557570;
 color:inherit;border-radius:10px;padding:12px;font:inherit;font-size:.88rem;flex:1 1 145px}button:hover,button[aria-pressed=true]{background:#225455}
 time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;color:#b4d2ca;margin-top:10px}
+.pair{width:100%;margin-top:8px;color:#ffdb96;background:#1c3938}
 </style><body><header>KİTAPDUY RADYO</header><h1>Dinleme kontrolü</h1>
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
@@ -201,12 +201,33 @@ Diğer harfleri değerlendirmez. Dinleyerek doğrula.</p>"""
         + ("".join(clips) or "<p>Karşılaştırma için ikinci kayıt yok.</p>")
         + """<script>
 const audio=document.querySelector('audio'),buttons=document.querySelectorAll('button');
-let end=null, timer=null;
-function reset(){clearInterval(timer);end=null;buttons.forEach(b=>b.setAttribute('aria-pressed','false'))}
-buttons.forEach(b=>b.onclick=()=>{
- reset();end=Number(b.dataset.end)/1000;b.setAttribute('aria-pressed','true');
- audio.currentTime=Number(b.dataset.start)/1000;audio.play().catch(reset);
- timer=setInterval(()=>{if(end!==null&&!audio.seeking&&audio.currentTime>=end){reset();audio.pause()}},25);
+let timer=null, active=null, version=0;
+function reset(){
+ clearInterval(timer);active=null;version++;
+ buttons.forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+buttons.forEach(button=>button.onclick=()=>{
+ const stop=button===active&&!audio.paused;
+ reset();
+ if(stop){audio.pause();return}
+ active=button;
+ const clips=button.dataset.start?[button]:Array.from(button.parentElement.querySelectorAll('[data-start]'));
+ const run=version;
+ function play(i){
+  const clip=clips[i];
+  button.setAttribute('aria-pressed','true');
+  clip.setAttribute('aria-pressed','true');
+  audio.currentTime=Number(clip.dataset.start)/1000;
+  audio.play().catch(()=>{if(run===version)reset()});
+  timer=setInterval(()=>{
+   if(run!==version||audio.seeking||audio.currentTime<Number(clip.dataset.end)/1000)return;
+   clearInterval(timer);
+   clip.setAttribute('aria-pressed','false');
+   if(i+1<clips.length)play(i+1);
+   else{reset();audio.pause()}
+  },25);
+ }
+ play(0);
 });
 audio.onpause=audio.onended=reset;
 </script></body></html>""",

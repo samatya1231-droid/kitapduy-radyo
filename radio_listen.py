@@ -39,7 +39,7 @@ def split_turns(signal, take, lines):
     return [(s, t, "tahmini") for s, t in zip(starts, starts[1:] + [b])]
 
 
-def analyze(signal, words):
+def analyze(signal, words, *, contour=False):
     n = len(signal)
     if n < 1200:
         return None
@@ -72,6 +72,10 @@ def analyze(signal, words):
         np.stack([spectrum[:, a:b].mean(axis=1) for a, b in zip(bands, bands[1:])], axis=1) + 1e-6
     )
     result["pitch"] = round(float(np.median(f0)), 1)
+    if contour and len(f0) >= 24:
+        # A single stressed syllable is not a shift of register. Only used
+        # during dry-channel verification, never stored in a cast card.
+        result["thirds"] = [float(np.median(t)) for t in np.array_split(f0, 3)]
     result["color"] = np.median(colors - colors.mean(axis=1, keepdims=True), axis=0).round(2).tolist()
     return result
 
@@ -110,7 +114,8 @@ def review(rows, profiles=None):
                 target = anchor or ref["measure"]
                 d = distance(target, m)
                 r["pitch_delta"] = round(float(12 * np.log2(m["pitch"] / target["pitch"])), 2)
-                other = [(distance(s["measure"], m), k[0]) for k, s in reference.items() if k[0] != r["name"]]
+                other = [(distance(s["measure"], m), k[0]) for k, s in reference.items()
+                         if k[0] != r["name"] and k[1] == mode]
                 if other and d > 6 and min(other)[0] + 2.4 < d:
                     notes.append("Tını başka bir role yaklaştı. Konuşan kişiyi dinleyerek kontrol et.")
                 elif d > 5.7 or abs(r["pitch_delta"]) > 3.4:

@@ -4,6 +4,7 @@ import numpy as np
 
 import radio_motion
 import radio_space
+import radio_timbre
 from radio_score import SR
 from radio_voice import profile, difference
 
@@ -76,7 +77,7 @@ def local_references(rows):
         m = r["measure"]
         if (
             r["boundary"] != "tahmini" and not r.get("_overlap")
-            and (r.get("acting") or {}).get("stage") not in ("peak", "rise", "release")
+            and not radio_timbre.expressive(r)
             and m
             and "pitch" in m
             and m["level"] > -39
@@ -84,7 +85,7 @@ def local_references(rows):
             and r["words"] >= 3
         ):
             groups.setdefault((r["name"], r["mode"]), []).append(m)
-    return {key: profile(v) for key, v in groups.items() if len(v) >= 2}
+    return {key: ref for key, v in groups.items() if (ref := profile(v))}
 
 
 def shift_pitch(w, step):
@@ -126,15 +127,7 @@ def match(w, measured, target, *, protect_delivery=False):
             corrected, step = candidate, float(shift)
     limit = .85 if protect_delivery else 1.85
     gains = np.clip(0.48 * np.subtract(target["color"], measured["color"]), -limit, limit)
-    padded = np.pad(corrected, (1200, 1200))
-    freq = np.fft.rfftfreq(len(padded), 1 / SR)
-    curve = np.interp(
-        np.log(np.maximum(1, freq)),
-        np.log([65, 190, 420, 770, 1300, 2140, 3400, 7500]),
-        np.r_[0, gains, 0],
-    )
-    result = np.fft.irfft(np.fft.rfft(padded) * 10 ** (curve / 20), n=len(padded))[1200:-1200]
-    result *= np.sqrt(np.mean(w * w) / max(1e-10, np.mean(result * result)))
+    result = radio_timbre.equalize(corrected, w, gains)
     return result, {"semitones": round(step, 2), "eq_db": gains.round(2).tolist()}
 
 
@@ -235,10 +228,14 @@ def share_overlap(env, spans, index, *, suffix=""):
             env[-n:] *= .5 + .5*np.cos(np.linspace(0, np.pi, n))
 
 
-def direct(stereo, rows, locked):
+def direct(stereo, rows, locked, *, dry=False):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     positions = {}
+    casts = {}
+    if dry:
+        for item in rows:
+            casts.setdefault(item["group"], set()).add((item["name"], item["mode"]))
     out = stereo.astype(np.float64, copy=True)
 
     for index, row in enumerate(rows):
@@ -257,7 +254,15 @@ def direct(stereo, rows, locked):
         mono = stereo[a:b].mean(axis=1, dtype=np.float64)
         spoken = mono
         m = row.get("measure")
-        if (not row.get("_overlap") and row.get("boundary") != "tahmini"
+        if dry:
+            targets = refs
+            if row["boundary"] == "tahmini":
+                cast = casts[row["group"]]
+                targets = {k: refs[k] for k in cast} if cast <= refs.keys() else {}
+            spoken, changes = radio_timbre.align(mono, row, targets, shift_pitch)
+            if changes:
+                row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
+        elif (not row.get("_overlap") and row.get("boundary") != "tahmini"
                 and key in refs and m and "pitch" in m and m["level"] > -39):
             expressive = (row.get("acting") or {}).get("stage") in ("peak", "rise", "release")
             spoken, changes = match(mono, m, refs[key], protect_delivery=expressive)

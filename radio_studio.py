@@ -26,6 +26,7 @@ import radio_diction
 import radio_director
 import radio_emotion
 import radio_breath
+import radio_timbre
 import radio_foley
 import radio_motion
 import radio_pronunciation
@@ -1438,7 +1439,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                       and radio_emotion.linked(left, right)}
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
         delivery = radio_breath.apply(base, rows)
-    report["voice_profiles"] = direct(base, rows, locked)
+    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
     if use_dry:
@@ -1463,6 +1464,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         voice_mono=clean_voice_mono,
     )
     events.extend(radio_diction.events(edits, rows, offset))
+    if use_dry:
+        matched = list(radio_timbre.events(rows, offset))
+        events.extend(matched)
+        shifted = sum(event["pitch_adjusted"] for event in matched)
+        report["voice_matching"] = {"accepted": len(matched), "pitch": shifted}
+        print(f"Ses tutarlılığı · {len(matched)} replikte doğrulandı. {shifted} replikte perde ayarlandı.")
     for move in delivery:
         events.append(dict(move, start_ms=move["start_ms"]+offset, end_ms=move["end_ms"]+offset))
     if delivery:

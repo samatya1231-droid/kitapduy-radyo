@@ -188,6 +188,10 @@ Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyi
 
 ## Anlatım ve oyunculuk notları
 
+**Karakter sesini karşılaştırma** için dinleme kontrolünde aynı oyuncunun iki repliğini art arda çalabilirsin. Anlatım, iç ses ve sahnedeki konuşma ayrı değerlendirilir. Birbiriyle uyuşmayan iki örnekle kalıcı ses profili oluşturulmaz.
+
+Stüdyo, kuru kayıtta ses rengini sınırlı ölçüde dengeler ve sonucu yeniden ölçer. Karakterin ses rengine yaklaşmayan deneme atılır. Perde ayarı yalnızca repliğin üç kısmında da aynı yönde fark varsa yapılır ve 0,9 yarım sesi geçmez. Belirgin duygusal tepkilerde perde korunur. Sınırları tahmini ortak kayıtlarda iki oyuncunun da güvenilir referansı varsa ve ölçüm ayırt ediciyse yalnızca repliğin iç kısmında hafif ton ayarı yapılabilir. Üst üste konuşmalara dokunulmaz. Önizlemedeki `voice_match` kayıtları kabul edilen işlemlerin zamanlarını gösterir. Otomatik ölçümler oyuncunun kimliğini doğrulamaz.
+
 Yeni senaryolarda bir oyuncunun cevabı önceki repliğe göre yönlendirilir. Örneğin kuşkuyu gideren kısa cevap daha net başlar. Utanarak yapılan bir itirafın başında düşünme payı kalır. Kayıt başlamışsa eski oyunculuk yönergeleri ve onaylı sesler korunur.
 
 Stüdyo, kuru konuşma kanalında iki oyuncu arasındaki sessizliği ölçer. Uygun bir boşluk varsa tepki için en fazla 350 ms ekler. İlk sözün vurgusu en fazla 1,55 dB değişir. Konuşmadan ayrılabilen belirgin nefesleri en fazla 3 dB hafifletir. Yeni nefes sesi eklemez. Üst üste konuşmalarda bu ayarları atlar. Nefes tespiti yaklaşık olduğundan şüpheli yerleri dinleyerek kontrol et. Önizlemenin `onizleme-efektler.json` dosyasında `reaction` ve `breath` işaretleriyle ilgili zamanları bulabilirsin.
