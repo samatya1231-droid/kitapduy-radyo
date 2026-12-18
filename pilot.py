@@ -19,6 +19,7 @@ from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
+import radio_dialogue
 import radio_emotion
 import radio_reaction
 import radio_turns
@@ -213,6 +214,10 @@ def _performance_note(line, previous, *, projected=False, reactions=False):
         action = "Karşındaki kişiye doğal bir konuşma tonuyla seslen."
     # The stored delivery and the scene-specific intention must stay intact.
     direction = line["direction"]
+    if line.get("_interrupted"):
+        landing = "Son heceyi net söyle, düşüncen yarım kalsın."
+        if len(direction) + len(landing) < 250:
+            direction = direction + " " + landing
     short = action.partition(". ")[0] + "." if line.get("_handoff") or line.get("_response") else "Ses rengini koru."
     for note in (f"Ses rengini koru. {action} Yalnız temiz, yankısız konuşma.", action, short):
         if len(direction) + len(note) < 250:
@@ -288,10 +293,12 @@ def recording_scenes(script, model):
             source = radio_emotion.coach(source, script)
         if modern and script.get("turn_style") == "dialogue-v1":
             source = radio_turns.prepare(source, scene["lines"])
+        elif modern and script.get("turn_style") == radio_dialogue.STYLE:
+            source = radio_dialogue.direct(source, scene["lines"], beats)
         if modern and script.get("response_style") == "responsive-v2":
             source = [dict(line) for line in source]
             for i, (before, answer) in enumerate(zip(scene["lines"], scene["lines"][1:]), 1):
-                if source[i].get("_handoff") not in ("cut_in", "pickup"):
+                if not source[i].get("_response") and source[i].get("_handoff") not in ("cut_in", "pickup"):
                     intent = radio_reaction.play(before, answer, beats[i-1], beats[i])
                     if intent:
                         source[i]["_response"] = intent
@@ -466,6 +473,10 @@ def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_c
 def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_000) -> bytes:
     """Conservative pass for a fast two-speaker take with just one clear gap."""
     if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
+        return pcm
+    # Let the studio measure the original silence when an actor needs thinking time.
+    if (turns[1].get("_response") in radio_reaction.PLAYS
+            and radio_reaction.PLAYS[turns[1]["_response"]].wait_ms > 250):
         return pcm
     if any(not t.get("text") for t in turns) or turns[0].get("speaker") == turns[1].get("speaker") or any(
             t.get("perspective", "scene") != "scene" or radio_reaction.may_pause(t) for t in turns):
@@ -717,7 +728,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["take_policy"] = TAKE_POLICY
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
-            script["turn_style"] = "dialogue-v1"
+            script["turn_style"] = radio_dialogue.STYLE
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.

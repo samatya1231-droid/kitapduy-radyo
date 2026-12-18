@@ -164,6 +164,10 @@ Yeni seslendirmelerde bu bilgi yalnızca oyuncunun söyleyiş yönergesine girer
 
 **Karşılıklı konuşma** için yeni senaryolarda oyuncu, karşısındakinin son sözüne ve kendi rolüne göre bir tepki yönergesi alır. Örneğin acele bir uyarı daha çabuk gelirken kararsız bir cevapta oyuncuya düşünme payı kalır. Metne dolgu sözcüğü veya yapay nefes eklenmez.
 
+Yeni yapımlarda iki oyuncunun birbirine verdiği cevaplar aynı sahne içinde birlikte değerlendirilir. Bir soru geçiştirilince ilk oyuncu tekrar sorusuna dönebilir. Sözü kesilen oyuncu son heceyi net bırakır ve metin devamı işaret ediyorsa yarım kalan düşüncesine döner. Soruşturma sırasında kısa bir doğrulama ile yeni konuya geçiş farklı hızlarda oynanır. Kararlar metindeki ve oyunculuk yönergesindeki ipuçlarına dayanır. Konuşmacı çifti değişince, sahne bitince veya araya belirgin bir eylem girince bu takip sıfırlanır.
+
+**Karşılıklı konuşmalar** bölümünde **Konuşmayı dinle** düğmesi, iki kişinin repliklerini aradaki beklemeler ve efektlerle kesintisiz çalar. Uygun konuşma bulunduğunda bu bölüm önizlemede ve stüdyo kontrol sayfasında görünür. Kayıtlı yapımlarda oyunculuk yönergeleri korunur. Yeni stüdyo kurgusu ayrı konuşma kanalında yalnızca uygun boşlukları ve ilk vurgunun seviyesini ayarlar. Bu işlem ek seslendirme veya yapay zekâ isteği gerektirmez.
+
 **Söz kesme ve son söze tepki** için yeni senaryolarda oyuncuya önceki sözü nasıl karşılayacağı anlatılır. “Hiç düşmedim.” sözüne gelen “Düşmedin mi?” sorusu aynı kelimeyi vurgular. Oyuncu yönergeleri konuşma metninin dışında kalır. Son sözcüğü geri sormak, söz kesmeyi gerektirmez.
 
 Ayrı kayıtlarda yarım kalan bir söz veya açık bir söz kesme yönergesi varsa miks iki sesi en fazla 130 ms üst üste getirebilir. Güçlü heceler çakışıyorsa bu süre kısalır veya sıfıra iner. Sahne başına sabit sayıda söz kesme yoktur. İki söz kesme arasında en az dört başka geçiş bırakılır. Anlatıcı ve iç ses bu düzenlemenin dışında kalır.

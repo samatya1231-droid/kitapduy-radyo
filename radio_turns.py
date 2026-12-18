@@ -100,13 +100,13 @@ def choose(before, reply):
     return None
 
 
-def prepare(lines, source):
+def prepare(lines, source, *, choices=None):
     """Change only copies for new productions. Never change cached take grouping."""
     out = [dict(line) for line in lines]
     last_cut = -5
     for i in range(1, len(out)):
         previous, current = out[i-1:i+1]
-        kind = choose(source[i-1], source[i])
+        kind = choose(source[i-1], source[i]) if choices is None else choices[i]
         pause = previous["pause_ms"]
         if kind == "cut_in" and i-last_cut < 5:
             kind = "pickup"

@@ -7,6 +7,8 @@ from radio_listen import distance
 from radio_voice import drift
 from radio_timbre import expressive
 from radio_emotion import label as acting_label
+from radio_reaction import PLAYS
+from radio_turns import LABELS
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
 
@@ -114,6 +116,49 @@ def performances(rows):
     return [c for c in chains if len(c) > 1]
 
 
+def conversations(rows):
+    """Listen through both sides of the exchange, including the actual intervening silence."""
+    spans = []
+    for i in range(1, len(rows)):
+        prev, row = rows[i-1], rows[i]
+        if (prev.get("mode") != "scene" or row.get("mode") != "scene"
+                or prev.get("scene") != row.get("scene") or prev["name"] == row["name"]):
+            continue
+        if row["radio_start_ms"] < prev["radio_end_ms"]:
+            label = "Söz kesme"
+        elif row.get("response") in PLAYS:
+            label = PLAYS[row["response"]].label
+        else:
+            label = LABELS.get(row.get("handoff"))
+        if not label:
+            continue
+        start = row.get("exchange_from", prev["line"]) - 1
+        pair = {prev["name"], row["name"]}
+        if (spans and spans[-1][1] >= start and spans[-1][2] == pair
+                and row["radio_end_ms"] - rows[spans[-1][0]]["radio_start_ms"] <= 35000):
+            a, _, _, labels = spans.pop()
+            start = min(start, a)
+            if labels[-1] != label:
+                labels.append(label)
+        else:
+            labels = [label]
+        spans.append((start, i, pair, labels))
+    for start, end, _, labels in spans:
+        first, last = rows[start], rows[end]
+        at = max(0, first["radio_start_ms"] - 80)
+        until = last["radio_end_ms"]
+        minute, second = divmod(at // 1000, 60)
+        approx = any(r.get("boundary") == "tahmini" for r in rows[start:end+1])
+        names = escape(first["name"]) + " ve " + escape(rows[start+1]["name"])
+        yield (
+            f'<article><b>{names}</b><p>{" → ".join(labels)}</p>'
+            f'<button data-start="{at}" data-end="{until}">Konuşmayı dinle '
+            f'<time>{minute:02}:{second:02} · {round((until-at)/1000)} sn</time></button>'
+            + ('<small>Ortak kayıtta replik sınırları yaklaşık.</small>' if approx else '')
+            + '</article>'
+        )
+
+
 def page(path, rows, report, pauses=None):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -130,6 +175,7 @@ def page(path, rows, report, pauses=None):
             f"<time>{minute:02}:{second:02}</time></button>"
         )
 
+    exchanges = "".join(conversations(rows))
     acting = []
     for chain in performances(rows):
         name = escape(str(chain[0]["name"]))
@@ -221,6 +267,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + ("<h2>Duygu geçişleri</h2><p>İşaretler senaryodaki oyunculuk hedefini gösterir. "
            "Aynı karakterin sözlerini sırayla dinleyip değişimin doğal gelip gelmediğini kontrol et.</p>"
            + "".join(acting) if acting else "")
+        + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
+           "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
+           + exchanges if exchanges else "")
         + (
             "<h2>Dinleme notları</h2><p>Bu işaretler otomatik ölçümlerden gelir. "
             "Bir ton değişimi veya duraklama sahnenin gereği olabilir.</p>"

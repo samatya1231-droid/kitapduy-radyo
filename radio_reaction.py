@@ -67,6 +67,14 @@ PLAYS = {
     "insist": Response("Kesin cevap", "Sorudaki kuşkuyu duy. İlk sözü netleştir, sonra açıkla.", 210, .95),
     "offer": Response("Yardım teklifi", "Telaşını duyunca yardıma yönel. Sonunda cevabını bekle.", 240, .85),
     "shock": Response("Şaşkınlık", "Duyduğun seni durdursun. İlk söze şaşkınlıkla dön.", 395, .85),
+    "resume": Response("Yarım kalan söze dönüş", "Yarım kalan sözü tamamla. İlk vurgunu kaldığın yerden sürdür.", 195, .45),
+    "evade": Response("Cevabı erteleme", "Soruyu geçiştir. Karşındakinin tepkisini kolla.", 380, -.45),
+    "return_question": Response("İlk soruya dönüş", "İlk soruna dön. Israrını sesini yükseltmeden duyur.", 175, .65),
+    "probe": Response("Ayrıntıyı sınama", "Cevaptaki ayrıntıyı yokla. Soruyu kısa tut, yanıtı dinle.", 175, .45),
+    "confirm": Response("Cevabının arkasında durma", "Cevabını savun. İlk sözü netleştirip ayrıntıda rahatla.", 145, .75),
+    "pivot": Response("Yeni soruya geçiş", "Cevabı tart. Yeni sorunun vurgusunu değiştir.", 465, -.55),
+    "search": Response("Sözü arama", "Sözü ara. Kısa bir tereddütten sonra cümleyi tek nefeste toparla.", 555, -.85),
+    "rally": Response("Hızlı atışma", "Tempoyu yakala. Son heceyi duyup kısa karşılık ver.", 150, .4),
 }
 _CHECK = re.compile(r"\b(?:emin mi\w*|gercekten mi|kesin mi|yanilmiyor mu\w*|dogru mu)\b")
 

@@ -681,8 +681,7 @@ Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değiş
 kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgiyi seçilen anlatıcı kısaca aktarsın.
 Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
 
-Sahneyi kaynakta geçen somut bir eylemle aç. Her sahnede biri bir şey istesin, karşısındakinin
-tepkisi onu taktik değiştirmeye zorlasın. İlişkiyi anlatmak yerine kısa bir atışmada duyur.
+Her sahneyi kaynaktaki bir eylemle aç. İlişkiyi kısa bir atışmada duyur.
 Karakterlere ayrı cümle ritimleri ver. Metindeki mizahı, olay sırasını ve ipuçlarını koru.
 Merak uyandırmak için yeni kanıt, suç, tehdit veya olay uydurma.
 İlk karşılıklı konuşmaya mümkünse ilk yarım dakikada ulaş. Zaman atlamasını kısa bir ses
@@ -721,18 +720,11 @@ Oyuncuya somut bir amaç ver. Örneğin sırrını saklarken söze rahat girip s
 Araya başkası girse de duyguyu koru. Haberin dinleyene etkisini cevabında oynat.
 Değişimi olaya bağla. Yalnız scene'de duygu değişince emotion yaz. Sürüyorsa null,
 çözülürken relief, bitince neutral seç. Geçici duyguyu direction ile oynat.
-Bir soru veya itirafın karşı tarafta bıraktığı etkiyi kısa, anlamlı bir duraklamayla duyur.
-Kısa bir itirazda beklemeyi kısalt. Uzun duraklamayı bir karar veya fark ediş anına sakla.
-Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi anlatı ekleri söylemez.
-Ortamı veya geçişi kurup sözü sahneye bırakır. Anlatıcıdan karaktere geçerken
-pause_ms değerini genellikle 300–550 arasında tut ki dinleyici geçişi duysun.
-scene kipinde karakterler doğrudan sahnedeki kişiye konuşur. Olayın duygusuna göre tepki verirler.
-Her oyuncunun delivery alanını kısa tut. Replikteki direction yalnız insan sesinin duyulur oyunculuk
-yönergesi olsun (ton, tempo, nefes, yakınlık, gerilim, yumuşama, vurgu) ve ikinci tekil emir kipiyle
-yazılsın ("okur", "söyler", "vurgular", "yumuşar", "banka oturur", "ufka bakar" gibi üçüncü tekil
-fiiller ve görsel sahne tasviri yazma). Yağmur, rüzgâr, zil, motor gibi ses efekti ekleme veya
-efektli ton talimatı da yazma (efektler yalnız ambience ve before alanındadır). Aynı yerde kalan
-sahnelerde ambience değerini koru. Yalnız gerçekten duyulacak bir hareket için before seç.
+İtiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
+Anlatıcı ortamı kurup "dedi", "konuştu" eklemeden sözü karaktere bırakır. Geçişte pause_ms genellikle 300–550.
+direction alanında ton, tempo, nefes veya vurguyu ikinci tekil emir kipiyle belirt.
+Üçüncü tekil fiiller ("okur", "söyler") ve görsel sahne tasviri yazma. Ses talimatına
+ses efekti ekleme. Aynı mekânda ambience değerini koru.
 Hareketi sesinden anlayabiliyorsak anlatıcıya tekrar söyletme. Tınıyı, yaşı, aksanı
 veya ses perdesini her replikte yeniden tarif etme.
 movement yalnız scene'de konuşana ait olsun. Emir ve anıda atla.
@@ -751,6 +743,9 @@ her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya 
 Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa
 önceki repliğin pause_ms değerini 0–250 arasında tut. Akıcı konuşmalarda iki ila dört kısa cevabı
 art arda kur. Yalnız önceki konuşma kesintisiz sürüyorsa yeni sahnede continues true seç.
+Oyuncunun amacını cevap boyunca izle. Kaynak uygunsa geçiştirilen soruya geri dön.
+Tereddütte "sözü ara", kesilen düşünceyi sürdürürken "kaldığın yerden devam et" yönergesi ver.
+Sırf ritim için söz kesme veya takılma ekleme.
 
 ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
 sahnelerde harbor seç. Tanıklık, aktarılan olay ve anı için action_frame reported, tüm efektler none.

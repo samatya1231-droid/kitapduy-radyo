@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 
 import numpy as np
+import radio_dialogue
 import radio_turns
 
 from radio_reaction import PLAYS, RESPONSES, classify, plain, play
@@ -46,6 +47,7 @@ def quiet_at(voice, start, end, boundary):
 
 def identify(rows, lines, voice):
     gaps = []
+    replies = radio_dialogue.plan(lines, [r.get("acting") for r in rows], rows)
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
@@ -85,21 +87,31 @@ def identify(rows, lines, voice):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
-        if type(pause) is not int or pause < 0 or any(r.get("_overlap") for r in (prev, curr)):
+        if type(pause) is not int or pause < 0:
             continue
         # Leave physical business, e.g. trying the door handle, room to play.
         cue = plain(answer.get("direction", ""))
         if ("kolu yokla" in cue or ("kapi" in plain(before["text"]) and "dene" in plain(before["text"]))
-                or radio_turns.WAIT.search(cue)):
+                or radio_dialogue.waiting(cue)):
             continue
-        entry = radio_turns.choose(before, answer)
-        intent = play(before, answer, prev.get("acting"), curr.get("acting"))
+        reply = replies[i]
+        if not reply and radio_turns.WAIT.search(cue):
+            continue
+        if reply and not curr.get("_overlap"):
+            curr["exchange_from"] = rows[reply.start]["line"]
+            curr["response"] = reply.kind
+        if any(r.get("_overlap") for r in (prev, curr)):
+            continue
+        entry = None if reply else radio_dialogue.entry(before, answer)
+        intent = reply.kind if reply else play(before, answer, prev.get("acting"), curr.get("acting"))
         if entry in ("cut_in", "pickup"):
             intent = None
         if intent:
             curr["response"] = intent
         if pause > 400:
             continue
+        if entry and not intent:
+            curr["handoff"] = "pickup" if entry == "cut_in" else entry
         boundary = (prev["end_frame"]+curr["start_frame"])//2
         span = quiet_at(voice, prev["start_frame"], curr["end_frame"], boundary)
         if span is None:
@@ -109,6 +121,8 @@ def identify(rows, lines, voice):
         # Inside a joint take, timing is an estimate, not a hard splice point.
         kind = entry or classify(before, answer)
         target = radio_turns.GAPS[entry] if entry else RESPONSES[kind][0]
+        if reply:
+            target = PLAYS[reply.kind].wait_ms
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))
         else:
@@ -181,10 +195,6 @@ def arrange(base, rows, lines, meta):
             row["base_"+key] = row[key]
             row[key] = remap(row[key])
             row[edge+"_ms"] = round(row[key]/MS)
-    by_line = {g.line: g.response for g in gaps if g.response in radio_turns.LABELS}
-    for row in rows:
-        if row["line"] in by_line:
-            row["handoff"] = by_line[row["line"]]
     takes = [dict(t, start=remap(t["start"]), end=remap(t["end"])) for t in meta["takes"]]
     return shorten(base, gaps), dict(meta, takes=takes), gaps
 
