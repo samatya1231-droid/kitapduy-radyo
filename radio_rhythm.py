@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 import radio_dialogue
+import radio_pause
 import radio_turns
 
 from radio_reaction import PLAYS, RESPONSES, classify, plain, play
@@ -152,6 +153,7 @@ def shorten(base, gaps):
     out = np.empty((len(base)-sum(g.trim for g in gaps), 2), dtype=base.dtype)
     cursor = dest = 0
     fade = 6*MS
+    fade_in = []
     weight = (.5-.5*np.cos(np.linspace(0, np.pi, fade)))[:, None]
     for gap in gaps:
         if gap.trim < 0:
@@ -160,6 +162,10 @@ def shorten(base, gaps):
             out[dest:dest+count] = base[cursor:pos]
             dest += count
             out[dest:dest-gap.trim] = 0
+            if gap.response in radio_pause.TARGET:
+                # Blend only residual noise well inside the measured silence.
+                out[dest-fade:dest] *= 1-weight
+                fade_in.append(dest-gap.trim)
             cursor, dest = pos, dest-gap.trim
             continue
         pos = (gap.left + gap.right - gap.trim - fade)//2
@@ -170,11 +176,17 @@ def shorten(base, gaps):
         out[dest:dest+fade] = base[pos:pos+fade]*(1-weight) + base[skip:skip+fade]*weight
         cursor, dest = skip+fade, dest+fade
     out[dest:] = base[cursor:]
+    for start in fade_in:
+        out[start:start+fade] *= weight
     return out
 
 
 def arrange(base, rows, lines, meta):
     gaps = identify(rows, lines, base[:, 0])
+    for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0]):
+        if all(right <= g.left or left >= g.right for g in gaps):
+            gaps.append(Gap(n, kind, left, right, -extra))
+    gaps.sort(key=lambda gap: gap.left)
     if not gaps:
         return base, meta, []
     starts = [g.left for g in gaps]
@@ -195,6 +207,11 @@ def arrange(base, rows, lines, meta):
             row["base_"+key] = row[key]
             row[key] = remap(row[key])
             row[edge+"_ms"] = round(row[key]/MS)
+    for g in gaps:
+        if g.response in radio_pause.TARGET:
+            row = rows[g.line-1]
+            row["rest"] = dict(kind=g.response, start_ms=round((remap(g.left)-row["start_frame"])/MS),
+                               duration_ms=round((g.right-g.left-g.trim)/MS))
     takes = [dict(t, start=remap(t["start"]), end=remap(t["end"])) for t in meta["takes"]]
     return shorten(base, gaps), dict(meta, takes=takes), gaps
 
@@ -216,7 +233,8 @@ def events(gaps, offset):
     shift = 0
     for g in gaps:
         change = {"added_ms": round(-g.trim/MS)} if g.trim < 0 else {"removed_ms": round(g.trim/MS)}
-        yield dict(line=g.line, when="bridge" if g.trim < 0 else "reply", response=g.response,
+        when = "dramatic_pause" if g.response in radio_pause.TARGET else ("bridge" if g.trim < 0 else "reply")
+        yield dict(line=g.line, when=when, response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),
                    start_ms=offset+round((g.left-shift)/MS),
                    end_ms=offset+round((g.right-shift-g.trim)/MS),

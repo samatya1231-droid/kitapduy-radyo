@@ -5,6 +5,7 @@ import numpy as np
 import radio_motion
 import radio_space
 import radio_timbre
+from radio_listen import analyze, distance
 from radio_score import SR
 from radio_voice import profile, difference
 
@@ -245,8 +246,10 @@ def share_overlap(env, spans, index, *, suffix=""):
 def direct(stereo, rows, locked, *, dry=False):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
+    levels = radio_timbre.levels(stereo, rows) if dry else {}
     positions = {}
     casts = {}
+    previous = {}
     if dry:
         for item in rows:
             casts.setdefault(item["group"], set()).add((item["name"], item["mode"]))
@@ -274,8 +277,21 @@ def direct(stereo, rows, locked, *, dry=False):
                 cast = casts[row["group"]]
                 targets = {k: refs[k] for k in cast} if cast <= refs.keys() else {}
             spoken, changes = radio_timbre.align(mono, row, targets, shift_pitch)
+            spoken, changes = radio_timbre.follow(spoken, row, targets.get(key), levels.get(key), changes, shift_pitch)
             if changes:
                 row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
+            # Compare consecutive performances of this actor after treatment, before
+            # a room, a change of distance or music can colour the measurement.
+            if (row["boundary"] in ("tek", "ayrı") and not row.get("_overlap")
+                    and not row.get("_intentional") and row.get("words", 0) >= 4 and "line" in row):
+                check = analyze(spoken, row["words"])
+                if check and "pitch" in check and check["level"] > -39 and check["silence_s"] < 1.9:
+                    if key in previous:
+                        other, first = previous[key]
+                        if other["group"] != row["group"]:
+                            jump = distance(first, check) + .35*abs(first["level"]-check["level"])
+                            row["_join"] = (other["line"], float(jump))
+                    previous[key] = row, check
         elif (not row.get("_overlap") and row.get("boundary") != "tahmini"
                 and key in refs and m and "pitch" in m and m["level"] > -39):
             expressive = (row.get("acting") or {}).get("stage") in ("peak", "rise", "release")

@@ -22,7 +22,7 @@ def equalize(source, original, gains):
 
 def expressive(row):
     acting = row.get("acting") or {}
-    return (acting.get("stage") in ("rise", "release", "peak", "held")
+    return (row.get("_intentional") or acting.get("stage") in ("rise", "release", "peak", "held")
             or acting.get("emotion") in ("anger", "fear", "surprise", "sorrow", "urgency", "joy"))
 
 
@@ -159,6 +159,118 @@ def align(w, row, refs, shift_pitch):
     return w, None
 
 
+def sections(w):
+    """Partition only at real low-energy breaks. Never split an uninterrupted phrase."""
+    hop = SR//100
+    frames = w[:len(w)//hop*hop].reshape(-1, hop)
+    quiet = (np.mean(frames**2, axis=1) < 1e-5) & (np.max(abs(frames), axis=1) < .009)
+    edges = np.flatnonzero(np.diff(np.r_[False, quiet, False].astype(np.int8))).reshape(-1, 2)
+    points = [int((a+b)*hop//2) for a,b in edges if b-a >= 14]
+    start = 0
+    while len(w)-start >= 5*SR:
+        cuts = [p for p in points if start+2.4*SR <= p <= len(w)-2.4*SR]
+        if not cuts:
+            break
+        stop = min(cuts, key=lambda p: abs(p-start-3.8*SR))
+        if stop-start <= 6*SR:
+            yield start, stop
+        start = stop
+    if start and len(w)-start <= 6*SR:
+        yield start, len(w)
+
+
+def _steady(part, ref, shift_pitch):
+    """A consistent shift in pitch AND colour, not a stressed word or a pitch glide."""
+    m = analyze(part, 1, contour=True)
+    if not m or not m.get("thirds") or m["level"] < -37 or m["silence_s"] > 1.3:
+        return None
+    p, c = difference(ref, m)
+    offsets = 12*np.log2(np.asarray(m["thirds"])/ref["pitch"])
+    if (not 2.25 < abs(p) <= 6.25 or not .8 < c < 4.6
+            or min(offsets*np.sign(p)) < 1.25 or np.ptp(offsets) > 3.6):
+        return None
+    step = float(-np.sign(p)*min(.9, .32*(abs(p)-1.)))
+    candidate = shift_pitch(part, step)
+    if candidate is None or candidate.shape != part.shape or not np.isfinite(candidate).all():
+        return None
+    candidate = candidate*(np.linalg.norm(part)/max(1e-9, np.linalg.norm(candidate)))
+    ramp = np.sin(np.linspace(0, np.pi/2, SR//20))**2
+    candidate[:len(ramp)] += ramp[::-1]*(part[:len(ramp)]-candidate[:len(ramp)])
+    candidate[-len(ramp):] += ramp*(part[-len(ramp):]-candidate[-len(ramp):])
+    after = analyze(candidate, 1, contour=True)
+    if (not after or not after.get("thirds") or abs(after["level"]-m["level"]) > .85
+            or np.max(abs(candidate)) > max(.98, np.max(abs(part)))):
+        return None
+    p2, c2 = difference(ref, after)
+    moved = 12*np.log2(np.asarray(after["thirds"])/m["thirds"])
+    if (abs(p2-p-step) > .4 or max(abs(moved-step)) > .8 or c2 > c+.18
+            or distance(ref, after) >= distance(ref, m)-.08):
+        return None
+    return candidate, step
+
+
+def level(w):
+    """Compare speech energy, excluding silent gaps and isolated peak samples."""
+    n = SR//25
+    frames = w[:len(w)//n*n].reshape(-1, n)
+    powers = np.mean(frames**2, axis=1)
+    if len(powers) < 30:
+        return None
+    active = powers[powers > max(1e-5, np.percentile(powers, 90)*.025)]
+    return float(10*np.log10(np.percentile(active, 60))) if len(active) >= 24 else None
+
+
+def eligible(row):
+    return (row.get("boundary") in ("tek", "ayrı") and not row.get("_overlap")
+            and row["mode"] in ("scene", "narration") and row.get("words", 0) >= 4
+            and not (expressive(row) or row.get("response") or row.get("handoff")))
+
+
+def levels(stereo, rows):
+    groups = {}
+    for row in rows:
+        if eligible(row):
+            db = level(stereo[row["start_frame"]:row["end_frame"]].mean(axis=1))
+            if db is not None:
+                groups.setdefault((row["name"], row["mode"]), []).append(db)
+    return {k: float(np.median(v)) for k,v in groups.items() if len(v) >= 3}
+
+
+def follow(w, row, ref, target_db, change, shift_pitch):
+    """Check within-take register and across-take level before spatial effects."""
+    if (not eligible(row) or not ref or ref.get("samples", 0) < 3
+            or not admissible(row.get("measure"), ref, {}, None, False)):
+        return w, change
+    out = w
+    moves = []
+    # Never shift a syllable twice, including an already corrected opening.
+    if not (change or {}).get("semitones"):
+        for a, b in sections(w):
+            trial = _steady(w[a:b], ref, shift_pitch)
+            if trial:
+                if out is w:
+                    out = w.copy()
+                out[a:b] = trial[0]
+                moves.append((round(a*1000/SR), round(b*1000/SR), round(trial[1], 2)))
+    db = level(out) if target_db is not None else None
+    gain = 0.
+    if db is not None and .85 < abs(target_db-db) < 6.:
+        room = max(0., 20*np.log10(.94 / max(.001, float(np.max(abs(out))))))
+        gain = float(np.clip((target_db-db)*.72, -1.65, min(room, 1.65)))
+        if abs(gain) >= .15:
+            out = out*10**(gain/20)
+        else:
+            gain = 0.
+    if not moves and not gain:
+        return w, change
+    result = dict(change or dict(semitones=0., eq_db=[0.]*6, interior=False, protected=False, verified=True))
+    if moves:
+        result["sections"] = moves
+    if gain:
+        result["balance_db"] = round(gain, 2)
+    return out, result
+
+
 def events(rows, offset):
     # No acoustic fingerprints or dry speech in the public preview.
     for row in rows:
@@ -166,6 +278,8 @@ def events(rows, offset):
         if change.get("verified"):
             margin = 240 if change["interior"] else 0
             yield dict(line=row["line"], when="voice_match", start_ms=row["start_ms"]+offset+margin,
-                       end_ms=row["end_ms"]+offset-margin, pitch_adjusted=bool(change["semitones"]),
+                       end_ms=row["end_ms"]+offset-margin,
+                       pitch_adjusted=bool(change["semitones"] or change.get("sections")),
+                       sections=len(change.get("sections", ())), balanced="balance_db" in change,
                        protected=change["protected"], interior=change["interior"],
                        opening_ms=change.get("opening_ms"))

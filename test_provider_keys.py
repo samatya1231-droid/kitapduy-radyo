@@ -347,6 +347,15 @@ class CheckModelsTest(unittest.TestCase):
         self.assertEqual(gemini_keys, ["AQ.only-key"] * (1 + len(gemini.TRANSCRIPT_MODELS)))
         self.assertFalse(any(host == "openrouter.ai" for _, host, _, _ in calls))
 
+    def test_groq_diagnostic_never_logs_provider_text(self):
+        with patch("check_models.http.client.HTTPSConnection") as connection, patch("sys.stdout", new_callable=io.StringIO) as output:
+            response = connection.return_value.getresponse.return_value
+            response.status = 400
+            response.read.return_value = b'{"error":{"code":"organization_restricted","message":"private content"}}'
+            self.assertEqual(check_models.metadata("Groq", "api.groq.com", "/openai/v1/models", {}), {})
+            self.assertIn("kuruluş erişimi kısıtlı", output.getvalue())
+            self.assertNotIn("private content", output.getvalue())
+
     def test_invalid_third_gemini_or_openrouter_key_fails_check(self):
         for env, kwargs in (
             ({"GEMINI_API_KEY": "g-1", "GEMINI_API_KEY_3": "AQ.bad", "GROQ_API_KEY": "gsk_new"},

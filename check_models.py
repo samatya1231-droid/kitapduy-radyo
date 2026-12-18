@@ -5,7 +5,7 @@ import os
 from urllib.parse import quote
 
 from pilot_gemini import DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, compatible_models, configured_keys
-from pilot_writer import DEFAULT_SCRIPT_MODEL, openrouter_keys, openrouter_model, script_provider
+from pilot_writer import DEFAULT_SCRIPT_MODEL, _request_issue, openrouter_keys, openrouter_model, script_provider
 
 
 def metadata(slot, host, path, header):
@@ -14,7 +14,14 @@ def metadata(slot, host, path, header):
         connection.request("GET", path, headers={**header, "User-Agent": "KitapDuy-Radio/1.0"})
         response = connection.getresponse()
         if response.status != 200:
-            print(f"{slot}: HTTP {response.status}", flush=True)
+            # Only fixed diagnostic labels may appear in public Actions logs.
+            hint = ""
+            if host == "api.groq.com":
+                issue = _request_issue(response.read(16384))
+                hint = {"organization_restricted": " · kuruluş erişimi kısıtlı",
+                        "access_restricted": " · erişim kısıtlı",
+                        "invalid_api_key": " · anahtar reddedildi"}.get(issue, "")
+            print(f"{slot}: HTTP {response.status}{hint}", flush=True)
             return {}
         data = json.loads(response.read(8 * 1024 * 1024))
         return data if isinstance(data, dict) else {}

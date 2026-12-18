@@ -20,6 +20,7 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 import radio_dialogue
+import radio_delivery
 import radio_emotion
 import radio_reaction
 import radio_turns
@@ -306,7 +307,11 @@ def recording_scenes(script, model):
                                 projected=policy == "scene-v3" or studio, studio=studio,
                                 reactions=script.get("response_style") in ("responsive-v1", "responsive-v2"))
                  if modern else scene["lines"])
-        if script.get("diction_style") == "tr-v1":
+        if modern and script.get("voice_style") == radio_delivery.STYLE:
+            lines = [radio_delivery.stable(line, scene["lines"][i], script, beats[i],
+                                           scene["lines"][i-1] if i else None)
+                     for i, line in enumerate(lines)]
+        elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
         takes = []
         i = 0
@@ -729,6 +734,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_dialogue.STYLE
+            script["voice_style"] = radio_delivery.STYLE
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.

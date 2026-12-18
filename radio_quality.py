@@ -9,6 +9,7 @@ from radio_timbre import expressive
 from radio_emotion import label as acting_label
 from radio_reaction import PLAYS
 from radio_turns import LABELS
+from radio_pause import LABELS as REST_LABELS
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
 
@@ -159,6 +160,18 @@ def conversations(rows):
         )
 
 
+def transitions(rows):
+    """Save listening locations only, never the measurements for these excerpts."""
+    selected = {}
+    for row in rows:
+        join = row.pop("_join", None)
+        if join:
+            key = row["name"], row["mode"]
+            if key not in selected or join[1] > selected[key][0]:
+                selected[key] = join[1], join[0], row["line"]
+    return [(first, last) for _, first, last in selected.values()]
+
+
 def page(path, rows, report, pauses=None):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -176,6 +189,34 @@ def page(path, rows, report, pauses=None):
         )
 
     exchanges = "".join(conversations(rows))
+    continuity = []
+    for first, last in report.get("transitions", ()):
+        a, b = rows[first-1], rows[last-1]
+        title = escape(a["name"]) + " · " + MODE.get(a["mode"], "Ses")
+        if last == first+1 and b["radio_start_ms"]-a["radio_end_ms"] <= 2300:
+            left = [a["radio_start_ms"]+v for v in (pauses or {}).get(first, ())]
+            right = [b["radio_start_ms"]+v for v in (pauses or {}).get(last, ())]
+            start = max([v for v in left if v <= a["radio_end_ms"]-3700] or [a["radio_start_ms"]])
+            end = min([v for v in right if v >= b["radio_start_ms"]+3700] or [b["radio_end_ms"]])
+            button = f'<button data-start="{start}" data-end="{end}">Geçişi dinle</button>'
+        else:
+            button = ('<div>' + jump(first, f"{first}. replik") + jump(last, f"{last}. replik")
+                      + '</div><button class="pair">Arka arkaya dinle</button>')
+        continuity.append(f'<article><b>{title}</b><p>{first}. ve {last}. replikler</p>{button}</article>')
+    rests = []
+    for row in rows:
+        rest = row.get("rest")
+        if rest:
+            at = row["radio_start_ms"] + rest["start_ms"]
+            start = max(row["radio_start_ms"], at-3200)
+            end = min(row["radio_end_ms"], at+rest["duration_ms"]+3500)
+            minute, second = divmod(at//1000, 60)
+            rests.append(
+                f'<article><b>{escape(row["name"])}</b> · {REST_LABELS[rest["kind"]]}'
+                f'<p>{rest["duration_ms"]} ms duraklama</p>'
+                f'<button data-start="{start}" data-end="{end}">Öncesi ve sonrasıyla dinle '
+                f'<time>{minute:02}:{second:02}</time></button></article>'
+            )
     acting = []
     for chain in performances(rows):
         name = escape(str(chain[0]["name"]))
@@ -264,12 +305,16 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Ses sürekliliği</h2><p>Miks sonrası aynı oyuncunun sesinde en çok fark ölçülen "
+           "iki ardışık kaydı dinle. Duygu değişirken konuşan kişi hâlâ aynı geliyor mu?</p>"
+           + "".join(continuity) if continuity else "")
         + ("<h2>Duygu geçişleri</h2><p>İşaretler senaryodaki oyunculuk hedefini gösterir. "
            "Aynı karakterin sözlerini sırayla dinleyip değişimin doğal gelip gelmediğini kontrol et.</p>"
            + "".join(acting) if acting else "")
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
            + exchanges if exchanges else "")
+        + ("<h2>Dramatik duraklamalar</h2>" + "".join(rests) if rests else "")
         + (
             "<h2>Dinleme notları</h2><p>Bu işaretler otomatik ölçümlerden gelir. "
             "Bir ton değişimi veya duraklama sahnenin gereği olabilir.</p>"

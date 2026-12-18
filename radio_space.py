@@ -91,6 +91,14 @@ def holds(rows, gaps):
     for i, row in enumerate(rows):
         if row.get("_overlap") or row.get("action_frame") == "reported":
             continue
+        if row.get("rest"):
+            rest = row["rest"]
+            at = row["start_frame"] + round(SR*rest["start_ms"]/1000)
+            a = max(row["start_frame"], at-round(.24*SR))
+            b = min(row["end_frame"], at+round((rest["duration_ms"]/1000+.38)*SR))
+            row["_holds"] = (rest["kind"], a, b)
+            last = b
+            continue
         if i and row["line"] in waiting:
             a = rows[i - 1]["end_frame"]
             b = row["start_frame"] - round(0.99 * SR)

@@ -33,6 +33,7 @@ import radio_motion
 import radio_pronunciation
 import radio_quality
 import radio_rhythm
+import radio_delivery
 import radio_space
 import radio_staging
 from radio_score import (
@@ -1436,16 +1437,19 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         rows = timeline(script, meta, base.mean(axis=1))
 
     locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
+    lines = [line for scene in script["scenes"] for line in scene["lines"]]
     for left, right in zip(rows, rows[1:]):
         if left["end_frame"] > right["start_frame"]:
             left["_overlap"] = right["_overlap"] = True
     if use_dry:
         radio_emotion.mark(rows, script)
+        for row, line in zip(rows, lines, strict=True):
+            if radio_delivery.intentional(line.get("direction")):
+                row["_intentional"] = True
     references = {**local_references(rows), **locked}
     report = review(rows, references)
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
     report["solo_levels"] = balance(base, meta["takes"], rows)
-    lines = [line for scene in script["scenes"] for line in scene["lines"]]
     gaps = []
     edits = []
     if use_dry:
@@ -1468,6 +1472,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
         delivery = radio_breath.apply(base, rows)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
+    report["transitions"] = radio_quality.transitions(rows)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
     if use_dry:
@@ -1508,9 +1513,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if gaps:
         events.extend(radio_rhythm.events(gaps, offset))
         short = [g for g in gaps if g.trim > 0]
+        rests = sum("rest" in r for r in rows)
+        bridges = len(gaps)-len(short)-rests
         report["replies"] = {"count": len(short), "trimmed_ms": round(sum(g.trim for g in short)*1000/SR),
-                             "bridges": len(gaps)-len(short)}
-        print(f"Diyalog ritmi · {len(short)} cevap arası ve {len(gaps)-len(short)} sahne geçişi düzenlendi.")
+                             "bridges": bridges, "rests": rests}
+        print(f"Diyalog ritmi · {len(short)} cevap arası, {bridges} geçiş ve {rests} dramatik durak düzenlendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
     acting = list(radio_emotion.events(rows, offset))
     if acting:
@@ -1527,7 +1534,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
-        for key in ("_overlap", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
+        for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_walk", "_directed_motion", "_door_before"):
             r.pop(key, None)

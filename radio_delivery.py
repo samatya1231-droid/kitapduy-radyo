@@ -1,0 +1,85 @@
+"""One delivery per actor. Keep local acting and diction cues in complete clauses."""
+
+import re
+
+from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
+import radio_emotion
+from radio_reaction import PLAYS, RESPONSES, classify, plain
+from radio_turns import NOTES
+
+STYLE = "actor-v1"
+_QUIET = re.compile(r"\b(?:fisild\w*|fisilti\w*|sesini (?:kis|alcalt)\w*|alcak ses\w*|"
+                    r"sir (?:ver|paylas)\w*|kulagina|nefesli ses)\b")
+_CHANGE = re.compile(r"\b(?:kiliginda|taklit et|sesini degistir|sesini gizle|yasli (?:adam|kitapci)\w*|"
+                     r"haykir\w*|bagirarak|ciglik\w*|hickir\w*|aglayarak|soluklan\w*)\b")
+
+
+def intentional(direction):
+    cue = plain(direction)
+    return bool(_QUIET.search(cue) or _CHANGE.search(cue))
+
+
+def clauses(direction):
+    return [part.strip().rstrip(".") + "." if not part.endswith(("!", "?")) else part
+            for part in re.split(r"(?<=[.!?])\s+", direction.strip()) if part.strip()]
+
+
+def _identity(direction, narration):
+    for part in clauses(direction):
+        cue = plain(part)
+        if narration and _QUIET.search(cue):
+            continue
+        # A temporary concealment instruction can otherwise follow the actor for a whole book.
+        if radio_emotion.MASK.search(cue) and radio_emotion._hint(cue):
+            continue
+        yield part
+
+
+def stable(line, original, script, beat, previous=None):
+    """Use the same voice prefix even when a long intention crowds out optional cues."""
+    slot = original["speaker"]
+    mode = "narration" if slot == "N" else original.get("perspective", "scene")
+    narration = mode == "narration"
+    actor = dict((script.get("cast") or {}).get(slot) or {})
+    delivery = (script.get("performance") or {}).get(original.get("character")) or actor.get("delivery")
+    delivery = delivery or (NARRATOR_DELIVERY if slot == "N" else "")
+    local = original["direction"]
+    if delivery and local.startswith(delivery.strip().rstrip(".") + ". "):
+        local = extract_local_direction(local, dict(actor, delivery=delivery))
+    base = list(_identity(delivery, narration))
+    persona = list(_identity(actor.get("vocal_persona") or "", narration))
+    if persona and len(" ".join(base+persona)) <= 98:
+        base += persona
+    local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
+    if narration:
+        base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
+    elif mode == "inner":
+        base.append("Ses rengini koru. Kendi kendine düşün.")
+    else:
+        if local and len(" ".join(base+local[:1])) <= 154:
+            base.append(local[0])
+        base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
+    if script.get("diction_style") == "tr-v1" and any(
+            "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
+        base.append("Ş sesini net söyle.")
+    priority = []
+    if line.get("_interrupted"):
+        priority.append("Son hece net, düşünce yarım kalsın.")
+    response = PLAYS.get(line.get("_response"))
+    note = response.cue if response else NOTES.get(line.get("_handoff"), "")
+    if not note and previous and mode == "scene":
+        if previous["speaker"] == "N" or previous.get("perspective", "scene") != "scene":
+            note = "Anıdan o ana dön, karşındakine seslen."
+        elif previous["speaker"] != slot:
+            note = RESPONSES[classify(previous, original)][1]
+    if note:
+        priority.append(clauses(note)[0])
+    feeling = clauses(radio_emotion.note(beat)) if beat else []
+    # Keep a full instruction or omit it. Cutting the last word can reverse a negation.
+    for part in priority + local[:1] + feeling + local[1:] + clauses(note)[1:]:
+        if part not in base and len(" ".join(base+[part])) <= 250:
+            base.append(part)
+    directed = dict(line, direction=" ".join(base))
+    if any(intentional(p) for p in local):
+        directed["_expressive"] = True
+    return directed
