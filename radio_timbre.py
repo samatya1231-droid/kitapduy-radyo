@@ -216,7 +216,8 @@ def level(w):
     powers = np.mean(frames**2, axis=1)
     if len(powers) < 30:
         return None
-    active = powers[powers > max(1e-5, np.percentile(powers, 90)*.025)]
+    # Retain quieter voiced syllables even in a take with strong accents.
+    active = powers[powers > max(1e-5, np.percentile(powers, 90)*.009)]
     return float(10*np.log10(np.percentile(active, 60))) if len(active) >= 24 else None
 
 
@@ -256,7 +257,7 @@ def follow(w, row, ref, target_db, change, shift_pitch):
     gain = 0.
     if db is not None and .85 < abs(target_db-db) < 6.:
         room = max(0., 20*np.log10(.94 / max(.001, float(np.max(abs(out))))))
-        gain = float(np.clip((target_db-db)*.72, -1.65, min(room, 1.65)))
+        gain = float(np.clip((target_db-db)*.80, -1.65, min(room, 1.65)))
         if abs(gain) >= .15:
             out = out*10**(gain/20)
         else:

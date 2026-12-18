@@ -35,7 +35,9 @@ def cues(text):
 def _pauses(voice):
     step = 5*MS
     frames = voice[:len(voice)//step*step].reshape(-1, step)
-    quiet = (np.mean(frames**2, axis=1) < 10**(-55/10)) & (np.max(abs(frames), axis=1) < .006)
+    # A dry take can have a faint noise floor even between words. Require
+    # a continuous quiet interval, then check its centre more strictly.
+    quiet = (np.mean(frames**2, axis=1) < 1e-5) & (np.max(abs(frames), axis=1) < .010)
     edges = np.flatnonzero(np.diff(np.r_[False, quiet, False].astype(np.int8))).reshape(-1, 2)
     for a,b in edges:
         if a >= 100 and b <= len(frames)-100 and b-a >= 30:
@@ -67,8 +69,9 @@ def planned(rows, lines, voice):
             left, right = a+l, a+r
             extra = min(TARGET[kind]*MS - (right-left), 380*MS)
             mid = (left+right)//2
+            center = voice[mid-25*MS:mid+25*MS]
             if (extra < 90*MS or left-last < 10*SR
-                    or np.max(abs(voice[mid-25*MS:mid+25*MS])) >= .0005):
+                    or np.max(abs(center)) >= .006 or np.mean(center**2) >= 5e-6):
                 continue
             yield row["line"], kind, left, right, extra
             last = right

@@ -144,6 +144,19 @@ class DramaticPause(unittest.TestCase):
             np.testing.assert_array_equal(music[:2*SR],1.)
             json.dumps(rows)
 
+    def test_faint_room_tone_but_not_soft_breath_can_be_extended(self):
+        base,rows,lines,meta=solo("Sonra durdum. Kapı açıldı.")
+        bed = np.random.default_rng(24).uniform(-.003, .003, size=(300*MS,1))
+        base[3000*MS:3300*MS] = bed
+        breath = base.copy()
+        breath[3140*MS:3160*MS] = .008
+        self.assertIs(radio_rhythm.arrange(breath,rows,lines,meta)[0],breath)
+        out,_,gaps=radio_rhythm.arrange(base,rows,lines,meta)
+        self.assertEqual(len(gaps),1)
+        self.assertGreater(len(out),len(base))
+        np.testing.assert_array_equal(out[:3*SR],base[:3*SR])
+        np.testing.assert_array_equal(out[-3*SR:],base[-3*SR:])
+
     def test_breath_joint_effect_and_indirect_speech_keep_original_timing(self):
         for opts in (dict(boundary="tahmini"), dict(_overlap=True),dict(action_frame="reported"),
                      dict(mode="inner"),dict(music_cue="sting_reveal"),dict(during="pages"),dict()):
