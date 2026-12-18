@@ -39,7 +39,7 @@ MUSIC_CUES = ("none", "sting_bridge", "sting_reveal", "theme_enter", "cut_to_sil
 VOICES = {"A": "Kore", "B": "Charon", "N": "Schedar"}
 NARRATOR_DELIVERY = "Dinleyiciye dönük dış anlatıcı tonuyla, olayın havasına uyarak."
 
-_KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4")
+_KEY_NAMES = ("GEMINI_API_KEY",) + tuple(f"GEMINI_API_KEY_{n}" for n in range(2, 7))
 _unusable_keys = set()
 # Keep the last working key for this model across dialogue and solo takes.
 _model_retry_at = {}
@@ -140,7 +140,9 @@ def compatible_models(primary, *, transcription=False):
 
 
 def configured_keys(*, audio=True):
-    order = (1, 2, 3, 4) if audio else (2, 1, 3, 4)
+    order = list(range(1, len(_KEY_NAMES)+1))
+    if not audio:
+        order[0], order[1] = 2, 1
     unique = {}
     for slot in order:
         key = os.environ.get(_KEY_NAMES[slot - 1], "").strip()

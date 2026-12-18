@@ -117,6 +117,20 @@ class GeminiKeysTest(unittest.TestCase):
         self.assertEqual(len({c.args[0].data for c in self.http.call_args_list}), 1)
         self.sleep.assert_not_called()
 
+    def test_six_slots_same_voice_and_transcript_order(self):
+        values = ["sample"+str(i) for i in range(1,7)]
+        env = dict(zip(gemini._KEY_NAMES, values, strict=True))
+        with patch.dict(gemini.os.environ, env, clear=True):
+            self.assertEqual([n for n,_ in gemini.configured_keys(audio=False)], [2,1,3,4,5,6])
+            self.http.side_effect = [failure(429, quota_id="RequestsPerDay") for _ in range(5)] + [success()]
+            with patch.object(gemini, "_pcm"):
+                gemini.speak("Burası çok sessiz.", "Sakin.", "Charon")
+            self.assertEqual(self.keys_used(), values)
+            self.assertEqual(self.models_used(), [gemini.DEFAULT_TTS_MODEL]*6)
+            self.assertEqual(len({c.args[0].data for c in self.http.call_args_list}), 1)
+            gemini.os.environ["GEMINI_API_KEY_5"] = values[0]
+            self.assertEqual([n for n,_ in gemini.configured_keys()], [1,2,3,4,6])
+
     def test_legacy_dialogue_uses_two_real_speaker_voices(self):
         self.http.side_effect = [failure(429, quota_id="RequestsPerDay"), success()]
         turns = [{"speaker": "B", "text": "Geldin mi?", "direction": "Yavaş sor."},
