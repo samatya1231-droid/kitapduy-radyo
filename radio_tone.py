@@ -198,6 +198,20 @@ def phrase_dynamics(shaped, row):
         "peak": (1.65, 1.00),
         "release": ((-.95, .20) if soft else (.45, -.65)),
     }[stage]
+    # Ease out of this character's previous delivery, not the other actor's.
+    if stage not in ("peak", "release", "held"):
+        origin = beat.get("from_emotion")
+        previous = beat.get("from_stage")
+        if previous == "peak":
+            start = 1.0
+        elif previous == "held":
+            start = -.55
+        elif previous == "rise":
+            start = .65 if (origin or kind) == "worry" else 1.15
+        elif origin:
+            start = -.65 if origin in ("shame", "sorrow", "doubt") else .45
+    strength = beat.get("strength", 1.)
+    start, end = start*strength, end*strength
     # Leave extra margin for an uncertain joint-take boundary and strong peaks.
     scale = .72 if row.get("boundary") == "tahmini" else 1.
     headroom = max(0., 20*np.log10(.93 / max(.001, float(np.max(np.abs(shaped))))))

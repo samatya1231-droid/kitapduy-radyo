@@ -6,6 +6,7 @@ from html import escape
 from radio_listen import distance
 from radio_voice import drift
 from radio_timbre import expressive
+from radio_emotion import label as acting_label
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
 
@@ -96,6 +97,23 @@ def clip_end(row, start, target, pauses):
     return stop
 
 
+def performances(rows):
+    """Each chain follows just one actor until a reset, a release or a cut."""
+    chains, links = [], {}
+    for row in rows:
+        beat = row.get("acting")
+        if not beat or row.get("mode") != "scene" or row.get("_overlap"):
+            continue
+        key = (row["name"], beat.get("from_line"))
+        chain = links.get(key)
+        if chain is None:
+            chain = []
+            chains.append(chain)
+        chain.append(row)
+        links[row["name"], row["line"]] = chain
+    return [c for c in chains if len(c) > 1]
+
+
 def page(path, rows, report, pauses=None):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -112,6 +130,17 @@ def page(path, rows, report, pauses=None):
             f"<time>{minute:02}:{second:02}</time></button>"
         )
 
+    acting = []
+    for chain in performances(rows):
+        name = escape(str(chain[0]["name"]))
+        approximate = any(r.get("boundary") == "tahmini" for r in chain)
+        items = [jump(r["line"], escape(acting_label(r["acting"]))) for r in chain]
+        acting.append(
+            f'<article><b>{name}</b> · {len(items)} replik'
+            + ('<small>Ortak kayıttaki başlangıç yaklaşık.</small>' if approximate else '')
+            + '<div>' + ''.join(items) + '</div>'
+            + '<button class="pair" aria-pressed="false">Geçişi sırayla dinle</button></article>'
+        )
     # Some audit messages quote the script. Only show fixed listening prompts.
     prompts = {
         "Ölçüm için": "Otomatik ölçüm için çok kısa. Repliği dinle.",
@@ -189,6 +218,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Duygu geçişleri</h2><p>İşaretler senaryodaki oyunculuk hedefini gösterir. "
+           "Aynı karakterin sözlerini sırayla dinleyip değişimin doğal gelip gelmediğini kontrol et.</p>"
+           + "".join(acting) if acting else "")
         + (
             "<h2>Dinleme notları</h2><p>Bu işaretler otomatik ölçümlerden gelir. "
             "Bir ton değişimi veya duraklama sahnenin gereği olabilir.</p>"

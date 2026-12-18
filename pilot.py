@@ -273,7 +273,11 @@ def recording_scenes(script, model):
     modern = policy in ("scene-v1", "scene-v2", "scene-v3") or studio
     gap_limit = 400 if modern else 250
     scenes = []
-    continuity = radio_emotion.story_beats(script) if modern and script.get("emotion_style") == "dialogue-v2" else None
+    continuity = None
+    if modern and script.get("emotion_style") == radio_emotion.STYLE:
+        continuity = radio_emotion.arc(script)
+    elif modern and script.get("emotion_style") == "dialogue-v2":
+        continuity = radio_emotion.story_beats(script)
     for scene in script["scenes"]:
         source = scene["lines"]
         beats = [None] * len(source)
@@ -712,7 +716,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
             script["response_style"] = "responsive-v2"
-            script["emotion_style"] = "dialogue-v2"
+            script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = "dialogue-v1"
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":

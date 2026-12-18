@@ -7,6 +7,7 @@ from copy import deepcopy
 from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
                           _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
 from radio_profiles import THEMES, align_cast, name_key
+from radio_emotion import closing_moods
 from pilot_writer import request_json, writing_session
 
 LONG_SCENES = {10: 4, 15: 5, 20: 6}
@@ -295,6 +296,11 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
+        moods = closing_moods(scenes, plan["cast"])
+        if moods:
+            context["önceki_sahnenin_duyguları"] = moods
+            brief += (" Yalnız konuşma kesintisiz sürüyorsa continues true seç ve her oyuncunun "
+                      "önceki duygusunu kendi ilk cevabında hissettir. Zaman atladıysa taşıma.")
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
             raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), scene_schema)

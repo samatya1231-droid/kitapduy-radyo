@@ -59,6 +59,7 @@ class Response(NamedTuple):
 
 # One playable intention at a change of speaker. Never put spoken text in a cue.
 PLAYS = {
+    "absorb": Response("Haberi sindirme", "Sözün ağırlığını duy. Acele etmeden cevap ver.", 605, -.85),
     "admit": Response("İtiraf", "Bir an tart. İlk sözü güçlükle çıkar, sonra açıl.", 645, -1.55),
     "decide": Response("Karar anı", "Cevabı ararken kısa bir es ver, kararınla netleş.", 510, -1.15),
     "steady": Response("Yatıştırma", "Telaşını duy. İlk sözü yumuşak, devamını güvenle ver.", 325, -1.25),
@@ -84,6 +85,8 @@ def play(before, line, previous=None, current=None):
     cue = plain(line.get("direction"))
     if re.search(r"\b(?:sozunu kes|araya gir|beklemeden|tereddutsuz|duraksama|duraklama yapma)\b", cue):
         return None
+    if (current or {}).get("source") == "news":
+        return "absorb"
     if reply.endswith("?"):
         if mood == "surprise":
             return "shock"

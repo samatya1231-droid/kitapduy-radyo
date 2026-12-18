@@ -6,6 +6,8 @@ from pilot_gemini import extract_local_direction
 from radio_profiles import EMOTIONS
 from radio_reaction import plain
 
+STYLE = "dialogue-v3"
+
 
 # Prefer an authored turn. For older scripts only interpret clear acting cues,
 # never a feeling mentioned by a character in the dialogue itself.
@@ -147,6 +149,7 @@ def linked(left, right):
 
 
 def story_beats(script):
+    """The previous recording format. Its prompts are part of signed take receipts."""
     previous, memory, actors = None, {}, {}
     for scene in script["scenes"]:
         current = {l["speaker"]: l.get("character") for l in scene["lines"]
@@ -160,11 +163,143 @@ def story_beats(script):
         previous, actors = scene, current
 
 
+_DISTRESS = {"fear", "sorrow", "worry", "shame", "anger"}
+_FORCED_SMILE = re.compile(
+    r"\b(?:zoraki|gulerek gecistir|gulumsemeye calis|gulmeye calis|saka(?:ya vur|yla gizle)|"
+    r"neseli gorun|gulumseyerek gizle)\b")
+_LOSS = re.compile(
+    r"(?:(?:basin(?:iz)? sag olsun|cok uzgunum|ne yazik ki|maalesef) )?"
+    r"(?:(?:annen|baban|esin|oglun|kizin|kardesin|anneniz|babaniz|esiniz|oglunuz|kiziniz|kardesiniz) "
+    r"(?:oldu|vefat etti|hayatini kaybetti)|"
+    r"(?:anneni|babani|esini|oglunu|kizini|kardesini|annenizi|babanizi|esinizi|oglunuzu|kizinizi|kardesinizi) "
+    r"(?:kaybettik|kurtaramadik))")
+_AFTERMATH = re.compile(r"\b(?:kotu haberi (?:sindir|kabulleneme)|gozyaslarini tut|acini gizle|yikilarak)\b")
+
+
+def _direct_loss(previous, line, pair):
+    """A strictly addressed, present-tense exchange. Talking about a loss isn't sufficient."""
+    if (not pair or not previous or previous.get("speaker") == line.get("speaker")
+            or previous.get("action_frame") == "reported" or line.get("action_frame") == "reported"):
+        return False
+    text = previous.get("text", "").strip()
+    if any(c in text for c in '?“”"«»') or (previous.get("pause_ms") or 0) < 0:
+        return False
+    # Turkish folding makes "öldü" and "oldu" identical. Require the real verb.
+    if plain(text).endswith(" oldu") and not re.search(r"\böldü\b", text, re.I):
+        return False
+    return bool(_LOSS.fullmatch(plain(text)))
+
+
+def _progress(line, previous, first, script, news):
+    beat = _step(line, previous, first, script)
+    authored = line.get("emotion")
+    cue = plain(_parts(line, script)[1])
+    prior = previous and previous["emotion"]
+    if not authored and (news or _AFTERMATH.search(cue)):
+        if not beat or beat["source"] == "memory" or beat["emotion"] == "joy":
+            beat = dict(emotion="sorrow", stage="begin", source="news" if news else "direction")
+    if (not authored and prior in _DISTRESS and beat and beat["stage"] != "release"
+            and (_FORCED_SMILE.search(cue) or (beat["emotion"] == "joy" and MASK.search(cue)))):
+        beat = dict(emotion=prior, stage="held", source="mask")
+    if not beat:
+        return None
+    if previous:
+        # A character's own replies advance the curve. Interruptions by others don't.
+        if beat["source"] == "memory":
+            count = previous.get("replies", 0) + 1
+            span = {"surprise": 1, "urgency": 2, "doubt": 2, "sorrow": 5}.get(prior, 3)
+            if count > span:
+                return None
+            beat.update(replies=count, strength=round(1-.74*count/(span+1), 2))
+            if previous.get("_return"):
+                beat["source"] = "previous_scene"
+        beat["from_line"] = previous["_line"]
+        if prior != beat["emotion"]:
+            beat["from_emotion"] = prior
+        if previous["stage"] in ("peak", "rise", "held") or prior != beat["emotion"]:
+            beat["from_stage"] = previous["stage"]
+    return beat
+
+
+def arc(script):
+    """Plan a new performance or a fresh mix. Do not mutate the script or cached prompts."""
+    previous_scene, memory, number, last_actors = None, {}, 0, set()
+    for scene in script["scenes"]:
+        actors = {(line.get("speaker"), line.get("character")) for line in scene["lines"]
+                  if line.get("speaker") != "N" and line.get("perspective", "scene") == "scene"}
+        continues = linked(previous_scene, scene)
+        if continues:
+            memory = {key: dict(value, _return=True) if value else None
+                      for key, value in memory.items() if key in actors}
+        else:
+            memory = {}
+        beats = []
+        before = previous_scene["lines"][-1] if continues and len(actors | last_actors) == 2 else None
+        for line in scene["lines"]:
+            number += 1
+            slot = line.get("speaker") or line.get("character")
+            key = (slot, line.get("character"))
+            mode = line.get("perspective", "scene")
+            if slot == "N" or mode == "narration":
+                if TIME_JUMP.search(plain(line.get("text"))):
+                    memory.clear()
+            if not slot or slot == "N" or mode != "scene":
+                before = None
+                beats.append(None)
+                continue
+            news = _direct_loss(before, line, len(actors) == 2 or (not beats and continues))
+            beat = _progress(line, memory.get(key), key not in memory, script, news)
+            memory[key] = dict(beat, _line=number) if beat and beat["stage"] != "release" else None
+            beats.append(beat)
+            before = line
+        yield beats
+        previous_scene, last_actors = scene, actors
+
+
+def closing_moods(scenes, cast):
+    """Small context for the next writer call, also reconstructed on draft resume."""
+    if not scenes:
+        return {}
+    script = {"cast": cast, "scenes": scenes}
+    last = list(arc(script))[-1]
+    moods = {}
+    for line, beat in zip(scenes[-1]["lines"], last, strict=True):
+        if line.get("speaker") == "N" or line.get("perspective", "scene") != "scene":
+            if TIME_JUMP.search(plain(line.get("text"))):
+                moods.clear()
+            continue
+        name = line.get("character")
+        if name and beat and beat["stage"] != "release":
+            moods[name] = label(beat)
+        else:
+            moods.pop(name, None)
+    return moods
+
+
+def label(beat):
+    name = FEELING[beat["emotion"]][0]
+    if beat.get("from_emotion"):
+        name = FEELING[beat["from_emotion"]][0] + " → " + name
+    if beat.get("replies", 0) >= 2:
+        return name + " hafifliyor"
+    return name + " " + STAGE[beat["stage"]]
+
+
 def note(beat):
     kind, stage = beat["emotion"], beat["stage"]
     noun, obj = FEELING[kind]
     if stage == "release":
         return "İlk sözü tut, sona doğru gevşe."
+    if beat.get("source") == "news":
+        return "Haberi sindir. İlk sözü güçlükle çıkar, sonunu net getir."
+    if beat.get("source") == "mask":
+        return f"Gülüşün altında {noun.lower()} sezilsin."
+    if beat.get("from_emotion") and stage in ("begin", "rise"):
+        return f"{FEELING[beat['from_emotion']][0]} ilk sözde kalsın. {noun} sonra gelsin."
+    if beat.get("replies", 0) >= 2:
+        return f"{obj} yalnız hafif bir iz gibi taşı."
+    if beat.get("from_stage") == "peak" and stage == "carry":
+        return "İlk sözde gerilim kalsın, sonra nefesini toparla."
     if stage == "held":
         return f"{obj} yalnız son hecede hafifçe sezdir."
     if stage == "rise":
@@ -176,6 +311,30 @@ def note(beat):
             return f"{noun} sürüyor. Son cümlendeki tınıyı koru."
         return f"{noun} hâlâ içinde. Aynı tınıyla sürdür."
     return f"{noun} sesine yeni giriyor."
+
+
+def _with_cue(direction, delivery, beat, current):
+    cue = note(beat)
+    if not current:
+        if len(direction) + len(cue) >= 250:
+            cue = FEELING[beat["emotion"]][0] + " " + STAGE[beat["stage"]] + "."
+        return direction + " " + cue if len(direction) + len(cue) < 250 else direction
+    # Keep the actor's delivery and first local action together. On long
+    # prompts put the new cue ahead of the optional tail so diction can fit.
+    if len(direction) + len(cue) < 190:
+        return direction + " " + cue
+    base = delivery.strip().rstrip(".") + ". " if delivery else ""
+    if not direction.startswith(base):
+        base = ""
+    local = direction[len(base):]
+    if len(direction) + len(cue) >= 250:
+        cue = label(beat).replace(" → ", " ardından ") + "."
+    first, stop, rest = local.partition(". ")
+    if stop and len(base) + len(first) + len(cue) < 185:
+        base, local = base + first + stop, rest
+    if len(base) + len(local) + len(cue) >= 250:
+        local = local[:248-len(base)-len(cue)].rsplit(" ", 1)[0].rstrip(".,") + "."
+    return base + cue + " " + local
 
 
 def coach(lines, script, beats=None):
@@ -194,20 +353,18 @@ def coach(lines, script, beats=None):
                 direction = " ".join([s for s in sentences if not (MASK.search(plain(s)) and _hint(plain(s)))]
                                      + [direction[len(prefix):]])
         if beat:
-            cue = note(beat)
-            if len(direction) + len(cue) >= 250:
-                cue = FEELING[beat["emotion"]][0] + " " + STAGE[beat["stage"]] + "."
-            if len(direction) + len(cue) < 250:
-                direction += " " + cue
+            direction = _with_cue(direction, delivery, beat, tracked and script.get("emotion_style") == STYLE)
         actor = dict(line, direction=direction)
-        if tracked and beat and beat["stage"] in ("peak", "rise", "release"):
+        if tracked and beat and (beat["stage"] in ("peak", "rise", "release") or
+                                 (script.get("emotion_style") == STYLE and
+                                  (beat["emotion"] in _DISTRESS or beat.get("from_emotion")))):
             actor["_expressive"] = True
         result.append(actor)
     return result
 
 
 def mark(rows, script):
-    beats = [beat for scene in story_beats(script) for beat in scene]
+    beats = [beat for scene in arc(script) for beat in scene]
     for row, beat in zip(rows, beats, strict=True):
         if beat:
             row["acting"] = beat

@@ -4,7 +4,7 @@ import base64
 import html
 import json
 
-from radio_emotion import FEELING, STAGE
+from radio_emotion import FEELING, STAGE, label as acting_label
 from radio_turns import LABELS as HANDOFFS
 from radio_reaction import PLAYS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
@@ -162,7 +162,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + MOVEMENTS[motion]
         acting = r.get("acting") or {}
         if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
-            label += " · " + FEELING[acting["emotion"]][0] + " " + STAGE[acting["stage"]]
+            label += " · " + acting_label(acting)
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(

@@ -718,9 +718,9 @@ yönergesi verme. Gerilimi kısa bir durakla, cümlenin ritmiyle ve seçili keli
 Anlatıcının temel söyleyişini kısık ya da soluklu bir ses üzerine kurma. Sözcük sonları net duyulsun.
 Her cevabı önceki sözün etkisiyle başlat. Sesin ritmi olayın havasına göre şekil alır.
 Oyuncuya somut bir amaç ver. Örneğin sırrını saklarken söze rahat girip son kelimeyi tartabilir.
-Araya başkası girse de her oyuncunun duygusunu koru. Değişimi bir olaya bağla.
-Yalnız scene kipinde duygu değişince emotion yaz. Sürüyorsa null, çözülürken relief,
-bittiğinde neutral kullan. Geçici duyguyu direction ile oynat.
+Araya başkası girse de duyguyu koru. Haberin dinleyene etkisini cevabında oynat.
+Değişimi olaya bağla. Yalnız scene'de duygu değişince emotion yaz. Sürüyorsa null,
+çözülürken relief, bitince neutral seç. Geçici duyguyu direction ile oynat.
 Bir soru veya itirafın karşı tarafta bıraktığı etkiyi kısa, anlamlı bir duraklamayla duyur.
 Kısa bir itirazda beklemeyi kısalt. Uzun duraklamayı bir karar veya fark ediş anına sakla.
 Anlatıcı karakter konuşmasından hemen önce "dedi", "konuştu" gibi anlatı ekleri söylemez.
