@@ -155,7 +155,9 @@ def apply(rows, lines, plan, voice, find_pauses, series):
                     at = pockets[0]
                 if paired and at + .43 * SR > fixed[0][1]:
                     continue
-            if at < used.get((scene, cue), -100 * SR) + 6 * SR:
+            # A door can legitimately open, close and reopen in under six seconds.
+            # The studio checks these against the actual state, including scripted cues.
+            if cue not in radio_door.OPEN | radio_door.CLOSE and at < used.get((scene, cue), -100 * SR) + 6 * SR:
                 continue
             if not paired and any(abs(at - hit) < SR * 1.4 for _, hit, _ in fixed):
                 continue

@@ -3,6 +3,7 @@ import re
 
 import numpy as np
 
+import radio_continuity as continuity
 import radio_floor
 from radio_actions import words
 from radio_profiles import valid_cue
@@ -154,12 +155,16 @@ def _beside(start, target):
     return (x, max(-.30, target[1]-.18), 0.)
 
 
-def _doorway(motion, row, voice, pauses, open_at_start):
+def _doorway(motion, row, voice, pauses, open_at_start, hinge):
     """Match the filter to the same hinge onset used for the audible door."""
-    motion["open"] = open_at_start
+    motion["open"] = bool(open_at_start)
+    if hinge is not None:
+        motion["opens"], motion["door_frame"] = hinge
+        motion["open"] = not motion["opens"]
+        return
     cue = row.get("during")
     if (cue not in ("door_open", "door_creak_open", "door_close")
-            or row.get("action_frame") == "reported" or row.get("_overlap")):
+            or len(voice) < round(.12*SR) or not continuity.present(row)):
         return
     gaps = pauses(voice, min_ms=160, thresh_db=-44.)
     if gaps:
@@ -180,23 +185,35 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
     previous = None
     scene = None
     homes, poses, entrances, outside = {}, {}, {}, {}
-    door_open = False
+    doors, entered = continuity.Doors(), set()
     for row, line in zip(rows, lines, strict=True):
-        if scene != row["scene"]:
+        cut = continuity.time_cut(row, line)
+        if scene != row["scene"] or cut:
             scene = row["scene"]
-            if scene not in continuous:
+            if scene not in continuous or cut:
                 homes, poses, entrances, outside, previous = {}, {}, {}, {}, None
-                door_open = False
+                doors, entered = continuity.Doors(), set()
             # A named listener may not have spoken yet.
             for name in actors.get(scene, {}):
                 homes.setdefault(name, SEATS[len(homes) % len(SEATS)])
+        open_at_start, hinge = doors.apply(row, line)
+        if row["mode"] == "narration" and row.get("space", "wood_room") in INDOORS:
+            action = continuity.narrated_move(row, line, homes)
+            if action:
+                name, left = action
+                home = entrances.setdefault(name, homes[name])
+                if left:
+                    outside[name] = "next_room"
+                    entered.discard(name)
+                    poses[name] = destination("next_room", (home, 0., 0.), home, None)
+                else:
+                    outside.pop(name, None)
+                    entered.add(name)
+                    poses.pop(name, None)
+                    homes[name] = home
+                continuity.note(row, "narrated_exit" if left else "narrated_entry", actor=name)
         if row["mode"] != "scene" or row.get("space") in ("telephone", "none"):
             continue
-        open_at_start = door_open
-        if row.get("action_frame") != "reported" and not row.get("_overlap"):
-            for cue in (row.get("during"), row.get("after")):
-                if cue in ("door_open", "door_creak_open", "door_close"):
-                    door_open = cue != "door_close"
         actor = row["name"]
         home = homes[actor]
         entrance = entrances.setdefault(actor, home)
@@ -208,13 +225,28 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
         kind, source, anchor = infer(line, others)
         direction = words(line.get("direction", ""))
         target = _listener(direction, actor, actors[scene], previous)
-        if row.get("action_frame") == "reported" and not row.get("_directed_motion"):
+        directed = row.get("_directed_motion")
+        if not continuity.present(row) and not directed:
             kind, source, anchor = None, None, None
         if kind in ROOM_MOVES and row.get("space", "wood_room") not in INDOORS:
             kind, source = None, None
         start = poses.get(actor, (home, 0., 0.))
         origin_room = outside.get(actor)
-        if origin_room and kind not in TRAVEL | ROOM_MOVES:
+        # Crossing a threshold needs evidence. Moving sideways in a corridor
+        # or hearing someone open the door does not put the actor in the room.
+        if not directed and kind == "enter_room" and actor in entered:
+            continuity.note(row, "already_inside", actor=actor)
+            kind, source = "still", "continuity"
+        if origin_room and not directed and kind not in ("enter_room", "next_room", "behind_door"):
+            can_cross = open_at_start is not False or row.get("during") in continuity.OPEN or (hinge and hinge[0])
+            returning = kind == "approach" and (
+                (can_cross and target and target not in outside) or
+                re.search(r"\b(?:iceri|odaya|esikten|kapidan)\b", direction))
+            if not returning:
+                if kind in TRAVEL:
+                    continuity.note(row, "still_outside", actor=actor, movement=kind)
+                kind, source = origin_room, "continuity"
+        elif origin_room and kind not in TRAVEL | ROOM_MOVES:
             kind, source = origin_room, "continuity"
         if kind == "approach" and not origin_room and (actor not in poses or re.search(r"\b(?:koridordan|uzaktan|ileriden)\b", direction)):
             start = (.33 if home >= 0 else -.33, .72, .1)
@@ -238,12 +270,16 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
         if kind in TRAVEL:
             homes[actor] = end[0]
             outside.pop(actor, None)
+            if kind == "enter_room" or origin_room:
+                entered.add(actor)
         # Keep an offstage actor in their room across replies. A one-line
         # "from behind the door" direction alone need not establish a move.
         if kind in ("leave_room", "next_room"):
             outside[actor] = "next_room"
+            entered.discard(actor)
         elif kind == "behind_door" and source == "script":
             outside[actor] = kind
+            entered.discard(actor)
         if kind != "behind_door" or source == "script":
             poses[actor] = end
         # The previous speaker can be leaving while a second actor calls after them.
@@ -266,11 +302,11 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
         if origin_room and kind in TRAVEL and kind != "leave_room":
             motion["from_room"] = origin_room
         if kind in ROOM_MOVES or "from_room" in motion:
-            _doorway(motion, row, voice[a:b], pauses, open_at_start)
+            _doorway(motion, row, voice[a:b], pauses, open_at_start, hinge)
         # Require a concrete walk, not a head turn, a single step or a metaphor.
         if (kind in TRAVEL
                 and moving and last-first > .72*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
-                and row.get("during", "none") == "none"
+                and row.get("during", "none") == "none" and not row.get("_details") and not row.get("_actions")
                 and not {line.get("before"), line.get("after")} & WALK
                 and not re.search(r"\b(?:gibi|sanki|degil|adim atma|yurume|yurumeden)\b", direction)
                 and _WALK.search(direction)):

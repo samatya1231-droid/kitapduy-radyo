@@ -3,12 +3,11 @@ from itertools import groupby
 
 import numpy as np
 
+from radio_continuity import OPEN, CLOSE
 from radio_motion import INDOORS
 from radio_score import SR
 from radio_space import DOOR_SIDE as SIDE
 
-OPEN = {"door_open", "door_creak_open", "open", "swing", "creak_open"}
-CLOSE = {"door_close", "shut", "slam", "creak_close"}
 FIXED = OPEN | CLOSE | {"knock", "rattle", "handle_rattle", "lock_click", "latch"}
 OUTSIDE = {"rain", "harbor", "station"}
 
@@ -57,7 +56,8 @@ def expose(mix, bed, rows, events, lead, render):
                 continue
             # An unmatched opening makes a brief swell. Never assume a permanently open door.
             nxt = transitions[j+1] if j+1 < len(transitions) else None
-            close = nxt[0] if nxt and nxt[1] in CLOSE and nxt[0]-at <= 12*SR else None
+            close = (nxt[0] if nxt and nxt[1] in CLOSE and nxt[0]-at <= 12*SR
+                     and nxt[2].get("_door_id") == row.get("_door_id") else None)
             start = max(0, at + round(.065*SR))
             stop = min(limit, close + round(.08*SR) if close is not None else start + 4*SR)
             if nxt and close is None:

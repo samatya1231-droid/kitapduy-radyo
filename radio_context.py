@@ -49,6 +49,9 @@ def apply(script, rows, settings):
         row["action_frame"] = frame
         if (scene, counts[scene], "movement") in notes:
             row["_directed_motion"] = True
+        fixed = [slot for slot in ("before", "during", "after") if (scene, counts[scene], slot) in notes]
+        if fixed:
+            row["_directed_cues"] = fixed
         if frame == "reported":
             for slot in ("before", "during", "after"):
                 if (scene, counts[scene], slot) not in notes:

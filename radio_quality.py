@@ -214,6 +214,38 @@ def music_clips(rows, changes):
                f'<button data-start="{start}" data-end="{end}">Sahneyi dinle</button></article>')
 
 
+def stage_clips(rows, notes):
+    """Link continuity decisions to the final MP3, including the preceding cue."""
+    labels = {
+        "already_open": "Kapı açık olduğu için ikinci açılma sesi çıkarıldı.",
+        "already_closed": "Kapı kapalı olduğu için ikinci kapanma sesi çıkarıldı.",
+        "still_outside": "İçeri dönüş belirtilmediği için ses dışarıda kaldı.",
+        "already_inside": "Oyuncu zaten içerideydi. İkinci giriş hareketi uygulanmadı.",
+        "narrated_exit": "Anlatıcının belirttiği çıkıştan sonra oyuncu dışarıda.",
+        "narrated_entry": "Anlatıcının belirttiği dönüşten sonra oyuncu içeride.",
+    }
+    by_number = {r["line"]: r for r in rows}
+
+    def listen(row, text):
+        start = max(0, row["radio_start_ms"] - 1450)
+        end = row["radio_end_ms"] + 1350
+        return f'<button data-start="{start}" data-end="{end}">{text}</button>'
+
+    for item in sorted(notes, key=lambda n: n["kind"].startswith("narrated"))[:6]:
+        row = by_number[item["line"]]
+        actor = escape(item["actor"]) if "actor" in item else "Kapı"
+        prev = by_number.get(item.get("previous"))
+        buttons = listen(prev, "Önceki sesi dinle") if prev and prev is not row else ""
+        buttons += listen(row, "Bu anı dinle")
+        if item["kind"].startswith("narrated"):
+            following = next((r for r in rows if r["line"] > row["line"] and r["scene"] == row["scene"]
+                              and r["mode"] == "scene" and r["name"] == item["actor"]), None)
+            if following:
+                buttons += listen(following, "Sonraki repliği dinle")
+        yield (f'<article><b>{actor} · {row["scene"]}. sahne · {row["line"]}. replik</b>'
+               f'<p>{labels[item["kind"]]}</p><div>{buttons}</div></article>')
+
+
 def movement_clips(rows, events):
     """Audition a few distinct actions on the final MP3 clock, including nearby foley."""
     labels = {"face_door": "Kapıya sesleniyor", "turn": "Başını çeviriyor",
@@ -447,6 +479,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     exchanges = "".join(conversations(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
+    stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
@@ -609,6 +642,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
            "Hareketin sesini hâlâ duyabiliyor musun?</p>" + clarity if clarity else "")
+        + ("<h2>Sahne sürekliliği</h2><p>Kapı seslerini ve oyuncu konumlarını kontrol et. "
+           "Burada en fazla altı örnek görebilirsin.</p>" + stage if stage else "")
         + ("<h2>Sahne hareketleri</h2><p>Sesin yönünü ve uzaklığını dinle. Adımlar oyuncuyu takip ediyor mu?</p>"
            + movements if movements else "")
         + ("<h2>Replik içinde vurgu</h2><p>Oyuncunun çağrısını, cevabını veya karar anını kendi nefesiyle dinle.</p>"

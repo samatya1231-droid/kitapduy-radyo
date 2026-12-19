@@ -1407,6 +1407,21 @@ def listening_pauses(rows, voice, offset):
     return pauses
 
 
+def linked_stage(left, right):
+    """A narrated cutaway can continue the same room without carrying dialogue emotion."""
+    if left.get("space") != right.get("space") or left.get("ambience") != right.get("ambience"):
+        return False
+    if radio_emotion.linked(left, right):
+        return True
+    if right.get("continues") is not True or not left["lines"] or not right["lines"]:
+        return False
+    previous, first = left["lines"][-1], right["lines"][0]
+    return (any(item.get("speaker") == "N" for item in (previous, first))
+            and all(item.get("action_frame") != "reported" and item.get("perspective") != "inner"
+                    for item in (previous, first))
+            and not radio_emotion.TIME_JUMP.search(radio_actions.words(first["text"])))
+
+
 def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None):
     folder = Path(folder)
     if not -12 <= level <= 3:
@@ -1491,21 +1506,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     delivery = []
     ambience_bed = None
     moments = []
-    if use_dry:
-        continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
-                      if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
-                      and radio_emotion.linked(left, right)}
-        # Only stage the current action, not a trait in the actor's stored delivery.
-        stage_lines = [dict(line, direction=radio_emotion._parts(line, script)[1]) for line in lines]
-        radio_motion.plan(rows, stage_lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
-        radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
-        delivery = radio_breath.apply(base, rows)
-    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
-    final_check = FinalCheck()
-    report["transitions"] = radio_quality.transitions(rows)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
     if use_dry:
+        # Resolve authored and inferred sounds together before placing voices.
         radio_actions.plan(rows, lines, clean_voice_mono, find_speech_valleys)
         plan = radio_director.load(script, folder)
         era = plan.get("period") or radio_staging.period(script)
@@ -1513,6 +1517,19 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             row["_period"] = era
         radio_foley.apply(rows, lines, plan, clean_voice_mono,
                           find_speech_valleys, script.get("series_cast", script["title"]))
+        continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
+                      if linked_stage(left, right)}
+        # Only stage the current action, not a trait in the actor's stored delivery.
+        stage_lines = [dict(line, direction=radio_emotion._parts(line, script)[1]) for line in lines]
+        radio_motion.plan(rows, stage_lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
+        report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
+                                      for r in rows for item in r.get("stage_notes", ())]
+        radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
+        delivery = radio_breath.apply(base, rows)
+    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
+    final_check = FinalCheck()
+    report["transitions"] = radio_quality.transitions(rows)
+    if use_dry:
         report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
         radio_staging.stage_period(rows, lines)
         radio_space.holds(rows, gaps)
@@ -1586,7 +1603,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_pre_fx", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_walk", "_directed_motion", "_hearing", "_reply_window",
+                    "_walk", "_directed_motion", "_directed_cues", "_door_id", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)
         r.pop("_mood", None)

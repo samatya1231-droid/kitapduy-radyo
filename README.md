@@ -242,6 +242,12 @@ Zamanlama dosyasında `clarity`, efekt sürerken uygulanan en güçlü ayarı g�
 
 Stüdyo notlarında **Öne eğilip doğrul** (`lean_in`) oyuncuyu adım sesi olmadan kısa süreliğine yaklaştırır. **Önünden geç** (`pass_by`) sesi bir yandan diğerine taşır. En yakın an geçişin ortasındadır. Yönü “soldan sağa” veya “sağdan sola” diye belirtebilirsin.
 
+**Sahne sürekliliği** kontrolü ayrı ses kanalıyla hazırlanan stüdyo miksinde çalışır. Aynı kapı kapanmadan tekrar açılırsa veya açılmadan tekrar kapanırsa yinelenen ses çıkarılır. Kapı vuruşları ve elle eklenen stüdyo notları korunur. Birden çok kapı varsa “sokak kapısı”, “mutfak kapısı” gibi ayırt edici ifadeler kullan. Adsız kapı son kullanılan kapı kabul edilir.
+
+Koridora çıkan bir oyuncu sağa yürüdüğünde hâlâ dışarıdan duyulur. Geri dönüş için `enter_room` kullanabilirsin. Anlatıcının “Deniz odadan çıktı.” veya “Deniz içeri girdi.” gibi tek eylemli, adı açık cümleleri de konumu günceller. Farklı bir sahneye geçildiğinde veya anlatıcı açık bir zaman atlaması yaptığında takip sıfırlanır. Kesintisiz devam eden sahnelerde konumlar korunur.
+
+Kararları `ses-kontrol.html` içindeki **Sahne sürekliliği** bölümünden dinleyebilirsin. Tüm kararlar `kontrol.json` içinde `stage_continuity` alanındadır. Kaynak metin ve onaylı oyuncu sesleri değişmez.
+
 Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
 
 Kitapların düşüşü, adımlar ve koşu için stüdyo zemini de değerlendirir. “Kitaplar kaldırıma saçıldı” cümlesinde dört kitap hafifçe farklı yönlere düşer. Taş, ahşap ve halı için ayrı kayıtlar kullanılır. Belirsiz bir düşüşte aynı sahnenin yakınındaki yer tarifine ve mekân ayarına bakılır. İpucu yoksa sade bir kitap sesi çalınır. Replikten sonra sayfa efekti işaretliyse ve yeterli boşluk varsa ilk darbe son sözcükten sonra gelir. Kullanılan zemin, zamanlama dosyasındaki `surface` alanında görülebilir.

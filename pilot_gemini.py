@@ -736,11 +736,11 @@ Bir anı, ifade veya tutanak başka birinin sesiyle canlanıyorsa yeni konuşmac
 cümlesinde kaynaktaki adı veya göreviyle sezdir. Özellikle soruyu kimin sorduğu anlaşılsın.
 Adı zaten açıksa tekrarlama, gizli kimliği açığa çıkarma, kişi veya mekân uydurma.
 Bu geçişte pause_ms 850–1100 olsun. Normal karşılıklı konuşmaya anlatıcı ekleme.
-direction alanında ton, tempo, nefes veya vurguyu ikinci tekil emir kipiyle belirt.
-Üçüncü tekil fiiller ("okur", "söyler") ve görsel sahne tasviri yazma. Ses talimatına
-ses efekti ekleme. Aynı mekânda ambience değerini koru.
-Hareketi sesinden anlayabiliyorsak anlatıcıya tekrar söyletme. Tınıyı, yaşı, aksanı
-veya ses perdesini her replikte yeniden tarif etme.
+direction alanında ton, tempo, nefes veya vurguyu ikinci tekil emirle belirt.
+Üçüncü tekil fiil veya görsel sahne tasviri yazma. Ses talimatına ses efekti ekleme.
+Aynı mekânda ambience sabit kalsın.
+İşitilen eylemi anlattırma. Tını, yaş, aksan ve perdeyi her replikte tarif etme.
+Çıkan kişi dönene dek dışarıda kalsın. Açık kapıyı tekrar açma, kapalıyı tekrar kapatma.
 movement yalnız scene'de konuşanın eylemi. Emir ve anıda atla.
 Yaklaş approach, uzaklaş away, öne eğil lean_in, önünden geç pass_by, kapıya git to_door,
 kapıya dön face_door, kişiye dön turn, sol/sağ left/right, kapı ardı behind_door, yan oda next_room,
