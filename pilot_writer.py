@@ -112,16 +112,29 @@ def _reset_seconds(value):
 
 def _strict_schema(schema):
     """Strict structured decoders require closed objects and explicit nullable fields."""
+    definitions = {}
+    closed = _close(schema, definitions)
+    if definitions:
+        closed["$defs"] = definitions
+    return closed
+
+
+def _close(schema, definitions):
     kind = schema["type"]
     if kind == "array":
-        return {"type": kind, "items": _strict_schema(schema["items"]),
+        return {"type": kind, "items": _close(schema["items"], definitions),
                 **{k: schema[k] for k in ("minItems", "maxItems") if k in schema}}
     if kind != "object":
         return {k: schema[k] for k in ("type", "enum", "maxLength") if k in schema}
     required = schema.get("required", [])
     fields = {}
     for name, field in schema.get("properties", {}).items():
-        value = _strict_schema(field)
+        value = _close(field, definitions)
+        # Share the same optional profile across the six cast slots. Leave the
+        # plain-JSON fallback self-contained for providers without schema support.
+        if name == "speech" and field["type"] == "object":
+            definitions["speech"] = value
+            value = {"$ref": "#/$defs/speech"}
         fields[name] = value if name in required else {"anyOf": [value, {"type": "null"}]}
     return {"type": kind, "properties": fields, "required": list(fields), "additionalProperties": False}
 

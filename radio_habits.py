@@ -1,0 +1,128 @@
+"""Speech patterns belong to named roles in one book, never to a voice or a slot."""
+
+import re
+
+from radio_profiles import actor_index, plain
+from radio_reaction import plain as fold
+
+STYLE = "speech-v1"
+PACE = {"ölçülü": "Ölçülü ilerle.", "akıcı": "Akıcı konuş.", "atik": "Çevik ve net konuş."}
+REACTION = {"keskin": "Vurguları keskinleştir.", "tutuk": "İlk söze çekinerek gir.",
+            "kontrollü": "Gerilimi dizginle.", "telaşlı": "Telaşı heceleri yutmadan duyur."}
+ADDRESS = {"samimi": "İçten seslen.", "resmi": "Resmiyeti koru.",
+           "mesafeli": "Mesafeni koru.", "şefkatli": "Şefkatle seslen."}
+FIELDS = {"pace": "Tempo", "syntax": "Cümleler", "words": "Sözcük seçimi", "humor": "Mizah",
+          "anger": "Öfkelendiğinde", "fear": "Korktuğunda"}
+
+
+def _choice(values):
+    return {"type": "string", "enum": list(values)}
+
+
+SCHEMA = {"type": "object", "properties": {
+    "pace": _choice(PACE), "syntax": _choice(("kısa", "bağlantılı", "soru ağırlıklı", "değişken")),
+    "words": {"type": "string", "maxLength": 60}, "humor": {"type": "string", "maxLength": 36},
+    "anger": _choice(REACTION), "fear": _choice(REACTION),
+    "address": {"type": "array", "maxItems": 5, "items": {
+        "type": "object", "properties": {"name": {"type": "string", "maxLength": 100},
+                                          "form": _choice(ADDRESS)}, "required": ["name", "form"]}},
+}}
+WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı ve kelimeleri kişiye, "
+         "hitabı muhataba göre kur. Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
+         "direction ile oynat. Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
+PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
+        "words sözcük seçimi, humor mizah biçimi, anger ve fear öfke ve korku tepkisi, address "
+        "kadroda adı geçen muhataplara hitap tavrıdır. Dayanağı olmayan alanlar null kalsın. "
+        "Kayıtlı alışkanlıkları koru.") + WRITE
+
+
+def clean(data):
+    """Keep only bounded, supported observations, even with an unstructured writer."""
+    if not isinstance(data, dict):
+        return {}
+    result = {}
+    for field in FIELDS:
+        rule = SCHEMA["properties"][field]
+        value = data.get(field)
+        if not isinstance(value, str):
+            continue
+        value = " ".join(value.split())
+        if "enum" in rule:
+            if value not in rule["enum"]:
+                continue
+        elif not value or len(value) > rule["maxLength"]:
+            continue
+        result[field] = value
+    addresses = data.get("address")
+    if isinstance(addresses, list):
+        for entry in addresses[:5]:
+            if not isinstance(entry, dict):
+                continue
+            name, form = entry.get("name"), entry.get("form")
+            if (isinstance(name, str) and 0 < len(name.strip()) <= 100
+                    and isinstance(form, str) and form in ADDRESS):
+                result.setdefault("address", []).append({"name": name.strip(), "form": form})
+    return result
+
+
+def _observed_syntax(scenes, slot):
+    # A single exclamation or an actor's narration is poor evidence of a dialogue habit.
+    lines = [line["text"].strip() for scene in scenes for line in scene["lines"]
+             if line.get("speaker") == slot and line.get("perspective", "scene") == "scene"
+             and line.get("emotion") in (None, "neutral") and line.get("action_frame") != "reported"]
+    if len(set(lines)) >= 4:
+        if sum(s.endswith("?") for s in lines) >= .75 * len(lines):
+            return "soru ağırlıklı"
+        if sum(len(s.split()) <= 6 for s in lines) >= .8 * len(lines):
+            return "kısa"
+    return None
+
+
+def prepare(cast, roster, scenes=()):
+    """Use the book's approved observations first. Fill gaps and learn new relationships."""
+    known = actor_index((roster or {}).get("actors", []))
+    current = actor_index(cast.values())
+    for slot, role in cast.items():
+        actor = known.get(plain(role["name"]), role)
+        saved = clean(actor.get("speech")) if actor is not role else {}
+        new = clean(role.get("speech"))
+        contacts = {}
+        for source in (saved, new):
+            for entry in source.pop("address", []):
+                key = plain(entry["name"])
+                target = known.get(key) or current.get(key)
+                if target and plain(target["name"]) != plain(actor["name"]):
+                    contacts.setdefault(target["name"], entry["form"])
+        speech = {**new, **saved}
+        if contacts:
+            speech["address"] = [{"name": name, "form": form} for name, form in list(contacts.items())[:5]]
+        if "syntax" not in speech and (syntax := _observed_syntax(scenes, slot)):
+            speech["syntax"] = syntax
+        if speech:
+            role["speech"] = speech
+        else:
+            role.pop("speech", None)
+
+
+def cue(speech, emotion, partner, direction):
+    """Speak only the script. Only fixed, short acting cues reach the voice model."""
+    wording = fold(direction)
+    if emotion in ("fear", "anger"):
+        if re.search(r"\b(?:bastir|dizgin|tutuk|keskin|telas|sakin|cekin|kontrol|gizle|sakla)\w*", wording):
+            return ""
+        return REACTION.get(speech.get(emotion), "")
+    if emotion not in (None, "", "neutral"):
+        return ""
+    if partner and not re.search(r"\b(?:samimi|sicak|icten|resmi|mesafe|sefkat|soguk|sert)\w*", wording):
+        for entry in speech.get("address", ()):
+            if entry["name"] == partner:
+                return ADDRESS[entry["form"]]
+    if re.search(r"\b(?:tempo|ritm|ritim|akici|atik|olculu|agir|yavas|hiz|acele|telas|sakin)\w*", wording):
+        return ""
+    return PACE.get(speech.get("pace"), "")
+
+
+def describe(speech):
+    data = clean(speech)
+    fields = [(label, data[key]) for key, label in FIELDS.items() if key in data]
+    return fields + [(f"Hitap · {item['name']}", item["form"]) for item in data.get("address", ())]

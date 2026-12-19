@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 
 from pilot_gemini import CAST_SLOTS, VOICES, compose_direction, extract_local_direction
 from radio_profiles import actor_index, name_key, plain
+import radio_habits
 
 
 # Cast a new character once, then keep the named voice across episodes.
@@ -69,7 +70,7 @@ def cast_file(series):
 def cast_hint(roster):
     if not roster:
         return ""
-    names = [{k: actor[k] for k in ("name", "aliases", "delivery", "profile", "archetype", "vocal_persona") if k in actor}
+    names = [{k: actor[k] for k in ("name", "aliases", "delivery", "profile", "archetype", "vocal_persona", "speech") if k in actor}
              for actor in roster["actors"]]
     return ("\nBu seride daha önce konuşan kişiler aşağıda. Kaynakta aynı kişi geri döndüğünde "
             "kadroda ve repliklerde kayıtlı adını aynen kullan. Yalnız bu bölümde konuşanları seç. "
@@ -174,6 +175,8 @@ def validate_roster(roster):
             if "vocal_persona" in actor:
                 if not isinstance(actor["vocal_persona"], str) or len(actor["vocal_persona"].strip()) > 95:
                     raise ValueError
+            if "speech" in actor and radio_habits.clean(actor["speech"]) != actor["speech"]:
+                raise ValueError
             key = name_key(actor["name"])
             if not key or key in names or not isinstance(actor["delivery"], str) or not 1 <= len(actor["delivery"].strip()) <= 65:
                 raise ValueError
@@ -199,6 +202,11 @@ def bind_cast(script, roster, default_model, *, recorded=False):
     if not recorded and script.get("theme"):
         roster.setdefault("theme", script["theme"])
     by_name = actor_index(roster["actors"])
+    learn = not recorded and script.get("speech_style") == radio_habits.STYLE
+    if learn:
+        # Reconcile again if another runner committed a cast between writing and recording.
+        script = dict(script, cast=copy.deepcopy(script["cast"]))
+        radio_habits.prepare(script["cast"], roster, script["scenes"])
     used = {roster["narrator"], *(actor["voice"] for actor in roster["actors"])}
     voices = {"N": roster["narrator"]}
     replacements = {}
@@ -251,6 +259,8 @@ def bind_cast(script, roster, default_model, *, recorded=False):
                     actor[field] = value
             roster["actors"].append(actor)
             used.add(voice)
+        if learn and role.get("speech"):
+            actor["speech"] = role["speech"]
         voices[slot] = actor["voice"]
         replacements[slot] = actor
         if recorded and (defaults[slot] != actor["voice"] or role["delivery"].strip() != actor["delivery"]):
@@ -264,7 +274,7 @@ def bind_cast(script, roster, default_model, *, recorded=False):
         voices["B"] = next(v for v in (defaults["B"], defaults["A"], "Leda", "Orus", *_LEGACY_FALLBACK)
                            if v not in voices.values())
     result = {**script, "cast": {s: {k: a[k] for k in ("name", "delivery", "profile", "aliases",
-                                                        "archetype", "vocal_persona") if k in a}
+                                                        "archetype", "vocal_persona", "speech") if k in a}
                                  for s, a in replacements.items()},
               "scenes": copy.deepcopy(script["scenes"]), "recording": {"model": roster["model"], "voices": voices}}
     for scene in result["scenes"]:

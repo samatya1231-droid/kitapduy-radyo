@@ -22,6 +22,7 @@ from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, sett
 import radio_dialogue
 import radio_delivery
 import radio_emotion
+import radio_habits
 import radio_reaction
 import radio_turns
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
@@ -308,8 +309,10 @@ def recording_scenes(script, model):
                                 reactions=script.get("response_style") in ("responsive-v1", "responsive-v2"))
                  if modern else scene["lines"])
         if modern and script.get("voice_style") in (radio_delivery.LEGACY_STYLE, radio_delivery.STYLE):
+            pair = len({t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
+                        and t.get("perspective", "scene") == "scene"}) == 2
             lines = [radio_delivery.stable(line, scene["lines"][i], script, beats[i],
-                                           scene["lines"][i-1] if i else None)
+                                           scene["lines"][i-1] if i else None, pair=pair)
                      for i, line in enumerate(lines)]
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
@@ -735,6 +738,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_dialogue.STYLE
             script["voice_style"] = radio_delivery.STYLE
+            script["speech_style"] = radio_habits.STYLE
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.

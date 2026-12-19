@@ -14,6 +14,7 @@ from http.client import IncompleteRead, RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+import radio_habits
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import EMOTIONS, EVENTS, MOVEMENTS, THEMES, actor_index, align_cast, name_key, valid_cue
 
@@ -78,6 +79,7 @@ _CAST_ROLE = {
     "properties": {"name": {"type": "string"}, "delivery": {"type": "string", "maxLength": 65},
                    "aliases": {"type": "array", "items": {"type": "string"}},
                    "profile": {"type": "string", "maxLength": 240},
+                   "speech": radio_habits.SCHEMA,
                    "voice_type": {"type": "string", "enum": ["male", "female", "unknown"]},
                    "archetype": {"type": "string", "enum": list(ARCHETYPES)},
                    "vocal_persona": {"type": "string", "maxLength": 95}},
@@ -706,8 +708,8 @@ male_crisp_adult, male_young_agile, male_rough_older, female_warm_mature, female
 vocal_persona alanıyla (en çok 95 karakter) yaş, hafif yöresel ritim/şive ve mizacı belirtebilirsin.
 İki erkek veya iki kadın karşılıklı konuşabilir. Geri dönen karakterin sesi adıyla eşleştirilir.
 aliases listesine sadece metinde aynı kişiye ait olduğu kesin olan diğer adları ekle.
-Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, konuşma ritmi, ilişkiler,
-gerilimdeki tavır ve özel isimlerin Türkçe okunuşunu 240 karakter içinde sabitle.
+Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, ilişkiler ve özel isimlerin
+Türkçe okunuşunu kısaca sabitle. speech ayrıntılarını burada tekrarlama.
 direction ile repliğin tek niyetini, vurguyu ve gerekli telaffuzu ver.
 Her repliğin character alanında bu adı birebir kullan.
 Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
@@ -806,7 +808,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
           two_stage: bool | None = None) -> dict:
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending, narrator=narrator)
-                  + cast_context + narrator_guide(narrator))
+                  + radio_habits.PLAN + cast_context + narrator_guide(narrator))
     if validate:
         source_text = story
         if story.startswith("{"):
@@ -847,6 +849,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
                 raise ValueError("Senaryo kullanılabilir bir sahne listesi içermiyor.")
             normalize_draft_cast(script, roster)
             prepared = _prepare_performances(script)
+            radio_habits.prepare(prepared["cast"], roster, prepared["scenes"])
             check_narrator(prepared, narrator)
             _check_direction_variety(prepared)
             if validate:

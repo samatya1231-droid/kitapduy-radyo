@@ -4,6 +4,7 @@ import re
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_emotion
+import radio_habits
 import radio_phrasing
 from radio_reaction import PLAYS, RESPONSES, classify, plain
 from radio_turns import NOTES
@@ -37,7 +38,7 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None):
+def stable(line, original, script, beat, previous=None, *, pair=False):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -105,6 +106,20 @@ def stable(line, original, script, beat, previous=None):
     for part in priority + local[:1] + feeling + local[1:] + clauses(note)[1:]:
         if part not in base and len(" ".join(base+[part])) <= 250:
             base.append(part)
+    if (script.get("speech_style") == radio_habits.STYLE and actor.get("speech") and mode == "scene"
+            and original.get("action_frame") != "reported"
+            and not carry and not line.get("_interrupted") and line.get("_handoff") not in ("pickup", "cut_in")
+            and not any(intentional(p) for p in local)
+            and not (beat and (beat.get("stage") in ("held", "carry", "peak") or beat.get("from_emotion")
+                               or beat.get("source") in ("news", "mask")))):
+        partner = None
+        if (pair and previous and previous["speaker"] not in (slot, "N")
+                and previous.get("perspective", "scene") == "scene"):
+            partner = previous.get("character")
+        habit = radio_habits.cue(actor["speech"], (beat or {}).get("emotion", original.get("emotion")),
+                                 partner, " ".join(base))
+        if habit and habit not in base and len(" ".join(base+[habit])) <= 250:
+            base.append(habit)
     directed = dict(line, direction=" ".join(base))
     if any(intentional(p) for p in local):
         directed["_expressive"] = True

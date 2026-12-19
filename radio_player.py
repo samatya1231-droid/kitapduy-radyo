@@ -4,6 +4,8 @@ import base64
 import html
 import json
 
+import radio_habits
+
 from radio_emotion import FEELING, STAGE, label as acting_label
 from radio_turns import LABELS as HANDOFFS
 from radio_reaction import PLAYS
@@ -409,6 +411,10 @@ nav button{padding:9px 18px;border:1px solid #56817e;border-radius:30px;font-siz
 .playhead{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff2d9;box-shadow:0 0 6px #efbe76;pointer-events:none;z-index:10}
 .yapim-helper{background:#13292f;border:1px solid #2b4d52;border-radius:12px;padding:10px 14px;margin:10px 0 18px;font-size:14px}
 .yapim-helper summary{cursor:pointer;color:#b9e7d4;font-weight:600}
+.speech-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin-top:12px}
+.speech-cards section{background:#0f2126;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.speech-cards strong{color:#efbe76;font-size:16px}.speech-cards ul{padding:0;list-style:none;color:#c9d6db;margin:6px 0}
+.speech-cards li+li{border-top:1px solid #234047;padding-top:4px;margin-top:4px}
 .yapim-helper code{color:#efbe76}
 .yapim-body{margin-top:12px;display:grid;gap:10px}
 .yapim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
@@ -434,6 +440,15 @@ em:not(:empty){color:#f2bc74;margin-top:8px}
         f"<h1>{h(script['title'])}</h1>"
         f"<p>{len(rows)} replik · Temel kayıtta {len(notes)} dinleme notu{approximate}</p>"
     )
+    cards = []
+    for role in script.get("cast", {}).values():
+        if not role or not (traits := radio_habits.describe(role.get("speech"))):
+            continue
+        items = "".join(f"<li><b>{h(label)}</b> · {h(value)}</li>" for label, value in traits)
+        cards.append(f'<section><strong>{h(role["name"])}</strong><ul>{items}</ul></section>')
+    if cards:
+        page += ('<details class="yapim-helper"><summary>Karakterlerin konuşma alışkanlıkları</summary>'
+                 '<div class="speech-cards">' + "".join(cards) + '</div></details>')
     page += """<header><nav><button id="mix" aria-pressed="true">Radyo kurgusu</button> <button id="base" aria-pressed="false">Temel kayıt</button></nav>
 <audio controls preload="metadata"></audio><div class="jump">Sıradaki replik"""
     page += "".join(f'<button data-role="{i}">{h(name)}</button>' for i, name in enumerate(actors))

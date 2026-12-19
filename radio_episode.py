@@ -6,6 +6,7 @@ from copy import deepcopy
 
 from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
                           _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
+import radio_habits
 from radio_profiles import THEMES, align_cast, name_key
 from radio_emotion import closing_moods
 from pilot_writer import request_json, writing_session
@@ -230,7 +231,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
     count = LONG_SCENES[minutes]
     words = round(minutes * 110 / count)
     guide = (acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending, narrator=narrator)
-             + cast_context + narrator_guide(narrator))
+             + radio_habits.PLAN + cast_context + narrator_guide(narrator))
     cast_schema = _SCRIPT_SCHEMA["properties"]["cast"]
     passages = scene_sources(source, count)
     plan_schema = {"type": "object", "required": ["title", "cast", "beats", *_EDITOR], "properties": {
@@ -243,6 +244,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         plan, scenes = draft["plan"], draft["scenes"]
         if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
             raise ValueError("Senaryo müzik teması geçersiz.")
+        radio_habits.prepare(plan["cast"], roster)
         print(f"Senaryo taslağı geri yüklendi: {len(scenes)}/{count} sahne hazır.", flush=True)
     else:
         outline = json.dumps({"sıralı_sahneler": passages}, ensure_ascii=False) if "aralık" in passages[0] else source
@@ -258,6 +260,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             raise ValueError("Senaryo müzik teması geçersiz.")
         normalize_draft_cast(plan, roster)
         _prepare_performances({"cast": plan.get("cast"), "scenes": []})
+        radio_habits.prepare(plan["cast"], roster)
         if narrator and name_key(narrator) not in {name_key(r["name"]) for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
@@ -285,6 +288,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         scene_guide = acting_guide(minutes, "Yalnız istenen sahneyi üret.", 32,
                                    ending if index == count - 1 else "Sonraki sahneye alan bırak.",
                                    scene_words=target, narrator=narrator)
+        scene_guide += radio_habits.WRITE
         if narrator:
             scene_guide += (narrator_guide(narrator) if index == 0 else
                             f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")
