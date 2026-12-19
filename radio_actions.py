@@ -54,7 +54,8 @@ ACTIONS = (
                 rf"(?P<target>{radio_floor.LANDING}) "
                 r"(?:sacildi|sacildilar|dustu|dustuler|dusurdu|dusurdum|dokuldu|yayildi)", .61),
 )
-PAN = {"door_soft": -.24, "door_urgent": -.24, "latch": -.24, "pair": -.19, "third": -.19,
+PAN = {"door_soft": radio_space.DOOR_SIDE, "door_urgent": radio_space.DOOR_SIDE,
+       "latch": radio_space.DOOR_SIDE, "pair": -.19, "third": -.19,
        "newsprint": .18, "page_turn": .19, "coins": -.14, "hurry": .28, "volumes": 0}
 # Rustle and graphite have little low-mid energy. Retain their transients under a voiced clause.
 SPEECH_GAIN = {"newsprint": .80, "page_turn": .72, "pencil": .66, "volumes": .31}
@@ -243,9 +244,7 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
             start = pan if "_run_pan" in row else 0.
             end = .66 if pan >= 0 else -.66
             sig, route = radio_space.recede(sig, start, end)
-            sound = apply_space_to_sfx(sig, space)[:len(mix) - at]
-            sound[:length, 0] *= np.sqrt(1 - route)
-            sound[:length, 1] *= np.sqrt(1 + route)
+            sound = apply_space_to_sfx(sig, space, pan=route)[:len(mix) - at]
         else:
             sound = apply_space_to_sfx(sig, space, pan=pan)[:len(mix) - at]
         if name in ("hurry", "door_soft", "door_urgent", "latch", "door_open", "door_close"):

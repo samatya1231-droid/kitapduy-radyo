@@ -398,17 +398,15 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
             except (OSError, KeyError, ValueError, wave.Error, EOFError):
                 pass  # Keep the original take if an optional sample is unavailable.
             else:
-                pos = np.linspace(-.34, -.045, n)
-                if r.get("motion"):
-                    pos = np.linspace(r["motion"]["origin"][0], r["motion"]["target"][0], n)
-                base[start:start+n, 0] += steps * np.sqrt(1-pos)
-                base[start:start+n, 1] += steps * np.sqrt(1+pos)
+                target = radio_motion.curve(r, np.array([0]))[0][0] if r.get("motion") else -.045
+                pos = np.linspace(-.34, target, n)
+                base[start:start+n] += _rs.place_source(steps, pos)
                 r["_entry"] = (start, start+n, float(pos[0]), float(pos[-1]))
                 continue
         if n > 0:
-            if cue in radio_door.OPEN or cue in radio_door.CLOSE:
+            if cue in radio_door.FIXED:
                 r["_door_before"] = (start, start+n)
-                base[start:start+n] += .85 * src[:n, None] * np.sqrt([1-radio_door.SIDE, 1+radio_door.SIDE])
+                base[start:start+n] += .85 * _rs.place_source(src[:n], radio_door.SIDE)
                 continue
             if cue in radio_motion.WALK and r.get("motion"):
                 steps = radio_motion.walking_sound(src[:n], r, _resolve_foley_space(r), start-r["start_frame"])
@@ -979,7 +977,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             span_frames = b - a
             if span_frames >= round(0.12 * SR):
                 pan = -0.22 if (seed(series, scene_no, line_no, during_name) % 2 == 0) else 0.22
-                if during_name in radio_door.OPEN or during_name in radio_door.CLOSE:
+                if during_name in radio_door.FIXED:
                     pan = radio_door.SIDE
                 foley_space = _resolve_foley_space(r)
                 if during_name in DURING_CONTINUOUS:
@@ -1118,7 +1116,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         if len(sound) < round(0.06 * SR):
             continue
         pan = -0.19 if variant == 0 else 0.16
-        if name in radio_door.OPEN or name in radio_door.CLOSE:
+        if name in radio_door.FIXED:
             pan = radio_door.SIDE
         if name in radio_motion.WALK and r.get("motion"):
             stereo_sfx = radio_motion.walking_sound(sound, r, _resolve_foley_space(r),
@@ -1564,7 +1562,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     write(folder / "kontrol.json", report)
     if use_dry:
         pauses = listening_pauses(rows, clean_voice_mono, offset)
-        radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses)
+        radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses, events=events)
     player(folder, script, rows, report, offset)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")
     return report

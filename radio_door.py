@@ -5,10 +5,11 @@ import numpy as np
 
 from radio_motion import INDOORS
 from radio_score import SR
+from radio_space import DOOR_SIDE as SIDE
 
 OPEN = {"door_open", "door_creak_open", "open", "swing", "creak_open"}
 CLOSE = {"door_close", "shut", "slam", "creak_close"}
-SIDE = -.24  # Same side as the latch, knock and entering actor.
+FIXED = OPEN | CLOSE | {"knock", "rattle", "handle_rattle", "lock_click", "latch"}
 OUTSIDE = {"rain", "harbor", "station"}
 
 

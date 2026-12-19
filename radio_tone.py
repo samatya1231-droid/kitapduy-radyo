@@ -7,7 +7,7 @@ import radio_phrasing
 import radio_space
 import radio_timbre
 from radio_listen import analyze, distance
-from radio_score import SR
+from radio_score import SR, place_source
 from radio_voice import profile, difference
 
 AMBIENCE_TO_SPACE = {
@@ -321,7 +321,10 @@ def direct(stereo, rows, locked, *, dry=False):
         if row.get("_overlap"):
             share_overlap(env, rows, index, suffix="_frame")
 
-        wet_gain = 1.
+        wet_gain = dry_gain = 1.
+        located = (mode == "scene" and space not in ("none", "telephone") and
+                   "_seat" in row and not row.get("_overlap"))
+        pan = 0.
         if mode == "scene" and row.get("motion") and space not in ("none", "telephone"):
             pan, depth, off = radio_motion.curve(row, t)
             if row["motion"]["kind"] in radio_motion.ROOM_MOVES:
@@ -332,13 +335,12 @@ def direct(stereo, rows, locked, *, dry=False):
             shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
             dry_gain = 10 ** ((-4.05*depth - .65*off)/20)
             wet_gain = 1. + .48*depth + .12*off
-            gains = np.column_stack((np.sqrt(1.-pan), np.sqrt(1.+pan))) * dry_gain[:, None]
+            if located and space in radio_space.ROOMS:
+                wet_gain += .32*np.maximum(depth, 0.) + .10*off
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
-            gains = np.sqrt([1.0 - pan, 1.0 + pan])
-        else:
-            gains = 1.
-        out[a:b] += env[:, None] * (shaped[:, None] * gains - stereo[a:b])
+        placed = place_source(shaped * dry_gain, pan, directional=located)
+        out[a:b] += env[:, None] * (placed - stereo[a:b])
 
         if mode != "scene" or space == "none":
             continue
@@ -353,13 +355,20 @@ def direct(stereo, rows, locked, *, dry=False):
                 limit = min(limit, max(b, following["start_frame"]) + round(.08*SR))
                 break
         radio_space.reflect(out, a, wet_source, space, stop=limit)
-        for delay_s, left_g, right_g in SPACE_TAPS.get(space, SPACE_TAPS["wood_room"]):
+        for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(space, SPACE_TAPS["wood_room"])):
             at = a + round(delay_s * SR)
             if at >= len(out):
                 continue
-            n = min(len(out) - at, len(wet_source))
+            n = min(len(out) - at, limit - at, len(wet_source))
             if n > 0:
                 out[at : at + n] += wet_source[:n, None] * np.array([left_g, right_g], dtype=np.float64)
+                if located and space in radio_space.ROOMS and index_tap < 2:
+                    # Near wall first, opposite wall second. Use the position
+                    # when the sound was emitted, even while crossing centre.
+                    bias = (.032 if index_tap == 0 else -.024)
+                    side = (wet_source * pan)[:n] * bias
+                    out[at:at+n, 0] -= side
+                    out[at:at+n, 1] += side
 
     stereo[:] = out.astype(stereo.dtype, copy=False)
     return [

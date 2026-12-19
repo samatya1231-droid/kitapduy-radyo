@@ -192,7 +192,42 @@ def music_clips(rows, changes):
                f'<button data-start="{start}" data-end="{end}">Sahneyi dinle</button></article>')
 
 
-def page(path, rows, report, pauses=None):
+def movement_clips(rows, events):
+    """Audition a few distinct actions on the final MP3 clock, including nearby foley."""
+    labels = {"face_door": "Kapıya sesleniyor", "turn": "Başını çeviriyor",
+              "to_door": "Kapının yanında", "approach": "Yaklaşıyor", "away": "Uzaklaşıyor",
+              "enter_room": "İçeri giriyor", "leave_room": "Odadan çıkıyor",
+              "left": "Sola ilerliyor", "right": "Sağa ilerliyor",
+              "behind_door": "Kapının arkasında", "next_room": "Yan odada"}
+    by_line = defaultdict(list)
+    for event in events:
+        if event.get("when") == "movement" or event.get("cue") in ("hurry", "door_soft", "door_urgent", "latch"):
+            by_line[event["line"]].append(event)
+    used = set()
+    for i, row in enumerate(rows):
+        group = by_line[row["line"]]
+        move = next((e for e in group if e.get("when") == "movement"), None)
+        if not move or move["movement"] not in labels or move["movement"] in used:
+            continue
+        kind = move["movement"]
+        used.add(kind)
+        start = max(0, move["start_ms"]-3600, min(row["radio_start_ms"], *(e["start_ms"] for e in group))-180)
+        end = min(move["end_ms"]+3000, row["radio_end_ms"]+180)
+        # Someone can call after the departing actor while the steps recede.
+        if kind in ("away", "leave_room") and i+1 < len(rows) and rows[i+1]["scene"] == row["scene"]:
+            group = group + by_line[rows[i+1]["line"]]
+        for step in group:
+            if step.get("cue") == "hurry" and move["end_ms"] <= step["end_ms"] <= move["end_ms"]+6000:
+                end = max(end, step["end_ms"]+120)
+        minute, second = divmod(move["start_ms"]//1000, 60)
+        yield (f'<article><b>{escape(row["name"])} · {labels[kind]}</b>'
+               f'<p>{row["line"]}. replik · {minute:02}:{second:02}</p>'
+               f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
+        if len(used) == 5:
+            break
+
+
+def page(path, rows, report, pauses=None, *, events=()):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
     def jump(number, label, relative=None):
@@ -210,6 +245,7 @@ def page(path, rows, report, pauses=None):
 
     exchanges = "".join(conversations(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
+    movements = "".join(movement_clips(rows, events))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
@@ -361,6 +397,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Sahne hareketleri</h2><p>Sesin yönünü ve uzaklığını dinle. Adımlar oyuncuyu takip ediyor mu?</p>"
+           + movements if movements else "")
         + ("<h2>Replik içinde vurgu</h2><p>Oyuncunun çağrısını, cevabını veya karar anını kendi nefesiyle dinle.</p>"
            + "".join(phrasing) if phrasing else "")
         + ("<h2>Müzik ve oyunculuk</h2>" + music if music else "")

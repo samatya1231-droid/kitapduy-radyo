@@ -252,7 +252,7 @@ def mix_details(mix, voice, row, space, lead, events):
         # Keep the centre free for actors. Motion, surface, and playback level are local decisions.
         n = len(mono)
         side = .26 if seed(cue, row["scene"]) % 2 else -.26
-        if cue in radio_door.OPEN or cue in radio_door.CLOSE:
+        if cue in radio_door.FIXED:
             side = radio_door.SIDE
         motion = np.linspace(0, 1, n, dtype=np.float32)
         envelope = {"near": (1, 1), "far": (.58, .58), "approach": (.36, 1.03),
@@ -274,11 +274,8 @@ def mix_details(mix, voice, row, space, lead, events):
                 and row["motion"]["kind"] in radio_motion.TRAVEL):
             sound = radio_motion.walking_sound(mono * gain, row, space, frame-row["start_frame"])[:n]
         else:
-            sound = apply_space_to_sfx(mono * gain, space, pan=0 if distance == "pass" else side)[:n]
-        if distance == "pass":
-            pan = side * 2 * (motion * 2 - 1)
-            sound[:, 0] *= np.sqrt(1 - pan)
-            sound[:, 1] *= np.sqrt(1 + pan)
+            pan = side * 2 * (motion * 2 - 1) if distance == "pass" and cue not in radio_door.FIXED else side
+            sound = apply_space_to_sfx(mono * gain, space, pan=pan)[:n]
         at = (lead + frame) / SR
         lay(mix, at, sound, 1.0)
         events.append(dict(line=row["line"], cue=cue, variant=variant+1, when="during", aligned="action",

@@ -145,7 +145,7 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
             start = (-.32, .90, .46)
         if kind in (None, "still") and actor in outside:
             kind, source = "next_room", "continuity"
-        partner = homes.get(previous) if previous != actor else None
+        partner = homes.get(previous["name"]) if previous and previous["name"] != actor else None
         # A visit to the door must not swap the actor's side of the room.
         end = destination(kind, start, entrance if kind == "away" else home, partner)
         if kind in ("behind_door", "next_room") or source == "handle" or (kind == "face_door" and line.get("before") == "knock" and actor not in poses):
@@ -159,11 +159,14 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
         if kind not in ("behind_door", "next_room"):
             poses[actor] = end
         # The previous speaker can be leaving while a second actor calls after them.
-        if row.get("after") == "running" and previous != actor and previous in poses:
-            x, distance, _ = poses[previous]
-            if distance > .8:
-                row["_run_pan"] = x
-        previous = actor
+        if (row.get("after") == "running" and previous and previous["name"] != actor
+                and previous.get("motion", {}).get("kind") in ("away", "leave_room", "still")):
+            move = previous["motion"]
+            if move["target"][1] > .8:
+                # Start at the *audible* endpoint, including the narrower
+                # movement in a recording with estimated speaker boundaries.
+                row["_run_pan"] = float(curve(previous, np.array([move["end"]]))[0][0])
+        previous = row
         if kind in (None, "still") and end == (home, 0., 0.):
             continue
         first, last = window(voice[a:b], kind, anchor, pauses) if start != end else (0, b-a)
@@ -224,10 +227,7 @@ def walking_sound(mono, row, space, offset=0):
     if n >= 5:
         soft = np.convolve(mono, np.array([1, 4, 6, 4, 1]) / 16, mode="same")
         mono = mono + shade*(soft-mono)
-    stereo = apply_space_to_sfx(mono * 10**(-5.1*depth/20), space=space)
-    stereo[:n, 0] *= np.sqrt(1-pos)
-    stereo[:n, 1] *= np.sqrt(1+pos)
-    return stereo
+    return apply_space_to_sfx(mono * 10**(-5.1*depth/20), space=space, pan=pos)
 
 
 def event(row, lead):

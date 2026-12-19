@@ -198,6 +198,8 @@ Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo bekle
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
 
+**Sahne hareketleri** bölümünde en fazla beş farklı hareketi doğrudan stüdyo miksinden dinleyebilirsin. Kulaklıkta kapının yönüne ve uzaklaşan oyuncunun sesinden adımlarına geçişe dikkat et. Stüdyo yönü, iki kulak arasındaki küçük zaman ve tını farklarıyla verir. Tek hoparlörde bu ek farklar birbirini dengeler. Uzaklık hissini sesin düzeyi, rengi ve odadaki yansımaları taşır. Bu işlem yeni ses kaydı gerektirmez.
+
 **Kapı ve mesafe** ayarları her eser için aynı şekilde çalışır. `next_room` yan odadan seslenen oyuncunun o repliğini hafifçe boğuklaştırır. `enter_room` ile yaklaşan ses, oyuncu kapıdan geçerken açılır. `leave_room` ile koridora çıkan karakterin sesi uzaklaşır. Başka bir kişi cevap verse de dışarı çıkan oyuncu aynı mekânda yeni bir hareket yapana kadar uzaktan duyulur. Hareketler anlatım, iç ses ve telefon konuşmasına uygulanmaz.
 
 “Mermerde yürüyerek yaklaş” gibi açık bir yönergede stüdyo uygun adım kaydını oyuncunun konumuna göre taşır. Zaten adım sesi ya da replik sırasında başka bir efekt varsa ikinci bir yürüyüş eklemez. Geçmişteki bir yürüyüş anlatılırken otomatik hareket uygulanmaz. Elle girilen stüdyo notu önceliklidir.

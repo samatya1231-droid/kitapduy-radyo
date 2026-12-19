@@ -6,6 +6,8 @@ import numpy as np
 
 from radio_score import SR
 
+DOOR_SIDE = -.24
+
 # First diffuse arrival (ms), decay to -60 dB (s), wet gain, late cutoff (Hz).
 ROOMS = {
     "stone_corridor": (42, 0.78, 0.124, 4100),

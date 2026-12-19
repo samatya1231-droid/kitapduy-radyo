@@ -933,6 +933,34 @@ def _damp_sfx_reflections(mono, cutoff_hz):
     return filtered.astype(np.float32)
 
 
+# A low-passed derivative for a small time-of-arrival cue, and a separate
+# high shelf for the head shadow. Both filters are centred on the input.
+_T = np.arange(-16, 17, dtype=np.float64)
+_SLOPE = -_T * np.exp(-.5 * (_T / (SR * .00018)) ** 2)
+_SLOPE /= -np.dot(_T, _SLOPE)
+_SMOOTH = np.exp(-.5 * (_T / (SR * .000064)) ** 2)
+_SMOOTH /= _SMOOTH.sum()
+
+
+def place_source(mono, pan, *, directional=True):
+    """Place a point source along a scalar or per-sample path without moving the mono image."""
+    signal = np.asarray(mono)
+    p = np.clip(pan, -.95, .95)
+    if np.ndim(p) and p.shape != signal.shape:
+        raise ValueError("Hareket eğrisi ile sesin uzunluğu eşleşmiyor.")
+    stereo = np.column_stack((signal * np.sqrt(1-p), signal * np.sqrt(1+p)))
+    if not directional or len(signal) < len(_T) or not np.any(p):
+        return stereo
+    # A positive pan leads at the right ear. Only the low mids carry a
+    # phase cue. Treble uses level alone to keep consonants clear.
+    slope = np.convolve(signal, _SLOPE, mode="same")
+    air = signal - np.convolve(signal, _SMOOTH, mode="same")
+    side = np.clip(p, -.60, .60) * (SR * .00020 * slope + .32 * air)
+    stereo[:, 0] -= side
+    stereo[:, 1] += side
+    return stereo
+
+
 def apply_space_to_sfx(mono, space="wood_room", pan=0.0):
     """Place mono SFX into stereo with panned dry signal + damped early-reflection taps matching scene space."""
     sig = np.asarray(mono, dtype=np.float32)
@@ -941,17 +969,17 @@ def apply_space_to_sfx(mono, space="wood_room", pan=0.0):
     n = len(sig)
     if n == 0:
         return np.zeros((0, 2), dtype=np.float32)
-    p = float(np.clip(pan, -0.95, 0.95))
-    dry_gains = np.sqrt([1.0 - p, 1.0 + p], dtype=np.float32)
+    p = np.clip(pan, -0.95, 0.95)
+    placed = place_source(sig, p, directional=space not in (None, "none", "telephone"))
 
     if not space or space == "none":
-        return sig[:, None] * dry_gains[None, :]
+        return placed.astype(np.float32, copy=False)
 
     resolved = space if space in SFX_SPACE_TAPS else "wood_room"
     taps = SFX_SPACE_TAPS[resolved]
     max_delay = max(round(d_s * SR) for d_s, _, _ in taps)
     out = np.zeros((n + max_delay, 2), dtype=np.float32)
-    out[:n] += sig[:, None] * dry_gains[None, :]
+    out[:n] = placed
 
     wet = _damp_sfx_reflections(sig, SFX_SPACE_LPF_HZ.get(resolved, 4200.0))
     for idx, (delay_s, left_g, right_g) in enumerate(taps):
