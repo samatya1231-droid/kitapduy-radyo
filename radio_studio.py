@@ -36,6 +36,7 @@ import radio_breath
 import radio_phrasing
 import radio_timbre
 import radio_foley
+import radio_props
 import radio_motion
 import radio_pronunciation
 import radio_quality
@@ -1522,6 +1523,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         # Only stage the current action, not a trait in the actor's stored delivery.
         stage_lines = [dict(line, direction=radio_emotion._parts(line, script)[1]) for line in lines]
         radio_motion.plan(rows, stage_lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
+        report["props"] = radio_props.plan(rows, lines, clean_voice_mono, find_speech_valleys,
+                                          script.get("series_cast", script["title"]), plan, continuous=continuous)
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
                                       for r in rows for item in r.get("stage_notes", ())]
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
@@ -1603,7 +1606,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_pre_fx", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_walk", "_directed_motion", "_directed_cues", "_door_id", "_hearing", "_reply_window",
+                    "_walk", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)
         r.pop("_mood", None)

@@ -11,6 +11,7 @@ from radio_reaction import PLAYS
 from radio_turns import LABELS
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
+from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
 
@@ -212,6 +213,26 @@ def music_clips(rows, changes):
         focus = "Müziğin sustuğu an" if key == "admission" else "Müzik geçişi"
         yield (f'<article><b>{titles[key]}</b><p>{focus} · {minute:02}:{second:02}</p>'
                f'<button data-start="{start}" data-end="{end}">Sahneyi dinle</button></article>')
+
+
+def prop_clips(events):
+    """Give priority to distinct gestures, including the receiver of a handoff."""
+    shown = set()
+    for e in sorted(events, key=lambda e: e.get("start_ms", 0)):
+        item, action = e.get("prop"), e.get("action")
+        if item not in PROP_LABELS or action not in PROP_ACTIONS or (item, action) in shown:
+            continue
+        shown.add((item, action))
+        actor = escape(e["actor"])
+        if e.get("recipient"):
+            actor += " → " + escape(e["recipient"])
+        start, end = max(0, e["start_ms"]-1400), e["end_ms"]+1100
+        minute, second = divmod(e["start_ms"]//1000, 60)
+        yield (f'<article><b>{PROP_LABELS[item]} · {PROP_ACTIONS[action]}</b>'
+               f'<p>{actor} · {minute:02}:{second:02}</p>'
+               f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
+        if len(shown) == 6:
+            break
 
 
 def stage_clips(rows, notes):
@@ -480,6 +501,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
     stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
+    props = "".join(prop_clips(events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
@@ -642,6 +664,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
            "Hareketin sesini hâlâ duyabiliyor musun?</p>" + clarity if clarity else "")
+        + ("<h2>Nesne hareketleri</h2><p>Nesneyi kimin tuttuğunu ve hareketin zamanlamasını dinle.</p>"
+           + props if props else "")
         + ("<h2>Sahne sürekliliği</h2><p>Kapı seslerini ve oyuncu konumlarını kontrol et. "
            "Burada en fazla altı örnek görebilirsin.</p>" + stage if stage else "")
         + ("<h2>Sahne hareketleri</h2><p>Sesin yönünü ve uzaklığını dinle. Adımlar oyuncuyu takip ediyor mu?</p>"

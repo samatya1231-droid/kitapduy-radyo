@@ -257,6 +257,7 @@ def mix_details(mix, voice, row, space, lead, events):
         if cue in radio_door.FIXED:
             side = radio_door.SIDE
         motion = np.linspace(0, 1, n, dtype=np.float32)
+        prop = row.get("_props", {}).get(frame) if source == "prop" else None
         envelope = {"near": (1, 1), "far": (.58, .58), "approach": (.36, 1.03),
                     "away": (1, .31), "pass": (.49, .49)}[distance]
         gain = np.linspace(*envelope, n, dtype=np.float32)
@@ -277,6 +278,9 @@ def mix_details(mix, voice, row, space, lead, events):
             sound = radio_motion.walking_sound(mono * gain, row, space, frame-row["start_frame"])[:n]
         else:
             pan = side * 2 * (motion * 2 - 1) if distance == "pass" and cue not in radio_door.FIXED else side
+            if prop:
+                left, right = prop["pan"]
+                pan = left + (right-left)*motion*motion*(3-2*motion)
             sound = apply_space_to_sfx(mono * gain, space, pan=pan)[:n]
         at = (lead + frame) / SR
         lay(mix, at, sound, 1.0)
@@ -284,3 +288,6 @@ def mix_details(mix, voice, row, space, lead, events):
                            distance=distance, source=source, start_ms=round(at*1000), end_ms=round((at+n/SR)*1000)))
         if cue in STEPS:
             events[-1]["surface"] = {"board": "wood", "pavement": "stone"}.get(cue, cue)
+        if prop:
+            events[-1].update(prop=prop["item"], action=prop["action"], actor=prop["actor"],
+                              recipient=prop.get("recipient"), pan=prop["pan"])

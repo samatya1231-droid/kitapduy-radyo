@@ -248,6 +248,12 @@ Koridora çıkan bir oyuncu sağa yürüdüğünde hâlâ dışarıdan duyulur. 
 
 Kararları `ses-kontrol.html` içindeki **Sahne sürekliliği** bölümünden dinleyebilirsin. Tüm kararlar `kontrol.json` içinde `stage_continuity` alanındadır. Kaynak metin ve onaylı oyuncu sesleri değişmez.
 
+**Nesne hareketleri** bölümünde gazete, kitap, defter, mektup, kâğıt, anahtar, bardak ve fincan için seçilen sesleri dinleyebilirsin. Stüdyo “Gazetenin sayfasını çevirip bir kenara koydum” gibi bir cümlede iki hareketi ayrı zamanlar. Gazetenin masaya inişi ile kalın bir kitabın bırakılışı farklı duyulur. Replik çok kısaysa veya başka bir efektle çakışıyorsa her harekete ayrı ses eklenmeyebilir.
+
+Bir oyuncu “Gazeteyi Ece'ye verdim” dediğinde ve Ece sahnede tanımlıysa gazetenin sesi ona doğru gider. Ece'nin “Sayfayı çevirdim” sözü artık aynı gazeteyle ilişkilendirilir. Stüdyo yalnızca tanıdığı Türkçe eylem kalıplarını ve açık kişi adlarını izler. Belirsiz bir zamirden alıcı çıkarmaz. Her tür için bir nesne izler. “Diğer kitabı” gibi bir ifade o tür için yeni takip başlatır. Ayrı bir sahnede veya açık bir zaman atlamasında takip sıfırlanır.
+
+Bu kontrol ayrı ses kanalı olan stüdyo miksinde yerel olarak çalışır. `kontrol.json` dosyasındaki `props` listesi her eylem için nesneyi, yapan kişiyi, varsa alıcıyı, son sahibini ve ses kararını gösterir. `zamanlama.json` içindeki `source: "prop"` kayıtlarında gerçek miks zamanları ve ses yönü bulunur.
+
 Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
 
 Kitapların düşüşü, adımlar ve koşu için stüdyo zemini de değerlendirir. “Kitaplar kaldırıma saçıldı” cümlesinde dört kitap hafifçe farklı yönlere düşer. Taş, ahşap ve halı için ayrı kayıtlar kullanılır. Belirsiz bir düşüşte aynı sahnenin yakınındaki yer tarifine ve mekân ayarına bakılır. İpucu yoksa sade bir kitap sesi çalınır. Replikten sonra sayfa efekti işaretliyse ve yeterli boşluk varsa ilk darbe son sözcükten sonra gelir. Kullanılan zemin, zamanlama dosyasındaki `surface` alanında görülebilir.

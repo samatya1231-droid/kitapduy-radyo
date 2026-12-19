@@ -762,11 +762,11 @@ Tereddütte "sözü ara", kesilen düşünceyi sürdürürken "kaldığın yerde
 Yalnız kaynakta varsa kısa onayda "sözü ona bırak", ortak düşüncede "cümlesini tamamla" de.
 Kendini düzelten oyuncu düzeltme öncesi duraksasın. Sırf ritim için söz kesme veya takılma ekleme.
 
-ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
-sahnelerde harbor seç. Tanıklık, aktarılan olay ve anı için action_frame reported, tüm efektler none.
-O anda canlandırılan harekette present seç. İkisini ayrı repliklere böl. Belirsizse alanı atla.
-Uygun ortam yoksa none kullan. before alanı
-repliğin hemen önünde duyulacak efekttir. Eylem veya tepki o sesi gerektiriyorsa çan (bell),
+Nesneyi kimin tuttuğunu izle. Elden ele geçişi kaynağa sadık kur, aynı eylemi tekrarlama.
+ambience işitilen ortamdır. İskele veya limanda harbor, uygun ortam yoksa none seç.
+Tanıklık, aktarılan olay ve anı için action_frame reported, tüm efektler none.
+Canlandırılan harekette present seç. İkisini ayrı repliklere böl. Belirsizse alanı atla.
+before repliğin hemen öncesindeki gerekli sestir. Gerektiğinde çan (bell),
 kapı vuruşu (knock), adım (footsteps), kâğıt (paper) seç. Aynı sesi ayrıca replikte anlatma.
 after bir sözün hemen SONUNDA gerçekten gerçekleşen harekettir. Çoğu replikte none seç.
 Düşünceye, anıya veya yalnızca adı geçen bir nesneye efekt ekleme. Aynı eylem için hem
