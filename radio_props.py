@@ -5,6 +5,7 @@ import wave
 import numpy as np
 
 import radio_actions
+import radio_alignment
 import radio_continuity
 import radio_foley
 import radio_motion
@@ -206,6 +207,9 @@ def _position(actor, row, seats, at):
 
 def _time(row, text, anchor, verb, action, valleys):
     a, b = row["start_frame"], row["end_frame"]
+    if row.get("_clock"):
+        return radio_alignment.locate(row, verb.start(), progress=.08,
+                                      lead_ms=120 if action in ("take", "turn", "open") else 0, tail_ms=285)
     if action in ("set", "slide", "pass", "close"):
         pos = verb.start() + .28 * len(verb[0])
     elif action == "turn":

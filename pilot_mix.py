@@ -11,6 +11,7 @@ from array import array
 from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
+import radio_wordmarks
 
 
 SAMPLE_RATE = 24_000
@@ -505,6 +506,11 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                         "end_ms": round(1000 * end_frame / SAMPLE_RATE),
                         "count": len(turns), "bounds": bounds,
                     })
+                    if path.with_suffix(".words").is_file():
+                        text = " ".join(t["text"] for t in turns)
+                        marks = radio_wordmarks.read(path, path.read_bytes(), text, start//2, line_frames)
+                        if marks:
+                            timeline[-1]["word_frames"] = marks
                     print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
                           f"{first_frame/SAMPLE_RATE:.3f}–{end_frame/SAMPLE_RATE:.3f} sn",
                           flush=True)

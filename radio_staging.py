@@ -53,7 +53,7 @@ def interpret(script, rows, lines, plan, voice, find_pauses):
             # The question and the impact need room before they are heard.
             if kind == "doubt":
                 match = re.compile(re.escape(clause)).match(text, start)
-            at = _anchor(row, text, match, 0 if kind == "doubt" else .67, pauses)
+            at = _anchor(row, text, match, 0 if kind == "doubt" else .67, pauses, sync=False)
             if kind == "impact":
                 targets = [at_f for n, at_f, _ in row.get("_actions", []) if n == "volumes"]
                 targets += [v[1] for v in row.get("_details", []) if v[0] == "bump"]

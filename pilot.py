@@ -22,6 +22,7 @@ from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, sett
 import radio_dialogue
 import radio_delivery
 import radio_emotion
+import radio_wordmarks
 import radio_exchange
 import radio_habits
 import radio_reaction
@@ -450,7 +451,7 @@ def solo_direction(turns, index, retry, mismatch=None):
 def verify_take(pcm, text, text_model, word_check, pending):
     """Retain the unapproved take only if transcription itself is unavailable."""
     try:
-        verify(pcm, text, text_model, transcribe=word_check, second_opinion=True)
+        marks = verify(pcm, text, text_model, transcribe=word_check, second_opinion=True)
     except QualityMismatch:
         pending.unlink(missing_ok=True)
         raise
@@ -459,9 +460,10 @@ def verify_take(pcm, text, text_model, word_check, pending):
         print("Döküm servisi kullanılamıyor. Kayıt tekrar doğrulanmak üzere saklandı.", flush=True)
         raise
     pending.unlink(missing_ok=True)
+    return marks
 
 
-def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_check):
+def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_check, *, timing=None):
     if not coach:
         return pcm
     from radio_voice import role
@@ -477,14 +479,16 @@ def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_c
             candidate = speak(retry[0]["text"], retry[0]["direction"], voices[retry[0]["speaker"]], voice_model)
         else:
             candidate = speak_dialogue(retry, voices, voice_model)
-        verify(candidate, " ".join(t["text"] for t in lines), text_model,
-               transcribe=word_check, second_opinion=True)
+        frames = verify(candidate, " ".join(t["text"] for t in lines), text_model,
+                        transcribe=word_check, second_opinion=True)
+        if timing is not None:
+            timing[hashlib.sha256(candidate).digest()] = frames
         return candidate
 
     return coach.select(slot, pcm, lines, record_verified)
 
 
-def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_000) -> bytes:
+def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_000, marks=None) -> bytes:
     """Conservative pass for a fast two-speaker take with just one clear gap."""
     if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
         return pcm
@@ -552,6 +556,16 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
             blended = round(samples[left_fade + k] * (1.0 - w_in) + samples[right_fade + k] * w_in)
             out.append(max(-32768, min(32767, blended)))
         pos = v_end - right_pure
+        if isinstance(marks, list):
+            removed = v_end-v_start-target_frames
+            for pair in marks:
+                if pair[0] >= v_end:
+                    pair[0] -= removed
+                    pair[1] -= removed
+                elif pair[1] > v_start:
+                    # A word overlaps the edit. Defer the entire take to the speech clock.
+                    marks.clear()
+                    break
     out.extend(samples[pos:])
     if sys.byteorder != "little":
         out.byteswap()
@@ -560,7 +574,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
 
 def recover_exchange(turns, slot, signature, state, voice_model, text_model, word_check, voices, coach=None):
     """Keep each verified turn if the rest of the exchange needs a retake."""
-    parts, spans = [], []
+    parts, spans, marks = [], [], []
     cursor = 0
     for index, turn in enumerate(turns):
         key = identity("solo-recovery", signature, index)
@@ -576,15 +590,19 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
                 pcm = (pending.read_bytes() if pending.is_file() else
                        speak(turn["text"], direction, voices[turn["speaker"]], voice_model))
                 try:
-                    verify_take(pcm, turn["text"], text_model, word_check, pending)
+                    checked = pcm
+                    frames = verify_take(pcm, turn["text"], text_model, word_check, pending)
                     break
                 except QualityMismatch as exc:
                     if attempt:
                         raise
                     mismatch = exc
                     print("Ses kontrolü başarısız. Yalnızca bu replik yeniden kaydedilecek.", flush=True)
-            pcm = choose_take(coach, slot + f"-{index}", pcm, [turn], voices, voice_model, text_model, word_check)
+            timing = {hashlib.sha256(checked).digest(): frames}
+            pcm = choose_take(coach, slot + f"-{index}", pcm, [turn], voices, voice_model, text_model, word_check,
+                              timing=timing)
             save(path, pcm)
+            radio_wordmarks.store(path, pcm, turn["text"], timing.get(hashlib.sha256(pcm).digest()), save)
             save(receipt, hashlib.sha256(pcm).hexdigest().encode("ascii"))
         if coach:
             coach.learn(pcm, [turn])
@@ -605,10 +623,14 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
             parts.append(bytes(48 * max(0, turns[index - 1]["pause_ms"])))
             cursor += len(parts[-1]) // 2
         end_frame = cursor + len(chunk) // 2
+        frames = radio_wordmarks.read(path, pcm, turn["text"], start//2, len(chunk)//2)
+        if frames:
+            marks.extend([[a+cursor, b+cursor] for a,b in frames])
         spans.append([cursor, end_frame])
         cursor = end_frame
         parts.append(chunk)
     audio = b"".join(parts)
+    radio_wordmarks.store(state / (slot + ".pcm"), audio, " ".join(t["text"] for t in turns), marks, save)
     save(state / (slot + ".spans"), json.dumps({
         "sha256": hashlib.sha256(audio).hexdigest(), "frames": spans}).encode())
     return audio
@@ -882,7 +904,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     direction = retake_direction(line["direction"], last_mismatch) if attempt else line["direction"]
                     pcm = speak(line["text"], direction, voice, voice_model)
                 try:
-                    verify_take(pcm, line["text"], text_model, word_check, pending)
+                    checked = pcm
+                    frames = verify_take(pcm, line["text"], text_model, word_check, pending)
                 except QualityMismatch as exc:
                     last_mismatch = exc
                     if turns:
@@ -897,11 +920,15 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     continue
                 if coach:
                     if not attempt and not joint_retry.exists():
-                        pcm = choose_take(coach, slot, pcm, turns or [line], voices, voice_model, text_model, word_check)
+                        timing = {hashlib.sha256(checked).digest(): frames}
+                        pcm = choose_take(coach, slot, pcm, turns or [line], voices, voice_model, text_model,
+                                          word_check, timing=timing)
+                        frames = timing.get(hashlib.sha256(pcm).digest())
                     coach.learn(pcm, turns or [line])
                 if turns:
-                    pcm = tighten_dialogue_pauses(pcm, turns)
+                    pcm = tighten_dialogue_pauses(pcm, turns, marks=frames)
                 save(pcm_file, pcm)
+                radio_wordmarks.store(pcm_file, pcm, line["text"], frames, save)
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))
                 break
     if preview:

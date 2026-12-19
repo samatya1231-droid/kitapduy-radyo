@@ -215,6 +215,33 @@ def music_clips(rows, changes):
                f'<button data-start="{start}" data-end="{end}">Sahneyi dinle</button></article>')
 
 
+def _timing(e):
+    source = {"word": "Döküm zamanı", "speech": "Konuşma ritminden tahmin"}.get(e.get("timing"))
+    if not source:
+        return ""
+    return f'<small>{source} · {int(e["word_index"])}. kelime</small>'
+
+
+def timed_clips(events):
+    labels = {"drawer": "Çekmece", "drawer_wood": "Çekmece", "drawer_open": "Çekmece açılışı",
+              "drawer_shut": "Çekmece kapanışı", "open": "Kapı açılışı", "shut": "Kapı kapanışı",
+              "door_open": "Kapı açılışı", "door_creak_open": "Kapı gıcırtısı", "door_close": "Kapı kapanışı",
+              "door_soft": "Kapı vuruşu", "knock": "Kapı vuruşu", "bump": "Çarpışma",
+              "volumes": "Düşen kitaplar", "keyring": "Anahtar", "pencil": "Kalem"}
+    seen = set()
+    for e in events:
+        cue = e.get("cue")
+        if e.get("prop") or not cue or cue in seen or not _timing(e):
+            continue
+        seen.add(cue)
+        start = max(0, min(e["start_ms"],e["word_start_ms"])-1450)
+        end = max(e["end_ms"],e["word_end_ms"])+900
+        yield (f'<article><b>{labels.get(cue,"Sahne sesi")} · {int(e["line"])}. replik</b>'
+               f'{_timing(e)}<button data-start="{start}" data-end="{end}">Sözü ve efekti dinle</button></article>')
+        if len(seen) == 5:
+            break
+
+
 def prop_clips(events):
     """Give priority to distinct gestures, including the receiver of a handoff."""
     shown = set()
@@ -229,7 +256,7 @@ def prop_clips(events):
         start, end = max(0, e["start_ms"]-1400), e["end_ms"]+1100
         minute, second = divmod(e["start_ms"]//1000, 60)
         yield (f'<article><b>{PROP_LABELS[item]} · {PROP_ACTIONS[action]}</b>'
-               f'<p>{actor} · {minute:02}:{second:02}</p>'
+               f'<p>{actor} · {minute:02}:{second:02}</p>{_timing(e)}'
                f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
         if len(shown) == 6:
             break
@@ -502,6 +529,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     movements = "".join(movement_clips(rows, events))
     stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
     props = "".join(prop_clips(events))
+    timed = "".join(timed_clips(events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
@@ -664,6 +692,7 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
            "Hareketin sesini hâlâ duyabiliyor musun?</p>" + clarity if clarity else "")
+        + ("<h2>Efekt zamanlaması</h2><p>Hareketin sesi ilgili sözle örtüşüyor mu?</p>" + timed if timed else "")
         + ("<h2>Nesne hareketleri</h2><p>Nesneyi kimin tuttuğunu ve hareketin zamanlamasını dinle.</p>"
            + props if props else "")
         + ("<h2>Sahne sürekliliği</h2><p>Kapı seslerini ve oyuncu konumlarını kontrol et. "

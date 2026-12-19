@@ -6,9 +6,10 @@ import wave
 import numpy as np
 
 import radio_door
+import radio_alignment
 import radio_floor
 import radio_motion
-from radio_actions import _anchor, visible, words
+from radio_actions import ACTIONS, _anchor, visible, words
 from radio_director import BANK, INDEX, MOODS, DISTANCE, entries
 from radio_score import SR, apply_space_to_sfx, lay, seed
 
@@ -92,6 +93,29 @@ def candidates(line, plan):
             yield cue, match, distance, "local"
 
 
+_SPOKEN = {
+    "drawer": {"drawer_open","drawer_shut"}, "drawer_wood": {"drawer_open","drawer_shut"},
+    "door_open": {"open"}, "door_creak_open": {"open"}, "door_close": {"shut"},
+    "keys": {"keyring"}, "keys_jingle": {"keyring"}, "light_switch": {"switch"},
+    "glass_set": {"glass_put"}, "glass": {"glass_put"}, "knock": {"door_soft"},
+    "handle_rattle": {"latch"}, "paper": {"newsprint","page_turn"},
+    "page_single": {"page_turn"}, "pages": {"page_turn"}, "pages_rapid": {"page_turn"},
+}
+
+
+def scripted_anchor(row, line):
+    """Only override a generic intra-line pause when exactly one action matches the cue."""
+    wanted = _SPOKEN.get(row.get("during"))
+    if not wanted or not row.get("_clock"):
+        return
+    text = words(line["text"])
+    matches = [m for cue, pattern, _ in (*RULES, *ACTIONS) if cue in wanted
+               for m in re.finditer(r"\b(?:" + pattern + r")\b", text)
+               if visible(line["text"], *m.span())]
+    if len(matches) == 1:
+        row["_during_frame"] = radio_alignment.locate(row, matches[0].end()-1, progress=.12)
+
+
 def apply(rows, lines, plan, voice, find_pauses, series):
     used, occupied = {}, []
     next_music = {}
@@ -100,6 +124,7 @@ def apply(rows, lines, plan, voice, find_pauses, series):
     limits = {r["scene"]: r["end_frame"] for r in rows}
     for r, line in zip(rows, lines, strict=True):
         a, b, scene = r["start_frame"], r["end_frame"], r["scene"]
+        scripted_anchor(r, line)
         if (r["line"] in music and "_mood" in r and not r["_mood"] and r.get("music_cue") == "none"
                 and a >= next_music.get(scene, 0) and r.get("music_mode") != "none"):
             r["_mood"] = music[r["line"]]
@@ -145,7 +170,8 @@ def apply(rows, lines, plan, voice, find_pauses, series):
                 continue
             if pauses is None:
                 pauses = find_pauses(voice[a:b], min_ms=120, thresh_db=-41)
-            at = _anchor(r, text, match, .25 if ambient else .72, pauses)
+            at = _anchor(r, text, match, .25 if ambient else .72, pauses,
+                         verb=not ambient and cue not in STEPS, sync=not ambient)
             if cue == "bump":
                 # The shoulder hits ~135 ms into the clip. Put it just inside
                 # the breath after the action verb, before the falling objects.
@@ -286,6 +312,7 @@ def mix_details(mix, voice, row, space, lead, events):
         lay(mix, at, sound, 1.0)
         events.append(dict(line=row["line"], cue=cue, variant=variant+1, when="during", aligned="action",
                            distance=distance, source=source, start_ms=round(at*1000), end_ms=round((at+n/SR)*1000)))
+        radio_alignment.mark(events[-1], row, frame, lead)
         if cue in STEPS:
             events[-1]["surface"] = {"board": "wood", "pavement": "stone"}.get(cue, cue)
         if prop:

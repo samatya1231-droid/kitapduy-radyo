@@ -244,6 +244,10 @@ def arrange(base, rows, lines, meta, *, script=None):
         return frame-sums[i]
 
     for row in rows:
+        if row.get("_word_frames"):
+            origin = row["start_frame"]
+            row["_word_frames"] = [[remap(origin+start)-remap(origin), remap(origin+end)-remap(origin)]
+                                   for start,end in row["_word_frames"]]
         for edge in ("start", "end"):
             key = edge+"_frame"
             row["base_"+key] = row[key]

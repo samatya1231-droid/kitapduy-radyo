@@ -167,7 +167,9 @@ def _doorway(motion, row, voice, pauses, open_at_start, hinge):
             or len(voice) < round(.12*SR) or not continuity.present(row)):
         return
     gaps = pauses(voice, min_ms=160, thresh_db=-44.)
-    if gaps:
+    if "_during_frame" in row:
+        motion["door_frame"] = row["_during_frame"] - row["start_frame"]
+    elif gaps:
         left, right = max(gaps, key=lambda gap: gap[1]-gap[0])
         motion["door_frame"] = int(left + min(round(.015*SR), (right-left)//6))
     else:

@@ -20,6 +20,7 @@ from radio_profiles import (
 )
 import radio_score as _rs
 import radio_actions
+import radio_alignment
 import radio_chamber
 import radio_cinema
 from radio_final import FinalCheck
@@ -222,7 +223,8 @@ def timeline(script, meta, signal):
         scene_music_mode = scene_cfg.get("music_mode")
         if scene_music_mode is not None and scene_music_mode not in MUSIC_MODES:
             raise ValueError("Sahne müzik kipi geçersiz.")
-        for line, (a, b, quality) in zip(group, split_turns(signal, take, group)):
+        marks = radio_alignment.turn_frames(take, group)
+        for line, (a, b, quality), timings in zip(group, split_turns(signal, take, group), marks, strict=True):
             n = len(line["text"].split())
             line_music_cue = line.get("music_cue") or "none"
             if line_music_cue not in MUSIC_CUES:
@@ -248,6 +250,8 @@ def timeline(script, meta, signal):
             }
             if scene_space:
                 row["space"] = scene_space
+            if timings:
+                row["_word_frames"] = [[take["start"]+left-a, take["start"]+right-a] for left,right in timings]
             if scene_music_mode is not None:
                 row["music_mode"] = scene_music_mode
             rows.append(row)
@@ -1033,10 +1037,15 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 else:
                     valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
                     base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
-                    if valleys:
-                        v_start, v_end = max(valleys, key=lambda v: v[1] - v[0])
-                        nudge = min(round(0.015 * SR), max(0, (v_end - v_start) // 6))
-                        hit_frame = a + (r.get("motion") or {}).get("door_frame", v_start+nudge)
+                    spoken = r.get("_during_frame")
+                    if valleys or spoken is not None:
+                        if spoken is not None:
+                            hit_frame = spoken
+                            v_end = next((hi for lo,hi in valleys if lo <= spoken-a < hi), spoken-a)
+                        else:
+                            v_start, v_end = max(valleys, key=lambda v: v[1] - v[0])
+                            nudge = min(round(0.015 * SR), max(0, (v_end - v_start) // 6))
+                            hit_frame = a + (r.get("motion") or {}).get("door_frame", v_start+nudge)
                         max_dur = max(0.14, (b + round(0.10 * SR) - hit_frame) / SR)
                         cue_mono = vary_sfx(
                             base_sfx,
@@ -1052,7 +1061,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         env = np.full(len(cue_mono), 10.0 ** (-2.5 / 20.0), dtype=np.float32)
                         if valley_rel_end < len(cue_mono):
                             under_gain = 10.0 ** (-9.5 / 20.0)
-                            ramp_n = min(round(0.045 * SR), len(cue_mono) - valley_rel_end)
+                            ramp_n = min(round(0.045 * SR), len(cue_mono) - valley_rel_end) if valley_rel_end else 0
                             if ramp_n > 1:
                                 ph = np.linspace(0.0, math.pi, ramp_n, dtype=np.float32)
                                 env[valley_rel_end : valley_rel_end + ramp_n] = env[0] - (
@@ -1068,11 +1077,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                                 "line": line_no,
                                 "when": "during",
                                 "cue": during_name,
-                                "aligned": "valley",
+                                "aligned": "action" if spoken is not None else "valley",
                                 "start_ms": round(at_s * 1000),
                                 "end_ms": round((at_s + len(cue_mono) / SR) * 1000),
                             }
                         )
+                        if spoken is not None:
+                            radio_alignment.mark(events[-1], r, hit_frame, lead_frames)
                     else:
                         rng_fb = np.random.default_rng(seed(series, scene_no, line_no, during_name, "fallback"))
                         cue_mono = vary_sfx(
@@ -1511,6 +1522,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_chamber.mark(rows, lines)
     if use_dry:
         # Resolve authored and inferred sounds together before placing voices.
+        radio_alignment.prepare(rows, lines, clean_voice_mono)
         radio_actions.plan(rows, lines, clean_voice_mono, find_speech_valleys)
         plan = radio_director.load(script, folder)
         era = plan.get("period") or radio_staging.period(script)
@@ -1554,6 +1566,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     )
     events.extend(radio_diction.events(edits, rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]
+    report["effect_timing"] = {method: sum(e.get("timing") == method for e in events)
+                               for method in ("word","speech")}
     if use_dry:
         phrases = [dict(when="phrasing", line=r["line"], kind=r["phrasing"]["kind"],
                         parts=len(r["phrasing"]["parts"]), start_ms=r["start_ms"]+offset,
@@ -1606,6 +1620,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_pre_fx", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
+                    "_clock", "_hits", "_word_frames", "_during_frame",
                     "_walk", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)

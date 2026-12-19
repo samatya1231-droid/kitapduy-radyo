@@ -37,12 +37,31 @@ class GroqTest(unittest.TestCase):
             b"Content-Type: " + content_type + b"\r\n\r\n" + call.kwargs["body"])
         fields = {part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
                   for part in form.iter_parts()}
-        self.assertEqual(set(fields), {"language", "model", "file", "response_format"})
+        self.assertEqual(set(fields), {"language", "model", "file", "response_format", "timestamp_granularities[]"})
+        self.assertEqual(fields["response_format"], b"verbose_json")
+        self.assertEqual(fields["timestamp_granularities[]"], b"word")
         self.assertEqual(fields["model"], b"whisper-large-v3")
         self.assertEqual(fields["language"], b"tr")
         self.assertEqual(fields["file"][:4], b"RIFF")
         self.assertTrue(fields["file"].endswith(self.pcm))
         self.gemini.assert_not_called()
+
+    def test_only_approved_exact_word_sequence_gets_timing_in_same_request(self):
+        marks = [dict(word=w, start=i*.25, end=(i+1)*.25) for i,w in enumerate(self.text.split())]
+        self.response.read.return_value = json.dumps({"text": self.text, "words": marks}).encode()
+        self.assertEqual(qa.verify(self.pcm, self.text, "test"),
+                         [[0,6000],[6000,12000],[12000,18000],[18000,24000]])
+        self.https.return_value.request.assert_called_once()
+        self.gemini.assert_not_called()
+        marks[1]["word"] = "başka"
+        self.response.read.return_value = json.dumps({"text": self.text, "words": marks}).encode()
+        self.assertIsNone(qa.verify(self.pcm, self.text, "test"))
+
+    def test_rejected_read_cannot_lend_its_word_times_to_a_second_opinion(self):
+        marks = [dict(word=w, start=i*.25, end=(i+1)*.25) for i,w in enumerate(self.text.split())]
+        self.response.read.return_value = json.dumps({"text": "Dışarı çık.", "words": marks}).encode()
+        self.assertIsNone(qa.verify(self.pcm, self.text, "test", second_opinion=True))
+        self.gemini.assert_called_once()
 
     def test_absent_key_and_technical_mode(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": ""}):

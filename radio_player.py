@@ -245,7 +245,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
     foley_bars = []
     music_bars = []
 
-    def add_foley(when, cue_name, start_ms, end_ms, line_ref=0, aligned=""):
+    def add_foley(when, cue_name, start_ms, end_ms, line_ref=0, aligned="", timing=""):
         if not cue_name or cue_name == "none":
             return
         if when == "during":
@@ -256,6 +256,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
                 if align_kind == "continuous"
                 else ("boşluk hizalı" if align_kind == "valley" else "orta")
             )
+            align_tr = {"word": "kelime zamanına göre", "speech": "konuşma ritmine göre"}.get(timing, align_tr)
             cls = f"tl-item tl-foley foley-during aligned-{align_kind}"
             extra = f' data-aligned="{h(raw_align)}"'
             min_w = 0.75 if align_kind == "continuous" else 0.60
@@ -314,7 +315,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if when in ("before", "during", "after"):
             cue_name = str(ev.get("cue") or ev.get(when) or "none")
             en = int(ev.get("end_ms", st + 480))
-            add_foley(when, cue_name, st, max(st + 80, en), line_ref=lref, aligned=str(ev.get("aligned", "")))
+            add_foley(when, cue_name, st, max(st + 80, en), line_ref=lref, aligned=str(ev.get("aligned", "")),
+                      timing=str(ev.get("timing", "")))
         elif "before" in ev and ev.get("before") != "none":
             en = int(ev.get("end_ms", st + 420))
             add_foley("before", str(ev["before"]), st, max(st + 80, en), line_ref=lref)

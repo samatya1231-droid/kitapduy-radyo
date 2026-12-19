@@ -1,6 +1,5 @@
 """Small action sounds aligned to an approved performance. No network or extra dialogue."""
 import re
-import unicodedata
 import wave
 from functools import lru_cache
 from pathlib import Path
@@ -8,16 +7,12 @@ from pathlib import Path
 import numpy as np
 
 import radio_floor
+import radio_alignment
 import radio_space
 from radio_score import SR, apply_space_to_sfx, lay
+from radio_wordmarks import words
 
 ROOT = Path(__file__).resolve().parent / "audio" / "actions"
-
-
-def words(text):
-    text = text.casefold().replace("ı", "i")
-    simple = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
-    return " ".join(re.findall("[a-z0-9]+", simple))
 
 
 def visible(text, start, end):
@@ -66,10 +61,14 @@ SURFACE_SAMPLES = {
 }
 
 
-def _anchor(row, text, match, fraction, valleys):
+def _anchor(row, text, match, fraction, valleys, *, verb=False, sync=True):
     """Estimate the word from its relative position, favor a nearby breath, never a distant pause."""
     a, b = row["start_frame"], row["end_frame"]
     pos = match.start() + fraction * len(match[0])
+    if sync and row.get("_clock"):
+        if verb:
+            return radio_alignment.locate(row, match.end()-1, progress=.12)
+        return radio_alignment.locate(row, max(match.start(), pos), lead_ms=65 if fraction < 0 else 0)
     guess = a + round((b - a) * max(0, min(1, pos / len(text))))
     choices = [a + u + min(round(.045 * SR), (v - u) // 4) for u, v in valleys]
     nearest = min(choices, key=lambda t: abs(t - guess), default=guess)
@@ -137,7 +136,8 @@ def plan(rows, lines, voice, find_pauses):
                         continue
                 if pauses is None:
                     pauses = find_pauses(voice[a:b], min_ms=115, thresh_db=-41)
-                at = _anchor(row, text, match, fraction, pauses)
+                at = _anchor(row, text, match, fraction, pauses,
+                             verb=name in {"door_soft", "latch", "underline", "pencil", "coins", "volumes"})
                 if name == "volumes":
                     row["_book_floor"] = radio_floor.resolve(match["target"], text[:match.start()],
                                                              row.get("_previous_floor"), row.get("space"))
@@ -262,6 +262,7 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         when = "before" if frame < row["start_frame"] else "after" if frame >= row["end_frame"] else "during"
         events.append({"line": row["line"], "when": when, "cue": name, "aligned": "action",
                        "start_ms": round(1000 * at / SR), "end_ms": round(1000 * (at + len(sound)) / SR)})
+        radio_alignment.mark(events[-1], row, frame, lead_frames)
         if surface:
             events[-1]["surface"] = surface
         if route is not None:

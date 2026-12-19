@@ -254,6 +254,13 @@ Bir oyuncu “Gazeteyi Ece'ye verdim” dediğinde ve Ece sahnede tanımlıysa g
 
 Bu kontrol ayrı ses kanalı olan stüdyo miksinde yerel olarak çalışır. `kontrol.json` dosyasındaki `props` listesi her eylem için nesneyi, yapan kişiyi, varsa alıcıyı, son sahibini ve ses kararını gösterir. `zamanlama.json` içindeki `source: "prop"` kayıtlarında gerçek miks zamanları ve ses yönü bulunur.
 
+**Efekt zamanlaması** bölümünde hareketin sesini ilgili sözcükle birlikte dinleyebilirsin. Örneğin “Çekmeceyi açtım” cümlesinde stüdyo çekmece sesini “açtım” sözüne yerleştirir. Kâğıt hışırtısı gibi zamanla belirginleşen sesler fiilden biraz önce başlayabilir. Birden fazla olası karşılığı olan `during` efekti için stüdyo mevcut duraklama kuralını korur.
+
+- **Döküm zamanı** gösteriliyorsa Groq kelime denetiminden dönen zamanlar kullanılmıştır. Ses kontrolü ile zamanlar aynı istekte alınır. Dökümün kelimeleri, sırası veya zamanları uyuşmazsa bu bilgi kullanılmaz. Onaylı kayda bağlı `.words` dosyası yalnızca kayıt ve metin özetiyle sayısal aralıkları içerir.
+- **Konuşma ritminden tahmin** gösteriliyorsa stüdyo sesli kısımları, cümle sınırlarını ve Türkçe hece uzunluklarını kullanmıştır. Bu yöntem eski kayıtlarla ve kelime zamanı olmayan yeni kayıtlarla çalışır. Hızlı konuşmalarda sapma olabilir. Üst üste konuşmalarda ve güvenilir biçimde ayrılamayan repliklerde önceki zamanlama korunur.
+
+`kayitlar.json` içindeki `word_frames` kayıt başlangıcına göre 24 kHz örnek aralıklarıdır. `zamanlama.json` içindeki `word_start_ms` ve `word_end_ms` son MP3'ün zamanına göredir. `timing` alanı döküm için `word`, tahmin için `speech` değerini alır. `word_index` replikte noktalama işaretleri ayrıldıktan sonraki sıra numarasıdır. `kontrol.json` içindeki `effect_timing` her iki yöntemin kaç efektte kullanıldığını gösterir.
+
 Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
 
 Kitapların düşüşü, adımlar ve koşu için stüdyo zemini de değerlendirir. “Kitaplar kaldırıma saçıldı” cümlesinde dört kitap hafifçe farklı yönlere düşer. Taş, ahşap ve halı için ayrı kayıtlar kullanılır. Belirsiz bir düşüşte aynı sahnenin yakınındaki yer tarifine ve mekân ayarına bakılır. İpucu yoksa sade bir kitap sesi çalınır. Replikten sonra sayfa efekti işaretliyse ve yeterli boşluk varsa ilk darbe son sözcükten sonra gelir. Kullanılan zemin, zamanlama dosyasındaki `surface` alanında görülebilir.

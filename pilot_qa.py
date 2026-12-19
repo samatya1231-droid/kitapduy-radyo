@@ -16,6 +16,7 @@ import wave
 from contextvars import ContextVar
 
 from pilot_gemini import DEFAULT_TEXT_MODEL, TRANSCRIPT_MODELS, generate_content
+import radio_wordmarks
 
 
 class QualityMismatch(RuntimeError):
@@ -43,7 +44,8 @@ def _groq_transcript(wav, key, model="whisper-large-v3"):
 
     boundary = uuid.uuid4().hex
     body = bytearray()
-    for name, value in (("model", model), ("language", "tr"), ("response_format", "json")):
+    for name, value in (("model", model), ("language", "tr"), ("response_format", "verbose_json"),
+                        ("timestamp_granularities[]", "word")):
         body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="replik.wav"\r\n'
                 'Content-Type: audio/wav\r\n\r\n'.encode())
@@ -76,7 +78,7 @@ def _groq_transcript(wav, key, model="whisper-large-v3"):
         raise _GroqUnavailable("geçersiz servis yanıtı") from None
     if not isinstance(result, dict) or not isinstance(result.get("text"), str):
         raise _GroqUnavailable("eksik servis yanıtı")
-    return result["text"].strip()
+    return radio_wordmarks.Transcript(result)
 
 
 def _check_pcm(pcm, text):
@@ -255,7 +257,7 @@ def _gemini_transcript(wav, model, *, review=False, exclude_model=None):
     return spoken or "[SES YOK]"
 
 
-def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second_opinion=False) -> None:
+def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second_opinion=False):
     """Raise QualityMismatch for bad audio or RuntimeError for unavailable STT."""
     if not isinstance(text, str) or not 1 <= len(text) <= 450 or not _words(text):
         raise ValueError("Replik 1–450 karakter olmalı ve okunabilir bir sözcük içermeli.")
@@ -299,6 +301,8 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
                 print("Yedek döküm alınamadı. İlk kontrolün ret kararı geçerli.", flush=True)
                 raise mismatch from None
         _compare_transcript(text, second)
+        transcript = second
+    return radio_wordmarks.approved(text, transcript, pcm)
 
 
 def _join_conditional(words):
