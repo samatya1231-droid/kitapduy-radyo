@@ -172,6 +172,25 @@ def transitions(rows):
     return [(first, last) for _, first, last in selected.values()]
 
 
+def music_clips(rows, changes):
+    """Keep the listening list short and use the rendered track's clock."""
+    titles = {"admission": "Sorudan itirafa", "suspicion": "Şüphenin artışı",
+              "hesitation": "Cevaptan önceki tereddüt", "distance": "Uzaklaşan ses"}
+    latest = rows[-1]["radio_end_ms"] if rows else 0
+    used = set()
+    for event in changes:
+        key = event["cue"]
+        if key not in titles or key in used:
+            continue
+        used.add(key)
+        start = max(0, event["start_ms"]-1000)
+        end = min(latest, event["end_ms"]+1800)
+        minute, second = divmod((event.get("quiet_ms") or event["start_ms"])//1000,60)
+        focus = "Müziğin sustuğu an" if key == "admission" else "Müzik geçişi"
+        yield (f'<article><b>{titles[key]}</b><p>{focus} · {minute:02}:{second:02}</p>'
+               f'<button data-start="{start}" data-end="{end}">Sahneyi dinle</button></article>')
+
+
 def page(path, rows, report, pauses=None):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -189,6 +208,7 @@ def page(path, rows, report, pauses=None):
         )
 
     exchanges = "".join(conversations(rows))
+    music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     entrances = []
     for i, row in enumerate(rows):
         if not i or not row.get("scene_entry"):
@@ -321,6 +341,7 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Müzik ve oyunculuk</h2>" + music if music else "")
         + ("<h2>Anlatımdan sahneye</h2><p>Yeni konuşmacıyı ayırt etmek kolay mı?</p>"
            + "".join(entrances) if entrances else "")
         + ("<h2>Ses sürekliliği</h2><p>Miks sonrası aynı oyuncunun sesinde en çok fark ölçülen "

@@ -212,6 +212,8 @@ def arrange(base, rows, lines, meta):
             row[key] = remap(row[key])
             row[edge+"_ms"] = round(row[key]/MS)
     for g in gaps:
+        if g.response in PLAYS:
+            rows[g.line-1]["_reply_window"] = (remap(g.left), remap(g.right))
         if g.response in radio_pause.TARGET:
             row = rows[g.line-1]
             row["rest"] = dict(kind=g.response, start_ms=round((remap(g.left)-row["start_frame"])/MS),

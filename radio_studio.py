@@ -24,6 +24,7 @@ import radio_chamber
 import radio_door
 import radio_context
 import radio_entry
+import radio_dynamics
 import radio_diction
 import radio_director
 import radio_emotion
@@ -1357,6 +1358,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         ref_scale = (voice_ref_rms / TARGET_RMS) * (10.0 ** (level / 20.0))
 
         duck_env, pocket_weight = speech_duck_envelope(padded_voice, rows, lead_s=lead, sr=SR)
+        if voice_mono is not None:
+            radio_dynamics.shape(bed_bus, rows, lead_frames, events, chamber=chamber)
         bed_bus *= bed_gate[:, None]
         shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
         shaped_bed *= bed_gate[:, None]
@@ -1500,6 +1503,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         ambience_bed=ambience_bed,
     )
     events.extend(radio_diction.events(edits, rows, offset))
+    report["music_dynamics"] = [e for e in events if e.get("dynamic")]
     if use_dry:
         matched = list(radio_timbre.events(rows, offset))
         events.extend(matched)
@@ -1538,7 +1542,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_details", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_walk", "_directed_motion", "_door_before", "_hearing"):
+                    "_walk", "_directed_motion", "_door_before", "_hearing", "_reply_window"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

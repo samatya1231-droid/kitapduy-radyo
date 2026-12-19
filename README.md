@@ -144,6 +144,10 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 ### Sahne yorumu, dönem ve müzik
 
+**Müzik ve oyunculuk** bölümünde fon müziğinin konuşmaya göre değiştiği anlardan örnekler dinleyebilirsin. Stüdyo, belirgin bir itiraf öncesinde soruları izler ve cevabın başında müziği susturur. Ortak kayıtta ölçülmüş bir durak yoksa bu kesmeyi yapmaz. Hazır polisiye müziğinde, gerilim veya nabız ritmi seçilmişse ve o aralıkta fon yoksa kısa bir müzik cümlesi de girebilir. Müziksiz sahneler ve elle seçilmiş müzik girişleri korunur.
+
+Bir ipucunun ardından gelen fark edişte ve şüphe içeren sorularda mevcut müziğin şiddeti kademeli değişir. Oyuncu uzaklaşırken ya da cevabını tartarken fon kısılır. Ses kayıtları ve efektlerin zamanları aynı kalır. Zamanlama dosyasındaki `dynamic` işaretleri ve dinleme paneli son miksin saatini kullanır.
+
 Stüdyo miksinde senarist, o anda gerçekleşen hareketleri (action_frame = present) ve sonradan anlatılan olayları (reported) ayrı repliklere yazar. Eski senaryolarda sistem aynı sahnedeki soruyu, yanıtı ve zaman ifadelerini inceler. Tanığın anlattığı merdiven çıkışını otomatik olarak seslendirmez. Yapım dosyasında elle belirlediğin efektler önceliklidir. Aynı replik hem anı hem güncel hareket içeriyorsa en güvenilir sonuç için ikiye ayır.
 
 Anlatıcıya geçerken sistem ayrı kayıtlardaki sessizliği gerektiğinde uzatır. Birine çarpma ve ardından kitapların düşmesi gibi bağlantılı hareketlerde ilk darbeyi konuşmadaki uygun boşluğa yerleştirir. Zaman çizelgesinde bridge ile eklenen süreyi, diction ile dinlenip düzeltilen telaffuzları bulabilirsin.
