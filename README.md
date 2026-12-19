@@ -198,6 +198,10 @@ Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo bekle
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
 
+**Konuşma ve efekt dengesi** bölümünde konuşmayla çakışan en fazla dört örneği dinleyebilirsin. Stüdyo, ayrı konuşma kaydı varsa efektlerin toplamını konuşmayla her 10 milisaniyede üç frekans aralığında karşılaştırır. Gerektiğinde yalnızca çakışan aralığı iki kanalda birlikte hafifletir. Kısa bir geçişle efekt eski düzeyine döner. Konuşma, müzik ve sürekli ortam kaydı bu işlemden geçmez. Yeni seslendirme gerekmez.
+
+Zamanlama dosyasında `clarity`, efekt sürerken uygulanan en güçlü ayarı gösterir. `at_ms` anı, `band` frekans aralığını ve `cut_db` o aralıktaki azaltmayı belirtir. Aynı anda birden çok efekt varsa değer bunların toplamı içindir. Bu ölçüm sözcüğün eksiksiz okunduğunu doğrulamaz.
+
 **Sahne hareketleri** bölümünde en fazla beş farklı hareketi doğrudan stüdyo miksinden dinleyebilirsin. Kulaklıkta kapının yönüne ve uzaklaşan oyuncunun sesinden adımlarına geçişe dikkat et. Stüdyo yönü, iki kulak arasındaki küçük zaman ve tını farklarıyla verir. Tek hoparlörde bu ek farklar birbirini dengeler. Uzaklık hissini sesin düzeyi, rengi ve odadaki yansımaları taşır. Bu işlem yeni ses kaydı gerektirmez.
 
 **Kapı ve mesafe** ayarları her eser için aynı şekilde çalışır. `next_room` yan odadan seslenen oyuncunun o repliğini hafifçe boğuklaştırır. `enter_room` ile yaklaşan ses, oyuncu kapıdan geçerken açılır. `leave_room` ile koridora çıkan karakterin sesi uzaklaşır. Başka bir kişi cevap verse de dışarı çıkan oyuncu aynı mekânda yeni bir hareket yapana kadar uzaktan duyulur. Hareketler anlatım, iç ses ve telefon konuşmasına uygulanmaz.

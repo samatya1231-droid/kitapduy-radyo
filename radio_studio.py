@@ -21,6 +21,7 @@ from radio_profiles import (
 import radio_score as _rs
 import radio_actions
 import radio_chamber
+import radio_clarity
 import radio_door
 import radio_context
 import radio_entry
@@ -365,7 +366,7 @@ def _render_ambience_mono(locations):
 
 
 def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
-    """Add real CC0 ambience beds (with deeper inner-monologue ducking) and before cues onto dry voices."""
+    """Mix ambience with the voices and stage opening cues for the separate effects bus."""
     total_frames = len(base)
     takes_by_group = {idx: t for idx, t in enumerate(meta["takes"], 1)}
     before_leads = {}
@@ -400,20 +401,18 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
             else:
                 target = radio_motion.curve(r, np.array([0]))[0][0] if r.get("motion") else -.045
                 pos = np.linspace(-.34, target, n)
-                base[start:start+n] += _rs.place_source(steps, pos)
-                r["_entry"] = (start, start+n, float(pos[0]), float(pos[-1]))
+                r["_pre_fx"] = (start, _rs.place_source(steps, pos))
+                r["_entry"] = [float(pos[0]), float(pos[-1])]
                 continue
         if n > 0:
             if cue in radio_door.FIXED:
-                r["_door_before"] = (start, start+n)
-                base[start:start+n] += .85 * _rs.place_source(src[:n], radio_door.SIDE)
+                r["_pre_fx"] = (start, .85 * _rs.place_source(src[:n], radio_door.SIDE))
                 continue
             if cue in radio_motion.WALK and r.get("motion"):
                 steps = radio_motion.walking_sound(src[:n], r, _resolve_foley_space(r), start-r["start_frame"])
-                base[start:start+n] += .85 * steps[:n]
+                r["_pre_fx"] = (start, .85 * steps[:n])
                 continue
-            base[start : start + n, 0] += 0.90 * src[:n]
-            base[start : start + n, 1] += 0.80 * src[:n]
+            r["_pre_fx"] = (start, src[:n, None] * np.array([.90, .80]))
 
     # 2. Compute exact per-scene frame spans across total_frames and render continuous CC0 ambience.
     scene_count = len(script["scenes"])
@@ -939,25 +938,26 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None):
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
-    mix = np.pad(stereo, ((lead_frames, tail_frames), (0, 0)))
+    # Build all effects together before adding the voices, ambience or music.
+    # Reuse the output buffer instead of allocating another episode-sized bus.
+    mix = np.zeros((len(stereo) + lead_frames + tail_frames, 2), dtype=stereo.dtype)
     n = len(mix) / SR
     raw_voice = voice_mono if voice_mono is not None else _extract_voice_guide(stereo, rows)
     events = []
 
     for idx, r in enumerate(rows):
-        if "_door_before" in r:
-            a, b = r["_door_before"]
+        if "_pre_fx" in r:
+            start, sound = r["_pre_fx"]
+            at = lead_frames + start
+            mix[at:at+len(sound)] += sound
             events.append(dict(line=r["line"], when="before", cue=r["before"],
-                               start_ms=round((lead_frames+a)*1000/SR), end_ms=round((lead_frames+b)*1000/SR)))
+                               start_ms=round(at*1000/SR), end_ms=round((at+len(sound))*1000/SR)))
+            if "_entry" in r:
+                events[-1].update(surface="stone", pan=r["_entry"])
         if "_holds" in r:
             kind, a, b = r["_holds"]
             events.append(dict(line=r["line"], when="quiet", beat=kind,
                                start_ms=round((lead_frames+a)*1000/SR), end_ms=round((lead_frames+b)*1000/SR)))
-        if "_entry" in r:
-            a, b, origin, target = r["_entry"]
-            events.append(dict(line=r["line"], when="before", cue="footsteps", surface="stone",
-                               pan=[origin, target], start_ms=round((lead_frames+a)*1000/SR),
-                               end_ms=round((lead_frames+b)*1000/SR)))
         if r.get("motion"):
             events.append(radio_motion.event(r, lead_frames))
         radio_actions.mix_actions(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
@@ -1112,7 +1112,6 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         scene_no = r.get("scene", 1)
         variant = seed(series, scene_no, r["line"], name) % 3
         sound = vary_sfx(load_sfx_sample(name), series, scene_no, r["line"], name, duration=available)
-        sound = _attenuate_after_cue(sound, name, at, next_onset)
         if len(sound) < round(0.06 * SR):
             continue
         pan = -0.19 if variant == 0 else 0.16
@@ -1132,9 +1131,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             continue
         lay(mix, at, stereo_sfx, 1.0)
         events.append(
-            {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000)}
+            {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000),
+             "end_ms": round((at + len(stereo_sfx)/SR)*1000)}
         )
 
+    if voice_mono is not None:
+        radio_clarity.protect(mix, raw_voice, lead_frames, events)
+    mix[lead_frames:lead_frames+len(stereo)] += stereo
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
     radio_entry.mix_rooms(mix, rows, lead_frames, raw_voice, events)
     chamber = theme == "polisiye" and radio_chamber.has_direction(rows)
@@ -1545,9 +1548,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
+        r.pop("_pre_fx", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_walk", "_directed_motion", "_door_before", "_hearing", "_reply_window",
+                    "_walk", "_directed_motion", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db"):
             r.pop(key, None)
         r.pop("_mood", None)

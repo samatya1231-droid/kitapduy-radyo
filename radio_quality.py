@@ -227,6 +227,37 @@ def movement_clips(rows, events):
             break
 
 
+def clarity_clips(rows, events, pauses):
+    """Pick representative points of overlap on the master clock, with context."""
+    labels = {"newsprint": "Gazete", "page_turn": "Sayfa çevirme", "paper": "Kâğıt",
+              "door_soft": "Kapı vuruşu", "door_urgent": "Kapı vuruşu", "latch": "Kapı kolu",
+              "lock_click": "Kilit", "footsteps": "Adımlar", "hurry": "Koşu",
+              "bump": "Çarpışma", "volumes": "Düşen kitaplar", "pencil": "Kalem",
+              "underline": "Altını çizme", "crowd": "Kalabalık", "carriage": "At arabası"}
+    marked = sorted((e for e in events if e.get("clarity")), key=lambda e: -e["clarity"]["cut_db"])
+    chosen = []
+    for e in marked:
+        at = e["clarity"]["at_ms"]
+        # A trailing effect can cover the next speaker's first syllable.
+        row = next((r for r in rows if r["radio_start_ms"] <= at <= r["radio_end_ms"]), None)
+        if row is None or any(abs(at-t) < 4500 for t in chosen):
+            continue
+        chosen.append(at)
+        start = max(0, row["radio_start_ms"]-180, at-3400)
+        for pause in pauses.get(row["line"], ()):
+            point = row["radio_start_ms"] + pause
+            if start <= point < at-1250:
+                start = point
+        end = clip_end(row, start, max(4800, 2*(at-start)), pauses)
+        minute, second = divmod(at//1000, 60)
+        label = labels.get(e.get("cue") or e.get("after"), "Sahne sesi")
+        yield (f'<article><b>{escape(row["name"])} · {label}</b>'
+               f'<p>{row["line"]}. replik · {minute:02}:{second:02}</p>'
+               f'<button data-start="{start}" data-end="{end}">Konuşma ve efekti dinle</button></article>')
+        if len(chosen) == 4:
+            break
+
+
 def page(path, rows, report, pauses=None, *, events=()):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -246,6 +277,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     exchanges = "".join(conversations(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
+    clarity = "".join(clarity_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
@@ -397,6 +429,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
+           "Hareketin sesini hâlâ duyabiliyor musun?</p>" + clarity if clarity else "")
         + ("<h2>Sahne hareketleri</h2><p>Sesin yönünü ve uzaklığını dinle. Adımlar oyuncuyu takip ediyor mu?</p>"
            + movements if movements else "")
         + ("<h2>Replik içinde vurgu</h2><p>Oyuncunun çağrısını, cevabını veya karar anını kendi nefesiyle dinle.</p>"
