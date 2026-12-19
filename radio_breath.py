@@ -52,6 +52,23 @@ def ride(data, db, attack, release):
     data *= 10**(db*(.5-.5*np.cos(np.pi*weight[:, None]))/20.)
 
 
+_ATTACK = {"certain": .65, "quick_answer": .85, "cut_in": .65, "pickup": .65,
+           "echo": .45, "urgent": .6, "hesitant": -.65, "reluctant": -.7}
+
+
+def _opening(row, level, ref, first):
+    """Do not double an emphasis or hesitation the actor has already played."""
+    response = row.get("_cadence") or row.get("response")
+    db = PLAYS[response].onset_db if response in PLAYS else _ATTACK.get(response, 0.)
+    if row.get("_cadence"):
+        attack = np.percentile(level[first:first+11], 85)
+        contrast = np.sign(db) * (attack - ref)
+        # A 3 dB natural accent is sufficient. Subtle onsets can take a
+        # little help, but never force an answer up to the other actor's level.
+        db *= float(np.clip(1.-contrast/3., 0., 1.2))
+    return response, db
+
+
 def apply(stereo, rows):
     events = []
     for row in rows:
@@ -75,14 +92,14 @@ def apply(stereo, rows):
 
         # Let the first thought carry the reaction. Release into the first
         # distinct pause, or relax smoothly within a second of continuous speech.
-        response = row.get("response")
-        if response in PLAYS and row.get("mode") == "scene" and not row.get("_phrasing"):
+        if (row.get("mode") == "scene" and not row.get("_phrasing")
+                and (row.get("response") in PLAYS or row.get("_cadence"))):
             first = int(voiced[0])
+            response, db = _opening(row, level, ref, first)
             last = next((a for a, b in runs(level < ref-14)
                          if a-first >= 10 and b-a >= 4), first+48)
             a, b = max(0, first-2)*FRAME, min(n, last+1, first+48)*FRAME
             if b-a >= 200*MS:
-                db = PLAYS[response].onset_db
                 if row.get("boundary") == "tahmini":
                     db *= .75
                 headroom = max(0., 20*np.log10(.92/max(.001, float(abs(part[a:b]).max()))))
@@ -93,7 +110,7 @@ def apply(stereo, rows):
                     record(a, b, "reaction", db, response=response)
 
         # Air is part of the performance during panic, grief or exertion.
-        if (row.get("_keep_air") or row.get("_phrasing")
+        if (row.get("_keep_air") or row.get("_phrasing") or row.get("_cadence") in ("hesitant", "reluctant", "shock")
                 or (row.get("acting") or {}).get("emotion") in ("fear", "urgency", "sorrow")):
             continue
         for i, j, db in breaths(frames, level, ref):

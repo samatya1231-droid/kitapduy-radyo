@@ -1552,7 +1552,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_walk", "_directed_motion", "_hearing", "_reply_window",
-                    "_phrasing", "_keep_air", "_onset_db"):
+                    "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

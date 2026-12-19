@@ -198,6 +198,10 @@ Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo bekle
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
 
+**Tepki zamanlaması** bölümünde bir oyuncunun son sözüyle diğerinin ilk cevabını birlikte dinleyebilirsin. Stüdyo, ayrı konuşma kaydında sesin belirgin biçimde yükseldiği anların aralıklarını ölçer. Hızlı bir karşılık, şaşkınlık ve tereddüt için farklı süreler seçer. Belirgin bir vurgu zaten varsa ilk sözcüğü tekrar güçlendirmez. Bu işlem sesin hızını veya perdesini değiştirmez.
+
+Yalnızca iki replik arasındaki doğrulanmış sessizlik düzenlenir. Yazılmış uzun beklemeler, gerçek söz kesmeler ve sahne geçişleri kendi zamanlamalarını korur. Ölçüm için yeterli ipucu yoksa önceki ritim kuralları geçerlidir. Zamanlama dosyasında `cadence` işaretli aralıklar son miksteki sessizliği gösterir. Bu işlem yeni kayıt gerektirmez.
+
 **Konuşma ve efekt dengesi** bölümünde konuşmayla çakışan en fazla dört örneği dinleyebilirsin. Stüdyo, ayrı konuşma kaydı varsa efektlerin toplamını konuşmayla her 10 milisaniyede üç frekans aralığında karşılaştırır. Gerektiğinde yalnızca çakışan aralığı iki kanalda birlikte hafifletir. Kısa bir geçişle efekt eski düzeyine döner. Konuşma, müzik ve sürekli ortam kaydı bu işlemden geçmez. Yeni seslendirme gerekmez.
 
 Zamanlama dosyasında `clarity`, efekt sürerken uygulanan en güçlü ayarı gösterir. `at_ms` anı, `band` frekans aralığını ve `cut_db` o aralıktaki azaltmayı belirtir. Aynı anda birden çok efekt varsa değer bunların toplamı içindir. Bu ölçüm sözcüğün eksiksiz okunduğunu doğrulamaz.

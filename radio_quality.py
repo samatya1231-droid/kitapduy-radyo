@@ -258,6 +258,37 @@ def clarity_clips(rows, events, pauses):
             break
 
 
+def reaction_clips(rows, events, pauses):
+    """Play the end of one thought and the next actor's reply in one piece."""
+    labels = {"certain": "Kesin cevap", "urgent": "Acil karşılık", "hesitant": "Tereddüt",
+              "reluctant": "İsteksiz cevap", "cut_in": "Hızlı giriş"}
+    seen = set()
+    for event in events:
+        if not event.get("cadence"):
+            continue
+        n, kind = event["line"], event["response"]
+        if kind in seen or not 2 <= n <= len(rows):
+            continue
+        seen.add(kind)
+        left, right = rows[n-2:n]
+        at, until = event["start_ms"], event["end_ms"]
+        start = max(0, left["radio_start_ms"]-90, at-4600)
+        for pause in pauses.get(left["line"], ()):
+            point = left["radio_start_ms"]+pause
+            if start < point <= at-1450:
+                start = point
+        end = clip_end(right, until, 3500, pauses)
+        if end <= until:
+            continue
+        title = PLAYS[kind].label if kind in PLAYS else labels.get(kind, LABELS.get(kind, "Karşılık"))
+        minute, second = divmod(at//1000, 60)
+        yield (f'<article><b>{escape(left["name"])} → {escape(right["name"])}</b>'
+               f'<p>{title} · {until-at} ms ara · {minute:02}:{second:02}</p>'
+               f'<button data-start="{start}" data-end="{end}">İki repliği birlikte dinle</button></article>')
+        if len(seen) >= 5:
+            break
+
+
 def page(path, rows, report, pauses=None, *, events=()):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -278,6 +309,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
+    reactions = "".join(reaction_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
@@ -429,6 +461,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
+           "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
            "Hareketin sesini hâlâ duyabiliyor musun?</p>" + clarity if clarity else "")
         + ("<h2>Sahne hareketleri</h2><p>Sesin yönünü ve uzaklığını dinle. Adımlar oyuncuyu takip ediyor mu?</p>"

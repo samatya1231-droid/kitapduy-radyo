@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 
 import numpy as np
+import radio_cadence
 import radio_dialogue
 import radio_entry
 import radio_pause
@@ -22,6 +23,7 @@ class Gap:
     left: int
     right: int
     trim: int
+    measured: bool = False
 
 
 def quiet_at(voice, start, end, boundary):
@@ -41,7 +43,9 @@ def quiet_at(voice, start, end, boundary):
     edges = np.flatnonzero(np.diff(np.r_[False, quiet, False].astype(np.int8))).reshape(-1, 2)
     for i,j in edges:
         left, right = a+i*step, a+j*step
-        if left <= boundary <= right and i and j < n:
+        # A breath can begin exactly on the split. Require measured silence
+        # on both sides, not a quiet run that merely touches the boundary.
+        if left+step <= boundary <= right-step and i and j < n:
             # Keep NumPy indices out of all downstream timeline arithmetic.
             return int(left), int(right)
     return None
@@ -125,27 +129,31 @@ def identify(rows, lines, voice):
         target = radio_turns.GAPS[entry] if entry else RESPONSES[kind][0]
         if reply:
             target = PLAYS[reply.kind].wait_ms
+        if intent:
+            kind = intent
+            target = max(target, PLAYS[intent].wait_ms)
+        observed = radio_cadence.target(kind, voice, left, right, prev, curr, before, answer)
+        if observed:
+            kind, target = observed
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))
         else:
             target = max(target, pause)
-        if intent:
-            kind = intent
-            wait = PLAYS[intent].wait_ms
-            target = max(target, wait)
+        if intent or (observed and kind in radio_cadence.THINK):
             # An admission can need more time than a factual reply. Only
             # extend a real break. Check *both* sides so the insertion never
             # separates a consonant or an inhalation from the following word.
+            wait = target if observed else PLAYS[intent].wait_ms
             extra = min(wait*MS-(right-left), 350*MS)
             mid = (left+right)//2
             if (extra >= 85*MS and right-left >= 105*MS
                     and (not gaps or left > gaps[-1].right)
                     and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
-                gaps.append(Gap(curr["line"], kind, left, right, -extra))
+                gaps.append(Gap(curr["line"], kind, left, right, -extra, bool(observed)))
                 continue
         trim = min((right-left)-target*MS, (550 if entry else 440)*MS)
         if trim >= 90*MS and (not gaps or left > gaps[-1].right):
-            gaps.append(Gap(curr["line"], kind, left, right, trim))
+            gaps.append(Gap(curr["line"], kind, left, right, trim, bool(observed)))
     return gaps
 
 
@@ -191,6 +199,14 @@ def arrange(base, rows, lines, meta):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
+    # A breath or the end of a word on the other channel is also a veto.
+    def safe_other_channel(g):
+        if not g.measured:
+            return True
+        frames = base[g.left:g.right, 1].reshape(-1, 5*MS)
+        return np.max(abs(frames)) < .006 and np.max(np.mean(frames**2, axis=1)) < 10**(-55/10)
+
+    gaps = [g for g in gaps if safe_other_channel(g)]
     if not gaps:
         return base, meta, []
     starts = [g.left for g in gaps]
@@ -212,6 +228,8 @@ def arrange(base, rows, lines, meta):
             row[key] = remap(row[key])
             row[edge+"_ms"] = round(row[key]/MS)
     for g in gaps:
+        if g.measured:
+            rows[g.line-1]["_cadence"] = g.response
         if g.response in PLAYS:
             rows[g.line-1]["_reply_window"] = (remap(g.left), remap(g.right))
         if g.response in radio_pause.TARGET:
@@ -239,6 +257,8 @@ def events(gaps, offset):
     shift = 0
     for g in gaps:
         change = {"added_ms": round(-g.trim/MS)} if g.trim < 0 else {"removed_ms": round(g.trim/MS)}
+        if g.measured:
+            change["cadence"] = True
         when = "dramatic_pause" if g.response in radio_pause.TARGET else ("bridge" if g.trim < 0 else "reply")
         yield dict(line=g.line, when=when, response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),
