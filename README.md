@@ -184,6 +184,8 @@ Stüdyo, eski kayıtlar da dahil olmak üzere ayrı konuşma kanalı varsa iki o
 
 Taş koridorda sesin yansıması ahşap odadan daha uzun sürer. Küçük kabinde daha kısa ve hafiftir. Açık alana, telefon sesine ve anlatıcıya oda yankısı eklenmez. “Kapının arkasından seslen” gibi açık bir oyunculuk yönergesi o replikte sesi kapının ardından duyurur. Bu etkiyi yalnızca karakterden söz etmek tetiklemez.
 
+**Anlatımdan sahneye** bölümünden anlatıcının başka bir konuşmacıya söz verdiği belirgin geçişleri dinleyebilirsin. Yeni senaryolarda bir anı ya da ifade canlandırılırken, kaynak izin veriyorsa son anlatı cümlesi konuşmacıyı tanıtır. Stüdyo eski kayıtların sözlerini değiştirmez. Ayrı kayıtlarda temiz bir boşluk bulursa kısa bir ara bırakır. Duruşma bağlamı belirginse yargıcın sorusundan hemen önce hafif bir salon uğultusu girer ve anlatıcıya dönünce sona erer. Bu ortam sesi zamanlama dosyasında `hearing_room` olarak yer alır.
+
 Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo beklemeye biraz daha zaman verir. Gerilim anlarında müzik ve ortam sesi kısa süreliğine geri çekilir. Sözler ve hareket sesleri korunur. Zamanlama dosyasında bu aralıklar “quiet”, uzatılan beklemeler “bridge” ve “suspense” olarak görünür.
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.

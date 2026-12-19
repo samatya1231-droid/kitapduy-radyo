@@ -189,6 +189,22 @@ def page(path, rows, report, pauses=None):
         )
 
     exchanges = "".join(conversations(rows))
+    entrances = []
+    for i, row in enumerate(rows):
+        if not i or not row.get("scene_entry"):
+            continue
+        prev = rows[i-1]
+        at = prev["radio_end_ms"]
+        left = [prev["radio_start_ms"]+v for v in (pauses or {}).get(prev["line"], ())]
+        start = max([v for v in left if v <= at-3000] or [prev["radio_start_ms"]])
+        end = row["radio_end_ms"]
+        when = row["radio_start_ms"]
+        minute, second = divmod(when // 1000, 60)
+        entrances.append(
+            f'<article><b>{escape(prev["name"])} → {escape(row["name"])}</b>'
+            f'<p>{when-at} ms ara</p><button data-start="{start}" data-end="{end}">'
+            f'Geçişi dinle <time>{minute:02}:{second:02}</time></button></article>'
+        )
     continuity = []
     for first, last in report.get("transitions", ()):
         a, b = rows[first-1], rows[last-1]
@@ -305,6 +321,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Anlatımdan sahneye</h2><p>Yeni konuşmacıyı ayırt etmek kolay mı?</p>"
+           + "".join(entrances) if entrances else "")
         + ("<h2>Ses sürekliliği</h2><p>Miks sonrası aynı oyuncunun sesinde en çok fark ölçülen "
            "iki ardışık kaydı dinle. Duygu değişirken konuşan kişi hâlâ aynı geliyor mu?</p>"
            + "".join(continuity) if continuity else "")

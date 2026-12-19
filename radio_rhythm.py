@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 import radio_dialogue
+import radio_entry
 import radio_pause
 import radio_turns
 
@@ -183,6 +184,9 @@ def shorten(base, gaps):
 
 def arrange(base, rows, lines, meta):
     gaps = identify(rows, lines, base[:, 0])
+    for n, kind, left, right, extra in radio_entry.plan(rows, lines, base[:, 0]):
+        if all(right <= g.left or left >= g.right for g in gaps):
+            gaps.append(Gap(n, kind, left, right, -extra))
     for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0]):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))

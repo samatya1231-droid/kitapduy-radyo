@@ -18,6 +18,12 @@ AMBIENCE_TO_SPACE = {
 
 # Distinct stereo early-reflection tap profiles: (delay_seconds, left_gain, right_gain)
 SPACE_TAPS = {
+    "hearing_room": (
+        (0.015, 0.075, 0.044),
+        (0.026, 0.043, 0.085),
+        (0.043, -0.050, 0.034),
+        (0.062, 0.034, -0.040),
+    ),
     "wood_room": (
         (0.009, 0.075, 0.038),
         (0.016, 0.034, 0.072),
@@ -65,6 +71,8 @@ def resolve_space(row):
     """Map explicit scene.space or infer physical acoustic space from ambience."""
     if row.get("mode", "scene") in ("narration", "inner"):
         return "none"
+    if row.get("_hearing"):
+        return "hearing_room"
     explicit = row.get("space")
     if explicit in SPACE_TAPS or explicit == "none":
         return explicit

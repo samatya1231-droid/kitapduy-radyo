@@ -709,8 +709,8 @@ Her repliğin character alanında bu adı birebir kullan.
 Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
 anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.
 Her replikte perspective seç. Dinleyiciye aktarılan anı için narration, o an karşısındakine
-verdiği tepki için scene, yalnız kendi duyduğu düşünce için inner kullan. Anlatıdan sahneye
-geçişte karakter aynı kalsın. İç düşünceye başka biri yanıt veremez. Kimin neyi gördüğünü
+verdiği tepki için scene, yalnız kendi duyduğu düşünce için inner kullan. Anlatıcı sahnede de
+konuşuyorsa aynı oyuncuyu kullan. İç düşünceye başka biri yanıt veremez. Kimin neyi gördüğünü
 ve kimin soru sorduğunu kaynakla karşılaştır. Yalnız kaynakta geçen ortamlara efekt seç.
 Anlatıcı ile sahne içindeki karakterlerin tonunu muhatap ve niyet belirlesin. Aynı oyuncu anlatıdan
 konuşmaya geçtiğinde yaşını, aksanını ve ses rengini korur. Anlatıcı dinleyiciye yaşadığı
@@ -723,7 +723,11 @@ Araya başkası girse de duyguyu koru. Haberin dinleyene etkisini cevabında oyn
 Değişimi olaya bağla. Yalnız scene'de duygu değişince emotion yaz. Sürüyorsa null,
 çözülürken relief, bitince neutral seç. Geçici duyguyu direction ile oynat.
 İtiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
-Anlatıcı ortamı kurup "dedi", "konuştu" eklemeden sözü karaktere bırakır. Geçişte pause_ms genellikle 300–550.
+Anlatıcı aynı anda kendi konuşmasına geçiyorsa "dedi" ekleme, pause_ms genellikle 300–550.
+Bir anı, ifade veya tutanak başka birinin sesiyle canlanıyorsa yeni konuşmacıyı son anlatı
+cümlesinde kaynaktaki adı veya göreviyle sezdir. Özellikle soruyu kimin sorduğu anlaşılsın.
+Adı zaten açıksa tekrarlama, gizli kimliği açığa çıkarma, kişi veya mekân uydurma.
+Bu geçişte pause_ms 850–1100 olsun. Normal karşılıklı konuşmaya anlatıcı ekleme.
 direction alanında ton, tempo, nefes veya vurguyu ikinci tekil emir kipiyle belirt.
 Üçüncü tekil fiiller ("okur", "söyler") ve görsel sahne tasviri yazma. Ses talimatına
 ses efekti ekleme. Aynı mekânda ambience değerini koru.
@@ -766,7 +770,7 @@ sayının ve olumsuzluğun sonu duyulsun. Bir sözü geri sorarken son kelimeyi 
 
 NTV Radyo kurgu ilkeleri:
 - Ses köprüsü ve eylemi sözle tekrarlamama: Fiziksel eylemi during/after foley taşısın; 1. şahıs anlatıcı eylemi tekrar etmek yerine o anda gördüğü ayrıntıyı veya düşüncesini söylesin.
-- 1. şahıs sahne pivotu: Açılış anlatımından sahneye "yanlarına gidip dedim ki" olmadan ses köprüsü (after / music_cue: "sting_bridge") + doğrudan perspective: "scene" diyaloğuyla gir.
+- 1. şahıs kendi konuşmasına geçerken "yanlarına gidip dedim ki" olmadan ses köprüsü (after / music_cue: "sting_bridge") + doğrudan perspective: "scene" diyaloğuyla gir.
 - Doğal söz kesmede -160..-80 ms, alaycı fark edişte kısa "Hıh...", el yazısı ya da belge çözerken heceleme ("P... p-p-papağan") kullan.
 - Müzik dramaturjisi: Sahnede space ve music_mode (none/drone/pulse/theme/tension) ile kontrast kur; replikte keşifte sting_reveal, duygusal çözülmelerde theme_enter, gerilim zirvesinde cut_to_silence, geçişlerde sting_bridge (music_cue) seç."""
 

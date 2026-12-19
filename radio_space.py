@@ -10,6 +10,7 @@ from radio_score import SR
 ROOMS = {
     "stone_corridor": (42, 0.78, 0.124, 4100),
     "wood_room": (24, 0.39, 0.068, 3050),
+    "hearing_room": (34, 0.64, 0.108, 3550),
     "small_cabin": (13, 0.21, 0.043, 2400),
 }
 

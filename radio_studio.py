@@ -23,6 +23,7 @@ import radio_actions
 import radio_chamber
 import radio_door
 import radio_context
+import radio_entry
 import radio_diction
 import radio_director
 import radio_emotion
@@ -1135,6 +1136,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         )
 
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
+    radio_entry.mix_rooms(mix, rows, lead_frames, raw_voice, events)
     chamber = theme == "polisiye" and radio_chamber.has_direction(rows)
     if chamber:
         bed_bus = np.zeros_like(mix)
@@ -1536,7 +1538,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_details", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_walk", "_directed_motion", "_door_before"):
+                    "_walk", "_directed_motion", "_door_before", "_hearing"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset
