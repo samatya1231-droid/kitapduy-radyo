@@ -323,6 +323,74 @@ def reaction_clips(rows, events, pauses):
             break
 
 
+def final_clips(rows, report, pauses):
+    check = report.get("final_check")
+    if not check:
+        return ""
+    total = check["duration_ms"]
+    findings = check["findings"]
+    master = report["master"]
+    out = ["<h2>Son dinleme</h2>",
+           f'<p>MP3 · {master["LUFS"]:.1f} LUFS · {master["dBTP"]:.1f} dBTP</p>']
+    if check["isolated"]:
+        out.append(f'<p>{check["edges_checked"]} repliğin başı ve sonu incelendi. '
+                   f'{check["compared_lines"]} replikte aynı oyuncunun sesi karşılaştırıldı. '
+                   'Efektler konuşmayla, son MP3 ise konuşma kaydıyla karşılaştırıldı.</p>')
+    else:
+        out.append("<p>Ayrı konuşma kanalı yok. Yalnızca MP3’teki ses yükselmeleri incelendi.</p>")
+
+    def button(at, label):
+        start, stop = max(0, at-2250), min(total, at+3000)
+        # Include both sides of a suspected edit. Prefer actual pauses to
+        # arbitrary clip boundaries, without playing an entire monologue.
+        for row in rows:
+            a, b = row["radio_start_ms"], row["radio_end_ms"]
+            if a < start < b or a < stop < b:
+                points = [a, b] + [a+t for t in pauses.get(row["line"], ())]
+                if a < start < b:
+                    start = max((t for t in points if start-1800 <= t <= start), default=start)
+                if a < stop < b:
+                    stop = min((t for t in points if stop <= t <= min(total, stop+1800)), default=stop)
+        minute, second = divmod(at//1000, 60)
+        return (f'<button data-start="{start}" data-end="{stop}">{label}'
+                f'<time>{minute:02}:{second:02}</time></button>')
+
+    if findings:
+        out.append(f'<p>{len(findings)} noktayı dinleyerek kontrol et. '
+                   'Bir vurgu veya ses değişimi sahnenin gereği olabilir.</p><aside>')
+        labels = {"head": ("Replik başlangıcı", "İlk hece tam duyuluyor mu?"),
+                  "tail": ("Replik sonu", "Son sözcük yarıda kesiliyor mu?"),
+                  "voice": ("Oyuncu sesi", "Perde ve tını birlikte değişti. İki repliği karşılaştır."),
+                  "dropout": ("Ses kesintisi", "Konuşma sürerken MP3’te ses çok azaldı."),
+                  "truncated": ("Erken bitiş", "Konuşma kaydı MP3’ten daha uzun."),
+                  "mask": ("Efekt ve konuşma", "Efekt konuşmayı örtüyor mu?"),
+                  "jump": ("Ani yükseliş", "Ses düzeyi rahatsız edici biçimde artıyor mu?")}
+        for hit in findings:
+            title, note = labels[hit["kind"]]
+            line = hit["line"]
+            if line:
+                title += f' · {line}. replik'
+            if "length_ms" in hit:
+                note += f' ({hit["length_ms"]} ms)'
+            if "rise_db" in hit:
+                note += f' (+{hit["rise_db"]:.1f} dB)'
+            out.append(f'<article><b>{title}</b><p>{note}</p><div>')
+            if "reference" in hit:
+                ref = rows[hit["reference"]-1]
+                out.append(button(ref["radio_start_ms"], "Örnek replik"))
+            out.append(button(hit["at_ms"], "İşareti dinle") + "</div></article>")
+        if len(findings) > 1 or "reference" in findings[0]:
+            out.append('<button class="pair" aria-pressed="false">İşaretleri sırayla dinle</button>')
+        out.append('</aside>')
+    else:
+        out.append("<p>Bu taramada dinleme gerektiren bir nokta işaretlenmedi.</p>")
+    if "loudest_ms" in check:
+        out.append('<div>' + button(check["loudest_ms"], "En yüksek 100 ms’yi çevresiyle dinle") + '</div>')
+    out.append('<small>Süreler MP3’teki işareti gösterir. Oynatma biraz önce başlar. '
+               'Bu tarama eksik kelimeleri veya konuşmacı kimliğini kesin olarak belirleyemez.</small>')
+    return ''.join(out)
+
+
 def page(path, rows, report, pauses=None, *, events=()):
     """No raw voices, transcripts, acoustic fingerprints or external resources."""
 
@@ -446,7 +514,7 @@ def page(path, rows, report, pauses=None, *, events=()):
             + "</div></article>"
         )
     clips = []
-    for e in report["comparisons"]:
+    for e in report.get("comparisons", ()):
         a, b = e["anchor"], e["line"]
         row = rows[a - 1]
         title = escape(str(row["name"])) + " · " + MODE.get(row["mode"], "Ses")
@@ -467,7 +535,7 @@ def page(path, rows, report, pauses=None, *, events=()):
             + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>'
         )
     pronunciation = []
-    for hit in report["pronunciation"]:
+    for hit in report.get("pronunciation", ()):
         title = (
             "Ş sesi yeniden kontrol edildi"
             if hit["state"] == "rechecked"
@@ -496,6 +564,7 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + final_clips(rows, report, pauses or {})
         + ("<h2>Sinematik atmosfer</h2><p>Müziğin geri çekildiği anları ve mekân değişimlerini dinle.</p>"
            + cinema if cinema else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
@@ -526,7 +595,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         )
         + """<h2>Türkçe söyleyiş</h2><p>Bu tarama, tek konuşmacının net ayrıldığı kayıtlarda ş sesinin s gibi duyulabileceği yerleri arar.
 Diğer harfleri değerlendirmez. Dinleyerek doğrula.</p>"""
-        + ("".join(pronunciation) or "<p>Şüpheli bir kesit işaretlenmedi.</p>")
+        + ("".join(pronunciation) or ("<p>Şüpheli bir kesit işaretlenmedi.</p>" if "pronunciation" in report
+                                      else "<p>Ayrı konuşma kanalı olmadığı için tarama yapılmadı.</p>"))
         + "<h2>Oyuncu karşılaştırması</h2>"
         + ("".join(clips) or "<p>Karşılaştırma için ikinci kayıt yok.</p>")
         + """<script>

@@ -433,6 +433,9 @@ class StudioTests(unittest.TestCase):
 
             dry_report = render_studio(d, theme="kapali")
             self.assertEqual(dry_report["source_stem"], "dry_voices.flac")
+            self.assertTrue(dry_report["final_check"]["isolated"])
+            self.assertIn("Son dinleme", (d/"ses-kontrol.html").read_text(encoding="utf8"))
+            self.assertNotIn("_final_voice", (d/"zamanlama.json").read_text(encoding="utf8"))
             self.assertTrue(-19 < dry_report["master"]["LUFS"] < -13)
             rendered = audio(d / "radyo.mp3")
             # Above 3.5 kHz, synthetic voice sines (130/155 Hz) have zero energy -> pure CC0 rain bed.
@@ -458,6 +461,8 @@ class StudioTests(unittest.TestCase):
             write(d / "kayitlar.json", meta)
             wet_report = render_studio(d)
             self.assertEqual(wet_report["source_stem"], "pilot.mp3")
+            self.assertFalse(wet_report["final_check"]["isolated"])
+            self.assertIn("Ayrı konuşma kanalı yok", (d/"ses-kontrol.html").read_text(encoding="utf8"))
             self.assertTrue(-19 < wet_report["master"]["LUFS"] < -13)
 
     def test_long_after_cues_fade_before_next_speech_onset(self):

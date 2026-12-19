@@ -299,6 +299,7 @@ def direct(stereo, rows, locked, *, dry=False):
                     and not row.get("_intentional") and row.get("words", 0) >= 4 and "line" in row):
                 check = analyze(spoken, row["words"])
                 if check and "pitch" in check and check["level"] > -39 and check["silence_s"] < 1.9:
+                    row["_final_voice"] = check
                     if key in previous:
                         other, first = previous[key]
                         if other["group"] != row["group"]:

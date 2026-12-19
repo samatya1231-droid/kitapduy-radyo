@@ -22,6 +22,7 @@ import radio_score as _rs
 import radio_actions
 import radio_chamber
 import radio_cinema
+from radio_final import FinalCheck
 import radio_clarity
 import radio_door
 import radio_context
@@ -937,7 +938,7 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
         env[j0:j1] *= 0.5 - 0.5 * np.cos(phase)
 
 
-def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=()):
+def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None):
     if theme == "kapali" or voice_mono is None:
         moments = ()
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
@@ -1142,6 +1143,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
     if voice_mono is not None:
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
+        if final_check is not None:
+            final_check.effects(mix[lead_frames:lead_frames+len(stereo)])
     mix[lead_frames:lead_frames+len(stereo)] += stereo
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
     radio_entry.mix_rooms(mix, rows, lead_frames, raw_voice, events)
@@ -1488,6 +1491,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
         delivery = radio_breath.apply(base, rows)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
+    final_check = FinalCheck()
     report["transitions"] = radio_quality.transitions(rows)
     if theme == "polisiye":
         radio_chamber.mark(rows, lines)
@@ -1504,6 +1508,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_space.holds(rows, gaps)
         if theme != "kapali":
             moments = radio_cinema.plan(rows, lines, clean_voice_mono, find_speech_valleys)
+        final_check.dialogue(base)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
 
     mix, offset, events = score(
@@ -1515,6 +1520,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         voice_mono=clean_voice_mono,
         ambience_bed=ambience_bed,
         moments=moments,
+        final_check=final_check,
     )
     events.extend(radio_diction.events(edits, rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]
@@ -1551,6 +1557,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         print(f"Oyunculuk · {len(acting)} replikte duygu takibi, {report['acting']['shaped']} ses eğrisi.")
     report["master"] = export(folder / "radyo.mp3", mix)
     report["duration_s"] = round(len(mix) / SR, 3)
+    del mix, base
+    inspection = final_check.finish(audio(folder / "radyo.mp3"), rows, offset, clean_voice_mono)
+    report["final_check"] = inspection
+    print(f"Son dinleme · {len(inspection['findings'])} işaret, "
+          f"{inspection['edges_checked']} replikte uç kontrolü, "
+          f"{inspection['compared_lines']} replikte ses karşılaştırması.")
     report["music"] = theme
     report["music_gain_db"] = level
     for r in rows:
@@ -1575,9 +1587,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 r[edge + "_ms"] = round(r[key]*1000/SR)
     write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
     write(folder / "kontrol.json", report)
-    if use_dry:
-        pauses = listening_pauses(rows, clean_voice_mono, offset)
-        radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses, events=events)
+    pauses = listening_pauses(rows, clean_voice_mono, offset) if use_dry else {}
+    radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses, events=events)
     player(folder, script, rows, report, offset)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")
     return report
