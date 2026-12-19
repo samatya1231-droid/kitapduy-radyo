@@ -144,6 +144,10 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 ### Sahne yorumu, dönem ve müzik
 
+**Replik içinde vurgu** bölümünde çağrının ricaya dönmesi, tereddüdün karara dönüşmesi ve itirafın ardından gelen açıklama gibi anları dinleyebilirsin. Stüdyo, oyuncunun gerçekten durakladığı yerleri ölçer. Uygun repliklerde her söz grubunun ses düzeyini ayrı ayarlar. İlk söze iki kez vurgu uygulamaz. Soluklanma ve telaş anlarında oyuncunun nefesini korur. Konuşmayı hızlandırmaz, yapay nefes eklemez. Anlatıcı, iç ses ve üst üste konuşmalar bu işlemin dışında kalır.
+
+Yeni senaryolardaki oyunculuk yönergeleri tepkiyi ve duyguyu kısa bir talimatta birleştirir. Yarım kalan bölümlerin mevcut sesleri ve kayıt talimatları korunur. Eski kayıtları yeniden seslendirmeden stüdyo ayarlarını denemek için **Efekt yönetmeniyle önizle** işlemini kullanabilirsin.
+
 **Müzik ve oyunculuk** bölümünde fon müziğinin konuşmaya göre değiştiği anlardan örnekler dinleyebilirsin. Stüdyo, belirgin bir itiraf öncesinde soruları izler ve cevabın başında müziği susturur. Ortak kayıtta ölçülmüş bir durak yoksa bu kesmeyi yapmaz. Hazır polisiye müziğinde, gerilim veya nabız ritmi seçilmişse ve o aralıkta fon yoksa kısa bir müzik cümlesi de girebilir. Müziksiz sahneler ve elle seçilmiş müzik girişleri korunur.
 
 Bir ipucunun ardından gelen fark edişte ve şüphe içeren sorularda mevcut müziğin şiddeti kademeli değişir. Oyuncu uzaklaşırken ya da cevabını tartarken fon kısılır. Ses kayıtları ve efektlerin zamanları aynı kalır. Zamanlama dosyasındaki `dynamic` işaretleri ve dinleme paneli son miksin saatini kullanır.

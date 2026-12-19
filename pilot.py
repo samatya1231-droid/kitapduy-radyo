@@ -307,7 +307,7 @@ def recording_scenes(script, model):
                                 projected=policy == "scene-v3" or studio, studio=studio,
                                 reactions=script.get("response_style") in ("responsive-v1", "responsive-v2"))
                  if modern else scene["lines"])
-        if modern and script.get("voice_style") == radio_delivery.STYLE:
+        if modern and script.get("voice_style") in (radio_delivery.LEGACY_STYLE, radio_delivery.STYLE):
             lines = [radio_delivery.stable(line, scene["lines"][i], script, beats[i],
                                            scene["lines"][i-1] if i else None)
                      for i, line in enumerate(lines)]

@@ -3,6 +3,7 @@
 import numpy as np
 
 import radio_motion
+import radio_phrasing
 import radio_space
 import radio_timbre
 from radio_listen import analyze, distance
@@ -182,6 +183,8 @@ def _damp_reflections(w, cutoff_hz):
 
 def phrase_dynamics(shaped, row):
     """Follow the actor across a phrase, without time or pitch processing."""
+    if row.get("_phrasing") and row.get("mode") == "scene" and not row.get("_overlap"):
+        return radio_phrasing.shape(shaped, row, SR)
     beat = row.get("acting")
     if not beat or row.get("mode") != "scene" or row.get("_overlap"):
         return shaped
@@ -221,6 +224,8 @@ def phrase_dynamics(shaped, row):
             start = -.65 if origin in ("shame", "sorrow", "doubt") else .45
     strength = beat.get("strength", 1.)
     start, end = start*strength, end*strength
+    if start * row.get("_onset_db", 0) > 0:
+        start = 0.  # The response pass already expressed this onset.
     # Leave extra margin for an uncertain joint-take boundary and strong peaks.
     scale = .72 if row.get("boundary") == "tahmini" else 1.
     headroom = max(0., 20*np.log10(.93 / max(.001, float(np.max(np.abs(shaped))))))

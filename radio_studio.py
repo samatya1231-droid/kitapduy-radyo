@@ -29,6 +29,7 @@ import radio_diction
 import radio_director
 import radio_emotion
 import radio_breath
+import radio_phrasing
 import radio_timbre
 import radio_foley
 import radio_motion
@@ -1475,6 +1476,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                       if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
                       and radio_emotion.linked(left, right)}
         radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
+        radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
         delivery = radio_breath.apply(base, rows)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
     report["transitions"] = radio_quality.transitions(rows)
@@ -1505,6 +1507,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     events.extend(radio_diction.events(edits, rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]
     if use_dry:
+        phrases = [dict(when="phrasing", line=r["line"], kind=r["phrasing"]["kind"],
+                        parts=len(r["phrasing"]["parts"]), start_ms=r["start_ms"]+offset,
+                        end_ms=r["end_ms"]+offset) for r in rows if r.get("phrasing")]
+        events.extend(phrases)
+        report["phrasing"] = len(phrases)
         matched = list(radio_timbre.events(rows, offset))
         events.extend(matched)
         shifted = sum(event["pitch_adjusted"] for event in matched)
@@ -1542,7 +1549,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_details", None)
         for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_walk", "_directed_motion", "_door_before", "_hearing", "_reply_window"):
+                    "_walk", "_directed_motion", "_door_before", "_hearing", "_reply_window",
+                    "_phrasing", "_keep_air", "_onset_db"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

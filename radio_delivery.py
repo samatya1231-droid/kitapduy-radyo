@@ -4,10 +4,12 @@ import re
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_emotion
+import radio_phrasing
 from radio_reaction import PLAYS, RESPONSES, classify, plain
 from radio_turns import NOTES
 
-STYLE = "actor-v1"
+LEGACY_STYLE = "actor-v1"
+STYLE = "actor-v2"
 _QUIET = re.compile(r"\b(?:fisild\w*|fisilti\w*|sesini (?:kis|alcalt)\w*|alcak ses\w*|"
                     r"sir (?:ver|paylas)\w*|kulagina|nefesli ses)\b")
 _CHANGE = re.compile(r"\b(?:kiliginda|taklit et|sesini degistir|sesini gizle|yasli (?:adam|kitapci)\w*|"
@@ -75,6 +77,15 @@ def stable(line, original, script, beat, previous=None):
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat else []
+    if (script.get("voice_style") == STYLE and mode == "scene" and not line.get("_interrupted")
+            and original.get("emotion") != "neutral" and not any(intentional(p) for p in local)):
+        kind = radio_phrasing.intention(line["text"], " ".join(local), beat, line.get("_response"))
+        if kind:
+            cue = radio_phrasing.CUES[kind]
+            timing = priority if line.get("_handoff") in ("pickup", "cut_in") else []
+            if len(" ".join(base+timing+[cue])) <= 250:
+                # One playable direction replaces competing emotion and reply instructions.
+                priority, feeling, note = timing+[cue], [], ""
     # Keep a full instruction or omit it. Cutting the last word can reverse a negation.
     for part in priority + local[:1] + feeling + local[1:] + clauses(note)[1:]:
         if part not in base and len(" ".join(base+[part])) <= 250:

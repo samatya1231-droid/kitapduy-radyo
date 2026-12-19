@@ -1,0 +1,128 @@
+"""Let phrases within a line carry different intentions. Never synthesize air or retime speech."""
+import re
+
+import numpy as np
+
+from radio_reaction import plain
+
+# Explicit author instructions outrank inferred reactions.
+_STILL = re.compile(r"\b(?:duygusuz|tekduze|duz oku|tonunu degistirme|"
+                    r"nefes almadan|soluksuz|tek nefeste|fisilda\w*|haykir\w*|bagirarak)\b")
+_AIR = re.compile(r"\b(?:soluklan\w*|soluk soluga|nefes nefese|nefesi\w* (?:toparla\w*|tut\w*|kesil\w*)|"
+                  r"nefes al\w*|ic cek\w*|hickir\w*|aglayarak)\b")
+LABELS = {
+    "appeal": "Çağrıdan ricaya",
+    "alarm": "Telaştan karara",
+    "admission": "İtiraftan açıklamaya",
+    "held": "Kaygıyı gizleme",
+    "resolve": "Tereddüdü aşma",
+}
+CUES = {
+    "appeal": "Cevap bekle. Son isteği daha kişisel, net söyle.",
+    "alarm": "İlk söz keskin, son emir kararlı. Bağırma.",
+    "admission": "İlk cümleyi sakince bitir. Açıklarken soluğun düzelsin.",
+    "held": "Önce rahat konuş. Kaygın son sözde hafifçe duyulsun.",
+    "resolve": "Sözü arayarak gir. Karar verince netleş.",
+    "news": "Duyduğunu sindir. Sözlerin sonuna doğru toparlan.",
+}
+
+
+def intention(text, direction, beat, response):
+    if _STILL.search(plain(direction)):
+        return None
+    emotion = (beat or {}).get("emotion")
+    stage = (beat or {}).get("stage")
+    if response == "absorb":
+        return "news"
+    if response == "admit":
+        return "admission"
+    if response in ("search", "decide") or (response == "offer" and emotion == "doubt"):
+        return "resolve"
+    if emotion not in ("worry", "fear", "urgency", "anger"):
+        return None
+    if stage == "peak" and text.rstrip().endswith("!"):
+        return "alarm"
+    if stage == "rise" and emotion in ("worry", "fear") and "!" in text and not text.rstrip().endswith("!"):
+        return "appeal"
+    if stage == "held" and emotion == "worry":
+        return "held"
+    return None
+
+
+def _spans(samples, sr):
+    """A valley separates two thoughts only if both have sustained speech."""
+    hop = sr // 100
+    frames = samples[:len(samples)//hop*hop].reshape(-1, hop)
+    if len(frames) < 65:
+        return []
+    db = 10*np.log10(np.mean(frames**2, axis=1)+1e-12)
+    ref = float(np.percentile(db, 85))
+    if not -36 < ref < 0:
+        return []
+    active = np.flatnonzero(db > max(-49., ref-16))
+    if not len(active):
+        return []
+    groups = np.split(active, np.flatnonzero(np.diff(active) >= 17)+1)
+    return [(int(g[0])*hop, (int(g[-1])+1)*hop) for g in groups if len(g) >= 13]
+
+
+def _profile(kind, count):
+    # Each pair is the change in dB over a voiced phrase, with unity in the gaps.
+    if kind == "appeal":
+        return [(0., .25)] + [(.65, 1.55)]*(count-2) + [(.35, -.85)]
+    if kind == "alarm":
+        return [(1.6, .85)] + [(.15, .55)]*(count-2) + [(.75, 1.7)]
+    if kind == "held":
+        return [(-.65, -.35)] + [(-.25, .20)]*(count-2) + [(.3, -.8)]
+    if kind == "admission":
+        return [(-1.05, -.25)] + [(.2, .55)]*(count-2) + [(.25, -.45)]
+    if kind == "resolve" and count == 1:
+        return [(-.65, .95)]
+    return [(-.85, -.35)] + [(0., .2)]*(count-2) + [(.25, .85)]
+
+
+def mark(rows, lines, voice, sr):
+    for row, line in zip(rows, lines, strict=True):
+        if row["mode"] != "scene" or row.get("_overlap"):
+            continue
+        direction = line.get("direction", "")
+        response = row.get("response")
+        if (_AIR.search(plain(direction)) or response in ("admit", "absorb", "search", "decide")
+                or (row.get("acting") or {}).get("emotion") in ("shame", "doubt")):
+            row["_keep_air"] = True
+        kind = intention(line["text"], direction, row.get("acting"), response)
+        if kind not in LABELS or row.get("_intentional") or line.get("emotion") == "neutral":
+            continue
+        parts = re.findall(r"[^.!?…]+[.!?…]*", line["text"].strip())
+        spans = _spans(voice[row["start_frame"]:row["end_frame"]], sr)
+        if not spans or len(spans) > 6 or not parts:
+            continue
+        # A dramatic reading may group two thoughts in one breath. Do not guess which
+        # word was emphasized when text and audio disagree about a call or command.
+        if kind in ("appeal", "alarm", "held") and not (len(parts) == len(spans) >= 2):
+            continue
+        if kind == "admission" and not (2 <= len(spans) <= len(parts)):
+            continue
+        if kind == "resolve" and len(spans) > len(parts):
+            continue
+        row["_phrasing"] = kind, spans
+
+
+def shape(samples, row, sr):
+    """The whole-line gain and the response boost are replaced, never stacked."""
+    kind, spans = row["_phrasing"]
+    out = samples.copy()
+    scale = .72 if row.get("boundary") == "tahmini" else 1.
+    margins = []
+    for (a,b),(first,last) in zip(spans, _profile(kind, len(spans)), strict=True):
+        # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.
+        t = np.arange(b-a, dtype=np.float32)
+        fade = min(sr*.047, (b-a)*.22)
+        ramp = np.sin(.5*np.pi*np.clip(np.minimum(t, b-a-1-t)/fade, 0., 1.))**2
+        gain = scale*(first+(last-first)*(.5-.5*np.cos(np.pi*t/(b-a))))*ramp
+        limit = max(0., 20*np.log10(.92/max(.001,float(np.max(abs(samples[a:b]))))))
+        gain = np.minimum(gain,limit)
+        out[a:b] *= 10**(gain/20)
+        margins.append([round(a*1000/sr),round(b*1000/sr),round(float(gain.min()),2),round(float(gain.max()),2)])
+    row["phrasing"] = {"kind":kind, "parts":margins}
+    return out

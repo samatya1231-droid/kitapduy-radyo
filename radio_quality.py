@@ -10,6 +10,7 @@ from radio_emotion import label as acting_label
 from radio_reaction import PLAYS
 from radio_turns import LABELS
 from radio_pause import LABELS as REST_LABELS
+from radio_phrasing import LABELS as PHRASE_LABELS
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
 
@@ -209,6 +210,25 @@ def page(path, rows, report, pauses=None):
 
     exchanges = "".join(conversations(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
+    phrasing = []
+    heard = set()
+    for i,row in enumerate(rows):
+        kind = row.get("phrasing", {}).get("kind")
+        if kind not in PHRASE_LABELS or kind in heard:
+            continue
+        heard.add(kind)
+        start = max(0, row["radio_start_ms"]-150)
+        # Let a short preceding question play with its answer.
+        if (i and row.get("response") and rows[i-1]["scene"] == row["scene"]
+                and rows[i-1]["mode"] == "scene" and row["radio_start_ms"]-rows[i-1]["radio_start_ms"] <= 5200):
+            start = max(0, rows[i-1]["radio_start_ms"]-80)
+        end = row["radio_end_ms"]
+        minute, second = divmod(start//1000,60)
+        phrasing.append(
+            f'<article><b>{escape(row["name"])} · {PHRASE_LABELS[kind]}</b>'
+            f'<p>{row["line"]}. replik</p><button data-start="{start}" data-end="{end}">'
+            f'Vurguyu dinle <time>{minute:02}:{second:02}</time></button></article>'
+        )
     entrances = []
     for i, row in enumerate(rows):
         if not i or not row.get("scene_entry"):
@@ -341,6 +361,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Replik içinde vurgu</h2><p>Oyuncunun çağrısını, cevabını veya karar anını kendi nefesiyle dinle.</p>"
+           + "".join(phrasing) if phrasing else "")
         + ("<h2>Müzik ve oyunculuk</h2>" + music if music else "")
         + ("<h2>Anlatımdan sahneye</h2><p>Yeni konuşmacıyı ayırt etmek kolay mı?</p>"
            + "".join(entrances) if entrances else "")

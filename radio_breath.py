@@ -76,7 +76,7 @@ def apply(stereo, rows):
         # Let the first thought carry the reaction. Release into the first
         # distinct pause, or relax smoothly within a second of continuous speech.
         response = row.get("response")
-        if response in PLAYS and row.get("mode") == "scene":
+        if response in PLAYS and row.get("mode") == "scene" and not row.get("_phrasing"):
             first = int(voiced[0])
             last = next((a for a, b in runs(level < ref-14)
                          if a-first >= 10 and b-a >= 4), first+48)
@@ -89,10 +89,12 @@ def apply(stereo, rows):
                 db = min(db, headroom)
                 if abs(db) >= .1:
                     ride(part[a:b], db, 65*MS, min((b-a)//2, 240*MS))
+                    row["_onset_db"] = db
                     record(a, b, "reaction", db, response=response)
 
         # Air is part of the performance during panic, grief or exertion.
-        if (row.get("acting") or {}).get("emotion") in ("fear", "urgency", "sorrow"):
+        if (row.get("_keep_air") or row.get("_phrasing")
+                or (row.get("acting") or {}).get("emotion") in ("fear", "urgency", "sorrow")):
             continue
         for i, j, db in breaths(frames, level, ref):
             if db > -.6:
