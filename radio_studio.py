@@ -21,6 +21,7 @@ from radio_profiles import (
 import radio_score as _rs
 import radio_actions
 import radio_chamber
+import radio_cinema
 import radio_clarity
 import radio_door
 import radio_context
@@ -365,7 +366,7 @@ def _render_ambience_mono(locations):
     return mono[:total]
 
 
-def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
+def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
     """Mix ambience with the voices and stage opening cues for the separate effects bus."""
     total_frames = len(base)
     takes_by_group = {idx: t for idx, t in enumerate(meta["takes"], 1)}
@@ -472,6 +473,7 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono):
         np.float32
     )
     ducked = amb_mono * amb_gain
+    radio_cinema.shape(ducked, moments)
     radio_space.quieten(ducked, rows)
     delay = round(0.008 * SR)  # 8 ms Haas stereo decorrelation matching pilot_mix
     right = np.pad(ducked, (delay, 0))[:total_frames]
@@ -935,7 +937,9 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
         env[j0:j1] *= 0.5 - 0.5 * np.cos(phase)
 
 
-def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None):
+def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=()):
+    if theme == "kapali" or voice_mono is None:
+        moments = ()
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
     # Build all effects together before adding the voices, ambience or music.
@@ -1136,6 +1140,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         )
 
     if voice_mono is not None:
+        radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
     mix[lead_frames:lead_frames+len(stereo)] += stereo
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
@@ -1363,6 +1368,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         if voice_mono is not None:
             radio_dynamics.shape(bed_bus, rows, lead_frames, events, chamber=chamber)
         bed_bus *= bed_gate[:, None]
+        radio_cinema.shape(bed_bus, moments, lead=lead_frames, music=True)
         shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
         shaped_bed *= bed_gate[:, None]
         radio_space.quieten(shaped_bed, rows, lead_frames)
@@ -1374,6 +1380,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             shaped_music = shaped_bed
         mix += shaped_music * (duck_env[:, None] * ref_scale)
 
+    events.extend(radio_cinema.markers(moments, lead_frames))
     return mix, round(1000 * lead), events
 
 
@@ -1472,6 +1479,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     delivery = []
     ambience_bed = None
+    moments = []
     if use_dry:
         continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
                       if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
@@ -1494,7 +1502,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
         radio_staging.stage_period(rows, lines)
         radio_space.holds(rows, gaps)
-        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono)
+        if theme != "kapali":
+            moments = radio_cinema.plan(rows, lines, clean_voice_mono, find_speech_valleys)
+        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
 
     mix, offset, events = score(
         base,
@@ -1504,6 +1514,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         level,
         voice_mono=clean_voice_mono,
         ambience_bed=ambience_bed,
+        moments=moments,
     )
     events.extend(radio_diction.events(edits, rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]

@@ -258,6 +258,40 @@ def clarity_clips(rows, events, pauses):
             break
 
 
+def cinema_clips(rows, events, pauses):
+    """Audition a cue with its lead-in. Prefer a layered example of each kind."""
+    labels = {"anticipation": "Gerilim yükselirken", "clue_focus": "İpucunu duyarken",
+              "open_question": "Cevapsız soru", "sound_bridge": "Yeni mekâna geçiş"}
+    clips = {}
+    for event in events:
+        if event.get("when") != "cinema" or event.get("cue") not in labels:
+            continue
+        key = event["cue"]
+        if key not in clips or len(event["layers"]) > len(clips[key]["layers"]):
+            clips[key] = event
+    for event in sorted(clips.values(), key=lambda e: e["focus_ms"]):
+        at = event["focus_ms"]
+        key = event["cue"]
+        start = max(0, event["start_ms"]-800)
+        end = min(rows[-1]["radio_end_ms"], event["end_ms"]+1600)
+        if key == "sound_bridge":
+            start = max(0, event["start_ms"]-3200)
+            end = min(rows[-1]["radio_end_ms"], event["end_ms"]+3200)
+        # Move excerpt edges to nearby pauses without changing the mix.
+        for row in rows:
+            a, b = row["radio_start_ms"], row["radio_end_ms"]
+            if a <= start <= b or a <= end <= b:
+                points = [a, b] + [a+t for t in pauses.get(row["line"], ())]
+                if a < start < b:
+                    start = max((t for t in points if t <= start), default=start)
+                if a < end < b:
+                    end = min((t for t in points if t >= end), default=end)
+        minute, second = divmod(at//1000, 60)
+        layers = " ve ".join({"ambience": "ortam", "music": "müzik"}[x] for x in event["layers"])
+        yield (f'<article><b>{labels[key]}</b><p>{minute:02}:{second:02} · {layers}</p>'
+               f'<button data-start="{start}" data-end="{end}">Sahneyi dinle</button></article>')
+
+
 def reaction_clips(rows, events, pauses):
     """Play the end of one thought and the next actor's reply in one piece."""
     labels = {"certain": "Kesin cevap", "urgent": "Acil karşılık", "hesitant": "Tereddüt",
@@ -310,6 +344,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     movements = "".join(movement_clips(rows, events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
+    cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
@@ -461,6 +496,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
+        + ("<h2>Sinematik atmosfer</h2><p>Müziğin geri çekildiği anları ve mekân değişimlerini dinle.</p>"
+           + cinema if cinema else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

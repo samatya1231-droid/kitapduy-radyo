@@ -198,6 +198,10 @@ Kilitli kapıda yeniden vurulmadan önce uygun bir sessizlik varsa stüdyo bekle
 
 Yeni senaryolarda isteğe bağlı `movement` alanı vardır. Eski kayıtlarda stüdyo yalnızca belirli oyunculuk yönergelerini ve kapı hareketi gibi ipuçlarını yorumlar. `dinle.html` içindeki **Stüdyo Notu** bölümünde **Oyuncu hareketi** seçerek bir repliği değiştirebilir veya **Yerinde kal** ile hareketi engelleyebilirsin. Seçim bir sonraki stüdyo miksinde kullanılmak üzere `.yapim.json` taslağına eklenir. Hazır MP3 o anda değişmez.
 
+**Sinematik atmosfer** bölümünde gerilim, ipucu ve sahne geçişlerini dinleyebilirsin. Stüdyo mevcut ortam sesini gerilim yükselirken koyulaştırır. Önemli bir ipucu duyulmadan önce müziği geri çeker. Sahne cevapsız bir soruyla kapanırsa, kısa bir sessizliğin ardından yeni mekândaki kalabalık uzaktan duyulabilir. Bunun için sonraki sahnenin kaydı ve o mekâna uygun bir kalabalık efekti gerekir. Sonraki sahne yoksa geçiş eklenmez.
+
+Bu düzenleme ayrı konuşma kaydı bulunan stüdyo mikslerinde çalışır. Müzik kapalıysa uygulanmaz. Zamanlama dosyasındaki `cinema` kayıtlarında `focus_ms` odak anını, `layers` değişen ses katmanlarını gösterir. Dinleme paneli her türden bir örnek seçer.
+
 **Tepki zamanlaması** bölümünde bir oyuncunun son sözüyle diğerinin ilk cevabını birlikte dinleyebilirsin. Stüdyo, ayrı konuşma kaydında sesin belirgin biçimde yükseldiği anların aralıklarını ölçer. Hızlı bir karşılık, şaşkınlık ve tereddüt için farklı süreler seçer. Belirgin bir vurgu zaten varsa ilk sözcüğü tekrar güçlendirmez. Bu işlem sesin hızını veya perdesini değiştirmez.
 
 Yalnızca iki replik arasındaki doğrulanmış sessizlik düzenlenir. Yazılmış uzun beklemeler, gerçek söz kesmeler ve sahne geçişleri kendi zamanlamalarını korur. Ölçüm için yeterli ipucu yoksa önceki ritim kuralları geçerlidir. Zamanlama dosyasında `cadence` işaretli aralıklar son miksteki sessizliği gösterir. Bu işlem yeni kayıt gerektirmez.
