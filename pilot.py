@@ -280,8 +280,8 @@ def recording_scenes(script, model):
     gap_limit = 400 if modern else 250
     scenes = []
     continuity = None
-    if modern and script.get("emotion_style") == radio_emotion.STYLE:
-        continuity = radio_emotion.arc(script)
+    if modern and script.get("emotion_style") in (radio_emotion.STYLE, radio_emotion.LEGACY_STYLE):
+        continuity = radio_emotion.arc(script, follow=script["emotion_style"] == radio_emotion.STYLE)
     elif modern and script.get("emotion_style") == "dialogue-v2":
         continuity = radio_emotion.story_beats(script)
     for scene in script["scenes"]:

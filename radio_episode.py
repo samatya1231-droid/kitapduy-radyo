@@ -300,7 +300,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         if moods:
             context["önceki_sahnenin_duyguları"] = moods
             brief += (" Yalnız konuşma kesintisiz sürüyorsa continues true seç ve her oyuncunun "
-                      "önceki duygusunu kendi ilk cevabında hissettir. Zaman atladıysa taşıma.")
+                      "önceki duygusunu kendi ilk cevabında hissettir. Kaygının nedeni hâlâ geçerliyse "
+                      "teselliyi rahatlama sayma. Zaman atladıysa taşıma.")
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
             raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), scene_schema)

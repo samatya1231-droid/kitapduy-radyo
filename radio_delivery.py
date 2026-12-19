@@ -53,12 +53,18 @@ def stable(line, original, script, beat, previous=None):
     if persona and len(" ".join(base+persona)) <= 98:
         base += persona
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
+    # Reserve space before optional instructions, including a generic
+    # response such as "rahatla" that could contradict unresolved tension.
+    carry = (mode == "scene" and script.get("emotion_style") == radio_emotion.STYLE
+             and beat and (beat.get("source") in ("comfort", "warning", "previous_scene")
+                           or beat.get("unresolved") or beat.get("stage") == "release")
+             and not line.get("_interrupted") and not any(intentional(p) for p in local))
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
     elif mode == "inner":
         base.append("Ses rengini koru. Kendi kendine düşün.")
     else:
-        if local and len(" ".join(base+local[:1])) <= 154:
+        if not carry and local and len(" ".join(base+local[:1])) <= 154:
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
     if script.get("diction_style") == "tr-v1" and any(
@@ -77,6 +83,15 @@ def stable(line, original, script, beat, previous=None):
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat else []
+    if carry:
+        if line.get("_handoff") not in ("pickup", "cut_in") and not line.get("_response"):
+            priority, note = [], ""
+        elif beat.get("unresolved") and line.get("_response") == "confirm":
+            note = ""  # Preserve "Cevabını savun", drop "ayrıntıda rahatla".
+        if len(" ".join(base+feeling)) > 250:
+            feeling = [radio_emotion.label(beat).replace(" → ", " ardından ") + "."]
+        base += feeling
+        feeling = []
     if (script.get("voice_style") == STYLE and mode == "scene" and not line.get("_interrupted")
             and original.get("emotion") != "neutral" and not any(intentional(p) for p in local)):
         kind = radio_phrasing.intention(line["text"], " ".join(local), beat, line.get("_response"))

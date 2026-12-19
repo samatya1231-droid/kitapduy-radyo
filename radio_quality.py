@@ -118,6 +118,28 @@ def performances(rows):
     return [c for c in chains if len(c) > 1]
 
 
+def acting_context(chain):
+    """Let the listener hear what prompted the response, on the final MP3 clock."""
+    def span(pair):
+        left, right = pair
+        return right["radio_end_ms"] - left["radio_start_ms"]
+
+    # For long discussions feature a short exchange around an actual change.
+    pair = chain[0], chain[-1]
+    if span(pair) > 45000:
+        pairs = [(a,b) for a,b in zip(chain,chain[1:]) if span((a,b)) <= 45000]
+        if not pairs:
+            return ""
+        pair = max(pairs, key=lambda p: (
+            p[1]["acting"].get("source") in ("warning","comfort","previous_scene"),
+            p[1]["acting"]["stage"] in ("rise","peak","release"), -span(p)))
+    a, b = pair
+    start, end = a["radio_start_ms"], b["radio_end_ms"]
+    return (f'<button class="pair" data-start="{start}" data-end="{end}">'
+            f'Sahne içinde dinle <time>{start//60000:02}:{start//1000%60:02} · '
+            f'{round((end-start)/1000)} sn</time></button>')
+
+
 def conversations(rows):
     """Listen through both sides of the exchange, including the actual intervening silence."""
     spans = []
@@ -497,8 +519,9 @@ def page(path, rows, report, pauses=None, *, events=()):
         acting.append(
             f'<article><b>{name}</b> · {len(items)} replik'
             + ('<small>Ortak kayıttaki başlangıç yaklaşık.</small>' if approximate else '')
-            + '<div>' + ''.join(items) + '</div>'
-            + '<button class="pair" aria-pressed="false">Geçişi sırayla dinle</button></article>'
+            + '<div>' + ''.join(items)
+            + '<button class="pair" aria-pressed="false">Geçişi sırayla dinle</button></div>'
+            + acting_context(chain) + '</article>'
         )
     # Some audit messages quote the script. Only show fixed listening prompts.
     prompts = {
@@ -594,8 +617,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + ("<h2>Ses sürekliliği</h2><p>Miks sonrası aynı oyuncunun sesinde en çok fark ölçülen "
            "iki ardışık kaydı dinle. Duygu değişirken konuşan kişi hâlâ aynı geliyor mu?</p>"
            + "".join(continuity) if continuity else "")
-        + ("<h2>Duygu geçişleri</h2><p>İşaretler senaryodaki oyunculuk hedefini gösterir. "
-           "Aynı karakterin sözlerini sırayla dinleyip değişimin doğal gelip gelmediğini kontrol et.</p>"
+        + ("<h2>Duygu geçişleri</h2><p>İşaretler oyunculuk hedefini gösterir. "
+           "Aynı karakterin sözlerini sırayla veya araya giren seslerle birlikte dinle.</p>"
            + "".join(acting) if acting else "")
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"

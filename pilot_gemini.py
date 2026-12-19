@@ -58,6 +58,7 @@ _LINE_FIELDS = {
     "music_cue": {"type": "string", "enum": list(MUSIC_CUES)},
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
+    "emotion_hold": {"type": "boolean"},
     "action_frame": {"type": "string", "enum": ["present", "reported"]},
     "pause_ms": {"type": "integer", "minimum": -250, "maximum": 1500},
 }
@@ -602,6 +603,9 @@ def _prepare_performances(script):
                 line.pop("movement", None)
             if line.get("emotion") not in EMOTIONS or line.get("perspective") != "scene":
                 line.pop("emotion", None)
+            if (line.get("emotion_hold") is not True or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or line.get("emotion") in ("neutral", "relief")):
+                line.pop("emotion_hold", None)
             if line.get("action_frame") not in ("reported", "present"):
                 line.pop("action_frame", None)
             if "music_cue" in line and line["music_cue"] not in MUSIC_CUES:
@@ -722,6 +726,8 @@ Oyuncuya somut bir amaç ver. Örneğin sırrını saklarken söze rahat girip s
 Araya başkası girse de duyguyu koru. Haberin dinleyene etkisini cevabında oynat.
 Değişimi olaya bağla. Yalnız scene'de duygu değişince emotion yaz. Sürüyorsa null,
 çözülürken relief, bitince neutral seç. Geçici duyguyu direction ile oynat.
+Sürecek kaygı, korku, öfke, utanç veya hüzün başlarken emotion_hold true, aksi halde null.
+Teselliyi rahatlama sayma.
 İtiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
 Anlatıcı aynı anda kendi konuşmasına geçiyorsa "dedi" ekleme, pause_ms genellikle 300–550.
 Bir anı, ifade veya tutanak başka birinin sesiyle canlanıyorsa yeni konuşmacıyı son anlatı
@@ -748,7 +754,7 @@ Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi k
 her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
 Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa
 önceki repliğin pause_ms değerini 0–250 arasında tut. Akıcı konuşmalarda iki ila dört kısa cevabı
-art arda kur. Yalnız önceki konuşma kesintisiz sürüyorsa yeni sahnede continues true seç.
+art arda kur. Kısa anlatım girse bile aynı konuşma sürüyorsa continues true, zaman atladıysa false seç.
 Oyuncunun amacını cevap boyunca izle. Kaynak uygunsa geçiştirilen soruya geri dön.
 Tereddütte "sözü ara", kesilen düşünceyi sürdürürken "kaldığın yerden devam et" yönergesi ver.
 Sırf ritim için söz kesme veya takılma ekleme.

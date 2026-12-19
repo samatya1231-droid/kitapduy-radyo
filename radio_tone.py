@@ -224,6 +224,15 @@ def phrase_dynamics(shaped, row):
             start = -.65 if origin in ("shame", "sorrow", "doubt") else .45
     strength = beat.get("strength", 1.)
     start, end = start*strength, end*strength
+    if row.get("_intentional") and (beat.get("source") in ("comfort", "warning") or beat.get("unresolved")):
+        return shaped
+    if beat.get("source") == "comfort":
+        # Acknowledge the reassurance, but do not resolve the scene.
+        start, end = .55*strength, -.25*strength
+    elif beat.get("source") == "warning":
+        start, end = .15, 1.05
+    elif beat.get("unresolved") and stage == "carry":
+        end = (-.40 if soft else .50)*strength
     if start * row.get("_onset_db", 0) > 0:
         start = 0.  # The response pass already expressed this onset.
     # Leave extra margin for an uncertain joint-take boundary and strong peaks.
