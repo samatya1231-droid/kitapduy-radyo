@@ -6,7 +6,7 @@ from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_emotion
 import radio_habits
 import radio_phrasing
-from radio_reaction import PLAYS, RESPONSES, classify, plain
+from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_turns import NOTES
 
 LEGACY_STYLE = "actor-v1"
@@ -76,11 +76,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False):
         priority.append("Son hece net, düşünce yarım kalsın.")
     response = PLAYS.get(line.get("_response"))
     note = response.cue if response else NOTES.get(line.get("_handoff"), "")
-    if not note and previous and mode == "scene":
+    if not note and previous and mode == "scene" and not line.get("_wait"):
         if previous["speaker"] == "N" or previous.get("perspective", "scene") != "scene":
             note = "Anıdan o ana dön, karşındakine seslen."
         elif previous["speaker"] != slot:
-            note = RESPONSES[classify(previous, original)][1]
+            reply = dict(original, direction=line["_local_cue"]) if "_local_cue" in line else original
+            note = RESPONSES[classify(previous, reply)][1]
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat else []
@@ -94,6 +95,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False):
         base += feeling
         feeling = []
     if (script.get("voice_style") == STYLE and mode == "scene" and not line.get("_interrupted")
+            and line.get("_response") not in SHORT_REPLIES
             and original.get("emotion") != "neutral" and not any(intentional(p) for p in local)):
         kind = radio_phrasing.intention(line["text"], " ".join(local), beat, line.get("_response"))
         if kind:
@@ -108,6 +110,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False):
             base.append(part)
     if (script.get("speech_style") == radio_habits.STYLE and actor.get("speech") and mode == "scene"
             and original.get("action_frame") != "reported"
+            and not line.get("_wait") and not (script.get("turn_style") == EXCHANGE_STYLE
+                                               and line.get("_response") in ("search", "decide", "repair"))
             and not carry and not line.get("_interrupted") and line.get("_handoff") not in ("pickup", "cut_in")
             and not any(intentional(p) for p in local)
             and not (beat and (beat.get("stage") in ("held", "carry", "peak") or beat.get("from_emotion")

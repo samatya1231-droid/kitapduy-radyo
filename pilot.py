@@ -22,6 +22,7 @@ from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, sett
 import radio_dialogue
 import radio_delivery
 import radio_emotion
+import radio_exchange
 import radio_habits
 import radio_reaction
 import radio_turns
@@ -297,10 +298,15 @@ def recording_scenes(script, model):
             source = radio_turns.prepare(source, scene["lines"])
         elif modern and script.get("turn_style") == radio_dialogue.STYLE:
             source = radio_dialogue.direct(source, scene["lines"], beats)
+        elif modern and script.get("turn_style") == radio_exchange.STYLE:
+            source = radio_exchange.direct(source, scene["lines"], beats, script)
         if modern and script.get("response_style") == "responsive-v2":
             source = [dict(line) for line in source]
             for i, (before, answer) in enumerate(zip(scene["lines"], scene["lines"][1:]), 1):
-                if not source[i].get("_response") and source[i].get("_handoff") not in ("cut_in", "pickup"):
+                if (not source[i].get("_wait") and not source[i].get("_response")
+                        and source[i].get("_handoff") not in ("cut_in", "pickup")):
+                    if "_local_cue" in source[i]:
+                        answer = dict(answer, direction=source[i]["_local_cue"])
                     intent = radio_reaction.play(before, answer, beats[i-1], beats[i])
                     if intent:
                         source[i]["_response"] = intent
@@ -483,6 +489,8 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
         return pcm
     # Let the studio measure the original silence when an actor needs thinking time.
+    if turns[1].get("_wait") or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns):
+        return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
             and radio_reaction.PLAYS[turns[1]["_response"]].wait_ms > 250):
         return pcm
@@ -736,7 +744,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["take_policy"] = TAKE_POLICY
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
-            script["turn_style"] = radio_dialogue.STYLE
+            script["turn_style"] = radio_exchange.STYLE
             script["voice_style"] = radio_delivery.STYLE
             script["speech_style"] = radio_habits.STYLE
             script["diction_style"] = "tr-v1"

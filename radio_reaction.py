@@ -3,6 +3,10 @@ import re
 import unicodedata
 from typing import NamedTuple
 
+EXCHANGE_STYLE = "dialogue-v3"
+SHORT_REPLIES = frozenset(("finish", "listen", "keep_floor", "repair"))
+NO_DOUBT = re.compile(r"\b(?:tereddut etme|tereddutsuz|duraksamadan|duraklama yapma)\b")
+
 # Natural reply gaps in milliseconds. Explicit pauses and actual breathing take precedence.
 RESPONSES = {
     "urgent": (175, "Son heceyi duyar duymaz karşılık ver. İlk sözü net, devamını tek nefeste söyle."),
@@ -75,6 +79,10 @@ PLAYS = {
     "pivot": Response("Yeni soruya geçiş", "Cevabı tart. Yeni sorunun vurgusunu değiştir.", 465, -.55),
     "search": Response("Sözü arama", "Sözü ara. Kısa bir tereddütten sonra cümleyi tek nefeste toparla.", 555, -.85),
     "rally": Response("Hızlı atışma", "Tempoyu yakala. Son heceyi duyup kısa karşılık ver.", 150, .4),
+    "finish": Response("Cümleyi tamamlama", "Son heceyi duyup düşünceyi tamamla. Üste çıkma.", 145, .1),
+    "listen": Response("Dinlediğini hissettirme", "Kısaca karşılık verip sözü ona bırak. Yeni bir konu açma.", 165, -.65),
+    "keep_floor": Response("Anlatmayı sürdürme", "Aynı düşünceyi ritmini bozmadan sürdür.", 185, .0),
+    "repair": Response("Kendini düzeltme", "İlk söze gir, düzeltmeden önce duraksayıp toparla.", 245, -.25),
 }
 _CHECK = re.compile(r"\b(?:emin mi\w*|gercekten mi|kesin mi|yanilmiyor mu\w*|dogru mu)\b")
 

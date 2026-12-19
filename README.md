@@ -224,6 +224,10 @@ Bu düzenleme ayrı konuşma kaydı bulunan stüdyo mikslerinde çalışır. Mü
 
 **Tepki zamanlaması** bölümünde bir oyuncunun son sözüyle diğerinin ilk cevabını birlikte dinleyebilirsin. Stüdyo, ayrı konuşma kaydında sesin belirgin biçimde yükseldiği anların aralıklarını ölçer. Hızlı bir karşılık, şaşkınlık ve tereddüt için farklı süreler seçer. Belirgin bir vurgu zaten varsa ilk sözcüğü tekrar güçlendirmez. Bu işlem sesin hızını veya perdesini değiştirmez.
 
+Yeni bölümlerde sistem, karşısındakinin cümlesini tamamlayan kişiyi ve kısa bir onayla sözü geri veren dinleyiciyi ayırt eder. Karakterin kayıtlı temposuna göre bazı cevapların hedef süresini 25 ms kısaltır veya 35 ms uzatır. Açık bir bekleme, anlatıcıya geçiş, efekt veya uzun bir duraklama önceliklidir. Söz kesmede son hecenin duyulabilmesi için iki kaydı yalnızca başta ve sonda ölçülen sessizlik kadar üst üste bindirir.
+
+“Salı… hayır, çarşamba” gibi bir düzeltmede oyuncuya ikinci düşünceden önce duraksaması söylenir. Stüdyo, replik sınırları kesin ve tek bir uygun sessizlik varsa bu aralığı biraz uzatabilir. Konuşma metnine dolgu sözü eklenmez. Yeni davranışlar için ek ayar gerekmez. Yarım kalmış eski kayıtlar kendi konuşma düzeniyle sürer.
+
 Yalnızca iki replik arasındaki doğrulanmış sessizlik düzenlenir. Yazılmış uzun beklemeler, gerçek söz kesmeler ve sahne geçişleri kendi zamanlamalarını korur. Ölçüm için yeterli ipucu yoksa önceki ritim kuralları geçerlidir. Zamanlama dosyasında `cadence` işaretli aralıklar son miksteki sessizliği gösterir. Bu işlem yeni kayıt gerektirmez.
 
 **Konuşma ve efekt dengesi** bölümünde konuşmayla çakışan en fazla dört örneği dinleyebilirsin. Stüdyo, ayrı konuşma kaydı varsa efektlerin toplamını konuşmayla her 10 milisaniyede üç frekans aralığında karşılaştırır. Gerektiğinde yalnızca çakışan aralığı iki kanalda birlikte hafifletir. Kısa bir geçişle efekt eski düzeyine döner. Konuşma, müzik ve sürekli ortam kaydı bu işlemden geçmez. Yeni seslendirme gerekmez.

@@ -6,11 +6,12 @@ import re
 import numpy as np
 import radio_cadence
 import radio_dialogue
+import radio_exchange
 import radio_entry
 import radio_pause
 import radio_turns
 
-from radio_reaction import PLAYS, RESPONSES, classify, plain, play
+from radio_reaction import PLAYS, RESPONSES, SHORT_REPLIES, classify, plain, play
 from radio_score import SR
 
 MS = SR // 1000
@@ -51,9 +52,14 @@ def quiet_at(voice, start, end, boundary):
     return None
 
 
-def identify(rows, lines, voice):
+def identify(rows, lines, voice, *, script=None):
     gaps = []
-    replies = radio_dialogue.plan(lines, [r.get("acting") for r in rows], rows)
+    beats = [r.get("acting") for r in rows]
+    active = (script or {}).get("turn_style") == radio_exchange.STYLE
+    if active:
+        lines, replies, entries, hold = radio_exchange.score(lines, beats, script, rows)
+    else:
+        replies = radio_dialogue.plan(lines, beats, rows)
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
@@ -93,8 +99,12 @@ def identify(rows, lines, voice):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
-        if type(pause) is not int or pause < 0:
+        if type(pause) is not int or (active and hold[i]):
             continue
+        if pause < 0:
+            if not active or not replies[i] or replies[i].kind != "finish":
+                continue
+            pause = 0
         # Leave physical business, e.g. trying the door handle, room to play.
         cue = plain(answer.get("direction", ""))
         if ("kolu yokla" in cue or ("kapi" in plain(before["text"]) and "dene" in plain(before["text"]))
@@ -103,12 +113,15 @@ def identify(rows, lines, voice):
         reply = replies[i]
         if not reply and radio_turns.WAIT.search(cue):
             continue
+        overlap = prev.get("_overlap") or curr.get("_overlap")
+        if active and overlap:
+            continue
         if reply and not curr.get("_overlap"):
             curr["exchange_from"] = rows[reply.start]["line"]
             curr["response"] = reply.kind
-        if any(r.get("_overlap") for r in (prev, curr)):
+        if overlap:
             continue
-        entry = None if reply else radio_dialogue.entry(before, answer)
+        entry = entries[i] if active else (None if reply else radio_dialogue.entry(before, answer))
         intent = reply.kind if reply else play(before, answer, prev.get("acting"), curr.get("acting"))
         if entry in ("cut_in", "pickup"):
             intent = None
@@ -135,6 +148,10 @@ def identify(rows, lines, voice):
         observed = radio_cadence.target(kind, voice, left, right, prev, curr, before, answer)
         if observed:
             kind, target = observed
+        if active:
+            target = radio_exchange.timing(script, answer, kind, target)
+            if kind in SHORT_REPLIES:
+                pause = min(pause, PLAYS[kind].wait_ms)
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))
         else:
@@ -143,7 +160,7 @@ def identify(rows, lines, voice):
             # An admission can need more time than a factual reply. Only
             # extend a real break. Check *both* sides so the insertion never
             # separates a consonant or an inhalation from the following word.
-            wait = target if observed else PLAYS[intent].wait_ms
+            wait = target if observed or active else PLAYS[intent].wait_ms
             extra = min(wait*MS-(right-left), 350*MS)
             mid = (left+right)//2
             if (extra >= 85*MS and right-left >= 105*MS
@@ -190,20 +207,25 @@ def shorten(base, gaps):
     return out
 
 
-def arrange(base, rows, lines, meta):
-    gaps = identify(rows, lines, base[:, 0])
+def arrange(base, rows, lines, meta, *, script=None):
+    active = (script or {}).get("turn_style") == radio_exchange.STYLE
+    gaps = identify(rows, lines, base[:, 0], script=script)
     for n, kind, left, right, extra in radio_entry.plan(rows, lines, base[:, 0]):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
-    for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0]):
+    for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0], corrections=active):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
-        if not g.measured:
+        if not g.measured and not active:
             return True
-        frames = base[g.left:g.right, 1].reshape(-1, 5*MS)
+        samples = base[g.left:g.right, 1]
+        # Gaps between independent recordings need not span whole analysis frames.
+        if len(samples) % (5*MS):
+            return np.max(abs(samples)) < .0001
+        frames = samples.reshape(-1, 5*MS)
         return np.max(abs(frames)) < .006 and np.max(np.mean(frames**2, axis=1)) < 10**(-55/10)
 
     gaps = [g for g in gaps if safe_other_channel(g)]

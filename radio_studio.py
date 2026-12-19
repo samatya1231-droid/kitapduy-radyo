@@ -1479,7 +1479,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         print(f"Söyleyiş · {len(flagged)} şüpheli ses, işlemden sonra {len(remaining)} dinleme önerisi.")
         print(f"Diksiyon · {len(edits)} kayıt doğrulanarak düzeltildi.")
         radio_context.apply(script, rows, config)
-        base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta)
+        base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta, script=script)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     delivery = []
     ambience_bed = None

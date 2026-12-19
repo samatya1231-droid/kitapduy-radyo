@@ -20,6 +20,8 @@ _TIMING = {
     "search": (3.10, 520, 710), "shock": (2.25, 370, 555),
     "reluctant": (2.70, 450, 605), "absorb": (3.45, 580, 765),
     "admit": (3.60, 605, 760),
+    "finish": (.85, 130, 205), "listen": (.95, 150, 225),
+    "keep_floor": (1., 155, 245), "repair": (1.25, 215, 300),
 }
 THINK = {"hesitant", "reluctant", "search", "shock", "absorb", "decide", "admit", "pivot"}
 _SURPRISE = re.compile(r"\b(?:saskinlikla|saskin|sasirarak|hayretle|duyduguna inanama\w*)\b")

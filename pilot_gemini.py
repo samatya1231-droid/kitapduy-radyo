@@ -759,7 +759,8 @@ Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızl
 art arda kur. Kısa anlatım girse bile aynı konuşma sürüyorsa continues true, zaman atladıysa false seç.
 Oyuncunun amacını cevap boyunca izle. Kaynak uygunsa geçiştirilen soruya geri dön.
 Tereddütte "sözü ara", kesilen düşünceyi sürdürürken "kaldığın yerden devam et" yönergesi ver.
-Sırf ritim için söz kesme veya takılma ekleme.
+Yalnız kaynakta varsa kısa onayda "sözü ona bırak", ortak düşüncede "cümlesini tamamla" de.
+Kendini düzelten oyuncu düzeltme öncesi duraksasın. Sırf ritim için söz kesme veya takılma ekleme.
 
 ambience alanına mekânın işitilebilir ortamını seç. İskele veya limanın su kıyısında duyulduğu
 sahnelerde harbor seç. Tanıklık, aktarılan olay ve anı için action_frame reported, tüm efektler none.

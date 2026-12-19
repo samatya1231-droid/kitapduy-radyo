@@ -4,7 +4,7 @@ import re
 
 from pilot_gemini import extract_local_direction
 from radio_profiles import EMOTIONS
-from radio_reaction import plain
+from radio_reaction import EXCHANGE_STYLE, NO_DOUBT, plain
 
 LEGACY_STYLE = "dialogue-v3"
 STYLE = "dialogue-v4"
@@ -65,6 +65,8 @@ def _parts(line, script):
 def _step(line, previous, first, script):
     delivery, intention = _parts(line, script)
     cue = plain(intention)
+    if script.get("turn_style") == EXCHANGE_STYLE:
+        cue = NO_DOUBT.sub("", cue)
     authored = line.get("emotion") if line.get("emotion") in EMOTIONS else None
     if authored == "neutral":
         return None

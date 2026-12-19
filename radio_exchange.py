@@ -1,0 +1,128 @@
+"""Direct the same exchange in the recording booth and on the studio timeline."""
+import re
+
+import radio_dialogue as dialogue
+import radio_emotion
+import radio_turns
+from radio_reaction import EXCHANGE_STYLE as STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
+
+_FINISH = re.compile(r"\b(?:cumlesini tamamla|onun yerine tamamla|sonunu sen getir)\b")
+_LISTEN = re.compile(r"^(?:hi hi|hihim|hmm|anliyorum|devam et|devam edin|dinliyorum|sonra|ya sonra)$")
+_FLOOR = re.compile(r"\b(?:sozu (?:ona |geri )?birak|dinledigini (?:belli et|goster)|kisa onay ver)\b")
+_WAIT = re.compile(r"\b(?:acele etme|araya girme|sozunu kesme|bitirince|bekle|bekledikten sonra|"
+                   r"duraksayip bekle|izin ver|nefes al|es ver|es birak|sozunu (?:kesmeden|bitirmesini))\b")
+_FAST = re.compile(r"\b(?:dusunmeden|beklemeden)\b")
+_HESITATE = re.compile(r"\b(?:tereddut\w*|kararsiz\w*|duraksay\w*|cekine\w*|sozu ara|"
+                       r"kelime\w* ara|sozcug\w* ara|cevabi tart)\b")
+_BREAK = re.compile(r"(?:…+|\.{3,}|[—–])")
+
+
+def correction(text):
+    """A change of mind inside a sentence. Never add an interjection or guess new words."""
+    parts = _BREAK.split(text)
+    if len(parts) != 2:
+        return None
+    left, right = map(plain, parts)
+    if not left or not right:
+        return None
+    if (re.match(r"(?:hayir|yok yok|daha dogrusu|demek istedigim|yani|pardon)\b", right)
+            or (left in ("ben", "biz", "bunu", "o", "sey", "ama") and right.startswith(left+" "))):
+        return left, right
+    return None
+
+
+def score(lines, beats, script, rows=None):
+    # The actor's permanent "keskin" or "tereddütlü" tone is not a timing command.
+    local = [dict(t, direction=radio_emotion._parts(t, script)[1]) for t in lines]
+    replies = dialogue.plan(local, beats, rows)
+    entries = [None]*len(lines)
+    hold = [False]*len(lines)
+    last_cut = -5
+
+    def active(i):
+        a, b = local[i-1:i+1]
+        if not dialogue._pair(a, b) or any(t.get("action_frame") == "reported" for t in (a, b)):
+            return False
+        if rows is None:
+            return True
+        x, y = rows[i-1:i+1]
+        return (x["scene"] == y["scene"] and x["name"] != y["name"] and x["mode"] == y["mode"] == "scene"
+                and not radio_turns.protected(x, y)
+                and not any(t.get("action_frame") == "reported" for t in (x, y)))
+
+    for i in range(1, len(local)):
+        a, b = local[i-1:i+1]
+        cue = plain(b["direction"])
+        if rows is not None and rows[i]["scene"] != rows[i-1]["scene"]:
+            last_cut = i-5
+        if not active(i):
+            replies[i] = None
+            continue
+        fast = _FAST.search(cue) or NO_DOUBT.search(cue)
+        if _WAIT.search(cue) or (not fast and dialogue.waiting(cue)):
+            replies[i], hold[i] = None, True
+            continue
+        if fast:
+            cue = NO_DOUBT.sub("hemen", _FAST.sub("hemen", cue))
+            b = local[i] = dict(b, direction=cue)
+        entry = dialogue.entry(a, b)
+        intent = play(a, b, beats[i-1], beats[i])
+        broken = dialogue._ends(a, "—", "–", "…", "...")
+        # A supplied ending and a hostile interruption sound very different.
+        if (broken and not radio_turns.CUT.search(cue)
+                and (_FINISH.search(cue) or b["text"].lstrip().startswith(("…", "...")))):
+            replies[i] = dialogue.Reply("finish", i-1)
+        elif entry == "cut_in":
+            if i-last_cut < 5:
+                entry = "pickup"
+            else:
+                last_cut = i
+            entries[i], replies[i] = entry, None
+        elif entry in ("pickup", "echo") or intent in ("absorb", "admit", "steady", "offer", "shock"):
+            entries[i] = entry
+            replies[i] = None
+        elif (i+1 < len(local) and active(i+1) and a["speaker"] == local[i+1]["speaker"]
+              and a.get("character") == local[i+1].get("character") and "?" not in a["text"]
+              and not dialogue._ends(a, "—", "–") and b["pause_ms"] >= 0 and a["pause_ms"] >= 0
+              and _LISTEN.fullmatch(plain(b["text"])) and (broken or _FLOOR.search(cue))
+              and not radio_turns.CUT.search(plain(local[i+1]["direction"]))):
+            replies[i] = dialogue.Reply("listen", i-1)
+        elif (not fast and correction(b["text"]) and b.get("emotion") != "neutral"
+              and not radio_turns.CUT.search(cue)):
+            replies[i] = dialogue.Reply("repair", i-1)
+        elif (replies[i-1] and replies[i-1].kind == "listen"
+              and not intent and not _HESITATE.search(cue)):
+            replies[i] = dialogue.Reply("keep_floor", i-2)
+        elif (not fast and not intent and _HESITATE.search(cue) and b.get("emotion") != "neutral"):
+            replies[i] = dialogue.Reply("search", i-1)
+        elif not replies[i]:
+            entries[i] = entry
+    return local, replies, entries, hold
+
+
+def direct(lines, source, beats, script):
+    local, replies, entries, hold = score(source, beats, script)
+    out = radio_turns.prepare(lines, source, choices=entries)
+    for i in range(1, len(out)):
+        if hold[i]:
+            out[i]["_wait"] = True
+        elif replies[i]:
+            kind = replies[i].kind
+            out[i]["_response"] = kind
+            if kind in SHORT_REPLIES:
+                out[i-1]["pause_ms"] = min(out[i-1]["pause_ms"], PLAYS[kind].wait_ms)
+        elif entries[i] == "cut_in":
+            out[i-1]["_interrupted"] = True
+            out[i]["_protect_edge"] = True
+        if local[i]["direction"] != source[i].get("direction"):
+            out[i]["_local_cue"] = local[i]["direction"]
+    return out
+
+
+def timing(script, line, kind, target):
+    """A small preference for the actor's own pace. Never hasten a revelation or a cut."""
+    if kind not in ("listen", "keep_floor", "finish", "repair", "answer", "reply", "search", "decide", "certain"):
+        return target
+    actor = (script.get("cast") or {}).get(line.get("speaker")) or {}
+    pace = (actor.get("speech") or {}).get("pace")
+    return target + {"atik": -25, "ölçülü": 35}.get(pace, 0)

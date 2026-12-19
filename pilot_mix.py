@@ -168,7 +168,7 @@ def _line_speakers(line):
     return speaker, speaker
 
 
-def _clear_overlap(tail, head, requested):
+def _clear_overlap(tail, head, requested, *, protect_edge=False):
     """Slide an intentional interruption back out if two strong syllables collide.
 
     Work on the original takes before summing them. Preserve every speech sample
@@ -193,6 +193,13 @@ def _clear_overlap(tail, head, requested):
     if min(max(a), max(b)) < 100**2:
         return 0
     left, right = max(a)*.06, max(b)*.06
+    if protect_edge:
+        # A soft final consonant can be far below the actor's peak. Permit only
+        # a near-silent tail or lead under the other voice, with a 10 ms margin.
+        left, right = min(left, 45**2), min(right, 45**2)
+        quiet_tail = next((i for i, x in enumerate(reversed(a)) if x >= left), 0)
+        quiet_head = next((i for i, y in enumerate(b) if y >= right), 0)
+        return min(maximum, max(0, quiet_tail + quiet_head - 1)*step)
     for count in range(maximum//step, 3, -1):
         if all(x < left or y < right for x, y in zip(a[-count:], b[:count])):
             return count*step
@@ -460,7 +467,8 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                         overlap = min(requested, max(0, prev_end - prev_start - 1))
                         opening = line.get("turns", [line])[0]
                         if opening.get("_handoff") == "cut_in":
-                            overlap = _clear_overlap(prev_tail, pcm_bytes, overlap)
+                            overlap = _clear_overlap(prev_tail, pcm_bytes, overlap,
+                                                     protect_edge=opening.get("_protect_edge", False))
                             print(f"Araya giriş · {scene_num:02d}-{line_num:02d} · "
                                   f"{round(overlap * 1000 / SAMPLE_RATE)} ms", flush=True)
                         first_frame = prev_end - overlap
@@ -469,7 +477,7 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                             tail = min(line_frames, round(CUE_TAIL[cue] * SAMPLE_RATE))
                             lead = len(recording) // 2 - tail
                             effects.mix_pcm(max(scene_start, first_frame - lead), recording)
-                        if overlap > 0 and prev_stem is not None:
+                        if overlap > 0 and prev_stem is not None and not opening.get("_protect_edge"):
                             prev_stem.fade_region(first_frame, prev_end, target_db=-2.0)
                     else:
                         if cue != "none":
