@@ -172,7 +172,11 @@ Yeni yapımlarda repliğin başında önceki duygunun izi korunabilir. Örneğin
 - Ayrı konuşma kanalı varsa sistem bu kayıtla MP3’ü karşılaştırarak olası ses kesintilerini arar. Başlangıcı ve sonu bilinen, üst üste binmeyen repliklerde ilk veya son hecenin kesilmiş olabileceği anları da işaretler. Efektlerin dengelenmesinden sonra konuşmayla aynı frekans aralığında en az 100 ms boyunca rekabet eden efektler ayrıca kontrol edilir.
 - Oyuncunun düzeltilmiş sesinde perde ve tını birlikte değiştiğinde aynı rolden bir karşılaştırma kaydı sunulur. Anlatım ve diyalog ayrı değerlendirilir. Belirgin duygu değişimleri, tahmini replik sınırları ve yetersiz örnekler bu karşılaştırmaya girmez.
 
-İşaretler dinleme önerisidir. Otomatik tarama eksik sözcükleri veya oyuncunun kimliğini kesin biçimde saptayamaz. Sesi değiştirmez, üretimi bekletmez ve yeni bir ses ya da döküm isteği göndermez. Stüdyo arşivindeki `kontrol.json` dosyasında `final_check` alanı ölçüm kapsamını ve işaretlerin zamanlarını içerir.
+**Otomatik düzeltme** ayrı konuşma kanalı bulunan stüdyo mikslerinde ve stüdyo önizlemelerinde çalışır. Kısa bir efekt konuşmayı örtüyorsa sistem yalnızca efektin ilgili kısmını 1,5, 3 veya 4,5 dB kısarak sınar. Kontrolden geçen en küçük ayarı seçer. Replik sınırları belirsizse veya oyuncular aynı anda konuşuyorsa bu ayar uygulanmaz. Konuşma ve nefeslerden uzaktaki kısa ses yükselmeleri en fazla 3 dB azaltılır.
+
+Sistem gerekirse kayıpsız miksten bir kez daha MP3 hazırlar ve sonucu yeniden dinleme kontrolünden geçirir. Hedef uyarı sürerse, başka bir uyarı çıkarsa, süre değişirse veya düzey kontrolü geçmezse ilk miks korunur. Doğrulanan ayarları **Son dinleme** bölümünden dinleyebilirsin. Tam stüdyo arşivindeki `kontrol.json` dosyasında `final_check.adjustments` alanı konumları ve kısma miktarlarını gösterir.
+
+Kalan işaretler dinleme önerisidir. Başlangıç, bitiş, telaffuz ve karakter sesi uyarıları bu aşamada otomatik düzeltilmez. Tarama eksik sözcükleri veya oyuncunun kimliğini kesin biçimde saptayamaz. Yeni seslendirme veya döküm isteği göndermez.
 
 Ş sesinin s gibi duyulabileceği noktalar, konuşma kanalında efektler eklenmeden önce taranır. Otomatik tarama yalnızca süre ve konuşmacı sınırı uygun, üst üste binmeyen kayıtlara uygulanır. Bir sözcük işaretlenirse dinleyerek doğrula. İşaret çıkmaması kusursuz telaffuz garantisi vermez. Bu kontrol çevrimdışı çalışır, ek kayıt istemez ve üretimi durdurmaz. Kelime denetimi iki dökümde de farklılık bulursa mevcut tekrar hakkı içinde oyuncuya hedefli bir söyleyiş notu verilir.
 

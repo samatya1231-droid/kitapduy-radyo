@@ -48,6 +48,12 @@ def _runs(mask, minimum):
             yield int(a), int(b)
 
 
+def _conflicts(voice, fx):
+    # At least 100 ms of real competing energy in the same band.
+    conflict = (voice > -41) & (fx > -39) & (fx >= voice-3)
+    return _runs(conflict.any(axis=1), 5)
+
+
 def _edge_is_hot(x):
     # Test the unshaped take: the studio fades its outer 35 ms. A quiet
     # pad, an isolated click or a decaying breath is not a clipped word.
@@ -82,12 +88,28 @@ class FinalCheck:
     def __init__(self):
         self.voice = None
         self.fx = None
+        self.excerpts = {}
 
     def dialogue(self, directed):
         self.voice = _bands(directed)
 
-    def effects(self, protected):
+    def effects(self, protected, rows=()):
         self.fx = _bands(protected)
+        self.excerpts.clear()
+        if self.voice is None:
+            return
+        # The effects buffer becomes the mix next. Save only short,
+        # confirmed collisions with room for a smooth attack and release.
+        for r in rows:
+            if r.get("_overlap") or r["boundary"] not in ("tek", "ayrı"):
+                continue
+            lo, hi = (r["start_frame"]+HOP-1)//HOP, r["end_frame"]//HOP
+            for p, q in _conflicts(self.voice[lo:hi], self.fx[lo:hi]):
+                if q-p > 75 or p < 2 or lo+q+5 > hi:
+                    continue
+                a, b = lo+p-2, lo+q+5
+                key = r["line"], (2*lo+p+q)*10
+                self.excerpts[key] = (a, b, protected[a*HOP:b*HOP].copy())
 
     def finish(self, mp3, rows, offset, dry):
         duration = len(mp3)//MS
@@ -121,7 +143,8 @@ class FinalCheck:
                 longer = _db(power[max(0, i-2):i+8].mean())
                 if (rise >= 10 and max(levels[a-3:a]) < sustained[i]-3
                         and (longer > -12 or sustained[i] > -8.5)):
-                    note("jump", i*20+50, rise_db=round(rise, 1))
+                    note("jump", i*20+50, rise_db=round(rise, 1),
+                         start_ms=a*20, end_ms=(b+4)*20)
                     last = i
         if dry is None:
             return result
@@ -153,9 +176,7 @@ class FinalCheck:
             if self.voice is None or self.fx is None or r.get("_overlap"):
                 continue
             voice, fx = self.voice[lo:hi], self.fx[lo:hi]
-            # At least 100 ms of real competing energy in the same band.
-            conflict = (voice > -41) & (fx > -39) & (fx >= voice-3)
-            for p, q in _runs(conflict.any(axis=1), 5):
+            for p, q in _conflicts(voice, fx):
                 note("mask", offset+lo*20+(p+q)*10, r, length_ms=(q-p)*20)
 
         for row, anchor, changed in _changes(rows):

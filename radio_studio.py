@@ -23,6 +23,7 @@ import radio_actions
 import radio_chamber
 import radio_cinema
 from radio_final import FinalCheck
+import radio_repair
 import radio_clarity
 import radio_door
 import radio_context
@@ -1144,7 +1145,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
-            final_check.effects(mix[lead_frames:lead_frames+len(stereo)])
+            final_check.effects(mix[lead_frames:lead_frames+len(stereo)], rows)
     mix[lead_frames:lead_frames+len(stereo)] += stereo
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
     radio_entry.mix_rooms(mix, rows, lead_frames, raw_voice, events)
@@ -1555,11 +1556,13 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         events.extend(acting)
         report["acting"] = {"marked": len(acting), "shaped": sum("gain_db" in e for e in acting)}
         print(f"Oyunculuk · {len(acting)} replikte duygu takibi, {report['acting']['shaped']} ses eğrisi.")
-    report["master"] = export(folder / "radyo.mp3", mix)
     report["duration_s"] = round(len(mix) / SR, 3)
-    del mix, base
-    inspection = final_check.finish(audio(folder / "radyo.mp3"), rows, offset, clean_voice_mono)
+    del base
+    report["master"], inspection = radio_repair.master(
+        folder / "radyo.mp3", mix, final_check, rows, offset, clean_voice_mono, export, audio)
+    del mix, final_check
     report["final_check"] = inspection
+    print(f"Otomatik düzeltme · {len(inspection['adjustments'])} doğrulanmış ayar.")
     print(f"Son dinleme · {len(inspection['findings'])} işaret, "
           f"{inspection['edges_checked']} replikte uç kontrolü, "
           f"{inspection['compared_lines']} replikte ses karşılaştırması.")

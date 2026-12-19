@@ -355,6 +355,19 @@ def final_clips(rows, report, pauses):
         return (f'<button data-start="{start}" data-end="{stop}">{label}'
                 f'<time>{minute:02}:{second:02}</time></button>')
 
+    if check.get("repair_status") == "verified":
+        edits = check["adjustments"]
+        out.append(f'<article><b>Otomatik düzeltme · {len(edits)} ayar doğrulandı</b>'
+                   '<p>MP3 yeniden tarandı. Düzeltilen yerleri aşağıdan dinleyebilirsin.</p><div>')
+        for edit in edits:
+            label = "Efekt" if edit["kind"] == "mask" else "Ani yükseliş"
+            amount = f'{edit["cut_db"]:.1f}'.replace(".", ",")
+            out.append(button(edit["at_ms"], f"{label} · −{amount} dB"))
+        out.append("</div></article>")
+    elif check.get("repair_status") == "retained":
+        out.append("<p>Düzeltme doğrulanamadı. İlk miks ve dinleme işaretleri korundu.</p>")
+    elif check.get("repair_status") == "unchanged":
+        out.append("<p>Otomatik düzeltme uygulanmadı. İlk miks korundu.</p>")
     if findings:
         out.append(f'<p>{len(findings)} noktayı dinleyerek kontrol et. '
                    'Bir vurgu veya ses değişimi sahnenin gereği olabilir.</p><aside>')
