@@ -8,43 +8,57 @@ from radio_actions import words
 from radio_profiles import valid_cue
 from radio_score import SR, apply_space_to_sfx
 
-SEATS = (-.17, .17, -.075, .075)
+SEATS = (-.17, .17, -.075, .075, -.30, .30)
 WALK = {"footsteps", "steps", "steps_wood", "steps_gravel", "steps_corridor", "outside_walk", "stairs", "running"}
 ROOM_MOVES = {"next_room", "behind_door", "enter_room", "leave_room"}
-TRAVEL = {"to_door", "approach", "away", "left", "right", "enter_room", "leave_room"}
+TRAVEL = {"to_door", "approach", "away", "left", "right", "enter_room", "leave_room", "pass_by"}
 INDOORS = {"stone_corridor", "wood_room", "small_cabin"}
 # Only interpret staging imperatives in actor directions. A spoken instruction
 # to somebody else should not move the current speaker.
 DIRECTIONS = (
+    ("lean_in", r"(?:hafifce |biraz )?(?:one|ona dogru|karsindakine dogru|muhatabina dogru) egil(?:erek|ip|irken)?"),
+    ("pass_by", r"(?:onunden|yanindan|soldan saga|sagdan sola) (?:yuruyerek |adimlarla )?gec(?:erken|erek|ip)?"),
     ("enter_room", r"(?:koridordan|esikten|kapidan|disaridan|yan odadan) (?:odaya |iceri )?(?:gir|girerken|girerek|girdikce|adim at|gelerek|gelirken)|(?:iceri|odaya) (?:girerken|girerek)"),
     ("leave_room", r"(?:(?:odadan|kapidan) (?:disari |koridora )?|koridora )(?:cik|cikarken|cikarak|cikip uzaklas)"),
     ("to_door", r"kapiya (?:dogru )?(?:yuru|yururken|yuruyerek|yuruyup|yonel|yonelerek|ilerle|giderken|git|yaklas)|kapi(?:nin)? kolunu yokla"),
     ("face_door", r"kapiya (?:dogru )?(?:don|donerek|seslen)|kapinin (?:ardina|otesine) (?:seslen|gonder)"),
     ("turn", r"(?:karsindakine|muhatabina|arkadasina|dinleyene|ona) (?:dogru )?(?:don|donerek|donup)"),
-    ("approach", r"(?:(?:bir adim|ona|yanina|biraz|konusurken|koridordan|ileriden|uzaktan|yuruyerek|adim adim) )yaklas(?:arak|irken)?|yaklasirken konus"),
+    ("approach", r"(?:(?:bir adim|ona|yanina|biraz|konusurken|koridordan|ileriden|uzaktan|yuruyerek|adim adim|karsindakine|muhatabina) )yaklas(?:arak|irken)?|yaklasirken konus"),
     ("away", r"uzaklas(?:arak|irken)?|geri cekil(?:erek|irken)?|son anda harekete gec"),
     ("left", r"sola (?:dogru )?(?:yuru|yururken|ilerle)"),
     ("right", r"saga (?:dogru )?(?:yuru|yururken|ilerle)"),
 )
+
+_LATE = re.compile(r"\b(?:son anda|son (?:sozde|cumlede|soze dogru)|(?:sozunun|cumlenin) sonunda)\b")
+_EARLY = re.compile(r"\b(?:ilk (?:cumlede|sozde)|cumlenin basinda)\b")
+_WALK = re.compile(r"\b(?:yuruyerek|yururken|yuru|adim adim|adimlarla|adim atarak)\b")
+
+
+def _named(direction, name, verb):
+    return bool(name and re.search(r"\b" + re.escape(name) + r" ?(?:y?[ae]|n?[iu]n yanina) (?:dogru )?"
+                                    r"(?:yuruyerek |adim adim )?" + verb + r"\b", direction))
 
 
 def infer(line, others):
     if valid_cue("movement", line.get("movement")):
         return line["movement"], "script", None
     direction = words(line.get("direction", ""))
-    if re.search(r"\b(?:kipirdama|hareket etme|yerinde kal)\b", direction):
+    if re.search(r"\b(?:kipirdama|hareket etme|yerinde kal|yaklasma|uzaklasma|yurume|one egilme)\b", direction):
         return "still", "direction", None
     if not re.search(r"\b(?:sanki|gibi|hayal|degil|sanma|taklit|farz et)\b", direction):
         if (not re.search(r"\b(?:seslenme|konusma|bagirma)\b", direction)
                 and re.search(r"\b(?:(?:kapali )?kapinin (?:arkasindan|ardindan|otesinden)|"
-                              r"(?:yan|obur|diger) odadan) (?:konus|seslen|cevap ver|yanit ver|bagir)\b", direction)):
+                              r"(?:yan|obur|diger) odadan) (?:konus|seslen|cevap ver|yanit ver|bagir)"
+                              r"(?:erek|arak|irken|arken)?\b", direction)):
             kind = "next_room" if re.search(r"\b(?:yan|obur|diger) odadan\b", direction) else "behind_door"
             return kind, "direction", None
         for motion, rx in DIRECTIONS:
             if re.search(r"\b(?:" + rx + r")\b", direction):
                 return motion, "direction", .78 if "son anda" in direction else None
         for name in others:
-            if name and re.search(r"\b" + re.escape(name) + r" ?(?:y?[ae]) (?:dogru )?don(?:erek|up)?\b", direction):
+            if _named(direction, name, r"yaklas(?:arak|irken|ip)?"):
+                return "approach", "direction", None
+            if _named(direction, name, r"don(?:erek|up)?"):
                 return "turn", "direction", None
     text = words(line.get("text", ""))
     if line.get("before") == "knock":
@@ -89,12 +103,14 @@ def destination(kind, start, home, partner):
         return (.41*side, .95, .48)
     if kind == "approach":
         return (.055*side, -.27, 0.)
+    if kind == "pass_by":
+        return (-.42 if start[0] >= 0 else .42, .64, .36)
     if kind in ("left", "right"):
         return (-.43 if kind == "left" else .43, .15, .15)
     return start
 
 
-def window(voice, kind, anchor, pauses):
+def window(voice, kind, anchor, pauses, direction=""):
     n = len(voice)
     if kind in ("turn", "face_door"):
         center = (anchor if anchor is not None else .31) * n
@@ -105,58 +121,130 @@ def window(voice, kind, anchor, pauses):
         width = min(.61*SR, n*.46)
         left = min(max(0, center-width*.5), n-width)
         return round(left), round(left+width)
-    start = .06 if anchor is None else min(.71, anchor)
-    return round(n*start), round(n*.96)
+    late, early = _LATE.search(direction), _EARLY.search(direction)
+    start, end = (.06 if anchor is None else min(.71, anchor)), .96
+    if late or early:
+        # Set off or arrive on the actor's breath when the line has a clear break.
+        breaks = [(a+b)/(2*n) for a,b in pauses(voice, min_ms=105, thresh_db=-40)
+                  if .19 <= (a+b)/(2*n) <= .81]
+        if late:
+            start = max((v for v in breaks if v >= .44), default=.68)
+        else:
+            end = min((v for v in breaks if v <= .56), default=.43)
+    return round(n*start), round(n*end)
+
+
+def _listener(direction, actor, cast, previous):
+    candidates = [who for who, key in cast.items() if who != actor
+                  and _named(direction, key, r"(?:yaklas(?:arak|irken|ip)?|don(?:erek|up)?)")]
+    if len(candidates) == 1:
+        return candidates[0]
+    if (previous and previous["name"] != actor and len(cast) == 2
+            and re.search(r"\b(?:yanina|karsindakine|ona|muhatabina|arkadasina)\b", direction)):
+        return previous["name"]
+    return None
+
+
+def _beside(start, target):
+    # Leave enough width to hear which of the two people answers.
+    sign = 1 if start[0] > target[0] else -1
+    x = target[0] + sign*.14
+    if abs(x) > .46:
+        x = target[0] - sign*.14
+    return (x, max(-.30, target[1]-.18), 0.)
+
+
+def _doorway(motion, row, voice, pauses, open_at_start):
+    """Match the filter to the same hinge onset used for the audible door."""
+    motion["open"] = open_at_start
+    cue = row.get("during")
+    if (cue not in ("door_open", "door_creak_open", "door_close")
+            or row.get("action_frame") == "reported" or row.get("_overlap")):
+        return
+    gaps = pauses(voice, min_ms=160, thresh_db=-44.)
+    if gaps:
+        left, right = max(gaps, key=lambda gap: gap[1]-gap[0])
+        motion["door_frame"] = int(left + min(round(.015*SR), (right-left)//6))
+    else:
+        motion["door_frame"] = round(.28*len(voice))
+    motion["opens"] = cue != "door_close"
+    motion["open"] = not motion["opens"]
 
 
 def plan(rows, lines, voice, pauses, *, continuous=()):
     """Carry poses across turns of the same scene. Never pan voice-over or a phone call."""
     actors = {}
     for row in rows:
-        if row["mode"] == "scene":
+        if row["mode"] == "scene" and row.get("space") not in ("telephone", "none"):
             actors.setdefault(row["scene"], {})[row["name"]] = words(row["name"])
     previous = None
     scene = None
-    homes, poses, entrances, outside = {}, {}, {}, set()
+    homes, poses, entrances, outside = {}, {}, {}, {}
+    door_open = False
     for row, line in zip(rows, lines, strict=True):
         if scene != row["scene"]:
             scene = row["scene"]
             if scene not in continuous:
-                homes, poses, entrances, outside, previous = {}, {}, {}, set(), None
+                homes, poses, entrances, outside, previous = {}, {}, {}, {}, None
+                door_open = False
+            # A named listener may not have spoken yet.
+            for name in actors.get(scene, {}):
+                homes.setdefault(name, SEATS[len(homes) % len(SEATS)])
         if row["mode"] != "scene" or row.get("space") in ("telephone", "none"):
             continue
+        open_at_start = door_open
+        if row.get("action_frame") != "reported" and not row.get("_overlap"):
+            for cue in (row.get("during"), row.get("after")):
+                if cue in ("door_open", "door_creak_open", "door_close"):
+                    door_open = cue != "door_close"
         actor = row["name"]
-        home = homes.setdefault(actor, SEATS[len(homes) % len(SEATS)])
+        home = homes[actor]
         entrance = entrances.setdefault(actor, home)
         row["_seat"] = home
         a, b = row["start_frame"], row["end_frame"]
-        if b-a < .24*SR:
+        if b <= a or (b-a < .24*SR and actor not in poses):
             continue
         others = [name for part, name in actors[scene].items() if part != actor]
         kind, source, anchor = infer(line, others)
+        direction = words(line.get("direction", ""))
+        target = _listener(direction, actor, actors[scene], previous)
         if row.get("action_frame") == "reported" and not row.get("_directed_motion"):
             kind, source, anchor = None, None, None
         if kind in ROOM_MOVES and row.get("space", "wood_room") not in INDOORS:
             kind, source = None, None
         start = poses.get(actor, (home, 0., 0.))
-        if kind == "approach" and (actor not in poses or re.search(r"\b(?:koridordan|uzaktan|ileriden)\b", words(line.get("direction", "")))):
+        origin_room = outside.get(actor)
+        if origin_room and kind not in TRAVEL | ROOM_MOVES:
+            kind, source = origin_room, "continuity"
+        if kind == "approach" and not origin_room and (actor not in poses or re.search(r"\b(?:koridordan|uzaktan|ileriden)\b", direction)):
             start = (.33 if home >= 0 else -.33, .72, .1)
-        if kind == "enter_room":
+        if kind == "enter_room" and not origin_room:
             start = (-.32, .90, .46)
-        if kind in (None, "still") and actor in outside:
-            kind, source = "next_room", "continuity"
-        partner = homes.get(previous["name"]) if previous and previous["name"] != actor else None
+        if kind == "pass_by":
+            x = .43 if start[0] > 0 else -.43
+            if "soldan saga" in direction or "sagdan sola" in direction:
+                x = -.43 if "soldan saga" in direction else .43
+            if actor not in poses or x*start[0] < 0:
+                start = (x, .64, .36)
+        partner = homes.get(target or (previous["name"] if previous and previous["name"] != actor else None))
         # A visit to the door must not swap the actor's side of the room.
         end = destination(kind, start, entrance if kind == "away" else home, partner)
+        if kind in ("approach", "enter_room") and target in homes and target not in outside:
+            end = _beside(start, poses.get(target, (homes[target], 0., 0.)))
+        else:
+            target = None
         if kind in ("behind_door", "next_room") or source == "handle" or (kind == "face_door" and line.get("before") == "knock" and actor not in poses):
             start = end
         if kind in TRAVEL:
             homes[actor] = end[0]
-            outside.discard(actor)
-        if kind == "leave_room":
-            outside.add(actor)
-        # Only a physical exit persists. A one-off direction stays local.
-        if kind not in ("behind_door", "next_room"):
+            outside.pop(actor, None)
+        # Keep an offstage actor in their room across replies. A one-line
+        # "from behind the door" direction alone need not establish a move.
+        if kind in ("leave_room", "next_room"):
+            outside[actor] = "next_room"
+        elif kind == "behind_door" and source == "script":
+            outside[actor] = kind
+        if kind != "behind_door" or source == "script":
             poses[actor] = end
         # The previous speaker can be leaving while a second actor calls after them.
         if (row.get("after") == "running" and previous and previous["name"] != actor
@@ -169,19 +257,26 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
         previous = row
         if kind in (None, "still") and end == (home, 0., 0.):
             continue
-        first, last = window(voice[a:b], kind, anchor, pauses) if start != end else (0, b-a)
-        row["motion"] = dict(kind=kind or "still", source=source or "continuity",
-                             start=first, end=last, origin=start, target=end)
+        moving = start != end or kind in ("pass_by", "lean_in")
+        first, last = window(voice[a:b], kind, anchor, pauses, direction) if moving else (0, b-a)
+        motion = row["motion"] = dict(kind=kind or "still", source=source or "continuity",
+                                       start=first, end=last, origin=start, target=end)
+        if target:
+            motion["toward"] = target
+        if origin_room and kind in TRAVEL and kind != "leave_room":
+            motion["from_room"] = origin_room
+        if kind in ROOM_MOVES or "from_room" in motion:
+            _doorway(motion, row, voice[a:b], pauses, open_at_start)
         # Require a concrete walk, not a head turn, a single step or a metaphor.
         if (kind in TRAVEL
-                and b-a > .85*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
+                and moving and last-first > .72*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
                 and row.get("during", "none") == "none"
                 and not {line.get("before"), line.get("after")} & WALK
-                and not re.search(r"\b(?:gibi|sanki|degil|adim atma|yurume)\b", words(line.get("direction", "")))
-                and re.search(r"\b(?:yuruyerek|yururken|yuru|adim adim|adimlarla)\b", words(line.get("direction", "")))):
+                and not re.search(r"\b(?:gibi|sanki|degil|adim atma|yurume|yurumeden)\b", direction)
+                and _WALK.search(direction)):
             row["during"] = {"stone_corridor": "steps_corridor", "wood_room": "steps_wood",
                              "exterior_open": "outside_walk"}.get(row.get("space"), "steps")
-            row["_walk"] = radio_floor.recent(words(line.get("direction", ""))) or "auto"
+            row["_walk"] = radio_floor.recent(direction) or "auto"
 
 
 def curve(row, frames):
@@ -189,6 +284,14 @@ def curve(row, frames):
     t = np.clip((frames-motion["start"])/max(1, motion["end"]-motion["start"]), 0, 1)
     phase = t*t*(3-2*t)
     x, depth, off = (a + (b-a)*phase for a, b in zip(motion["origin"], motion["target"]))
+    if motion.get("kind") in ("lean_in", "pass_by"):
+        # The closest point is inside the line, not at its end.
+        near = np.sin(np.pi*t)**2
+        closest = max(-.46, motion["origin"][1]-.41) if motion["kind"] == "lean_in" else -.29
+        depth += (closest-depth)*near
+        off *= 1-near
+        if motion["kind"] == "lean_in":
+            x *= 1-.26*near
     # Joint recordings can have estimated turn boundaries. Narrow the movement.
     scale = .68 if row.get("boundary") == "tahmini" else 1.
     return np.clip(x*scale, -.48, .48), depth*scale, off*scale
@@ -199,14 +302,21 @@ def obstruction(row, frames):
     m = row["motion"]
     kind = m["kind"]
     strength = .6 if row.get("boundary") == "tahmini" else 1.
+    opening = float(m.get("open", False))
+    if "door_frame" in m:
+        progress = np.clip((frames-m["door_frame"])/(.22*SR), 0., 1.)
+        opening += (float(m["opens"])-opening)*progress**2*(3-2*progress)
+    strength *= 1-.76*opening
     if kind in ("behind_door", "next_room"):
         return strength * (1. if kind == "behind_door" else .77)
-    if kind not in ("enter_room", "leave_room"):
+    if kind not in ("enter_room", "leave_room") and not m.get("from_room"):
         return 0.
     t = np.clip((frames - m["start"]) / max(1, m["end"] - m["start"]), 0., 1.)
-    distance = 1-t if kind == "enter_room" else t
+    distance = t if kind == "leave_room" else 1-t
     u = np.clip((distance - .39)/.52, 0., 1.)
-    return strength * .77 * u*u*(3-2*u)
+    if m.get("opens") and kind != "leave_room":
+        u = np.maximum(u, 1-opening)
+    return strength * (1. if m.get("from_room") == "behind_door" else .77) * u*u*(3-2*u)
 
 
 def walking_sound(mono, row, space, offset=0):
@@ -233,7 +343,16 @@ def walking_sound(mono, row, space, offset=0):
 def event(row, lead):
     m = row["motion"]
     pan, depth, _ = curve(row, np.array([m["start"], m["end"]]))
+    detail = {}
+    if "toward" in m:
+        detail["toward"] = m["toward"]
+    if "door_frame" in m:
+        detail["door_ms"] = round(1000*(row["start_frame"] + lead + m["door_frame"])/SR)
+    if m["kind"] in ("lean_in", "pass_by"):
+        middle = (m["start"]+m["end"])//2
+        detail["closest_ms"] = round(1000*(row["start_frame"] + lead + middle)/SR)
+        detail["closest_depth"] = round(float(curve(row, np.array([middle]))[1][0]), 3)
     return dict(line=row["line"], when="movement", movement=m["kind"], source=m["source"],
                 start_ms=round(1000*(row["start_frame"]+lead+m["start"])/SR),
                 end_ms=round(1000*(row["start_frame"]+lead+m["end"])/SR),
-                pan=pan.round(3).tolist(), depth=depth.round(3).tolist())
+                pan=pan.round(3).tolist(), depth=depth.round(3).tolist(), **detail)

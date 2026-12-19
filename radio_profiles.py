@@ -77,6 +77,7 @@ MOVEMENTS = {
     "next_room": "Yan odadan seslen", "enter_room": "Koridordan içeri gir",
     "leave_room": "Odadan koridora çık",
     "left": "Sola yürü", "right": "Sağa yürü",
+    "lean_in": "Öne eğilip doğrul", "pass_by": "Önünden geç",
 }
 CUE_SLOTS = ("before", "during", "after", "movement")
 

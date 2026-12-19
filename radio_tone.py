@@ -335,9 +335,15 @@ def direct(stereo, rows, locked, *, dry=False):
         located = (mode == "scene" and space not in ("none", "telephone") and
                    "_seat" in row and not row.get("_overlap"))
         pan = 0.
-        if mode == "scene" and row.get("motion") and space not in ("none", "telephone"):
+        if mode == "scene" and row.get("motion") and space not in ("none", "telephone") and not row.get("_overlap"):
             pan, depth, off = radio_motion.curve(row, t)
-            if row["motion"]["kind"] in radio_motion.ROOM_MOVES:
+            # Short proximity boost in the lower mids. Keep the consonant band,
+            # fundamental frequency and duration independent of the movement.
+            if np.min(depth) < -.12:
+                close = _fft_eq(shaped, [20., 90., 175., 300., 600., 1600., 11800.],
+                                [0., .5, 1.55, 1.0, .3, 0., 0.])
+                shaped += (close-shaped) * np.clip((-depth-.12)/.38, 0., 1.)
+            if row["motion"]["kind"] in radio_motion.ROOM_MOVES or row["motion"].get("from_room"):
                 barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2.4, -7., -11.])
                 shaped += radio_motion.obstruction(row, t) * (barrier-shaped)
             # Roll off a little top end off-axis. No time warp or pitch change.

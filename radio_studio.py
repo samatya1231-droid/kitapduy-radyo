@@ -988,8 +988,14 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 foley_space = _resolve_foley_space(r)
                 if during_name in DURING_CONTINUOUS:
                     offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
+                    motion = r.get("motion")
+                    stop_frame = b
+                    if (motion and motion["kind"] in radio_motion.TRAVEL and during_name in radio_motion.WALK
+                            and motion["end"] > motion["start"] and not r.get("_overlap")):
+                        offset_frames = max(offset_frames, motion["start"])
+                        stop_frame = min(b, a + motion["end"])
                     start_frame = a + offset_frames
-                    target_frames = max(1, b - start_frame)
+                    target_frames = max(1, stop_frame - start_frame)
                     surface = None
                     if r.get("_walk"):
                         sample, surface = radio_foley.actor_steps(r, series)
@@ -1029,7 +1035,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                     if valleys:
                         v_start, v_end = max(valleys, key=lambda v: v[1] - v[0])
                         nudge = min(round(0.015 * SR), max(0, (v_end - v_start) // 6))
-                        hit_frame = a + v_start + nudge
+                        hit_frame = a + (r.get("motion") or {}).get("door_frame", v_start+nudge)
                         max_dur = max(0.14, (b + round(0.10 * SR) - hit_frame) / SR)
                         cue_mono = vary_sfx(
                             base_sfx,
@@ -1078,8 +1084,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                             max_jitter_ms=8.0,
                         )
                         rel = float(rng_fb.uniform(0.28, 0.42))
-                        hit_frame = a + round(rel * span_frames)
-                        if hit_frame + len(cue_mono) > b:
+                        door_frame = (r.get("motion") or {}).get("door_frame")
+                        hit_frame = a + (round(rel * span_frames) if door_frame is None else door_frame)
+                        if door_frame is None and hit_frame + len(cue_mono) > b:
                             hit_frame = max(a + min(round(0.06 * SR), span_frames // 5), b - len(cue_mono))
                         if hit_frame + len(cue_mono) > b and b > hit_frame:
                             cue_mono = cue_mono[: b - hit_frame].copy()
@@ -1488,7 +1495,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
                       if left.get("space") == right.get("space") and left.get("ambience") == right.get("ambience")
                       and radio_emotion.linked(left, right)}
-        radio_motion.plan(rows, lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
+        # Only stage the current action, not a trait in the actor's stored delivery.
+        stage_lines = [dict(line, direction=radio_emotion._parts(line, script)[1]) for line in lines]
+        radio_motion.plan(rows, stage_lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
         delivery = radio_breath.apply(base, rows)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)

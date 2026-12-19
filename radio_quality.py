@@ -220,7 +220,8 @@ def movement_clips(rows, events):
               "to_door": "Kapının yanında", "approach": "Yaklaşıyor", "away": "Uzaklaşıyor",
               "enter_room": "İçeri giriyor", "leave_room": "Odadan çıkıyor",
               "left": "Sola ilerliyor", "right": "Sağa ilerliyor",
-              "behind_door": "Kapının arkasında", "next_room": "Yan odada"}
+              "behind_door": "Kapının arkasında", "next_room": "Yan odada",
+              "lean_in": "Öne eğilip doğruluyor", "pass_by": "Önünden geçiyor"}
     by_line = defaultdict(list)
     for event in events:
         if event.get("when") == "movement" or event.get("cue") in ("hurry", "door_soft", "door_urgent", "latch"):
@@ -242,7 +243,8 @@ def movement_clips(rows, events):
             if step.get("cue") == "hurry" and move["end_ms"] <= step["end_ms"] <= move["end_ms"]+6000:
                 end = max(end, step["end_ms"]+120)
         minute, second = divmod(move["start_ms"]//1000, 60)
-        yield (f'<article><b>{escape(row["name"])} · {labels[kind]}</b>'
+        toward = f' · Hedef kişi {escape(move["toward"])}' if move.get("toward") else ""
+        yield (f'<article><b>{escape(row["name"])} · {labels[kind]}{toward}</b>'
                f'<p>{row["line"]}. replik · {minute:02}:{second:02}</p>'
                f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
         if len(used) == 5:

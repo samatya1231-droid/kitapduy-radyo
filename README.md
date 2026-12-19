@@ -236,9 +236,11 @@ Zamanlama dosyasında `clarity`, efekt sürerken uygulanan en güçlü ayarı g�
 
 **Sahne hareketleri** bölümünde en fazla beş farklı hareketi doğrudan stüdyo miksinden dinleyebilirsin. Kulaklıkta kapının yönüne ve uzaklaşan oyuncunun sesinden adımlarına geçişe dikkat et. Stüdyo yönü, iki kulak arasındaki küçük zaman ve tını farklarıyla verir. Tek hoparlörde bu ek farklar birbirini dengeler. Uzaklık hissini sesin düzeyi, rengi ve odadaki yansımaları taşır. Bu işlem yeni ses kaydı gerektirmez.
 
-**Kapı ve mesafe** ayarları her eser için aynı şekilde çalışır. `next_room` yan odadan seslenen oyuncunun o repliğini hafifçe boğuklaştırır. `enter_room` ile yaklaşan ses, oyuncu kapıdan geçerken açılır. `leave_room` ile koridora çıkan karakterin sesi uzaklaşır. Başka bir kişi cevap verse de dışarı çıkan oyuncu aynı mekânda yeni bir hareket yapana kadar uzaktan duyulur. Hareketler anlatım, iç ses ve telefon konuşmasına uygulanmaz.
+**Kapı ve mesafe** ayarları her eser için geçerlidir. `next_room` ile yan odadan seslenen veya `leave_room` ile koridora çıkan oyuncu, başka biri cevap verdiğinde de yerini korur. Kapı repliğin ortasında açılıp kapanırsa sesin rengi kapı efektiyle birlikte değişir. `enter_room` ile konuşan kişi içeri girer. Mekân değişince konumlar sıfırlanır. Anlatıcı, iç ses ve telefon konuşması bu hareketlerin dışında kalır.
 
-“Mermerde yürüyerek yaklaş” gibi açık bir yönergede stüdyo uygun adım kaydını oyuncunun konumuna göre taşır. Zaten adım sesi ya da replik sırasında başka bir efekt varsa ikinci bir yürüyüş eklemez. Geçmişteki bir yürüyüş anlatılırken otomatik hareket uygulanmaz. Elle girilen stüdyo notu önceliklidir.
+“Son cümlede Deniz'e yürüyerek yaklaş” yönergesinde oyuncu, konuşmadaki arada yürümeye başlar ve Deniz'in bulunduğu tarafa gider. Üç veya daha çok kişi varsa hedefi adıyla belirt. Adımlar zemine ve hareketin süresine uyar. Replikte başka efekt varsa yürüyüş otomatik eklenmez. Geçmişteki bir yürüyüş anlatılırken otomatik hareket uygulanmaz. Elle girilen stüdyo notu önceliklidir.
+
+Stüdyo notlarında **Öne eğilip doğrul** (`lean_in`) oyuncuyu adım sesi olmadan kısa süreliğine yaklaştırır. **Önünden geç** (`pass_by`) sesi bir yandan diğerine taşır. En yakın an geçişin ortasındadır. Yönü “soldan sağa” veya “sağdan sola” diye belirtebilirsin.
 
 Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
 
