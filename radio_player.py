@@ -12,6 +12,7 @@ from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
+import radio_genre
 from radio_reaction import PLAYS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
@@ -223,6 +224,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             music_mode = str(r.get("music_mode") or scene_cfg.get("music_mode") or "")
             ambience = str(r.get("ambience") or scene_cfg.get("ambience") or "")
             parts = [f"S{sc_no}"]
+            if r.get("scene_tone") in radio_genre.DIRECTIONS:
+                parts.append(radio_genre.DIRECTIONS[r["scene_tone"]].label)
             if space:
                 parts.append(space)
             elif ambience and ambience != "none":

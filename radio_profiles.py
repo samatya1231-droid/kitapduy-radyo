@@ -4,7 +4,9 @@ import json
 import re
 import unicodedata
 
-THEMES = ("polisiye", "dram", "macera", "gerilim", "tarih", "kapali")
+GENRES = ("polisiye", "dram", "macera", "gerilim", "tarih",
+          "romantik", "korku", "fantastik", "komedi", "bilimkurgu")
+THEMES = (*GENRES, "kapali")
 KNOWLEDGE_EVENTS = ("ask", "suspect", "know", "reveal", "learn")
 SUBTEXTS = ("fear", "sorrow", "jealousy", "deception")
 PERCEPTION_STYLE = "perception-v1"

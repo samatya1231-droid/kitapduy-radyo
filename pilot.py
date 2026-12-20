@@ -31,6 +31,7 @@ import radio_trust
 import radio_knowledge
 import radio_subtext
 import radio_perception
+import radio_genre
 import radio_context
 import radio_habits
 import radio_reaction
@@ -334,9 +335,10 @@ def recording_scenes(script, model):
                 # Match the studio's reading of reported dialogue without changing the saved script.
                 frames = radio_context.frames({"scenes": [scene]})
                 originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
+            tone = radio_genre.tone(script, scene)
             lines = [radio_delivery.stable(line, originals[i], script, beats[i],
                                            originals[i-1] if i else None, pair=len(members) == 2, members=members,
-                                           heard=beats[i-1] if i else None)
+                                           heard=beats[i-1] if i else None, tone=tone)
                      for i, line in enumerate(lines)]
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
@@ -799,6 +801,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["knowledge_style"] = radio_knowledge.STYLE
             script["subtext_style"] = radio_subtext.STYLE
             script["perception_style"] = radio_perception.STYLE
+            script["genre_style"] = radio_genre.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":

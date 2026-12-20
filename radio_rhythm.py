@@ -6,6 +6,7 @@ import re
 import numpy as np
 import radio_address
 import radio_knowledge
+import radio_genre
 import radio_perception
 import radio_subtext
 import radio_cadence
@@ -243,6 +244,11 @@ def identify(rows, lines, voice, *, script=None):
             offset = radio_address.manner(address["form"]).wait_ms
         elif curr.get("insight", {}).get("active") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_knowledge.READINGS[curr["insight"]["kind"]].wait_ms
+        elif (direct and not entry and not intent and not address and not observed
+              and curr.get("scene_tone") in radio_genre.DIRECTIONS
+              and kind in ("reply", "answer", "follow_up")
+              and radio_genre.ordinary(answer, beats[i], answer.get("direction"))):
+            offset = radio_genre.DIRECTIONS[curr["scene_tone"]].pause_ms
         if offset:
             target = max(150, target + offset)
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
@@ -330,6 +336,7 @@ def arrange(base, rows, lines, meta, *, script=None):
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
                 and not row.get("insight") and not row.get("subtext") and not row.get("perception")
+                and not row.get("scene_tone")
                 and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]

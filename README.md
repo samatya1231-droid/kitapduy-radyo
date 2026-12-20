@@ -10,7 +10,9 @@ Başarılı bir **Pilot üret** veya günlük bölüm kaydından sonra **Radyo s
 2. Yeni yapımlarda temel arşivde kayıpsız tek kanal 24 kHz `dry_voices.flac` kuru konuşma kanalı saklanır. Stüdyo bu dosya bulunduğunda ortam seslerini (`inner` iç seste daha derin bastırarak), hareket efektlerini ve müziği doğrudan temiz seslerin üzerine kurgular; eski arşivlerde otomatik olarak `pilot.mp3` temel kaydına döner. `radyo.mp3` tam radyo kurgusudur; `pilot.mp3` temel ortam ve ilk efektleri içerir. `zamanlama.json` içindeki `start_ms` ve `end_ms` temel kayda, `radio_start_ms` ve `radio_end_ms` radyo sürümüne aittir. Birlikte kaydedilen repliklerin sınırları sessizliklere göre tahmin edilir ve dinleme sayfasında ≈ işaretiyle gösterilir.
 3. **Actions → Radyo stüdyosu → Run workflow** üzerinden temel sesin üretildiği çalıştırmanın numarasını, temayı ve müzik seviyesini seç. Bu iş akışı yalnızca GitHub'daki mevcut kaydı kullanır. Groq, OpenRouter ve Gemini anahtarları bu işe verilmez. Arşivin süresi dolduysa indirilen klasörde yerel miks yapabilirsin (`--dry-stem` ile özel bir kuru ses dosyası da verilebilir).
 
-Stüdyo müzik için polisiye, dram, macera, gerilim ve tarih seçeneklerini sunar. `kapali` müziği kapatır, hareket seslerini korur. Sahnelerde `space` alanı (`wood_room`, `stone_corridor`, `exterior_open`, `harbor_open`, `small_cabin`, `telephone`) foley ve seslerin erken mekân yansımalarını, `music_mode` (`none`, `drone`, `pulse`, `theme`, `tension`) ise sahne altı müzik dokusunu belirler (`none` seçildiğinde sahne yalnızca atmosferle akar). Repliklerdeki `music_cue` (`sting_bridge`, `sting_reveal`, `theme_enter`, `cut_to_silence`) geçiş, keşif, tema girişi ve ani sessizlik vurgularını tetikler; replikler arasındaki 580 ms ve üzeri dramatik eslerde müzik hafifçe yükselip konuşma başlamadan önce geri çekilir.
+Stüdyo müzik için [on tür ve otomatik sahne seçimi](#kitabın-türü-ve-sahnenin-havası) sunar. `kapali` müziği kapatır, hareket seslerini korur.
+
+Sahnelerde `space` alanı (`wood_room`, `stone_corridor`, `exterior_open`, `harbor_open`, `small_cabin`, `telephone`) seslerin mekândaki ilk yansımalarını belirler. `music_mode` (`none`, `drone`, `pulse`, `theme`, `tension`) sahne altındaki müzik dokusunu seçer. `none` ile sahne müziksiz başlar. Repliklerdeki `music_cue` (`sting_bridge`, `sting_reveal`, `theme_enter`, `cut_to_silence`) geçiş, keşif, tema girişi ve ani sessizlik vurgularını yönetir. Replikler arasındaki 580 ms ve üzeri dramatik eslerde müzik hafifçe yükselip konuşma başlamadan önce geri çekilir.
 
 Oda, liman, istasyon, yağmur ve dört temel efekt (`bell`, `knock`, `footsteps`, `paper`) mevcut CC0 saha kayıtlarından gelir; toplam 41 hareket efekti (`steps_wood`, `steps_gravel`, `steps_corridor`, `keys_jingle`, `lock_click`, `handle_rattle`, `door_creak_open`, `elevator_ding`, `elevator_ride`, `light_switch`, `drawer_wood`, `desk_rummage`, `chair_sit`, `pages_rapid`, `page_single`, `glass_set`, `outside_walk` vb.) replik öncesinde (`before`), replik sırasında (`during`) ve replik sonrasında (`after`) kullanılabilir. `during` efektlerinde yürüyüş ve ortam hareketleri konuşma boyunca hafif yatak olarak sürer; noktasal hareketler ise cümle içindeki ≥160 ms doğal nefes boşluklarına yerleştirilir. `audio/sfx/` altına bırakılan 24 kHz `.flac` veya `.wav` CC0 efektleri sentetik üretimin yerini otomatik alır; `audio/music/<tema>/` altındaki CC0 müzik kökleri (`pad.wav`, `pulse.wav`, `sting_bridge.wav`, `sting_reveal.wav`, `theme_enter.wav` vb.) varsa tema müziğinde kullanılır.
 
@@ -217,6 +219,23 @@ Tam üretimde ve günlük seride bu plan otomatik hazırlanır. Seçenek, senary
 Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Planda replik numarası, sadeleştirilmiş metin içindeki yaklaşık konum, efekt, mesafe ve polisiye için müzik önerileri yer alır. Aynı kaydı stüdyoda tekrar mikslemek için model gerekmez. Onaylı konuşmaların dosyaları değişmez. Zamanlama sözcüklerin konumundan ve ses boşluklarından tahmin edilir. `onizleme-efektler.json` ve tam sürümün `zamanlama.json` dosyasında yeni seslerin kaynağı, kullanılan kayıt numarası ve giriş zamanı görülebilir.
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
+
+### Kitabın türü ve sahnenin havası
+
+Yeni bir kitap için **Ana müzik** seçimini **otomatik** bırak. Senarist kısa ve uzun yapımlarda uyarlamanın genel türünü (`theme`) ve gerektiğinde her sahnenin havasını (`scene_tone`) aynı senaryo istekleri içinde seçer. Örneğin bir polisiye içinde iki arkadaş şakalaşırken komedi, birinin takip edildiklerini fark ettiği sahnede gerilim kullanabilir. Ayrı bir hava belirtilmeyen sahne ana temaya döner.
+
+| Sahne | Oyunculuk ve müzik |
+| --- | --- |
+| Polisiye, dram, macera, gerilim, tarih | Ayrıntı, duygu, hareket, tetikte olma veya hitap biçimi öne çıkar. |
+| Romantik | Sıcak konuşma, cevaba alan bırakan esler ve yumuşak tuş sesleri |
+| Korku | Normal sesle temkinli konuşma, daha uzun bekleyiş ve alçak yaylılar |
+| Fantastik | Ölçülü hayret ve yankılı, cam tınılı notalar |
+| Komedi | Ciddi söylenen espri, çevik cevap ve aralıklı kısa notalar |
+| Bilim kurgu | Terimleri doğal söyleyiş ve elektronik ritim |
+
+Sahne havası oyuncunun sesini, yaşını veya aksanını yeniden seçmez. Belirgin bir oyunculuk talimatı, özel tepki veya iç ses varsa öncelik ondadır. Ritim ayarı yalnız uygun konuşma boşluklarını kısaltır. Başka bir müzik seçersen stüdyo tüm sahnelerde o temayı kullanır. `kapali` müziği tamamen kapatır. Açık sessizlik ve müzik giriş işaretleri geçerliliğini korur.
+
+`dinle.html` sahne havasını gösterir. `ses-kontrol.html` içindeki **Sahne havası ve müzik** bölümünden geçişleri karşılaştırabilirsin. Kayıtlı eski senaryolar otomatik olarak yeniden yorumlanmaz. Mevcut kaydı stüdyoda mikslemek oyuncuların söyleyişini değiştirmez.
 
 ### Sahne yorumu, dönem ve müzik
 

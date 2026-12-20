@@ -177,14 +177,17 @@ class KnowledgeTests(unittest.TestCase):
             draft = Path(tmp, "draft.json")
             args = ("Bir mektup.", 10, "model", pilot_gemini.SERIAL_ENDING, draft, pilot.valid_script)
             first = scene(275)
+            first["scene_tone"] = "korku"
             first["lines"][0].update(knowledge={"topic": TOPIC, "event": "know"}, text="İmzayı biliyorum.")
             with patch.object(radio_episode, "request_json", side_effect=[plan(4), first, RuntimeError("ara")]) as start, \
                     self.assertRaisesRegex(RuntimeError, "ara"):
                 radio_episode.long_script(*args)
             self.assertNotIn("kişilerin_bilgisi", json.loads(start.call_args_list[1].args[2]))
             with patch.object(radio_episode, "request_json", side_effect=[scene(275) for _ in range(3)]) as resume:
-                radio_episode.long_script(*args, knowledge_start=history("suspects"))
+                result = radio_episode.long_script(*args, knowledge_start=history("suspects"))
+            self.assertEqual(result["scenes"][0]["scene_tone"], "korku")
             for call in [start.call_args, *resume.call_args_list]:
+                self.assertIn("scene_tone", call.args[1])
                 self.assertIn("subtext", call.args[1])
                 self.assertIn("notices", call.args[1])
                 self.assertEqual(json.loads(call.args[2])["kişilerin_bilgisi"],
@@ -212,6 +215,8 @@ class KnowledgeTests(unittest.TestCase):
             two = play([line("B", "Kimden geldi?", "ask"), line("A", "Orada yazıyor.", subtext="sorrow"),
                         line("B", "İstersen biraz oturalım.", notices="comfort", direction="Destek ol.")])
             two["cast"] = {"A": two["cast"]["B"], "B": two["cast"]["A"]}
+            two.update(theme="fantastik")
+            two["scenes"][0]["scene_tone"] = "komedi"
             for script in (one, two):
                 script.pop("knowledge_style")
                 for t in script["scenes"][0]["lines"]:
@@ -225,12 +230,16 @@ class KnowledgeTests(unittest.TestCase):
             self.assertIn("knowledge", json.dumps(schema))
             self.assertIn("subtext", json.dumps(schema))
             self.assertIn("notices", json.dumps(schema))
+            self.assertIn("scene_tone", json.dumps(schema))
             with patch.object(pilot_gemini, "request_json", return_value=two) as write, \
                     patch.object(pilot, "render", side_effect=finish):
                 run(1, resume=True)
                 snapshot = store.load()[0]["previous"]
                 self.assertIn(history("known")[0], snapshot["knowledge"])
                 next_script = run(2, isolated=True)
+                self.assertEqual(next_script["genre_style"], pilot.radio_genre.STYLE)
+                self.assertEqual(next_script["theme"], "fantastik")
+                self.assertEqual(next_script["scenes"][0]["scene_tone"], "komedi")
                 self.assertEqual(store.load()[0]["previous"], snapshot)
                 self.assertEqual(kinds(next_script)[0], "verify")
                 self.assertEqual(next_script["scenes"][0]["lines"][1]["undertone"], "sorrow")

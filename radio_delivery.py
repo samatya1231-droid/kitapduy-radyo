@@ -6,6 +6,7 @@ from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
 import radio_emotion
 import radio_habits
+import radio_genre
 import radio_impulse
 import radio_knowledge
 import radio_perception
@@ -43,7 +44,7 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=()):
+def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -135,6 +136,11 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         elif previous["speaker"] != slot:
             reply = dict(original, direction=line["_local_cue"]) if "_local_cue" in line else original
             note = RESPONSES[classify(previous, reply)][1]
+    if (tone and not line.get("_handoff") and not line.get("_response") and not line.get("_wait")
+            and not line.get("_interrupted") and not any(intentional(p) for p in local)):
+        scene_cue = radio_genre.cue(tone, original, beat, " ".join(local))
+        if scene_cue and len(" ".join(base+[scene_cue])) <= 250:
+            note = scene_cue
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat and beat.get("source") != "exchange" else []

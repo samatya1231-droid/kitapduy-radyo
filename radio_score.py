@@ -68,6 +68,11 @@ PALETTES = {
     "macera": ((40, 47, 59, 64), (43, 50, 59, 67), (38, 45, 55, 62), 0.46),
     "gerilim": ((36, 43, 51, 61), (32, 39, 48, 58), (31, 43, 49, 56), 1.42),
     "tarih": ((38, 45, 50, 62), (36, 43, 55, 60), (33, 45, 52, 58), 0.83),
+    "romantik": ((41, 48, 57, 64), (45, 52, 60, 67), (38, 45, 53, 60), 1.07),
+    "korku": ((35, 42, 48, 55), (35, 41, 50, 60), (34, 41, 47, 59), 1.83),
+    "fantastik": ((38, 45, 52, 61), (42, 49, 57, 64), (35, 42, 50, 57), .91),
+    "komedi": ((41, 48, 57, 62), (43, 50, 59, 64), (36, 43, 52, 58), .41),
+    "bilimkurgu": ((36, 43, 50, 63), (32, 39, 51, 58), (34, 41, 48, 62), .64),
 }
 
 _STEM_CACHE = {}
@@ -424,7 +429,82 @@ def _synthesize_procedural_motif(theme, kind, bucket_length, transpose, var_key)
             pos += step_s * (2 if kind == "underscore" and pulse < 0.6 else 1)
             idx += 1
 
-    if kind == "underscore":
+    def mallet(at, note, gain, pan, *, colour="felt"):
+        """Soft attacks and individually damped partials for the new instrument colours."""
+        if at >= bucket_length:
+            return
+        length, attack, harmonics = {
+            "felt": (3.8, .018, ((1., 1.), (2.001, .34), (3.004, .13), (4.012, .04))),
+            "glass": (4.5, .035, ((1., 1.), (2., .19), (2.76, .09), (4.07, .05))),
+            "wood": (.58, .008, ((1., 1.), (1.998, .27), (3.92, .08))),
+            "synth": (1.65, .09, ((1., 1.), (1.005, .53), (2., .17))),
+        }[colour]
+        t = seconds(min(length, bucket_length-at))
+        f = math.tau * hz(note + transpose)
+        wave = sum(amp * np.sin(f * ratio * t) * np.exp(-(4 + ratio) * t / length)
+                   for ratio, amp in harmonics)
+        wave *= (1-np.exp(-4*t/attack)) * np.clip((length-t)/.05, 0., 1.)
+        lay(score, at, wave, gain, pan)
+
+    def cushion(at, duration, chord, gain):
+        """A sustained harmony leaves the short, distinct instrument attacks exposed."""
+        t = seconds(duration)
+        env = np.clip(np.sin(np.pi*t/duration), 0., 1.)**1.3
+        for j, note in enumerate(chord):
+            phase = math.tau * hz(note+transpose) * t
+            for side in (-1, 1):
+                shifted = phase * (1+side*.0018) + rng.uniform(-.3, .3)
+                wave = np.sin(shifted)+.22*np.sin(2*shifted)+.075*np.sin(3*shifted)
+                lay(score, at, env*wave, gain/(2+.48*j), side*.68)
+
+    # The first and last cue return to the same harmony. Mid-scene phrases vary by book.
+    first, second = (tension, root) if kind == "outro" else (root, answer)
+    if kind == "bridge" or (kind == "underscore" and var_key % 2):
+        first, second = answer, root
+    accent = .72 if kind == "underscore" else 1.
+    if theme == "romantik":
+        strings(0, bucket_length*.71, first, .105)
+        strings(bucket_length*.40, bucket_length*.60, second, .10)
+        for bar, at in enumerate(np.arange(.13, bucket_length, pulse*4)):
+            chord = first if bar % 2 == 0 else second
+            for beat, step, volume in ((0, 0, .25), (.53, 1, .145), (1., 3, .18), (2.47, 2, .14)):
+                mallet(at+beat*pulse, chord[step]+(12 if step < 2 else 0), volume*accent, (step-1.5)*.15)
+    elif theme == "korku":
+        # Slow beating between two low strings. No abrupt stinger during dialogue.
+        strings(0, bucket_length, first[:2], .23)
+        strings(bucket_length*.29, bucket_length*.71, tension[1:3], .10)
+        t = seconds(bucket_length)
+        phase = math.tau*hz(first[0]+transpose)*t
+        swell = np.sin(np.pi*t/bucket_length)**2
+        for side in (-1, 1):
+            lay(score, 0, np.sin(phase+side*.98*t)*swell, .12, side*.38)
+        mallet(bucket_length*.64, first[2]+12, .094*accent, .32, colour="glass")
+    elif theme == "fantastik":
+        cushion(0, bucket_length*.68, first, .145)
+        cushion(bucket_length*.41, bucket_length*.59, second, .13)
+        for bar, start in enumerate(np.arange(.14, bucket_length, 6*pulse)):
+            chord = first if bar % 2 == 0 else second
+            for j, step in enumerate((1, 2, 3, 2, 1)):
+                at = start + (0, .72, 1.5, 3.6, 5.1)[j]*pulse
+                note = chord[step]+12
+                mallet(at, note, .14*accent, .33*(-1)**j, colour="glass")
+                mallet(at+.29, note, .035*accent, -.33*(-1)**j, colour="glass")
+    elif theme == "komedi":
+        # Leave holes between the pizzicato answers for the actors' own timing.
+        cushion(0, bucket_length, first[:2], .05)
+        for bar, start in enumerate(np.arange(.1, bucket_length, 10*pulse)):
+            chord = first if bar % 2 == 0 else second
+            for beat, step, gain in ((0, 0, .28), (1.5, 2, .16), (2, 1, .2), (5.5, 3, .17)):
+                mallet(start+beat*pulse, chord[step]+12, gain*accent, -.22 if step < 2 else .24, colour="wood")
+                mallet(start+beat*pulse+.018, chord[step], gain*.55*accent, .05, colour="wood")
+    elif theme == "bilimkurgu":
+        cushion(0, bucket_length, first[:2], .115)
+        for j, at in enumerate(np.arange(.08, bucket_length, pulse)):
+            step = (0, 2, 1, 3, 2, 1, 3, 1)[j % 8]
+            note = (first if at < bucket_length*.55 else second)[step]
+            mallet(at, note+12, .112*accent, .28*math.sin(j*.9), colour="synth")
+            mallet(at+.47, note+12, .034*accent, -.22, colour="synth")
+    elif kind == "underscore":
         cycle = [root, answer, root, tension, answer, root, answer, tension]
         first, second = cycle[var_key], cycle[(var_key + 1) % 8]
         strings(0, bucket_length * 0.61, first, 0.78)

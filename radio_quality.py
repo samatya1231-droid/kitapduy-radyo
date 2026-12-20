@@ -15,6 +15,7 @@ from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
+import radio_genre
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -475,6 +476,30 @@ def subtext_clips(rows, pauses):
             return
 
 
+def genre_clips(rows, pauses):
+    """Play the tail of the last turn and the first reply across a scene boundary."""
+    seen = set()
+    for i, row in enumerate(rows):
+        tone = row.get("scene_tone")
+        if tone not in radio_genre.DIRECTIONS or row["scene"] in seen:
+            continue
+        seen.add(row["scene"])
+        start = row["radio_start_ms"]
+        if i and start - rows[i-1]["radio_start_ms"] <= 7000:
+            start = rows[i-1]["radio_start_ms"]
+        last = row
+        if i+1 < len(rows) and rows[i+1]["scene"] == row["scene"] and row["radio_end_ms"] - start < 9000:
+            last = rows[i+1]
+        end = clip_end(last, last["radio_start_ms"], 7500, pauses)
+        music = radio_genre.DIRECTIONS.get(row.get("score_theme"))
+        score = music.label if music else "Kapalı"
+        if music and row.get("music_mode") == "none":
+            score = "Sessiz giriş"
+        yield (f'<article><b>Sahne {int(row["scene"])} · {radio_genre.DIRECTIONS[tone].label}</b>'
+               f'<p>Müzik · {score}</p><button data-start="{max(0,start-180)}" data-end="{end}">'
+               f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+
+
 def perception_clips(rows, pauses):
     """Audition each reaction together with the actual line that prompted it."""
     seen = set()
@@ -720,6 +745,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
+    genres = "".join(genre_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -874,6 +900,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + ("<h2>Sahne havası ve müzik</h2><p>Sahne değişirken karakterin sesini, "
+           "cevabın ritmini ve müziğin girişini karşılaştır.</p>" + genres if genres else "")
         + ("<h2>Sinematik atmosfer</h2><p>Müziğin geri çekildiği anları ve mekân değişimlerini dinle.</p>"
            + cinema if cinema else "")
         + ("<h2>Duygusal tepkiler</h2><p>Karakter duyduğuna nasıl karşılık veriyor? "

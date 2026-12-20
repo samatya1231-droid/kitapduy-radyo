@@ -33,6 +33,7 @@ import radio_dynamics
 import radio_diction
 import radio_director
 import radio_emotion
+import radio_genre
 import radio_tension
 import radio_breath
 import radio_phrasing
@@ -1169,7 +1170,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
     mix[lead_frames:lead_frames+len(stereo)] += stereo
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
     radio_entry.mix_rooms(mix, rows, lead_frames, raw_voice, events)
-    chamber = theme == "polisiye" and radio_chamber.has_direction(rows)
+    # A single-theme detective score owns its whole bus. Mixed scenes use the
+    # per-scene arranger so a detective cue cannot run over a different mood.
+    mixed = any(r.get("score_theme", theme) != theme for r in rows)
+    chamber = theme == "polisiye" and not mixed and radio_chamber.has_direction(rows)
     if chamber:
         bed_bus = np.zeros_like(mix)
         radio_chamber.arrange(bed_bus, rows, lead, events)
@@ -1194,7 +1198,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             mode = next((r["music_mode"] for r in s_rows if r.get("music_mode") is not None), None)
             if mode is not None and mode not in MUSIC_MODES:
                 raise ValueError("Sahne müzik kipi geçersiz.")
-            scene_info[sc] = {"first_s": first_s, "last_s": last_s, "mode": mode}
+            colour = s_rows[0].get("score_theme", theme)
+            if colour != theme and mode is None:
+                mode = radio_genre.DIRECTIONS[colour].mode
+            scene_info[sc] = {"first_s": first_s, "last_s": last_s, "mode": mode, "theme": colour}
 
         scene_spans = {}
         for idx_sc, sc in enumerate(scene_order):
@@ -1261,8 +1268,18 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         # Apply explicit scene music_mode styling & suppression ("none", "drone", "pulse", "theme", "tension").
         none_mode_gate = np.ones(len(mix), dtype=np.float32)
         mode_var = seed(series, "scene-mode") % 8
+        # Adjacent scored moods blend directly, without revealing the book's
+        # underlying motif in between. Never extend music into a silent scene.
+        overlaps = [0] * (len(scene_order) + 1)
+        for i, (left, right) in enumerate(zip(scene_order, scene_order[1:]), 1):
+            a, b = scene_info[left], scene_info[right]
+            if (a["theme"] != b["theme"] and a["mode"] not in (None, "none")
+                    and b["mode"] not in (None, "none")):
+                half = min(.4, *((scene_spans[k][1]-scene_spans[k][0])/4 for k in (left, right)))
+                overlaps[i] = max(0, round(half*SR))
         for idx_sc, sc in enumerate(scene_order):
             sc_mode = scene_info[sc]["mode"]
+            colour = scene_info[sc]["theme"]
             if sc_mode is None:
                 continue
             span_start, span_end = scene_spans[sc]
@@ -1276,18 +1293,20 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             span_dur = span_end - span_start
             if span_dur <= 0.10:
                 continue
-            i0 = max(0, min(len(bed_bus), round(span_start * SR)))
-            i1 = max(i0, min(len(bed_bus), round(span_end * SR)))
+            incoming, outgoing = overlaps[idx_sc:idx_sc+2]
+            i0 = max(0, min(len(bed_bus), round(span_start * SR) - incoming))
+            i1 = max(i0, min(len(bed_bus), round(span_end * SR) + outgoing))
             span_frames = i1 - i0
             if span_frames <= 0:
                 continue
-            mode_clip = _render_mode_bed(theme, series, sc_mode, span_frames / SR, variation=mode_var + idx_sc)
+            mode_clip = _render_mode_bed(colour, series, sc_mode, span_frames / SR, variation=mode_var + idx_sc)
             mode_clip = mode_clip[:span_frames]
             blend = np.ones(span_frames, dtype=np.float32)
-            xf = min(round(0.20 * SR), span_frames // 3)
-            if idx_sc > 0 and xf > 1:
-                blend[:xf] = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, xf, dtype=np.float32))
-            if idx_sc < len(scene_order) - 1 and xf > 1:
+            xf = min(round((.55 if mixed else .20) * SR), span_frames // 3)
+            fade_in = 2*incoming or xf
+            if idx_sc > 0 and fade_in > 1:
+                blend[:fade_in] = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, fade_in, dtype=np.float32))
+            if not outgoing and idx_sc < len(scene_order) - 1 and xf > 1:
                 blend[-xf:] = 0.5 * (1.0 + np.cos(np.linspace(0.0, math.pi, xf, dtype=np.float32)))
             bed_bus[i0:i1] = bed_bus[i0:i1] * (1.0 - blend[:, None]) + mode_clip * blend[:, None]
 
@@ -1295,11 +1314,12 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         cue_bus = np.zeros_like(mix)
         cut_gate = np.ones(len(mix), dtype=np.float32)
         cue_post_gate = none_mode_gate.copy()
-        next_none_boundary = {}
-        for idx_sc, sc in enumerate(scene_order[:-1]):
-            nxt = scene_order[idx_sc + 1]
-            if scene_info[nxt]["mode"] == "none":
-                next_none_boundary[sc] = scene_spans[nxt][0]
+        cue_limits = {}
+        for sc, nxt in reversed(list(zip(scene_order, scene_order[1:]))):
+            if scene_info[nxt]["mode"] == "none" or scene_info[nxt]["theme"] != scene_info[sc]["theme"]:
+                cue_limits[sc] = scene_spans[nxt][0]
+            else:
+                cue_limits[sc] = cue_limits.get(nxt, n)
         for idx_r, r in enumerate(rows):
             cue = r.get("music_cue") or "none"
             if cue == "none":
@@ -1338,7 +1358,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 )
                 continue
 
-            cue_limit = next_none_boundary.get(sc, n)
+            cue_limit = cue_limits.get(sc, n)
             if cue == "sting_bridge":
                 at_s = max(0.0, line_start_s - 0.25)
                 dur_s = min(4.2, max(0.0, cue_limit - at_s))
@@ -1352,7 +1372,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 dur_s = min(dur_s, max(0.0, cue_limit - at_s))
             if dur_s <= 0.15:
                 continue
-            clip = _render_music_cue(theme, series, cue, dur_s)
+            clip = _render_music_cue(scene_info[sc]["theme"], series, cue, dur_s)
             start = max(0, round(at_s * SR))
             size = min(len(clip), len(cue_bus) - start)
             if size <= 0:
@@ -1477,7 +1497,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             if cfg_path.is_file():
                 config = validate_production_settings(json.loads(cfg_path.read_text(encoding="utf-8-sig")))
                 apply_production_cues(script, config)
-    theme = script.get("theme", "dram") if theme == "otomatik" else theme
+    automatic = theme == "otomatik"
+    theme = script.get("theme", "dram") if automatic else theme
     if theme not in THEMES:
         raise ValueError("Geçersiz tema.")
 
@@ -1489,6 +1510,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base = audio(source)
         rows = timeline(script, meta, base.mean(axis=1))
 
+    radio_genre.mark(script, rows, theme, automatic=automatic)
     locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
     for left, right in zip(rows, rows[1:]):

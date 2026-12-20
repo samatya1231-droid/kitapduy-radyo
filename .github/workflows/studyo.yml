@@ -11,7 +11,7 @@ on:
       tema:
         description: Ana müzik
         type: choice
-        options: [otomatik, polisiye, dram, macera, gerilim, tarih, kapali]
+        options: [otomatik, polisiye, dram, macera, gerilim, tarih, romantik, korku, fantastik, komedi, bilimkurgu, kapali]
         default: otomatik
       duzey:
         description: Müzik düzeyi (dB)

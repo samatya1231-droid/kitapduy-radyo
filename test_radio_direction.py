@@ -523,6 +523,7 @@ class DirectionTests(unittest.TestCase):
                 {
                     "id": "scene-01",
                     "location": "Arşiv koridoru",
+                    "scene_tone": "gerilim",
                     "space": "stone_corridor",
                     "music_mode": "pulse",
                     "sound_bridge": "steps_corridor -> sting_bridge",
@@ -580,6 +581,7 @@ class DirectionTests(unittest.TestCase):
         # 1) Explicit two_stage=True runs Stage 1 plan -> Stage 2 script passing plan + story.
         with patch.object(gemini, "request_json", side_effect=[plan_response, json.loads(json.dumps(good_script))]) as writer:
             result = gemini.adapt("Kaynak öykü metni.", 2, two_stage=True)
+        self.assertEqual(result["scenes"][0]["scene_tone"], "gerilim")
         self.assertEqual(writer.call_count, 2)
         self.assertEqual(writer.call_args_list[0].args[3], gemini._SHORT_PLAN_SCHEMA)
         self.assertEqual(writer.call_args_list[1].args[3], gemini._SCRIPT_SCHEMA)
