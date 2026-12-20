@@ -28,6 +28,7 @@ import radio_exchange
 import radio_impulse
 import radio_tension
 import radio_trust
+import radio_knowledge
 import radio_context
 import radio_habits
 import radio_reaction
@@ -743,6 +744,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             save(state / "narrator.txt", narrator.encode())
         snapshot = store.load()
         trust_start = radio_trust.opening(snapshot[0], episode)
+        knowledge_start = radio_knowledge.opening(snapshot[0], episode)
         context = cast_hint(snapshot[0]) + story_guide(snapshot[0], episode)
         if (snapshot[0] or {}).get("theme"):
             context += "\nBu eserin ana müzik teması " + snapshot[0]["theme"]
@@ -751,8 +753,9 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script = prepared
         elif minutes in LONG_SCENES:
             script = long_script(story, minutes, writer_model, ending_guide, draft_path, valid_script, context, narrator,
-                                 roster=snapshot[0], trust_start=trust_start)
+                                 roster=snapshot[0], trust_start=trust_start, knowledge_start=knowledge_start)
             trust_start = script.pop("trust_start", trust_start)
+            knowledge_start = script.pop("knowledge_start", knowledge_start)
         else:
             script = adapt(story, minutes, writer_model, ending_guide, context,
                            validate=lambda item: valid_script(item, minutes), narrator=narrator, roster=snapshot[0])
@@ -790,6 +793,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["address_style"] = radio_address.STYLE
             script["trust_style"] = radio_address.TRUST_STYLE
             script["trust_start"] = trust_start
+            script["knowledge_style"] = radio_knowledge.STYLE
+            script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.
@@ -818,6 +823,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             apply_studio_notes(script, source, episode)
         if pending and script.get("trust_style") == radio_address.TRUST_STYLE:
             radio_trust.prepare(script)
+        if pending and script.get("knowledge_style") == radio_knowledge.STYLE:
+            radio_knowledge.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:
@@ -965,7 +972,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             coach.persist(store)
         except (OSError, RuntimeError):
             print("Ses profilleri kaydedilemedi. Tamamlanan MP3 korundu.", flush=True)
-    if not isolated and (script.get("continuity") or "trust_end" in script) and (output / "pilot.mp3").is_file():
+    has_history = script.get("continuity") or "trust_end" in script or script.get("knowledge_end")
+    if not isolated and has_history and (output / "pilot.mp3").is_file():
         for _ in range(3):
             roster, version = store.load()
             if not roster or roster.get("previous", {}).get("episode", 0) > episode:
@@ -973,6 +981,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             note = continuity(script, episode)
             if script.get("trust_end"):
                 note["trust"] = script["trust_end"]
+            if script.get("knowledge_end"):
+                note["knowledge"] = script["knowledge_end"]
             if roster.get("previous") == note:
                 break
             try:

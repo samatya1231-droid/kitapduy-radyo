@@ -1,0 +1,223 @@
+"""Track what each named character has learned, in spoken order."""
+
+import re
+from typing import NamedTuple
+
+import radio_address
+import radio_context
+import radio_emotion
+import radio_turns
+from radio_profiles import KNOWLEDGE_EVENTS, name_key
+from radio_reaction import plain
+
+STYLE = "knowledge-v1"
+LIMIT = 24
+
+
+class Reading(NamedTuple):
+    label: str
+    cue: str
+    wait_ms: int
+    edges_db: tuple[float, float]
+
+
+# Only these fixed directions reach the actors. Never read out the topic or the solution.
+READINGS = {
+    "curious": Reading("Merak ediyor", "Soruyu içten bir merakla sor. Cevabı bekle.", -40, (-.2, .65)),
+    "theory": Reading("Şüpheleniyor", "İhtimali tart. Son sözü açık bırak.", 55, (.15, -.45)),
+    "aware": Reading("Zaten biliyor", "Bildiğin ayrıntıyı sakin bir kesinlikle söyle.", -25, (.3, -.2)),
+    "verify": Reading("Bildiğini sınıyor", "Cevabı biliyorsun. Sorarken tepkisini yokla.", 35, (.4, -.25)),
+    "tell": Reading("Açıklıyor", "Ayrıntıyı net söyle. Karşındakine alan bırak.", 0, (-.15, .55)),
+    "discover": Reading("İlk kez öğreniyor", "Bir an dur. İlk şaşkınlıktan sonra toparlan.", 155, (-.8, .4)),
+    "weigh": Reading("Şüphesini değerlendiriyor", "Duyduğunu tahmininle tart. Son sözü netleştir.", 95, (-.45, .5)),
+    "recognize": Reading("Bilgiyi hatırlıyor", "Tanıdık ayrıntıyı hemen kavra. Rahatça sürdür.", -55, (.35, -.35)),
+}
+
+_UNCERTAIN = re.compile(
+    r"\b(?:belki|galiba|sanirim|herhalde|olabilir|olsa gerek|ihtimal\w*|suphe\w*|"
+    r"eger|farz et|varsay\w*|diyelim|duydum|deniyor|rivayet\w*|soylenti\w*|kimse|biri|birisi|"
+    r"bilmiyorum|bilmem|emin degilim|anlamadim|ogrenemedim|yaniliyorsam|"
+    r"\w+(?:mis|mus|saydi|seydi|irsa|irse)|mi|mu)\b")
+_PRETEND = re.compile(r"\b(?:saka\w*|alay\w*|ironi\w*|rol yap\w*|blof\w*|yalan soyle\w*|"
+                      r"taklit\w*|gibi yap\w*|kandir\w*|yanilt\w*)\b")
+_WITHHELD = re.compile(r"\b(?:soyleyemem|soylemem|soylemeyecegim|anlatamam|anlatmayacagim|"
+                       r"aciklayamam|aciklamayacagim|aramizda kalsin demisti|sir olarak kalacak|"
+                       r"sakla\w*|gizle\w*|belli etme|aciga vurma|agzindan kacirma)\b")
+_REACTION = re.compile(r"^(?:demek|simdi anladim|anliyorum|anladim|o halde|oyle mi|nasil yani|"
+                       r"inanamiyorum|hic aklima gelmezdi|zaten biliyordum|biliyordum|tahmin etmistim)\b")
+_ALREADY = re.compile(r"\b(?:(?:zaten |bunu )?biliyordum|sasirmadim|bunu biliyorum|yeni degil)\b")
+_QUESTION = re.compile(r"([\wçğıöşü]+(?: [\wçğıöşü]+){0,2}) kim (yazdı|açtı|aldı|gönderdi|buldu|getirdi)\?")
+
+
+def _topic(value):
+    if not isinstance(value, str) or len(value) > 48:
+        return ""
+    key = name_key(value)
+    return key if re.fullmatch(r"[^\W_]+(?:[ '’\-][^\W_]+){0,5}", key) else ""
+
+
+def opening(roster, episode):
+    previous = (roster or {}).get("previous") or {}
+    if episode <= 1 or previous.get("episode") != episode - 1:
+        return []
+    names = {a["name"] for a in roster.get("actors", [])}
+    return _export(_states(previous.get("knowledge"), names))
+
+
+def _states(entries, names=None):
+    result = {}
+    for item in entries[-LIMIT:] if isinstance(entries, list) else []:
+        if not isinstance(item, dict):
+            continue
+        actor, topic, state = item.get("name"), _topic(item.get("topic")), item.get("state")
+        if (isinstance(actor, str) and actor and (names is None or actor in names)
+                and topic and state in ("asked", "suspects", "known")):
+            result[actor, topic] = state
+    return result
+
+
+def _export(states):
+    return [{"name": actor, "topic": topic, "state": state}
+            for (actor, topic), state in list(states.items())[-LIMIT:]]
+
+
+def _event(line, previous):
+    """A narrow fallback for scripts without annotations. Never look ahead for an answer."""
+    text = line["text"].strip()
+    marker = line.get("knowledge")
+    if isinstance(marker, dict) and marker.get("event") in KNOWLEDGE_EVENTS and _topic(marker.get("topic")):
+        topic, event = _topic(marker["topic"]), marker["event"]
+        if event == "ask" and not text.endswith("?"):
+            return None
+        if event == "know" and text.endswith("?"):
+            return topic, "verify"
+        if event in ("know", "learn", "reveal") and (
+                "?" in text or text.endswith(("...", "…", "—")) or _UNCERTAIN.search(plain(text))):
+            return None
+        return topic, event
+    match = _QUESTION.fullmatch(name_key(text))
+    if match:
+        topic = _topic(match[0][:-1])
+        return (topic, "ask") if topic else None
+    if previous and previous["kind"] in ("curious", "verify"):
+        question = _QUESTION.fullmatch(previous["topic"] + "?")
+        if question and not _UNCERTAIN.search(plain(text)):
+            subject, verb = question.groups()
+            # A capitalized answer can be a name. "Mektubu güzel yazdı" is not an identification.
+            tokens = text.split()
+            if (len(tokens) >= 3 and tokens[-2][0].isupper()
+                    and re.fullmatch(rf"{re.escape(subject)} [^\W\d_]+ {verb}[.!]?", name_key(text))):
+                return previous["topic"], "reveal"
+    return None
+
+
+def track(script, initial):
+    """Resolve a disclosure only to a listener who is present. Inner speech stays private."""
+    cast = script["cast"]
+    states = _states(initial)
+    frames = radio_context.frames(script)
+    marks = []
+
+    def remember(actor, topic, state):
+        key = actor, topic
+        states.pop(key, None)
+        states[key] = state
+
+    for scene in script["scenes"]:
+        lines = [dict(t, action_frame=next(frames)) for t in scene["lines"]]
+        members = {t["speaker"] for t in scene["lines"] if t.get("speaker") in cast
+                   and t.get("perspective", "scene") == "scene" and t.get("action_frame") != "reported"}
+        pending = None
+        for i, line in enumerate(lines):
+            heard, pending = pending, None
+            prior = marks[-1] if i and lines[i-1].get("speaker") != line.get("speaker") else None
+            marks.append(None)
+            slot = line.get("speaker")
+            mode = line.get("perspective", "scene")
+            if (slot not in cast or mode not in ("scene", "inner")
+                    or scene["lines"][i].get("action_frame") == "reported"
+                    or radio_address._QUOTED.search(line["text"]) or radio_address._REPORT.search(plain(line["text"]))
+                    or _PRETEND.search(plain(radio_emotion._parts(line, script)[1]))):
+                continue
+            actor = cast[slot]["name"]
+            event = _event(line, prior if len(members) == 2 and mode == "scene" and prior
+                           and not prior.get("private") else None)
+            # A past action can be the answer to a question right now. Keep the
+            # foley frame intact while crediting the person who heard this answer.
+            if (mode == "scene" and line["action_frame"] == "reported"
+                    and not (event and event[1] == "reveal" and prior and not prior.get("private")
+                             and prior["topic"] == event[0] and prior["kind"] in ("curious", "verify"))):
+                continue
+            if heard and heard[0] == actor and mode == "scene":
+                _, topic, earlier = heard
+                # A different subject, a new participant or a scene boundary ends the reaction.
+                if (event == (topic, "learn") or (not event and _REACTION.search(plain(line["text"])))):
+                    if earlier == "known" or _ALREADY.search(plain(line["text"])):
+                        kind = "recognize"
+                    else:
+                        kind = "weigh" if earlier == "suspects" else "discover"
+                    marks[-1] = {"topic": topic, "kind": kind, "source": len(marks)-1}
+                    continue
+            if not event:
+                continue
+            topic, action = event
+            if action == "reveal" and (_WITHHELD.search(plain(line["text"]))
+                                       or _WITHHELD.search(plain(radio_emotion._parts(line, script)[1]))):
+                continue
+            previous = states.get((actor, topic))
+            if action == "ask":
+                kind = "verify" if previous == "known" else "curious"
+                remember(actor, topic, previous or "asked")
+            elif action == "suspect":
+                if previous == "known":
+                    continue
+                kind = "theory"
+                remember(actor, topic, "suspects")
+            else:
+                kind = "verify" if action == "verify" else "aware"
+                if action == "learn":
+                    kind = {"known": "recognize", "suspects": "weigh"}.get(previous, "discover")
+                    if _ALREADY.search(plain(line["text"])):
+                        kind = "recognize"
+                remember(actor, topic, "known")
+            mark = {"topic": topic, "kind": kind}
+            if mode == "inner":
+                mark["private"] = True
+            elif action == "reveal":
+                mark["kind"] = "tell"
+                target = radio_address.listener(line, cast, members)
+                adjacent = any(t.get("speaker") == target and t.get("perspective", "scene") == "scene"
+                               and t["action_frame"] == "present" for t in lines[max(0, i-1):i+2])
+                if (target and (adjacent or target in radio_address._vocatives(line["text"], cast))
+                        and line.get("pause_ms", 0) >= 0):
+                    listener = cast[target]["name"]
+                    mark["listener"] = listener
+                    pending = listener, topic, states.get((listener, topic))
+                    remember(listener, topic, "known")
+            marks[-1] = mark
+    return marks, _export(states)
+
+
+def prepare(script):
+    """Freeze the line decisions before the first take. Never reinterpret a resumed recording."""
+    marks, closing = track(script, script.pop("knowledge_start", []))
+    for line, mark in zip((t for s in script["scenes"] for t in s["lines"]), marks, strict=True):
+        line.pop("insight", None)
+        if mark:
+            line["insight"] = mark
+    if closing:
+        script["knowledge_end"] = closing
+
+
+def reading(line, script, beat):
+    mark = line.get("insight") or {}
+    if (script.get("knowledge_style") != STYLE or not mark or mark.get("private") or beat
+            or line.get("trust") or line.get("emotion")
+            or (line.get("action_frame") == "reported" and mark.get("kind") != "tell")
+            or line.get("perspective", "scene") != "scene" or line.get("pause_ms", 0) < 0):
+        return None
+    cue = plain(radio_emotion._parts(line, script)[1])
+    if (radio_address._DIRECTED.search(cue) or radio_turns.CUT.search(cue)
+            or radio_turns.WAIT.search(cue) or radio_turns.FAST.search(cue) or radio_emotion.MASK.search(cue)):
+        return None
+    return READINGS.get(mark.get("kind"))

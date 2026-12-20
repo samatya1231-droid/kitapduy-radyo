@@ -12,6 +12,7 @@ from radio_impulse import LABELS as IMPULSES
 from radio_reaction import PLAYS
 from radio_turns import LABELS
 from radio_trust import EVENTS as TRUST_EVENTS
+from radio_knowledge import READINGS
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -452,6 +453,31 @@ def tension_clips(rows):
                f'Konuşmayı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def knowledge_clips(rows, pauses):
+    """Group the same clue in story order. Listen to an answer with its disclosure."""
+    groups = defaultdict(list)
+    for row in rows:
+        mark = row.get("insight") or {}
+        if mark.get("kind") in READINGS and not mark.get("private"):
+            groups[mark["topic"]].append(row)
+    for topic, turns in sorted(groups.items(), key=lambda pair: len(pair[1]) < 2)[:3]:
+        yield f'<h3>{escape(topic)}</h3>'
+        for row in turns[:6]:
+            mark = row["insight"]
+            name = escape(row["name"])
+            if mark.get("listener"):
+                name += " → " + escape(mark["listener"])
+            start = row["radio_start_ms"]
+            if mark.get("source") == row["line"] - 1 and row["line"] > 1:
+                prev = rows[row["line"] - 2]
+                if prev["scene"] == row["scene"] and start - prev["radio_start_ms"] <= 9500:
+                    start = prev["radio_start_ms"]
+            end = clip_end(row, row["radio_start_ms"], 8500, pauses)
+            yield (f'<article><b>{name}</b><p>{READINGS[mark["kind"]].label}</p>'
+                   f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+                   f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+
+
 def trust_clips(rows, pauses):
     """Compare turning points and the subsequent delivery in story order."""
     seen = {}
@@ -645,12 +671,13 @@ def page(path, rows, report, pauses=None, *, events=()):
     tension = "".join(tension_clips(rows))
     addresses = "".join(address_clips(rows, pauses or {}))
     trust = "".join(trust_clips(rows, pauses or {}))
+    knowledge = "".join(knowledge_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard or kind == "address":
+        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight"):
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)
@@ -811,6 +838,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            + addresses if addresses else "")
         + ("<h2>Güvenin değişimi</h2><p>Güvenin değiştiği sözü ve ardından gelen cevapları sırayla dinle.</p>"
            + trust if trust else "")
+        + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
+           + knowledge if knowledge else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 THEMES = ("polisiye", "dram", "macera", "gerilim", "tarih", "kapali")
+KNOWLEDGE_EVENTS = ("ask", "suspect", "know", "reveal", "learn")
 EMOTIONS = ("worry", "fear", "anger", "sorrow", "shame", "joy", "surprise",
             "urgency", "resolve", "doubt", "relief", "neutral")
 EVENTS = (

@@ -7,6 +7,7 @@ import radio_address
 import radio_emotion
 import radio_habits
 import radio_impulse
+import radio_knowledge
 import radio_phrasing
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_turns import NOTES
@@ -72,16 +73,20 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                                        response=line.get("_response"), entry=line.get("_handoff"))
     modern_address = script.get("address_style") == radio_address.STYLE
     address = None
-    if (modern_address and not impulse and previous and not line.get("_wait")
-            and not line.get("_interrupted") and not line.get("_response") and not line.get("_handoff")
-            and not any(intentional(p) for p in local) and not intentional(previous.get("direction", ""))):
-        address = radio_address.choose(previous, original, beat, script, members, heard=heard)
+    insight = None
+    if (not impulse and not line.get("_wait") and not line.get("_interrupted")
+            and not line.get("_response") and not line.get("_handoff")
+            and not any(intentional(p) for p in local)
+            and not (previous and intentional(previous.get("direction", "")))):
+        insight = radio_knowledge.reading(original, script, beat)
+        if not insight and modern_address and previous:
+            address = radio_address.choose(previous, original, beat, script, members, heard=heard)
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
     elif mode == "inner":
         base.append("Ses rengini koru. Kendi kendine düşün.")
     else:
-        if (not carry and not impulse and (beat or {}).get("source") != "exchange"
+        if (not carry and not impulse and not insight and (beat or {}).get("source") != "exchange"
                 and local and len(" ".join(base+local[:1])) <= 154):
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
@@ -91,9 +96,11 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))
-    if impulse or aftermath or address:
+    if impulse or aftermath or address or insight:
         # One intention instead of stacking generic answer, feeling and habit cues.
-        if address:
+        if insight:
+            cue = insight.cue
+        elif address:
             cue = radio_address.manner(address["form"]).cue
         else:
             cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
@@ -103,7 +110,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in base and len(" ".join(base+[part])) <= 250:
                     base.append(part)
             directed = dict(line, direction=" ".join(base))
-            if not address:
+            if not address and not insight:
                 directed["_expressive"] = True
             return directed
     priority = []

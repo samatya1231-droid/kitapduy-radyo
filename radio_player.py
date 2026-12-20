@@ -9,6 +9,7 @@ import radio_habits
 from radio_emotion import FEELING, STAGE, label as acting_label
 from radio_turns import LABELS as HANDOFFS
 from radio_trust import EVENTS as TRUST_EVENTS
+from radio_knowledge import READINGS
 from radio_reaction import PLAYS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
@@ -171,6 +172,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("trust_change"):
             change = r["trust_change"]
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'
+        if r.get("insight", {}).get("kind") in READINGS:
+            label += " · " + READINGS[r["insight"]["kind"]].label
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(

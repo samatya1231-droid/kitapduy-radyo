@@ -40,6 +40,12 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "yeniden güvendiği kesinleşirse restored yaz. Özür, söylenti, soru ve tahminde null bırak. "
          "Güven değişimini sonraki konuşmalara yansıt, göstermek için replik uydurma. "
          "Kaynakta yoksa barışma veya yeni bir tartışma ekleme. "
+         "Yalnız önemli bilgilerde knowledge kullan, diğer repliklerde null bırak. "
+         "topic cevabı vermeyen sabit kısa konu adı olsun (ör. mektubun yazarı). Aynı konu adını koru. "
+         "event konuşan için soruyorsa ask, şüpheleniyorsa suspect, zaten biliyorsa know, "
+         "doğrulanmış bilgiyi muhatabına söylüyorsa reveal, o anda öğreniyorsa learn. "
+         "Duyum veya blöfü gerçek sayma. İlk öğrenişi, bilinen bir şeyi sınamaktan ayır. "
+         "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "

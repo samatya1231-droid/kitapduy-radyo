@@ -153,6 +153,26 @@ Kararlar bölüm kaydında saklanır. Uzun senaryolarda önceki sahnelerin durum
 
 Stüdyo çıktısındaki `ses-kontrol.html` dosyasında **Güvenin değişimi** başlığı görünürse dönüm noktasını ve ardından gelen örnekleri sırayla dinleyebilirsin. `dinle.html` içinde ilgili replikler de işaretlenir.
 
+### Kim neyi biliyor?
+
+Yeni uyarlamalarda senarist önemli bilgileri konuşan kişiye ve konuya göre işaretler. Örneğin Can “Mektubu kim yazdı?” diye sorduğunda Deniz’in cevabı bildiğini önceden öğrenmiş olabiliriz. Can bu cevabı ilk kez duyuyorsa kısa bir şaşkınlıkla karşılık verebilir. Zaten biliyorsa aynı soruyu bu kez Deniz’in tepkisini yoklayarak sorabilir. Tahmini varsa duyduğunu tartar. Bir karakterin içinden geçirdiği bilgi başkalarına aktarılmaz.
+
+Senaryoda `knowledge.topic` alanı için cevabı ele vermeyen, aynı konu her geçişinde korunan kısa bir ad kullanılır. `knowledge.event` o replikte ne olduğunu gösterir.
+
+| İşaret | Konuşan kişinin durumu |
+|---|---|
+| `ask` | Bir konuyu sorar. Bilinen konudaki soru, bilgiyi sınama amacıyla oynanabilir. |
+| `suspect` | Bir ihtimali değerlendirir. Bu aşamada bilgi kesinleşmez. |
+| `know` | Konuyu önceden bilir. Karşısındaki bunu kendiliğinden öğrenmez. |
+| `reveal` | Kesin bilgiyi açıklar. Yalnızca belirlenebilen muhatap için kayda geçer. |
+| `learn` | Bilgiyi öğrenir. Önceden bildiği bilgide ilk şaşkınlık tekrarlanmaz. |
+
+Ek alanları elle doldurman gerekmez. İşaret bulunmazsa sistem “Mektubu kim yazdı?” ve “Mektubu Selin yazdı” gibi sınırlı sayıda açık soru ve cevabı da eşleştirebilir. Kalabalık sahnelerde doğrudan hitap aranır. Eksik ya da yanlış işaretler, farklı adlarla anılan aynı ipucu, ima ve ironi kaçırılabilir. Bu özellik kaynak metnin doğruluğunu denetlemez.
+
+Uzun senaryolarda tamamlanan sahnelerin bilgi durumu bir sonraki sahne yazılırken kullanılır. Bölüm tamamlandığında aynı serinin hemen sonraki bölümü için son 24 kişi ve konu eşleşmesi saklanır. Önizleme ve bağımsız deneme seriyi ilerletmez. Eski kayıtlar kendi yönergeleriyle sürer. Ek bir model çağrısı yapılmaz.
+
+Stüdyo çıktısında `ses-kontrol.html` içindeki **Kim neyi biliyor?** bölümünden örnekleri dinleyebilirsin. Dinleyenin ilk tepkisi kısa bir açıklamanın hemen ardından geliyorsa ikisini birlikte duyarsın. Sahnedeki güçlü duygu, açık oyunculuk talimatı ve güven değişimi önceliklidir. Konu adı seslendirilmez.
+
 Her bölümde `A`–`F` yuvalarıyla altı konuşan karaktere kadar rol dağıtılabilir. Yeni bir karaktere ses seçerken senaryodaki `voice_type` ve varsa altı ses arketipi (`male_authority_baritone`, `male_crisp_adult`, `male_young_agile`, `male_rough_older`, `female_warm_mature`, `female_crisp_young`) kullanılır; karakterin konuşma dokusu ve nefes/ritim rengi `vocal_persona` alanında seri boyunca korunur. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Yeni bir rol açıkça `unknown` ise karaktere uygun sesi kadroya eklemek gerekir. Eski, ses türü alanı olmayan senaryoların varsayılanları korunur. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
 
 Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.

@@ -10,6 +10,7 @@ import radio_habits
 import radio_tension
 import radio_address
 import radio_trust
+import radio_knowledge
 from radio_profiles import THEMES, align_cast, name_key
 from radio_emotion import closing_moods
 from pilot_writer import request_json, writing_session
@@ -127,11 +128,13 @@ def select_episode(book, number, minutes, ending, *, auto_split=False):
     return text, continues
 
 
-def save_draft(path, plan, scenes, trust_start=None):
+def save_draft(path, plan, scenes, trust_start=None, knowledge_start=None):
     if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
         raise ValueError("Senaryo müzik teması geçersiz.")
     tmp = path.with_suffix(".tmp")
     draft = {"plan": plan, "scenes": scenes, "trust_start": trust_start or []}
+    if knowledge_start:
+        draft["knowledge_start"] = knowledge_start
     tmp.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
@@ -232,7 +235,7 @@ def scene_sources(source, count):
 
 @writing_session()
 def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None,
-                trust_start=None):
+                trust_start=None, knowledge_start=None):
     count = LONG_SCENES[minutes]
     words = round(minutes * 110 / count)
     guide = (acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending, narrator=narrator)
@@ -248,6 +251,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         draft = json.loads(draft_path.read_text(encoding="utf-8"))
         plan, scenes = draft["plan"], draft["scenes"]
         trust_start = draft.get("trust_start", [])
+        knowledge_start = draft.get("knowledge_start", [])
         if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
             raise ValueError("Senaryo müzik teması geçersiz.")
         radio_habits.prepare(plan["cast"], roster)
@@ -270,7 +274,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         if narrator and name_key(narrator) not in {name_key(r["name"]) for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
-        save_draft(draft_path, plan, scenes, trust_start)
+        save_draft(draft_path, plan, scenes, trust_start, knowledge_start)
     schema = {"type": "object", "properties": deepcopy(_SCENE_FIELDS), "required": _SCENE_REQUIRED}
     if narrator:
         names = [role["name"] for role in plan["cast"].values()]
@@ -308,6 +312,11 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
         moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan)
         history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE}
+        _, known = radio_knowledge.track(history, knowledge_start)
+        if known:
+            context["kişilerin_bilgisi"] = known
+            brief += (" Önceki bilgileri kişi ve konu bazında koru. asked soru, suspects şüphe, known kesin bilgi. "
+                      "Bir kişi zaten bildiği şeye ikinci kez şaşırmasın. Bilgi eksikse kaynağa bağlı kal.")
         _, current = radio_trust.track(history, trust_start or [])
         if current:
             context["güven_durumu"] = current
@@ -366,9 +375,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 brief += f" Önceki taslağı düzelt. {exc}"
                 continue
             scenes.append(raw)
-            save_draft(draft_path, plan, scenes, trust_start)
+            save_draft(draft_path, plan, scenes, trust_start, knowledge_start)
             print(f"{index + 1}/{count}. sahne hazır ({actual} sözcük).", flush=True)
             break
     return {**{key: plan[key] for key in _EDITOR if key in plan}, "title": plan["title"],
             "cast": plan["cast"], "scenes": scenes, "recording_format": "dialogue-v2",
-            "trust_start": trust_start or []}
+            "trust_start": trust_start or [], "knowledge_start": knowledge_start or []}
