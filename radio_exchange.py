@@ -3,6 +3,7 @@ import re
 
 import radio_dialogue as dialogue
 import radio_emotion
+import radio_interplay
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE
 from radio_reaction import EXCHANGE_STYLE as STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
@@ -32,7 +33,7 @@ def correction(text):
     return None
 
 
-def score(lines, beats, script, rows=None):
+def score(lines, beats, script, rows=None, *, space=None):
     # The actor's permanent "keskin" or "tereddütlü" tone is not a timing command.
     local = [dict(t, direction=radio_emotion._parts(t, script)[1]) for t in lines]
     replies = dialogue.plan(local, beats, rows)
@@ -101,11 +102,13 @@ def score(lines, beats, script, rows=None):
             replies[i] = dialogue.Reply("search", i-1)
         elif not replies[i]:
             entries[i] = entry
+    if script.get("interplay_style") == radio_interplay.STYLE:
+        radio_interplay.plan(local, script, entries, replies, hold, rows, space)
     return local, replies, entries, hold
 
 
-def direct(lines, source, beats, script):
-    local, replies, entries, hold = score(source, beats, script)
+def direct(lines, source, beats, script, *, space=None):
+    local, replies, entries, hold = score(source, beats, script, space=space)
     out = radio_turns.prepare(lines, source, choices=entries)
     for i in range(1, len(out)):
         if hold[i]:
@@ -118,6 +121,8 @@ def direct(lines, source, beats, script):
         elif entries[i] == "cut_in":
             out[i-1]["_interrupted"] = True
             out[i]["_protect_edge"] = True
+        if local[i].get("_entrance"):
+            out[i]["_entrance"] = local[i]["_entrance"]
         if local[i]["direction"] != source[i].get("direction"):
             out[i]["_local_cue"] = local[i]["direction"]
     return out

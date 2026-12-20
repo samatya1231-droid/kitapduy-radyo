@@ -9,6 +9,7 @@ import radio_emotion
 import radio_habits
 import radio_genre
 import radio_impulse
+import radio_interplay
 import radio_knowledge
 import radio_perception
 import radio_physical
@@ -158,6 +159,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         priority.append("Son hece net, düşünce yarım kalsın.")
     response = PLAYS.get(line.get("_response"))
     note = response.cue if response else NOTES.get(line.get("_handoff"), "")
+    if line.get("_entrance") in radio_interplay.CUES and script.get("interplay_style") == radio_interplay.STYLE:
+        note = radio_interplay.CUES[line["_entrance"]]
     if not note and previous and mode == "scene" and not line.get("_wait"):
         if previous["speaker"] == "N" or previous.get("perspective", "scene") != "scene":
             note = "Anıdan o ana dön, karşındakine seslen."

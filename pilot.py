@@ -25,6 +25,7 @@ import radio_delivery
 import radio_emotion
 import radio_wordmarks
 import radio_exchange
+import radio_interplay
 import radio_impulse
 import radio_tension
 import radio_trust
@@ -313,7 +314,7 @@ def recording_scenes(script, model):
         elif modern and script.get("turn_style") == radio_dialogue.STYLE:
             source = radio_dialogue.direct(source, scene["lines"], beats)
         elif modern and script.get("turn_style") == radio_exchange.STYLE:
-            source = radio_exchange.direct(source, scene["lines"], beats, script)
+            source = radio_exchange.direct(source, scene["lines"], beats, script, space=scene.get("space"))
         if modern and script.get("response_style") == "responsive-v2":
             source = [dict(line) for line in source]
             for i, (before, answer) in enumerate(zip(scene["lines"], scene["lines"][1:]), 1):
@@ -793,6 +794,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
+            script["interplay_style"] = radio_interplay.STYLE
             script["impulse_style"] = radio_impulse.STYLE
             script["tension_style"] = radio_tension.STYLE
             script["voice_style"] = radio_delivery.STYLE

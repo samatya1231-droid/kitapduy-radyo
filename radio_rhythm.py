@@ -14,6 +14,7 @@ import radio_cadence
 import radio_dialogue
 import radio_exchange
 import radio_impulse
+import radio_interplay
 import radio_entry
 import radio_pause
 import radio_turns
@@ -137,6 +138,9 @@ def identify(rows, lines, voice, *, script=None):
         reply = replies[i]
         if not reply and radio_turns.WAIT.search(cue):
             continue
+        entrance = answer.get("_entrance") if active and entries[i] == "pickup" else None
+        if entrance in radio_interplay.REST_MS:
+            curr["entrance"] = entrance
         overlap = prev.get("_overlap") or curr.get("_overlap")
         if active and overlap:
             continue
@@ -211,6 +215,19 @@ def identify(rows, lines, voice, *, script=None):
         observed = radio_cadence.target(kind, voice, left, right, prev, curr, before, answer)
         if observed:
             kind, target = observed
+        if entrance in radio_interplay.REST_MS:
+            # A short response can stay in its joint take. Shorten measured
+            # quiet only, never a word or an uncertain speaker boundary.
+            if ((prev.get("_word_frames") and prev["start_frame"] + prev["_word_frames"][-1][1] > left)
+                    or (curr.get("_word_frames") and curr["start_frame"] + curr["_word_frames"][0][0] < right)):
+                continue
+            target = radio_interplay.REST_MS[entrance]
+            if observed:
+                target += max(-10, min(20, (observed[1]-140)//2))
+            trim = min((right-left)-target*MS, 480*MS)
+            if trim >= 40*MS and (not gaps or left > gaps[-1].right):
+                gaps.append(Gap(curr["line"], entrance, left, right, trim, bool(observed)))
+            continue
         if curr.get("impulse"):
             # Preserve an actor's real hesitation. Don't stack dead air on
             # an existing pause or rush a considered reply to fit the grid.

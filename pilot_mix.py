@@ -169,7 +169,7 @@ def _line_speakers(line):
     return speaker, speaker
 
 
-def _clear_overlap(tail, head, requested, *, protect_edge=False):
+def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None):
     """Slide an intentional interruption back out if two strong syllables collide.
 
     Work on the original takes before summing them. Preserve every speech sample
@@ -200,7 +200,26 @@ def _clear_overlap(tail, head, requested, *, protect_edge=False):
         left, right = min(left, 45**2), min(right, 45**2)
         quiet_tail = next((i for i, x in enumerate(reversed(a)) if x >= left), 0)
         quiet_head = next((i for i, y in enumerate(b) if y >= right), 0)
-        return min(maximum, max(0, quiet_tail + quiet_head - 1)*step)
+        quiet = max(0, quiet_tail + quiet_head - 1)*step
+        if word_edges is None:
+            return min(maximum, quiet)
+        # Both edges refer to verified words on these exact trimmed takes.
+        # Leave 40 ms between words even when a soft consonant fools the meter.
+        trailing, leading = word_edges
+        limit = min(maximum, max(0, trailing + leading - 4*step))
+        if limit <= quiet:
+            return limit
+
+        def soft_edge(levels, quiet_blocks, available):
+            # At most five additional 10 ms windows per voice, entirely
+            # outside the word. Stop on the first strong block, no skipping.
+            threshold = min(180**2, max(levels)*.004)
+            extra = min(quiet_blocks + 5, max(0, available//step - 2))
+            return next((i for i, v in enumerate(levels[:extra]) if v >= threshold), extra)
+
+        release = soft_edge(a[::-1], quiet_tail, trailing)
+        attack = soft_edge(b, quiet_head, leading)
+        return min(limit, max(quiet, (release + attack - 1)*step))
     for count in range(maximum//step, 3, -1):
         if all(x < left or y < right for x, y in zip(a[-count:], b[:count])):
             return count*step
@@ -463,13 +482,23 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                         if len(pcm_bytes) != size:
                             raise ValueError("Ses dosyası miks sırasında kısaldı.")
                     line_frames = size // 2
+                    turns = line.get("turns", [line])
+                    marks = None
+                    if path.with_suffix(".words").is_file():
+                        text = " ".join(t["text"] for t in turns)
+                        marks = radio_wordmarks.read(path, path.read_bytes(), text, start//2, line_frames)
                     if idx > 0 and prev_pause < 0:
                         requested = abs(prev_pause) * SAMPLE_RATE // 1000
                         overlap = min(requested, max(0, prev_end - prev_start - 1))
-                        opening = line.get("turns", [line])[0]
+                        opening = turns[0]
                         if opening.get("_handoff") == "cut_in":
+                            word_edges = None
+                            previous_marks = timeline[-1].get("word_frames")
+                            if opening.get("_entrance") == "cut" and marks and previous_marks:
+                                word_edges = (prev_end - prev_start - previous_marks[-1][1], marks[0][0])
                             overlap = _clear_overlap(prev_tail, pcm_bytes, overlap,
-                                                     protect_edge=opening.get("_protect_edge", False))
+                                                     protect_edge=opening.get("_protect_edge", False),
+                                                     word_edges=word_edges)
                             print(f"Araya giriş · {scene_num:02d}-{line_num:02d} · "
                                   f"{round(overlap * 1000 / SAMPLE_RATE)} ms", flush=True)
                         first_frame = prev_end - overlap
@@ -490,7 +519,6 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                         else:
                             first_frame = cursor
                     end_frame = first_frame + line_frames
-                    turns = line.get("turns", [line])
                     spans = path.with_suffix(".spans")
                     bounds = []
                     if len(turns) > 1 and spans.is_file():
@@ -506,11 +534,8 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                         "end_ms": round(1000 * end_frame / SAMPLE_RATE),
                         "count": len(turns), "bounds": bounds,
                     })
-                    if path.with_suffix(".words").is_file():
-                        text = " ".join(t["text"] for t in turns)
-                        marks = radio_wordmarks.read(path, path.read_bytes(), text, start//2, line_frames)
-                        if marks:
-                            timeline[-1]["word_frames"] = marks
+                    if marks:
+                        timeline[-1]["word_frames"] = marks
                     print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
                           f"{first_frame/SAMPLE_RATE:.3f}–{end_frame/SAMPLE_RATE:.3f} sn",
                           flush=True)

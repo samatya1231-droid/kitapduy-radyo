@@ -11,6 +11,7 @@ from radio_emotion import label as acting_label
 from radio_impulse import LABELS as IMPULSES
 from radio_reaction import PLAYS
 from radio_turns import LABELS
+import radio_interplay
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
@@ -160,6 +161,8 @@ def conversations(rows):
             continue
         if row["radio_start_ms"] < prev["radio_end_ms"]:
             label = "Söz kesme"
+        elif row.get("entrance") in radio_interplay.LABELS:
+            label = radio_interplay.LABELS[row["entrance"]]
         elif row.get("response") in PLAYS:
             label = PLAYS[row["response"]].label
         else:

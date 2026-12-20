@@ -614,6 +614,7 @@ def _prepare_performances(script):
         if "music_mode" in scene and scene["music_mode"] not in MUSIC_MODES:
             raise ValueError("Sahne müzik kipi geçersiz.")
         for line in scene["lines"]:
+            line.pop("_entrance", None)
             char_name = line.get("character")
             char_key = name_key(char_name) if isinstance(char_name, str) else ""
             role_id = roles.get(char_key)
@@ -829,7 +830,7 @@ sayının ve olumsuzluğun sonu duyulsun. Bir sözü geri sorarken son kelimeyi 
 NTV Radyo kurgu ilkeleri:
 - Ses köprüsü ve eylemi sözle tekrarlamama: Fiziksel eylemi during/after foley taşısın; 1. şahıs anlatıcı eylemi tekrar etmek yerine o anda gördüğü ayrıntıyı veya düşüncesini söylesin.
 - 1. şahıs kendi konuşmasına geçerken "yanlarına gidip dedim ki" olmadan ses köprüsü (after / music_cue: "sting_bridge") + doğrudan perspective: "scene" diyaloğuyla gir.
-- Doğal söz kesmede -160..-80 ms, alaycı fark edişte kısa "Hıh...", el yazısı ya da belge çözerken heceleme ("P... p-p-papağan") kullan.
+- Söz kesmede -160..-80 ms. Ani itiraz için direction alanına "hemen itiraz et" yaz. Alayda "Hıh...", el yazısında "P... p-p-papağan" gibi hecele.
 - Müzik dramaturjisi: Sahnede space ve music_mode (none/drone/pulse/theme/tension) ile kontrast kur; replikte keşifte sting_reveal, duygusal çözülmelerde theme_enter, gerilim zirvesinde cut_to_silence, geçişlerde sting_bridge (music_cue) seç."""
 
 
