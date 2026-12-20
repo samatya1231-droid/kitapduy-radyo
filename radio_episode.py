@@ -8,6 +8,8 @@ from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEM
                           _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
 import radio_habits
 import radio_tension
+import radio_address
+import radio_trust
 from radio_profiles import THEMES, align_cast, name_key
 from radio_emotion import closing_moods
 from pilot_writer import request_json, writing_session
@@ -125,11 +127,12 @@ def select_episode(book, number, minutes, ending, *, auto_split=False):
     return text, continues
 
 
-def save_draft(path, plan, scenes):
+def save_draft(path, plan, scenes, trust_start=None):
     if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
         raise ValueError("Senaryo müzik teması geçersiz.")
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"plan": plan, "scenes": scenes}, ensure_ascii=False), encoding="utf-8")
+    draft = {"plan": plan, "scenes": scenes, "trust_start": trust_start or []}
+    tmp.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
 
@@ -228,7 +231,8 @@ def scene_sources(source, count):
 
 
 @writing_session()
-def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None):
+def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None,
+                trust_start=None):
     count = LONG_SCENES[minutes]
     words = round(minutes * 110 / count)
     guide = (acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending, narrator=narrator)
@@ -243,6 +247,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
     if draft_path.is_file():
         draft = json.loads(draft_path.read_text(encoding="utf-8"))
         plan, scenes = draft["plan"], draft["scenes"]
+        trust_start = draft.get("trust_start", [])
         if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
             raise ValueError("Senaryo müzik teması geçersiz.")
         radio_habits.prepare(plan["cast"], roster)
@@ -265,7 +270,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         if narrator and name_key(narrator) not in {name_key(r["name"]) for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
-        save_draft(draft_path, plan, scenes)
+        save_draft(draft_path, plan, scenes, trust_start)
     schema = {"type": "object", "properties": deepcopy(_SCENE_FIELDS), "required": _SCENE_REQUIRED}
     if narrator:
         names = [role["name"] for role in plan["cast"].values()]
@@ -302,6 +307,12 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
         moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan)
+        history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE}
+        _, current = radio_trust.track(history, trust_start or [])
+        if current:
+            context["güven_durumu"] = current
+            brief += (" Konuşanın dinleyene güvenindeki değişimi bu sahnede de gözet. "
+                      "Yeni bir olay yazma. Kişinin kalıcı hitap tavrını değiştirme.")
         if moods:
             context["önceki_sahnenin_duyguları"] = moods
             brief += (" Yalnız konuşma kesintisiz sürüyorsa continues true seç ve her oyuncunun "
@@ -355,8 +366,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 brief += f" Önceki taslağı düzelt. {exc}"
                 continue
             scenes.append(raw)
-            save_draft(draft_path, plan, scenes)
+            save_draft(draft_path, plan, scenes, trust_start)
             print(f"{index + 1}/{count}. sahne hazır ({actual} sözcük).", flush=True)
             break
     return {**{key: plan[key] for key in _EDITOR if key in plan}, "title": plan["title"],
-            "cast": plan["cast"], "scenes": scenes, "recording_format": "dialogue-v2"}
+            "cast": plan["cast"], "scenes": scenes, "recording_format": "dialogue-v2",
+            "trust_start": trust_start or []}

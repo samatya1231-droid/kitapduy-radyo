@@ -3,7 +3,7 @@ import re
 
 import numpy as np
 
-from radio_address import MANNERS
+from radio_address import manner
 from radio_reaction import plain
 
 # Explicit author instructions outrank inferred reactions.
@@ -82,7 +82,7 @@ def _profile(kind, count, form=None):
              "objection": (.55, -.55), "composure": (-.60, .45),
              "flinch": (-1.15, .35), "defend": (.9, -.35), "soothe": (-.6, -.15)}
     if kind in edges or kind == "address":
-        first, last = MANNERS[form].edges_db if kind == "address" else edges[kind]
+        first, last = manner(form).edges_db if kind == "address" else edges[kind]
         if count == 1:
             return [(first, last)]
         return [(first, 0.)] + [(0., 0.)]*(count-2) + [(0., last)]

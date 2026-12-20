@@ -94,7 +94,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if impulse or aftermath or address:
         # One intention instead of stacking generic answer, feeling and habit cues.
         if address:
-            cue = radio_address.MANNERS[address["form"]].cue
+            cue = radio_address.manner(address["form"]).cue
         else:
             cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
         if len(" ".join(base+[cue])) <= 250:

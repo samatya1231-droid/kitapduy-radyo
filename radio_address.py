@@ -26,6 +26,16 @@ MANNERS = {
     "mesafeli": Manner("Bir an tart. Kısa, kontrollü bitir. Sesini kısma.", 135, (.15, -.7)),
     "şefkatli": Manner("Yumuşak gir. Son sözde güven ver, fısıldama.", 35, (-.75, .25)),
 }
+TRUST_STYLE = "trust-v1"
+TRANSITIONS = {
+    "temkinli": Manner("Sözü tartarak gir. İlk tereddüdü son söze taşıma.", 65, (-.4, -.15)),
+    "yumuşayan": Manner("Temkini yavaşça bırak. Son sözü daha rahat söyle.", 20, (-.35, .2)),
+}
+
+
+def manner(form):
+    return TRANSITIONS[form] if form in TRANSITIONS else MANNERS[form]
+
 
 _DIRECTED = re.compile(
     r"\b(?:samimi|sicak|icten|resmi|mesafe|sefkat|soguk|sert|alay|saka|koruyucu|"
@@ -49,26 +59,11 @@ def _vocatives(text, cast):
             and any(name_key(n) in chunks for n in (role["name"], *role.get("aliases", [])))}
 
 
-def choose(before, line, beat, script, members, *, heard=None):
-    """Called for ordinary replies after interruption and dramatic cues have priority."""
-    cast = script.get("cast") or {}
+def listener(line, cast, members):
+    """Only infer an unnamed partner in a two-person scene."""
     speaker = line.get("speaker")
-    actor = cast.get(speaker) or {}
-    contacts = radio_habits.clean(actor.get("speech")).get("address")
-    if (not contacts or not before or beat or (heard or {}).get("source") == "exchange"
-            or not radio_dialogue._pair(before, line) or before["pause_ms"] < 0
-            or line.get("pause_ms", 0) < 0 or line.get("emotion") not in (None, "", "neutral")
-            or any(t.get("action_frame") == "reported" or t.get("space") == "telephone"
-                   or _QUOTED.search(t["text"]) or _REPORT.search(plain(t["text"]))
-                   for t in (before, line)) or _GROUP.search(plain(line["text"]))):
+    if speaker not in members or _GROUP.search(plain(line["text"])):
         return None
-    local = radio_emotion._parts(line, script)[1]
-    cue = plain(local)
-    if (_DIRECTED.search(cue) or radio_turns.WAIT.search(cue) or radio_turns.CUT.search(cue)
-            or radio_turns.FAST.search(cue)
-            or classify(before, dict(line, direction=local)) not in ("reply", "answer", "certain", "follow_up")):
-        return None
-
     named = _vocatives(line["text"], cast)
     if not named and len(members) == 2:
         # An unrecognised title or multiple addressees outrank the two-person fallback.
@@ -76,13 +71,40 @@ def choose(before, line, beat, script, members, *, heard=None):
         if len(chunks) > 1 and any(_TITLE.search(name_key(c.strip(".?!… "))) or " ve " in name_key(c)
                                    for c in (chunks[0], chunks[-1])):
             return None
-        named = {before["speaker"]}
+        named = members - {speaker}
     if len(named) != 1 or speaker in named or not named <= members:
         return None
-    target = named.pop()
+    return named.pop()
+
+
+def choose(before, line, beat, script, members, *, heard=None):
+    """Called for ordinary replies after interruption and dramatic cues have priority."""
+    cast = script.get("cast") or {}
+    actor = cast.get(line.get("speaker")) or {}
+    contacts = radio_habits.clean(actor.get("speech")).get("address", [])
+    shift = line.get("trust") if script.get("trust_style") == TRUST_STYLE else None
+    if (not (contacts or shift) or not before or beat or (heard or {}).get("source") == "exchange"
+            or not radio_dialogue._pair(before, line) or before["pause_ms"] < 0
+            or line.get("pause_ms", 0) < 0 or line.get("emotion") not in (None, "", "neutral")
+            or any(t.get("action_frame") == "reported" or t.get("space") == "telephone"
+                   or _QUOTED.search(t["text"]) or _REPORT.search(plain(t["text"]))
+                   for t in (before, line))):
+        return None
+    local = radio_emotion._parts(line, script)[1]
+    cue = plain(local)
+    if (_DIRECTED.search(cue) or radio_turns.WAIT.search(cue) or radio_turns.CUT.search(cue)
+            or radio_turns.FAST.search(cue)
+            or classify(before, dict(line, direction=local)) not in ("reply", "answer", "certain", "follow_up")):
+        return None
+    target = listener(line, cast, members)
     role = cast.get(target) or {}
     if not role.get("name"):
         return None
+    if shift and shift.get("name") == role["name"]:
+        if shift.get("event") or shift.get("form") not in (*TRANSITIONS, "mesafeli"):
+            return None
+        return {"name": role["name"], "form": shift["form"], "reply": target == before["speaker"],
+                "trust": True}
     aliases = {name_key(n) for n in (role["name"], *role.get("aliases", []))}
     forms = {c["form"] for c in contacts if name_key(c["name"]) in aliases}
     if len(forms) != 1:

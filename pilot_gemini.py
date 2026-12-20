@@ -60,6 +60,7 @@ _LINE_FIELDS = {
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_hold": {"type": "boolean"},
+    "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "action_frame": {"type": "string", "enum": ["present", "reported"]},
     "pause_ms": {"type": "integer", "minimum": -250, "maximum": 1500},
 }
@@ -610,6 +611,9 @@ def _prepare_performances(script):
                 line.pop("emotion_hold", None)
             if line.get("action_frame") not in ("reported", "present"):
                 line.pop("action_frame", None)
+            if (line.get("trust_change") not in ("lost", "restored")
+                    or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
+                line.pop("trust_change", None)
             if "music_cue" in line and line["music_cue"] not in MUSIC_CUES:
                 raise ValueError("Replik müzik işareti geçersiz.")
             voice = delivery.get(role_id)

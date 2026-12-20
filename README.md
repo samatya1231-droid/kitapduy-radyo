@@ -143,6 +143,16 @@ Yeni bir eserde senarist kaynakta dayanak bulursa kişinin kime nasıl hitap ett
 
 Ayrı konuşma kanalıyla yapılan stüdyo kurgusunda, uygun cevaplarda iki kanaldaki sessizlik denetlenir. Hitap için eklenen bekleme en fazla 135 ms, cümle kenarlarındaki vurgu değişikliği en fazla 0,75 dB’dir. Bu ayar sesin perdesini ve oynatma hızını değiştirmez. `ses-kontrol.html` içindeki **Muhataba göre hitap** bölümünde aynı oyuncunun farklı hitaplarını dinleyebilirsin. Süre gösterilirse kurgu sırasında cevap arasındaki toplam değişimi belirtir.
 
+### Güvenin değişimi
+
+Yeni uyarlamalarda güven ilişkisi iki yönde ayrı izlenir. Deniz, Can’a “Bana yalan söyledin” derse Deniz’in Can’a vereceği ilk uygun cevap temkinli, sonrakiler mesafeli olur. Can’ın hitabı ve Deniz’in diğer kişilerle konuşması korunur. “Özrünü kabul ediyorum” tek başına bu durumu değiştirmez. Deniz “Sana yeniden güveniyorum” dediğinde ilk uygun cevabı yumuşar. Sonra kendi olağan hitabına döner.
+
+Sistem sınırlı bir Türkçe ifade listesi kullanır. “Bunu benden sakladın” gibi yoruma açık ifadelerde ayrıca senaristin `trust_change` işaretini arar. Tek başına model işareti, soru, alıntı veya belirsiz bir muhatap güven kaydını değiştirmez. Üç veya daha fazla konuşmacı varsa replikte ad ya da kayıtlı lakap gerekir. Üstü kapalı imalar ve bazı uzun cümleler gözden kaçabilir. Açık oyunculuk talimatı, duygu ve söz kesme önceliğini korur.
+
+Kararlar bölüm kaydında saklanır. Uzun senaryolarda önceki sahnelerin durumu sonraki sahneyi yazan modele iletilir. Normal üretimde tamamlanan MP3’ün bölüm notu aynı serinin hemen sonraki bölümüne aktarılır. Bölüm atlanırsa aktarım yapılmaz. Önizleme ve bağımsız denemeler serinin durumunu güncellemez. Önceden kaydedilmiş senaryoların oyunculuk kararları korunur. Ek model isteği gerekmez.
+
+Stüdyo çıktısındaki `ses-kontrol.html` dosyasında **Güvenin değişimi** başlığı görünürse dönüm noktasını ve ardından gelen örnekleri sırayla dinleyebilirsin. `dinle.html` içinde ilgili replikler de işaretlenir.
+
 Her bölümde `A`–`F` yuvalarıyla altı konuşan karaktere kadar rol dağıtılabilir. Yeni bir karaktere ses seçerken senaryodaki `voice_type` ve varsa altı ses arketipi (`male_authority_baritone`, `male_crisp_adult`, `male_young_agile`, `male_rough_older`, `female_warm_mature`, `female_crisp_young`) kullanılır; karakterin konuşma dokusu ve nefes/ritim rengi `vocal_persona` alanında seri boyunca korunur. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Yeni bir rol açıkça `unknown` ise karaktere uygun sesi kadroya eklemek gerekir. Eski, ses türü alanı olmayan senaryoların varsayılanları korunur. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
 
 Tek kitap dosyası kullanırken **Seri adı** alanını boş bırakabilirsin. Bölümleri ayrı dosyalar halinde yüklersen hepsinde aynı seri adını gir. Örneğin ilk dosya `son-vapur.txt` ile başladıysan ikinci dosya `son-vapur-2.txt` için seri adı olarak `son-vapur` yaz. Yarım kalan kaydı sürdürürken de aynı seri adını kullan. Kadro GitHub'da saklandığı için yeni bölümü başlatırken eski çalıştırmanın numarasına ihtiyacın yok.

@@ -63,6 +63,9 @@ def identify(rows, lines, voice, *, script=None):
         if row["mode"] == "scene":
             actors.setdefault(row["scene"], set()).add(row["name"])
             members.setdefault(row["scene"], set()).add(line.get("speaker"))
+            if ((script or {}).get("trust_style") == radio_address.TRUST_STYLE
+                    and (line.get("trust") or {}).get("event")):
+                row["trust_change"] = line["trust"]
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     if active:
         lines, replies, entries, hold = radio_exchange.score(lines, beats, script, rows)
@@ -199,7 +202,7 @@ def identify(rows, lines, voice, *, script=None):
         address = curr.get("address")
         offset = 0
         if address and address["reply"]:
-            offset = radio_address.MANNERS[address["form"]].wait_ms
+            offset = radio_address.manner(address["form"]).wait_ms
             target = max(150, target + offset)
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))

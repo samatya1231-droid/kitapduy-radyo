@@ -36,12 +36,16 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "direction ile oynat. Bir kişi diğerine çıkışırsa öfkelenene emotion=anger ver. "
          "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
          "Tartışmanın izi sonraki birkaç cevapta azalsın. Özrü ve barışmayı ayır. "
+         "Yalnız konuşanın muhatabına güveni o anda açıkça sarsılırsa trust_change=lost, "
+         "yeniden güvendiği kesinleşirse restored yaz. Özür, söylenti, soru ve tahminde null bırak. "
+         "Güven değişimini sonraki konuşmalara yansıt, göstermek için replik uydurma. "
          "Kaynakta yoksa barışma veya yeni bir tartışma ekleme. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "conflict kendisine çıkışıldığında ne yaptığı, address "
-        "kadroda adı geçen muhataplara hitap tavrıdır. Her yönü ayrı değerlendir. "
+        "kadroda adı geçen muhataplara başlangıçtaki hitap tavrıdır. Sonraki olayları başa taşıma. "
+        "Her yönü ayrı değerlendir. "
         "Kaynakta yakınlık varsa samimi, makam gözetiliyorsa resmi, güvenmiyorsa mesafeli, "
         "koruyup kolluyorsa şefkatli olabilir. Dayanağı olmayan alanlar null kalsın. "
         "Kayıtlı alışkanlıkları koru.") + WRITE

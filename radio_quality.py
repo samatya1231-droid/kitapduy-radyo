@@ -11,6 +11,7 @@ from radio_emotion import label as acting_label
 from radio_impulse import LABELS as IMPULSES
 from radio_reaction import PLAYS
 from radio_turns import LABELS
+from radio_trust import EVENTS as TRUST_EVENTS
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -451,12 +452,41 @@ def tension_clips(rows):
                f'Konuşmayı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def trust_clips(rows, pauses):
+    """Compare turning points and the subsequent delivery in story order."""
+    seen = {}
+    count = 0
+    for row in rows:
+        event = row.get("trust_change") or {}
+        address = row.get("address") or {}
+        if event.get("event") in TRUST_EVENTS:
+            label = TRUST_EVENTS[event["event"]]
+            listener = event["name"]
+        elif address.get("trust"):
+            label = address["form"].capitalize() + " cevap"
+            listener = address["name"]
+        else:
+            continue
+        pair = row["name"], listener
+        if seen.get(pair) == label:
+            continue
+        seen[pair] = label
+        start = row["radio_start_ms"]
+        end = clip_end(row, start, 9000, pauses)
+        yield (f'<article><b>{escape(row["name"])} → {escape(listener)}</b>'
+               f'<p>{escape(label)}</p><button data-start="{max(0,start-120)}" data-end="{end}">'
+               f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+        count += 1
+        if count >= 12:
+            return
+
+
 def address_clips(rows, pauses):
     """Keep examples of one actor together. Favour actors with contrasting listeners."""
     groups = defaultdict(dict)
     for prev, row in pairwise(rows):
         address = row.get("address")
-        if address:
+        if address and not address.get("trust"):
             groups[row["name"]].setdefault(address["form"], (prev, row))
     shown = 0
     for name, forms in sorted(groups.items(), key=lambda item: -len(item[1])):
@@ -614,6 +644,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     impulses = "".join(impulse_clips(rows, pauses or {}))
     tension = "".join(tension_clips(rows))
     addresses = "".join(address_clips(rows, pauses or {}))
+    trust = "".join(trust_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -778,6 +809,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + ("<h2>Muhataba göre hitap</h2><p>Ok, konuşandan dinleyene doğru gider. "
            "Ses kimliğini, cevabın ritmini ve son vurguyu karşılaştır.</p>"
            + addresses if addresses else "")
+        + ("<h2>Güvenin değişimi</h2><p>Güvenin değiştiği sözü ve ardından gelen cevapları sırayla dinle.</p>"
+           + trust if trust else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
