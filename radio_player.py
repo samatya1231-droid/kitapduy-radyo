@@ -165,6 +165,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         acting = r.get("acting") or {}
         if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
             label += " · " + acting_label(acting)
+        if r.get("address"):
+            label += f' → {r["address"]["name"]} · {r["address"]["form"]}'
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(

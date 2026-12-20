@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 
 import numpy as np
+import radio_address
 import radio_cadence
 import radio_dialogue
 import radio_exchange
@@ -57,9 +58,11 @@ def identify(rows, lines, voice, *, script=None):
     gaps = []
     beats = [r.get("acting") for r in rows]
     actors = {}
-    for row in rows:
+    members = {}
+    for row, line in zip(rows, lines, strict=True):
         if row["mode"] == "scene":
             actors.setdefault(row["scene"], set()).add(row["name"])
+            members.setdefault(row["scene"], set()).add(line.get("speaker"))
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     if active:
         lines, replies, entries, hold = radio_exchange.score(lines, beats, script, rows)
@@ -130,8 +133,9 @@ def identify(rows, lines, voice, *, script=None):
         intent = reply.kind if reply else play(before, answer, prev.get("acting"), curr.get("acting"))
         if entry in ("cut_in", "pickup"):
             intent = None
-        if (script and not any(r.get("_intentional") or r.get("action_frame") == "reported"
-                               or r.get("space") == "telephone" for r in (prev, curr))):
+        direct = script and not any(r.get("_intentional") or r.get("action_frame") == "reported"
+                                    or r.get("space") == "telephone" for r in (prev, curr))
+        if direct:
             impulse = radio_impulse.choose(before, answer, beats[i], script, response=intent, entry=entry,
                                            heard=beats[i-1],
                                            pair=len(actors[curr["scene"]]) == 2)
@@ -144,6 +148,11 @@ def identify(rows, lines, voice, *, script=None):
             curr["response"] = intent
         if pause > 400:
             continue
+        if direct and not entry and not intent:
+            address = radio_address.choose(before, answer, beats[i], script, members[curr["scene"]],
+                                           heard=beats[i-1])
+            if address:
+                curr["address"] = address
         if entry and not intent:
             curr["handoff"] = "pickup" if entry == "cut_in" else entry
         boundary = (prev["end_frame"]+curr["start_frame"])//2
@@ -186,18 +195,25 @@ def identify(rows, lines, voice, *, script=None):
             target = radio_exchange.timing(script, answer, kind, target)
             if kind in SHORT_REPLIES:
                 pause = min(pause, PLAYS[kind].wait_ms)
+        # Turning to a third actor can change the delivery but not the previous actor's gap.
+        address = curr.get("address")
+        offset = 0
+        if address and address["reply"]:
+            offset = radio_address.MANNERS[address["form"]].wait_ms
+            target = max(150, target + offset)
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))
         else:
             target = max(target, pause)
-        if settle or intent or (observed and kind in radio_cadence.THINK):
+        if settle or intent or offset > 0 or (observed and kind in radio_cadence.THINK):
             # An admission can need more time than a factual reply. Only
             # extend a real break. Check *both* sides so the insertion never
             # separates a consonant or an inhalation from the following word.
-            wait = target if settle or observed or active or curr.get("impulse") else PLAYS[intent].wait_ms
-            extra = min(wait*MS-(right-left), (145 if settle else 350)*MS)
+            wait = target if settle or offset or observed or active or curr.get("impulse") else PLAYS[intent].wait_ms
+            cap = offset if offset > 0 else (145 if settle else 350)
+            extra = min(wait*MS-(right-left), cap*MS)
             mid = (left+right)//2
-            if (extra >= 85*MS and right-left >= 105*MS
+            if (extra >= (55 if offset else 85)*MS and right-left >= 105*MS
                     and (not gaps or left > gaps[-1].right)
                     and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
                 gaps.append(Gap(curr["line"], "settle" if settle else kind, left, right, -extra, bool(observed)))
@@ -268,7 +284,7 @@ def arrange(base, rows, lines, meta, *, script=None):
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
         row = rows[g.line-1]
-        if (not g.measured and not active and not row.get("impulse")
+        if (not g.measured and not active and not row.get("impulse") and not row.get("address")
                 and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]
@@ -304,6 +320,9 @@ def arrange(base, rows, lines, meta, *, script=None):
             row[key] = remap(row[key])
             row[edge+"_ms"] = round(row[key]/MS)
     for g in gaps:
+        row = rows[g.line-1]
+        if row.get("address") and g.response in ("reply", "answer", "certain", "follow_up"):
+            row["address"]["gap_change_ms"] = round(-g.trim/MS)
         if g.measured:
             rows[g.line-1]["_cadence"] = g.response
         if g.response == "settle":

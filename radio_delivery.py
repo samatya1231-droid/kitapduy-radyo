@@ -3,6 +3,7 @@
 import re
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
+import radio_address
 import radio_emotion
 import radio_habits
 import radio_impulse
@@ -39,7 +40,7 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None, *, pair=False, heard=None):
+def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=()):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -69,6 +70,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         impulse = radio_impulse.choose(previous, original, beat, script, pair=pair,
                                        heard=heard if style == radio_impulse.STYLE else None,
                                        response=line.get("_response"), entry=line.get("_handoff"))
+    modern_address = script.get("address_style") == radio_address.STYLE
+    address = None
+    if (modern_address and not impulse and previous and not line.get("_wait")
+            and not line.get("_interrupted") and not line.get("_response") and not line.get("_handoff")
+            and not any(intentional(p) for p in local) and not intentional(previous.get("direction", ""))):
+        address = radio_address.choose(previous, original, beat, script, members, heard=heard)
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
     elif mode == "inner":
@@ -84,15 +91,21 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))
-    if impulse or aftermath:
+    if impulse or aftermath or address:
         # One intention instead of stacking generic answer, feeling and habit cues.
-        cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
+        if address:
+            cue = radio_address.MANNERS[address["form"]].cue
+        else:
+            cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
         if len(" ".join(base+[cue])) <= 250:
             base.append(cue)
             for part in local:
                 if part not in base and len(" ".join(base+[part])) <= 250:
                     base.append(part)
-            return dict(line, direction=" ".join(base), _expressive=True)
+            directed = dict(line, direction=" ".join(base))
+            if not address:
+                directed["_expressive"] = True
+            return directed
     priority = []
     if line.get("_interrupted"):
         priority.append("Son hece net, düşünce yarım kalsın.")
@@ -139,7 +152,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not (beat and (beat.get("stage") in ("held", "carry", "peak") or beat.get("from_emotion")
                                or beat.get("source") in ("news", "mask")))):
         partner = None
-        if (pair and previous and previous["speaker"] not in (slot, "N")
+        if (not modern_address and pair and previous and previous["speaker"] not in (slot, "N")
                 and previous.get("perspective", "scene") == "scene"):
             partner = previous.get("character")
         habit = radio_habits.cue(actor["speech"], (beat or {}).get("emotion", original.get("emotion")),

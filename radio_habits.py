@@ -30,7 +30,9 @@ SCHEMA = {"type": "object", "properties": {
                                           "form": _choice(ADDRESS)}, "required": ["name", "form"]}},
 }}
 WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı ve kelimeleri kişiye, "
-         "hitabı muhataba göre kur. Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
+         "hitabı muhataba göre kur. Aynı kişi farklı muhataplara farklı yakınlıkta konuşabilir. "
+         "O anki niyet önceliklidir. Hitabı belli etmek için isim ekleme. "
+         "Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
          "direction ile oynat. Bir kişi diğerine çıkışırsa öfkelenene emotion=anger ver. "
          "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
          "Tartışmanın izi sonraki birkaç cevapta azalsın. Özrü ve barışmayı ayır. "
@@ -39,7 +41,9 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "conflict kendisine çıkışıldığında ne yaptığı, address "
-        "kadroda adı geçen muhataplara hitap tavrıdır. Dayanağı olmayan alanlar null kalsın. "
+        "kadroda adı geçen muhataplara hitap tavrıdır. Her yönü ayrı değerlendir. "
+        "Kaynakta yakınlık varsa samimi, makam gözetiliyorsa resmi, güvenmiyorsa mesafeli, "
+        "koruyup kolluyorsa şefkatli olabilir. Dayanağı olmayan alanlar null kalsın. "
         "Kayıtlı alışkanlıkları koru.") + WRITE
 
 

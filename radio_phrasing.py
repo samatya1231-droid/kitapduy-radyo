@@ -3,6 +3,7 @@ import re
 
 import numpy as np
 
+from radio_address import MANNERS
 from radio_reaction import plain
 
 # Explicit author instructions outrank inferred reactions.
@@ -24,6 +25,7 @@ LABELS = {
     "defend": "İtirazdan açıklamaya",
     "soothe": "Öfkeye yumuşak karşılık",
     "tension": "Tartışmanın ardından",
+    "address": "Muhataba göre vurgu",
 }
 CUES = {
     "appeal": "Cevap bekle. Son isteği daha kişisel, net söyle.",
@@ -74,13 +76,13 @@ def _spans(samples, sr):
     return [(int(g[0])*hop, (int(g[-1])+1)*hop) for g in groups if len(g) >= 13]
 
 
-def _profile(kind, count):
+def _profile(kind, count, form=None):
     # Each pair is the change in dB over a voiced phrase, with unity in the gaps.
     edges = {"recover": (-1.25, .35), "surprised": (.80, -.35),
              "objection": (.55, -.55), "composure": (-.60, .45),
              "flinch": (-1.15, .35), "defend": (.9, -.35), "soothe": (-.6, -.15)}
-    if kind in edges:
-        first, last = edges[kind]
+    if kind in edges or kind == "address":
+        first, last = MANNERS[form].edges_db if kind == "address" else edges[kind]
         if count == 1:
             return [(first, last)]
         return [(first, 0.)] + [(0., 0.)]*(count-2) + [(0., last)]
@@ -117,7 +119,10 @@ def mark(rows, lines, voice, sr):
               and row.get("action_frame") != "reported" and row.get("space") != "telephone"):
             kind = "tension"
             row["_keep_air"] = True
-        if kind not in LABELS or row.get("_intentional") or line.get("emotion") == "neutral":
+        elif not kind and row.get("address") and not _STILL.search(plain(direction)):
+            kind = "address"
+        if (kind not in LABELS or row.get("_intentional")
+                or (line.get("emotion") == "neutral" and kind != "address")):
             continue
         parts = re.findall(r"[^.!?…]+[.!?…]*", line["text"].strip())
         spans = _spans(voice[row["start_frame"]:row["end_frame"]], sr)
@@ -147,7 +152,8 @@ def shape(samples, row, sr):
         if beat["phase"] in ("apology", "accepted", "heard_apology"):
             profile = "soothe"
     margins = []
-    for (a,b),(first,last) in zip(spans, _profile(profile, len(spans)), strict=True):
+    levels = _profile(profile, len(spans), row.get("address", {}).get("form"))
+    for (a,b),(first,last) in zip(spans, levels, strict=True):
         # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.
         t = np.arange(b-a, dtype=np.float32)
         fade = min(sr*.047, (b-a)*.22)

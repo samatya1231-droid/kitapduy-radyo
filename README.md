@@ -126,7 +126,22 @@ Birinci bölümün kaynak metni burada.
 
 **Karakterlerin konuşma alışkanlıkları** yeni uyarlamalarda otomatik çıkarılır. Senaryo yazarı kaynakta ipucu buldukça oyuncunun `speech` kaydına temposunu, cümle yapısını, kelime seçimini, mizahını, korku ve öfke tepkilerini ve her muhataba nasıl seslendiğini yazar. Aynı kitabın sonraki bölümlerinde kayıtlı özellikler korunur, boş alanlar tamamlanabilir. Ayrı eserler için farklı dosya adları kullan ve ortak seri adı verme. Bir kitabı ayrı dosyalarla yüklüyorsan hepsine aynı seri adını ver.
 
-Sahne yazılırken konuşma alışkanlıkları repliklere yön verir. Seslendirmede yalnızca uygun anlarda kısa bir oyunculuk notu eklenir. Duygu geçişleri, anlatım ve iç ses korunur. İki kişilik diyalogda kime cevap verildiği belliyse hitap tavrı da kullanılabilir. Onaylı metin sonradan değiştirilmez. Bu işlem ayrı bir model çağrısı gerektirmez. Yeni kayıtlarda `dinle.html` içindeki **Karakterlerin konuşma alışkanlıkları** bölümünden özellikleri inceleyebilirsin. Yarım kalmış eski kayıtlar önceki yönergeleriyle sürer.
+Sahne yazılırken konuşma alışkanlıkları repliklere yön verir. Seslendirmede yalnızca uygun anlarda kısa bir oyunculuk notu eklenir. Duygu geçişleri, anlatım ve iç ses korunur. Onaylı metin sonradan değiştirilmez. Bu işlem ayrı bir model çağrısı gerektirmez. Yeni kayıtlarda `dinle.html` içindeki **Karakterlerin konuşma alışkanlıkları** bölümünden özellikleri inceleyebilirsin. Yarım kalmış eski kayıtlar önceki yönergeleriyle sürer.
+
+### Muhataba göre hitap
+
+Yeni bir eserde senarist kaynakta dayanak bulursa kişinin kime nasıl hitap ettiğini `speech.address` alanına kaydeder. Örneğin Deniz aynı “Sabah gelirim” sözünü arkadaşına rahat, amirine ölçülü söyleyebilir. Can’ın Deniz’e nasıl seslendiği ayrıca değerlendirilir. Bir kitaptaki ilişkiler diğerine taşınmaz.
+
+| Hitap biçimi | Oyunculuk ve kurgu |
+| --- | --- |
+| Samimi | Söze rahatça girer, son vurguyu yumuşatır. |
+| Resmî | Cevabı ölçülü verir, son heceyi netleştirir. |
+| Mesafeli | Cevabı bir an tartar, kontrollü bitirir. |
+| Şefkatli | Yumuşak başlar, son sözde güven verir. |
+
+İki kişilik sahnede sistem karşılıklı cevapları izler. Daha kalabalık sahnelerde replikte virgülle ayrılmış tek bir ad veya kayıtlı lakap arar. Konuşan üçüncü birine dönerse önceki oyuncuyla arasındaki duraklamaya hitap ayarı uygulanmaz. Tartışma, belirgin duygu, söz kesme ve açık oyunculuk talimatı önceliklidir. Anlatım, iç ses ve aktarılan konuşmalarda hitap etkisi kullanılmaz.
+
+Ayrı konuşma kanalıyla yapılan stüdyo kurgusunda, uygun cevaplarda iki kanaldaki sessizlik denetlenir. Hitap için eklenen bekleme en fazla 135 ms, cümle kenarlarındaki vurgu değişikliği en fazla 0,75 dB’dir. Bu ayar sesin perdesini ve oynatma hızını değiştirmez. `ses-kontrol.html` içindeki **Muhataba göre hitap** bölümünde aynı oyuncunun farklı hitaplarını dinleyebilirsin. Süre gösterilirse kurgu sırasında cevap arasındaki toplam değişimi belirtir.
 
 Her bölümde `A`–`F` yuvalarıyla altı konuşan karaktere kadar rol dağıtılabilir. Yeni bir karaktere ses seçerken senaryodaki `voice_type` ve varsa altı ses arketipi (`male_authority_baritone`, `male_crisp_adult`, `male_young_agile`, `male_rough_older`, `female_warm_mature`, `female_crisp_young`) kullanılır; karakterin konuşma dokusu ve nefes/ritim rengi `vocal_persona` alanında seri boyunca korunur. Metinden anlaşılıyorsa `male` veya `female` grubundan ayrı bir ses atanır. Yeni bir rol açıkça `unknown` ise karaktere uygun sesi kadroya eklemek gerekir. Eski, ses türü alanı olmayan senaryoların varsayılanları korunur. Kayıtlı sesle açık bir çelişki varsa ses isteği yapılmadan önce kadro kontrolü istenir. Sherlock uyarlamasında Holmes’u Orus, Watson’ı hem anlatımda hem diyaloglarda Charon oynar.
 

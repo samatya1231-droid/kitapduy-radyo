@@ -451,6 +451,36 @@ def tension_clips(rows):
                f'Konuşmayı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def address_clips(rows, pauses):
+    """Keep examples of one actor together. Favour actors with contrasting listeners."""
+    groups = defaultdict(dict)
+    for prev, row in pairwise(rows):
+        address = row.get("address")
+        if address:
+            groups[row["name"]].setdefault(address["form"], (prev, row))
+    shown = 0
+    for name, forms in sorted(groups.items(), key=lambda item: -len(item[1])):
+        for form, (prev, row) in forms.items():
+            address = row["address"]
+            start = row["radio_start_ms"]
+            if address["reply"] and start - prev["radio_start_ms"] <= 6500:
+                start = prev["radio_start_ms"]
+            end = clip_end(row, row["radio_start_ms"], 8500, pauses)
+            change = address.get("gap_change_ms")
+            details = [form]
+            if change:
+                details.append(f"Cevap öncesi {change:+d} ms")
+            if row.get("phrasing", {}).get("kind") == "address":
+                details.append("Vurgu ayarlandı")
+            yield (f'<article><b>{escape(name)} → {escape(address["name"])}</b>'
+                   f'<p>{escape(" · ".join(details))}</p>'
+                   f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+                   f'Hitabı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+            shown += 1
+            if shown == 8:
+                return
+
+
 def impulse_clips(rows, pauses):
     """Use the master clock. Distinguish an inferred cue from a measured edit."""
     heard = set()
@@ -583,12 +613,13 @@ def page(path, rows, report, pauses=None, *, events=()):
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
     impulses = "".join(impulse_clips(rows, pauses or {}))
     tension = "".join(tension_clips(rows))
+    addresses = "".join(address_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard:
+        if kind not in PHRASE_LABELS or kind in heard or kind == "address":
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)
@@ -744,6 +775,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            + impulses if impulses else "")
         + ("<h2>Tartışmanın ardından</h2><p>İki oyuncunun sonraki cevaplarında gerilimin nasıl değiştiğini dinle.</p>"
            + tension if tension else "")
+        + ("<h2>Muhataba göre hitap</h2><p>Ok, konuşandan dinleyene doğru gider. "
+           "Ses kimliğini, cevabın ritmini ve son vurguyu karşılaştır.</p>"
+           + addresses if addresses else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

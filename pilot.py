@@ -19,6 +19,7 @@ from pilot_qa import QualityMismatch, verify
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
+import radio_address
 import radio_dialogue
 import radio_delivery
 import radio_emotion
@@ -321,15 +322,16 @@ def recording_scenes(script, model):
                                 reactions=script.get("response_style") in ("responsive-v1", "responsive-v2"))
                  if modern else scene["lines"])
         if modern and script.get("voice_style") in (radio_delivery.LEGACY_STYLE, radio_delivery.STYLE):
-            pair = len({t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
-                        and t.get("perspective", "scene") == "scene"}) == 2
+            members = {t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
+                       and t.get("perspective", "scene") == "scene"}
             originals = scene["lines"]
-            if script.get("impulse_style") in (radio_impulse.LEGACY_STYLE, radio_impulse.STYLE):
+            if (script.get("impulse_style") in (radio_impulse.LEGACY_STYLE, radio_impulse.STYLE)
+                    or script.get("address_style") == radio_address.STYLE):
                 # Match the studio's reading of reported dialogue without changing the saved script.
                 frames = radio_context.frames({"scenes": [scene]})
                 originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
             lines = [radio_delivery.stable(line, originals[i], script, beats[i],
-                                           originals[i-1] if i else None, pair=pair,
+                                           originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                            heard=beats[i-1] if i else None)
                      for i, line in enumerate(lines)]
         elif script.get("diction_style") == "tr-v1":
@@ -782,6 +784,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["tension_style"] = radio_tension.STYLE
             script["voice_style"] = radio_delivery.STYLE
             script["speech_style"] = radio_habits.STYLE
+            script["address_style"] = radio_address.STYLE
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.

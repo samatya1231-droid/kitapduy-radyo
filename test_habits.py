@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pilot
 import pilot_gemini
 import pilot_writer
+import radio_address
 import radio_delivery
 import radio_emotion
 import radio_episode
@@ -84,6 +85,7 @@ class HabitTests(unittest.TestCase):
                 self.assertEqual('"pace": "ölçülü"' in writer.call_args.args[1], index == 1)
                 built = json.loads((out / "senaryo.json").read_text("utf8"))
                 self.assertEqual(built["speech_style"], habits.STYLE)
+                self.assertEqual(built["address_style"], radio_address.STYLE)
                 self.assertEqual(tts.call_count, 1)
                 self.assertEqual(tts.call_args.args[0], "Yola çıkalım.")
                 self.assertIn("Çevik ve net konuş." if index == 2 else "Ölçülü ilerle.", tts.call_args.args[1])
