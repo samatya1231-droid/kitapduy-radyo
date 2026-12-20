@@ -1,0 +1,162 @@
+"""Check a dialogue handoff before ambience, music and foley reach the bus."""
+
+from itertools import pairwise
+import re
+
+import numpy as np
+
+import radio_listener
+from radio_reaction import plain
+from radio_phrasing import _spans
+from radio_score import SR
+
+MS = SR//1000
+_WAIT = {"hold": 325, "consider": 395, "swallow": 360}
+
+
+def _pair(left, right):
+    return (left["scene"] == right["scene"] and left["name"] != right["name"]
+            and left.get("space") == right.get("space")
+            and left["end_frame"] <= right["start_frame"] <= left["end_frame"]+750*MS
+            and left["after"] == right["before"] == "none"
+            and not right.get("entrance") and right.get("handoff") not in ("cut_in", "pickup", "quick_answer")
+            and not right.get("sound_reply") and not right.get("reaction")
+            and all(r["mode"] == "scene" and r.get("space") not in ("telephone", "none")
+                    and r.get("boundary") in ("tek", "ayrı") and not r.get("_overlap")
+                    and r.get("action_frame") != "reported" and not r.get("_intentional")
+                    and not r.get("physical_beat") for r in (left, right)))
+
+
+def _early_rest(stereo):
+    """A short first word followed by a pause already plays the hesitation."""
+    spans = [_spans(channel, SR) for channel in stereo[:2200*MS].T]
+    for parts in spans:
+        if (len(parts) < 2 or parts[0][1] > 1000*MS or parts[0][1]-parts[0][0] > 690*MS
+                or parts[1][0]-parts[0][1] < 235*MS):
+            return 0
+    left, right = max(p[0][1] for p in spans), min(p[1][0] for p in spans)
+    return round((right-left)/MS) if right-left >= 230*MS else 0
+
+
+def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
+    """Use only one pause. Never cut a recorded breath, swallow or consonant."""
+    for i, (prev, row) in enumerate(pairwise(rows), 1):
+        kind = radio_listener.reading(script, lines[i])
+        if (not kind or not _pair(prev, row) or row.get("response") in ("hesitate", "weigh", "finish")
+                or row.get("impulse") not in (None, "surprise") or row.get("hesitation_after")
+                or prev["during"] != "none" or row["during"] != "none"):
+            continue
+        row["_keep_air"] = True
+        info = row["listening"] = {"kind": kind, "from_line": prev["line"]}
+        a, b = row["start_frame"], row["end_frame"]
+        inside = _early_rest(base[a:b])
+        if inside:
+            info["recorded_rest_ms"] = inside
+        # Count leading room and a recorded inhale as part of the actor's wait.
+        # The silence editor alone can miss those, especially on noisy takes.
+        tail = max(prev["start_frame"], prev["end_frame"]-1800*MS)
+        left = _spans(base[tail:prev["end_frame"]].mean(axis=1), SR)
+        right = _spans(base[a:min(b, a+1800*MS)].mean(axis=1), SR)
+        if not left or not right:
+            continue
+        end = tail+left[-1][1]
+        start = a+right[0][0]
+        wanted = 0 if inside else min(145*MS, _WAIT[kind]*MS-(start-end))
+        # Suppress an automatic edit at the handoff only. Leave authored rests
+        # inside either line and deliberate pauses on the script intact.
+        mid = (prev["end_frame"]+a)//2
+        edit = next((g for g in gaps if g.line == row["line"] and g.left <= mid <= g.right), None)
+        if edit:
+            if edit.response not in ("shock", "answer", "hesitant", "reply", "search", "check", "decide"):
+                continue
+            gaps.remove(edit)
+        if wanted < 60*MS or (lines[i-1].get("pause_ms") or 0) > 400:
+            continue
+        quiet = quiet_at(base[:, 0], prev["start_frame"], b, mid)
+        if not quiet:
+            continue
+        u, v = quiet
+        if (v-u >= 105*MS and np.max(np.abs(base[u:v])) < .0001
+                and (not prev.get("_word_frames") or prev["start_frame"]+prev["_word_frames"][-1][1] <= u)
+                and (not row.get("_word_frames") or a+row["_word_frames"][0][0] >= v)
+                and all(v <= g.left or u >= g.right for g in gaps)):
+            gaps.append(gap_type(row["line"], "listening", u, v, -int(wanted)))
+            info["added_ms"] = round(wanted/MS)
+
+
+def _level(stereo, tail):
+    """Measure local speech, leaving pauses out and rejecting noise and short hits."""
+    hop = 20*MS
+    n = len(stereo)//hop
+    if n < 12:
+        return None
+    power = np.mean(stereo[:n*hop].reshape(n, hop, 2)**2, axis=(1, 2))
+    ref = np.percentile(power, 85)
+    if not np.isfinite(ref) or ref < .0004:
+        return None
+    voiced = np.flatnonzero(power > ref*.04)
+    if len(voiced) < 10:
+        return None
+    if tail:
+        voiced = voiced[voiced >= voiced[-1]-35]
+    else:
+        voiced = voiced[voiced <= voiced[0]+39]
+    if len(voiced) < 10:
+        return None
+    db = 10*np.log10(np.mean(power[voiced]))
+    return float(db), int(voiced[0])*hop, int(voiced[-1]+1)*hop
+
+
+_FORCE = re.compile(r"\b(?:bagir\w*|haykir\w*|ciglik\w*|fisild\w*|kisik sesle|yuksek sesle|"
+                    r"sesini (?:yukselt|alcalt)\w*|gurle\w*|patla\w*)\b")
+
+
+def balance(stereo, rows, lines):
+    """Compare the staged voices, including microphone distance. Never raise a quiet reply."""
+    # Work backwards so a correction does not recursively quiet the next speaker.
+    for i in range(len(rows)-1, 0, -1):
+        prev, row = rows[i-1], rows[i]
+        if (not _pair(prev, row) or prev["group"] == row["group"]
+                or row.get("reply_balance") or row.get("ambient_voice")
+                or any(_FORCE.search(plain(t.get("direction"))) for t in lines[i-1:i+1])
+                or row.get("response") in ("retort", "defend", "urgent", "rally", "insist")
+                or any((r.get("acting") or {}).get("emotion") in ("anger", "urgency")
+                       or (r.get("projection") or {}).get("kind") in ("room", "far")
+                       for r in (prev, row))):
+            continue
+        a, b = row["start_frame"], row["end_frame"]
+        left = _level(stereo[max(prev["start_frame"], prev["end_frame"]-1400*MS):prev["end_frame"]], True)
+        right = _level(stereo[a:min(b, a+1400*MS)], False)
+        if not left or not right:
+            continue
+        delta = right[0]-left[0]
+        if not 2.4 < delta < 13.:
+            continue
+        # Keep some of the near/far contrast. Apply one smooth envelope to
+        # both channels. Relax before a quiet ending, never change playback rate.
+        db = -min(3.6, delta-1.25)
+        first = right[1]
+        stop = min(b-a, first+1950*MS)
+        release = max(first, stop-min(520*MS, (stop-first)//3))
+        follow = _level(stereo[a+right[2]:min(b, a+stop)], False)
+        if follow:
+            # Keep a loud restart after a one-word hesitation under control,
+            # then give a softer ending its natural volume back.
+            release = right[2] if follow[0] < left[0]+1 else right[2]+follow[2]
+            release = min(release, b-a-160*MS)
+            stop = min(b-a, release+300*MS)
+        t = np.arange(stop)
+        env = np.clip(np.minimum(t/max(1, first+30*MS), (stop-1-t)/max(1, stop-release)), 0., 1.)
+        stereo[a:a+stop] *= (10**(db*(.5-.5*np.cos(np.pi*env))/20))[:, None]
+        row["reply_balance"] = dict(from_line=prev["line"], difference_db=round(delta, 2),
+                                    gain_db=round(db, 2), duration_ms=round(stop/MS))
+
+
+def events(rows, offset):
+    for row in rows:
+        for when in ("listening", "reply_balance"):
+            info = row.get(when)
+            if info:
+                start = row["start_ms"]+offset
+                yield dict(line=row["line"], when=when, start_ms=start,
+                           end_ms=min(row["end_ms"]+offset, start+info.get("duration_ms", 1800)), **info)

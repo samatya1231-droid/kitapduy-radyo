@@ -369,6 +369,14 @@ Kontrol sayfasında **Ses sürekliliği** altında oyuncunun düzeltmeden sonra 
 
 **Karşılıklı konuşma** için yeni senaryolarda oyuncu, karşısındakinin son sözüne ve kendi rolüne göre bir tepki yönergesi alır. Örneğin acele bir uyarı daha çabuk gelirken kararsız bir cevapta oyuncuya düşünme payı kalır. Metne dolgu sözcüğü veya yapay nefes eklenmez.
 
+**Dinleyenin sözsüz tepkisi.** Yeni uyarlamalarda ve sahne provalarında senarist, kaynakta karşılığı varsa cevap veren oyuncunun `direction` alanına tek bir tepki yazabilir. Şaşıran kişi soluğunu bir an tutabilir, kaygıyla boğazı düğümlenen biri hafifçe yutkunabilir veya kararsız biri son sözü tartabilir. Aynı karakter aynı tepkiyi bir sahnede en fazla bir kez alır. Kalabalık sahnelerde muhatap belli olmalıdır. Bu bir oyunculuk yönergesidir. Modelin yutkunmayı duyuracağı garanti edilmez. Stüdyo ses efekti eklemez ve bu işlem ayrı bir seslendirme isteği gerektirmez.
+
+Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sözün ardından belirgin bir ara varsa cevaptan önce ikinci bir bekleme eklemez. Uygun bir sessizlik bulunduğunda tepki için en fazla 145 ms ekleyebilir. Sözcükleri, kayıttaki nefesleri ve yutkunmaları kesmez.
+
+**Cevap seviyesi.** Stüdyo oyuncuların sahnedeki konumunu uyguladıktan sonra ilk oyuncunun son sözüyle diğerinin girişini karşılaştırır. Ayrı kayıtlarda beklenmedik bir sıçrama duyulursa cevabın başını en fazla 3,6 dB azaltır. Kısık cevapları yükseltmez. Üst üste konuşmaları, tahmini replik sınırlarını, telefon sesini ve özellikle bağırılması istenen replikleri bu ayarın dışında tutar.
+
+`ses-kontrol.html` içinde **Dinleyenin tepkisi ve cevap seviyesi** bölümünden iki repliği birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening` oyunculuk niyetini ve duraklama ölçümünü, `reply_balance` uygulanan seviye ayarını gösterir. Yeni kurallar `listening_style` değeri `listening-v1` olan senaryolarda açıktır. Eski senaryoları sürdürürken onaylı kayıtların yönergeleri korunur.
+
 **Cevabın zamanı** yeni yapımlarda sahneye göre belirlenir. Aynı hikâyeyi tekrar yüklemen gerekmez. Yarım kalmış kayıtlar önceki yönergelerle sürer.
 
 - “Açayım mı?” sorusuna “Dur, Ece” diyen kişi, yönetmenlik yönergesi de durdurmayı işaret ediyorsa son heceyi bekleyip hemen karşılık verir. Stüdyo iki sesin arasındaki boşluktan en fazla 420 ms alabilir. Gerçek söz kesmelerde “sözünü yarıda kes” ve “lafını böl” gibi yönergeler ayrı değerlendirilir. “Sözünü kesme” ve “lafını bölmeden dinle” yönlendirmeleri önceliklidir.

@@ -11,6 +11,7 @@ import radio_emotion
 import radio_habits
 import radio_genre
 import radio_impulse
+import radio_listener
 import radio_interplay
 import radio_knowledge
 import radio_perception
@@ -198,6 +199,22 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             base.pop(optional_local)
         if surprise and len(" ".join(base+[surprise])) <= 250:
             return dict(line, direction=" ".join(base+[surprise]), _expressive=True)
+    listening = radio_listener.reading(script, original)
+    if (listening and previous and mode == "scene" and not (body or carry or insight or undertone)
+            and impulse in (None, "surprise") and not line.get("_interrupted") and not line.get("_wait")
+            and line.get("_handoff") not in ("pickup", "cut_in", "quick_answer")
+            and line.get("_response") in (None, "shock", "search", "decide", "check")
+            and original.get("action_frame") != "reported" and not any(intentional(p) for p in local)):
+        cue = radio_listener.CUES[listening]
+        # Give the listener one playable intention without repeating it as a
+        # second pause or speaking the direction as part of the answer.
+        parts = [p for i, p in enumerate(base) if i != optional_local]
+        if len(" ".join(parts+[cue])) <= 250:
+            parts.append(cue)
+            for part in local[1:]:
+                if part not in parts and len(" ".join(parts+[part])) <= 250:
+                    parts.append(part)
+            return dict(line, direction=_direction(parts, voice), _expressive=True)
     if (mode == "scene" and not (body or carry or impulse or insight or undertone)
             and not any(intentional(p) for p in local) and (beat or {}).get("source") != "exchange"):
         kind = radio_soundscape.voice(line, original, script)

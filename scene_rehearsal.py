@@ -56,6 +56,7 @@ def prepare():
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
+                  listening_style=pilot.radio_listener.STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
     pilot.radio_subtext.prepare(script)
     pilot.radio_trust.prepare(script)
@@ -66,6 +67,7 @@ def prepare():
     pilot.radio_soundscape.prepare(script)
     pilot.radio_startle.prepare(script)
     pilot.radio_subtext.prepare_hesitations(script)
+    pilot.radio_listener.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)

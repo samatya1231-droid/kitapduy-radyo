@@ -180,6 +180,9 @@ def shape(samples, row, sr):
     elif profile == "perception":
         form = row["perception"]["kind"]
     levels = _profile(profile, len(spans), form)
+    if row.get("listening"):
+        # Leave a caught breath or an already emphatic first thought alone.
+        levels[0] = tuple(min(0., db) for db in levels[0])
     if profile == "subtext" and (pause := row.get("hesitation")):
         # Shape just the two voiced edges that enclose the verified break.
         # Replace the neutral endpoints of the usual contour, never stack boosts.

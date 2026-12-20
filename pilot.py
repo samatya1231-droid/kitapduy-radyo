@@ -22,6 +22,7 @@ from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, sett
 import radio_address
 import radio_dialogue
 import radio_delivery
+import radio_listener
 import radio_emotion
 import radio_wordmarks
 import radio_exchange
@@ -814,6 +815,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["physical_style"] = radio_physical.STYLE
             script["distance_style"] = radio_distance.STYLE
             script["facing_style"] = radio_distance.FACING_STYLE
+            script["listening_style"] = radio_listener.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["reaction_style"] = radio_startle.STYLE
             script["knowledge_start"] = knowledge_start
@@ -857,6 +859,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_soundscape.prepare(script)
             radio_startle.prepare(script)
             radio_subtext.prepare_hesitations(script)
+            radio_listener.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:

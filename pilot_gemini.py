@@ -65,6 +65,9 @@ PHYSICAL_GUIDE = (
     "Kaynakta konuşarak kapıya yürüyorsa movement=to_door seç ve yürüyüşü direction içinde belirt. "
     "Aynı replikte başını birine çeviriyorsa dönüş anını ve kişinin adını ayrı cümlede direction içine yaz. "
     "Örnek ‘Kapıya doğru yürü. Son soruda başını muhatabına çevir.’ Hareket uydurma."
+    "\nKarşısındakinin sözünü dinlerken belirgin bir tepki varsa yalnız cevap verenin direction alanına yaz. "
+    "Kaynak gerektiriyorsa ‘soluğunu bir an tut’, ‘kaygıyla yutkun’ veya ‘cevabı tart’ gibi tek bir not seç. "
+    "Bunları text içine koyma. Olağan konuşmaya tepki ekleme."
 )
 
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]

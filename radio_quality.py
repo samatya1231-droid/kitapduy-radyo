@@ -19,6 +19,7 @@ import radio_perception
 import radio_genre
 import radio_physical
 import radio_distance
+import radio_listener
 import radio_soundscape
 import radio_startle
 from radio_pause import LABELS as REST_LABELS
@@ -738,6 +739,32 @@ def address_clips(rows, pauses):
                 return
 
 
+def listening_clips(rows, pauses):
+    """Report the acting intention separately from what the mixer measured."""
+    seen = set()
+    for prev, row in pairwise(rows):
+        note = row.get("listening", {})
+        balance = row.get("reply_balance")
+        key = note.get("kind")
+        if (not balance and not key) or key in seen:
+            continue
+        seen.add(key)
+        details = []
+        if key in radio_listener.LABELS:
+            details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
+        if note.get("recorded_rest_ms"):
+            details.append(f'Kayıttaki {note["recorded_rest_ms"]} ms durak korundu')
+        if note.get("added_ms"):
+            details.append(f'Cevaptan önce {note["added_ms"]} ms eklendi')
+        if balance:
+            details.append(f'Cevap girişi {balance["gain_db"]:+.1f} dB')
+        start = max(prev["radio_start_ms"], prev["radio_end_ms"]-3400)
+        end = clip_end(row, row["radio_start_ms"], 5200, pauses)
+        yield (f'<article><b>{escape(prev["name"])} → {escape(row["name"])}</b>'
+               f'<p>{" · ".join(details)}</p>'
+               f'<button data-start="{start}" data-end="{end}">Geçişi dinle</button></article>')
+
+
 def impulse_clips(rows, pauses):
     """Use the master clock. Distinguish an inferred cue from a measured edit."""
     heard = set()
@@ -863,6 +890,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     exchanges = "".join(conversations(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
+    listening = "".join(listening_clips(rows, pauses))
     stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
     props = "".join(prop_clips(events))
     timed = "".join(timed_clips(events))
@@ -1064,6 +1092,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            + subtext if subtext else "")
         + ("<h2>Karşısındaki ne sezdi?</h2><p>Önce gizlenen duyguyu, ardından verilen cevabı dinle. "
            "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
+        + ("<h2>Dinleyenin tepkisi ve cevap seviyesi</h2><p>Oyunculuk notu hedeflenen tepkiyi gösterir. "
+           "Kaydın nasıl duyulduğunu soruyla birlikte dinle.</p>" + listening if listening else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

@@ -93,6 +93,7 @@ def apply(stereo, rows):
         # Let the first thought carry the reaction. Release into the first
         # distinct pause, or relax smoothly within a second of continuous speech.
         if (row.get("mode") == "scene" and not row.get("_phrasing") and not row.get("physical_beat")
+                and not row.get("listening")
                 and (row.get("response") in PLAYS or row.get("_cadence"))):
             first = int(voiced[0])
             response, db = _opening(row, level, ref, first)

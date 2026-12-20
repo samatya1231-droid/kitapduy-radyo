@@ -47,6 +47,8 @@ import radio_motion
 import radio_pronunciation
 import radio_quality
 import radio_rhythm
+import radio_listener
+import radio_reply_mix
 import radio_soundscape
 import radio_startle
 import radio_delivery
@@ -1573,6 +1575,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
         delivery = radio_breath.apply(base, rows)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
+    if use_dry and script.get("listening_style") == radio_listener.STYLE:
+        radio_reply_mix.balance(base, rows, lines)
+        report["dialogue"] = {"listening": sum("listening" in r for r in rows),
+                              "balanced": sum("reply_balance" in r for r in rows)}
     final_check = FinalCheck()
     report["transitions"] = radio_quality.transitions(rows)
     if use_dry:
@@ -1596,6 +1602,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         final_check=final_check,
     )
     events.extend(radio_diction.events(edits, rows, offset))
+    events.extend(radio_reply_mix.events(rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]
     report["effect_timing"] = {method: sum(e.get("timing") == method for e in events)
                                for method in ("word","speech")}
