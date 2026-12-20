@@ -48,6 +48,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Diğer sözlerde null bırak. Sırf 'iyiyim' dedi diye gizli duygu çıkarma. "
          "direction dışarıdan duyulan tavrı versin, örneğin sakin görün. Alt metni sesli açıklama, "
          "gelecekteki sırrı ele verme. Gizlemede emotion belirsizse null bırak. "
+         "Gizlenen duyguya uygunsa doğal iki düşünceyi normal noktalama ile ayır. "
+         "Durak göstermek için hece, dolgu sözü, kekeleme ya da sahne notu ekleme. "
          "Yalnız hemen önceki konuşanın gizlediği duyguyu muhatap o anda seziyorsa cevabına notices koy. "
          "Soruyla yoklarsa probe, destek verirse comfort, üstelemezse tact, fark etmediyse miss. "
          "Diğer yerlerde null bırak. Sezgiyi kesin bilgiye çevirme, açıklama veya yeni söz ekleme. "

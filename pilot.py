@@ -806,6 +806,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["trust_start"] = trust_start
             script["knowledge_style"] = radio_knowledge.STYLE
             script["subtext_style"] = radio_subtext.STYLE
+            script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
             script["genre_style"] = radio_genre.STYLE
             script["physical_style"] = radio_physical.STYLE
@@ -852,6 +853,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_distance.prepare(script)
             radio_soundscape.prepare(script)
             radio_startle.prepare(script)
+            radio_subtext.prepare_hesitations(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:

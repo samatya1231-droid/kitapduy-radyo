@@ -10,6 +10,7 @@ import radio_turns
 from radio_reaction import plain
 
 STYLE = "subtext-v1"
+HESITATION_STYLE = "hidden-pause-v1"
 
 
 class Reading(NamedTuple):
@@ -33,6 +34,25 @@ _FEAR = {
     "keskin": ("İlk vurgun biraz sert kaçsın. Hemen yumuşat.", 65),
     "telaşlı": ("Rahat görün. İlk iki sözdeki aceleyi dizginle.", 75),
 }
+
+# The actor gets a playable direction, never an instruction to say a filler.
+# The editor shares the same boundary. Imitating a tremor would change timbre.
+_INSIDE = {
+    "fear": "Sakin başla. İlk düşünceden sonra kısacık dur, doğal sürdür.",
+    "sorrow": "Güçlü görün. Son düşünceden önce bir an dur, sonunu net söyle.",
+    "jealousy": "Nazik konuş. Son düşünceden önce gülümsemen bir an donsun.",
+    "deception": "Rahat konuş. Son ayrıntıdan önce bir an tart, sonra net bitir.",
+}
+_HIDDEN_FEAR = {
+    "kontrollü": "Sakin kal. İlk düşünceden sonra çok kısa durup akıcı sürdür.",
+    "tutuk": "İlk düşünceden sonra bir an çekin, devamında sesini toparla.",
+    "telaşlı": "İlk düşünceden sonra hızını bir an dizginle, net devam et.",
+    "keskin": "Net başla. İlk düşünceden sonra kısacık dur, vurguyu yumuşat.",
+}
+_CLAUSE = re.compile(r"[.?,;]\s+(?=\S)")
+_ABBREVIATION = re.compile(r"(?:^|\s)(?:[a-z]|[0-9]+|dr|prof|doc|sn|av|vb|vs|mr|mrs|no|sf|sok|mah)$")
+_UNBROKEN = re.compile(r"\b(?:duraksama|durma|tereddut etme|beklemeden|hic durmadan|"
+                       r"ara verme|ara vermeden|bir cirpida|kesintisiz|akisi bozma|hizlan\w*)\b")
 
 _HIDE = r" (?:gizle|gizleyerek|gizlemeye calis|sakla|saklayarak|saklamaya calis|bastir|belli etme|belli etmeden)"
 _DIRECTIONS = {
@@ -112,6 +132,8 @@ def prepare(script):
             cue = plain(radio_emotion._parts(line, script)[1])
             prior = (beat or {}).get("from_line")
             kind = _choose(line, cue, beat or {}, prior in recent and number-prior <= 3)
+            if script.get("hesitation_style") == HESITATION_STYLE and _UNBROKEN.search(cue):
+                kind = None
             if kind:
                 line["undertone"] = kind
                 actor = (script.get("cast") or {}).get(line["speaker"]) or {}
@@ -129,15 +151,78 @@ def performance(kind, manner):
     return READINGS.get(kind)
 
 
+def boundaries(text):
+    """Word indices after complete thoughts. Ordinals and abbreviations stay attached."""
+    breaks = []
+    text = text.strip()
+    for match in _CLAUSE.finditer(text):
+        prefix = plain(text[:match.start()])
+        if match[0].startswith(".") and _ABBREVIATION.search(prefix):
+            continue
+        if prefix:
+            breaks.append(len(prefix.split()))
+    return breaks
+
+
+def prepare_hesitations(script):
+    """One small hesitation per thought. Leave authored silences and stage business alone."""
+    if script.get("hesitation_style") != HESITATION_STYLE or script.get("subtext_style") != STYLE:
+        return
+    for scene in script["scenes"]:
+        last = {}
+        for i, line in enumerate(scene["lines"]):
+            line.pop("hesitation_after", None)
+            kind, actor = line.get("undertone"), line.get("speaker")
+            if (kind not in _INSIDE or i-last.get(actor, -4) < 4
+                    or any(line.get(k) for k in ("physical_beat", "projection", "sound_beat", "sound_reply"))
+                    or any(line.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
+                    or (i and scene["lines"][i-1].get("pause_ms", 0) < 0)):
+                continue
+            text = line["text"]
+            if re.search(r"…|\.{2,}|[!—–]|\w-\s", text):
+                continue
+            points = boundaries(text)
+            if not points or len(points) > 3:
+                continue
+            # Fear can leak through after the initial reassurance. The other
+            # readings let a final detail or show of politeness cost a little effort.
+            cut = points[0] if kind == "fear" else points[-1]
+            remaining = len(plain(text).split()) - cut
+            if remaining < 2 or (kind == "fear" and cut > 6) or (kind != "fear" and remaining > 9):
+                continue
+            line["hesitation_after"] = cut
+            last[actor] = i
+
+
+def inner_cue(kind, manner):
+    if kind == "fear" and manner in _HIDDEN_FEAR:
+        return _HIDDEN_FEAR[manner]
+    return _INSIDE[kind]
+
+
+def inflection(kind, manner):
+    """Approach and release in dB, inside the existing performance limits."""
+    if kind == "fear":
+        return {"tutuk": (-.55, -.4), "kontrollü": (-.25, .15),
+                "keskin": (.3, -.25), "telaşlı": (.25, -.45)}.get(manner, (-.4, -.15))
+    return {"sorrow": (-.4, -.55), "jealousy": (-.35, .2), "deception": (-.2, .4)}[kind]
+
+
 def reading(line, script, beat, *, response=None, entry=None):
     if (script.get("subtext_style") != STYLE or entry or response not in (None, "steady")
             or line.get("action_frame") == "reported" or (beat or {}).get("source") == "exchange"):
         return None
-    return performance(line.get("undertone"), line.get("undertone_manner"))
+    kind, manner = line.get("undertone"), line.get("undertone_manner")
+    note = performance(kind, manner)
+    if note and script.get("hesitation_style") == HESITATION_STYLE and line.get("hesitation_after"):
+        return note._replace(cue=inner_cue(kind, manner))
+    return note
 
 
-def mark(row, line):
+def mark(row, line, script):
     row["subtext"] = line["undertone"]
+    if script.get("hesitation_style") == HESITATION_STYLE and type(line.get("hesitation_after")) is int:
+        row["hesitation_after"] = line["hesitation_after"]
     if "undertone_manner" in line:
         row["subtext_manner"] = line["undertone_manner"]
     row["_keep_air"] = True

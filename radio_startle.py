@@ -219,8 +219,6 @@ def mark(script, rows, lines):
 
 def _inside(row, line, base):
     """Use only a real break with speech on both sides, never an estimated turn."""
-    import numpy as np
-
     import radio_pause
     from radio_score import SR
 
@@ -250,15 +248,8 @@ def _inside(row, line, base):
                 continue
         elif min(abs((lo+hi)/2-(b-a)*p.start()/len(line["text"])) for p in points) > .21*(b-a):
             continue
-        quiet = base[a+lo:a+hi]
-        # Check both channels, including the exact splice, on a noisy dry track.
-        mid = len(quiet)//2
-        if (np.max(abs(quiet)) >= .009 or np.max(np.mean(quiet**2, axis=0)) >= .0025**2
-                or np.max(np.mean(quiet[mid-SR//50:mid+SR//50]**2, axis=0)) >= .0025**2
-                or np.max(abs(base[a+lo-SR//4:a+lo, 0])) < .015
-                or np.max(abs(base[a+hi:a+hi+SR//4, 0])) < .015):
-            continue
-        candidates.append((hi-lo, a+lo, a+hi))
+        if radio_pause.clean_break(base, a+lo, a+hi):
+            candidates.append((hi-lo, a+lo, a+hi))
     if candidates:
         _, left, right = max(candidates)
         return left, right

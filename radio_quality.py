@@ -467,7 +467,7 @@ def tension_clips(rows):
 def subtext_clips(rows, pauses):
     """Keep a short lead-in to hear the contrast with the line being answered."""
     seen = set()
-    for i, row in enumerate(rows):
+    for i, row in sorted(enumerate(rows), key=lambda item: not item[1].get("hesitation")):
         kind = row.get("subtext")
         if kind not in radio_subtext.READINGS or (row["name"], kind) in seen:
             continue
@@ -475,9 +475,19 @@ def subtext_clips(rows, pauses):
         start = row["radio_start_ms"]
         if i and rows[i-1]["scene"] == row["scene"] and start - rows[i-1]["radio_start_ms"] <= 8500:
             start = rows[i-1]["radio_start_ms"]
-        end = clip_end(row, row["radio_start_ms"], 8500, pauses)
-        reading = radio_subtext.performance(kind, row.get("subtext_manner"))
-        yield (f'<article><b>{escape(row["name"])} · {reading.label}</b><p>{reading.cue}</p>'
+        manner = row.get("subtext_manner")
+        reading = radio_subtext.performance(kind, manner)
+        cue = radio_subtext.inner_cue(kind, manner) if row.get("hesitation_after") else reading.cue
+        focus = row["radio_start_ms"]
+        if pause := row.get("hesitation"):
+            at = focus + pause["start_ms"]
+            if at-start > 8500:
+                start = max(focus, at-2800)
+            focus = at + pause["duration_ms"]
+            cue += (f' Durak {pause["added_ms"]} ms uzatıldı. '
+                    f'Toplam süre {pause["duration_ms"]} ms.')
+        end = clip_end(row, focus, 5500 if pause else 8500, pauses)
+        yield (f'<article><b>{escape(row["name"])} · {reading.label}</b><p>{cue}</p>'
                f'<button data-start="{max(0,start-80)}" data-end="{end}">'
                f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
         if len(seen) >= 6:

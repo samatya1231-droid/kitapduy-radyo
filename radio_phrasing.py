@@ -180,6 +180,20 @@ def shape(samples, row, sr):
     elif profile == "perception":
         form = row["perception"]["kind"]
     levels = _profile(profile, len(spans), form)
+    if profile == "subtext" and (pause := row.get("hesitation")):
+        # Shape just the two voiced edges that enclose the verified break.
+        # Replace the neutral endpoints of the usual contour, never stack boosts.
+        before = pause["start_ms"]*sr/1000
+        after = before + pause["duration_ms"]*sr/1000
+        for i, ((_, end), (start, _)) in enumerate(zip(spans, spans[1:])):
+            # Low-level consonants or a room tail can extend past the
+            # voiced interval, but neither span may cross the actual edit.
+            if not (-.015*sr <= before-end <= .28*sr and -.015*sr <= start-after <= .28*sr):
+                continue
+            left, right = radio_subtext.inflection(form, row.get("subtext_manner"))
+            levels[i] = levels[i][0], left
+            levels[i+1] = right, levels[i+1][1]
+            break
     for (a,b),(first,last) in zip(spans, levels, strict=True):
         # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.
         t = np.arange(b-a, dtype=np.float32)

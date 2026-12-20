@@ -3,10 +3,12 @@ import re
 
 import numpy as np
 
+import radio_subtext
 from radio_drama import turning_point
 from radio_exchange import correction
 from radio_reaction import plain
 from radio_score import SR
+from radio_wordmarks import checked_frames
 
 MS = SR//1000
 TARGET = {"stillness": 840, "loss": 720, "discovery": 585, "doubt": 640, "clue": 535, "rethink": 365}
@@ -44,6 +46,85 @@ def _pauses(voice, *, margin=100):
     for a,b in edges:
         if a >= margin and b <= len(frames)-margin and b-a >= 30:
             yield int(a*step), int(b*step)
+
+
+def clean_break(base, left, right):
+    """Both channels must be quiet at the splice, with speech on either side."""
+    quiet = base[left:right]
+    mid = len(quiet)//2
+    return (len(quiet) >= 150*MS and left >= SR//4 and right+SR//4 <= len(base)
+            and np.max(abs(quiet)) < .009 and np.max(np.mean(quiet**2, axis=0)) < .0025**2
+            and np.max(np.mean(quiet[mid-SR//50:mid+SR//50]**2, axis=0)) < .0025**2
+            and np.max(abs(base[left-SR//4:left, 0])) >= .015
+            and np.max(abs(base[right:right+SR//4, 0])) >= .015)
+
+
+def _hidden_break(row, text, base):
+    """Choose a recorded break, never a splice computed from the text alone."""
+    a, b = row["start_frame"], row["end_frame"]
+    cut = row["hesitation_after"]
+    words = plain(text).split()
+    points = radio_subtext.boundaries(text)
+    if not 0 < cut < len(words) or cut not in points or b-a < SR:
+        return
+    spans = list(_pauses(base[a:b, 0], margin=55))
+    if row.get("_word_frames") is not None:
+        marks = checked_frames(row["_word_frames"], len(words), b-a)
+        if not marks:
+            return
+        start, stop = marks[cut-1][1], marks[cut][0]
+        matches = [(lo, hi) for lo, hi in spans if start <= (lo+hi)//2 <= stop]
+        if len(matches) != 1:
+            return
+        lo, hi = matches[0]
+        # Never extend an already played hesitation because the transcript
+        # assigned part of it to the words either side.
+        if hi-lo >= 300*MS or lo < start-20*MS or hi > stop+20*MS:
+            return
+        lo, hi = max(start, lo), min(stop, hi)
+    else:
+        if row.get("boundary") not in ("tek", "ayrı") or len(spans) != len(points):
+            return
+        # Compare speech time only. The first pause may itself be several
+        # hundred milliseconds long and mustn't skew a later boundary.
+        weights = [max(1, len(re.findall("[aeiou]", word))) for word in words]
+        spoken = b-a-sum(r-l for l, r in spans)
+        elapsed = 0
+        for j, (point, (l, r)) in enumerate(zip(points, spans, strict=True), 1):
+            guess = spoken*(sum(weights[:point])+j)/(sum(weights)+len(points)+1)
+            if abs(l-elapsed-guess) > min(460*MS, .16*spoken):
+                return
+            elapsed += r-l
+        lo, hi = spans[points.index(cut)]
+    if clean_break(base, a+lo, a+hi):
+        return a+lo, a+hi
+
+
+def hesitations(rows, lines, base, gaps):
+    last = -6*SR
+    for row, line in zip(rows, lines, strict=True):
+        if (not row.get("hesitation_after") or row["mode"] != "scene"
+                or row.get("action_frame") == "reported" or row.get("space") == "telephone"
+                or any(row.get(key) for key in ("_overlap", "_intentional", "impulse", "physical_beat",
+                                               "handoff", "response", "perception", "projection", "_sound_beat"))
+                or any(row.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
+                or any(g.line == row["line"] for g in gaps)):
+            continue
+        span = _hidden_break(row, line["text"], base)
+        if not span:
+            continue
+        left, right = span
+        if left-last < 6*SR or any(left < g.right and right > g.left for g in gaps):
+            continue
+        if right-left >= 300*MS:
+            continue
+        manner = row.get("subtext_manner")
+        budget = radio_subtext.performance(row["subtext"], manner).wait_ms
+        ceiling = {"tutuk": 395, "kontrollü": 325, "keskin": 305, "telaşlı": 320}.get(manner, 345)
+        extra = min(budget*MS, ceiling*MS-(right-left))
+        if extra >= 50*MS:
+            yield row["line"], left, right, extra
+            last = right
 
 
 def planned(rows, lines, voice, *, corrections=False):

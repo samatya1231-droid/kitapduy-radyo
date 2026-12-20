@@ -172,6 +172,12 @@ Sistem yalnızca kısa bir aralıktaki aynı karakterin duygusundan ve sınırl�
 
 Stüdyo, uygun sessizliklerde cevaba biraz daha zaman bırakabilir. Ölçülebilen konuşma parçalarında vurgu değişimi en çok 0,7 dB olur. Kayıt hızı ve ses perdesi bu işlemde değişmez. `ses-kontrol.html` içindeki **Sözün altındaki duygu** bölümünde örnekleri, mümkünse önceki sözle birlikte dinleyebilirsin. `dinle.html` içinde de ilgili anlar işaretlenir. Ek model çağrısı yapılmaz. Yarım kalan kayıtlar kendi yönergeleriyle sürer.
 
+**Replik içinde kısa tereddüt.** Yeni uyarlamalarda karakter korkusunu saklarken “İyiyim, sen merak etme.” diyorsa ilk düşüncenin ardından kısa bir tereddüt duyulabilir. Kırgınlığını veya kıskançlığını saklayan birinin sesi son düşünceye geçerken değişebilir. “İyiyim” sözü tek başına böyle bir yorum için yeterli olmaz. Oyuncunun kayıtlı korku tepkisi süreyi ve vurguyu etkiler. Başka bir karakter aynı sözü farklı söyleyebilir.
+
+Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin içinde iki kanalda da sessiz bir boşluk arar. Kelime zamanları varsa durak bunlarla eşleşmelidir. Ortak kayıtta konuşanların sınırı tahmin edilmişse kelime zamanları olmadan düzenleme yapılmaz. Uygun boşluk 150–299 ms arasındaysa stüdyo 50–135 ms ekleyebilir. Uzun duraklara, üst üste konuşmalara ve efekt için ayrılmış aralara dokunmaz. Tereddüt için yeni kelime veya yapay nefes eklenmez.
+
+`ses-kontrol.html` sayfasında **Sözün altındaki duygu** bölümünde örneği dinleyebilir ve eklenen süreyi görebilirsin. `zamanlama.json` içinde `hesitation.after_word` duraktan önce kaç sözcük olduğunu, `start_ms` repliğin başına göre durağın yerini, `added_ms` eklenen süreyi, `duration_ms` ise son durak uzunluğunu gösterir.
+
 ### Karşısındaki ne sezdi?
 
 Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısındaki “Emin misin?” diye sorarken duyduğu tereddüdü tartabilir. Bir başkası kırgınlığı sezince sesini yumuşatabilir veya konuyu üstelemeyebilir. Bu yorum yeni kısa ve uzun uyarlamalarda kendiliğinden çalışır. Ek bir model çağrısı gerekmez.

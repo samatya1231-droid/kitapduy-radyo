@@ -186,6 +186,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + READINGS[r["insight"]["kind"]].label
         if r.get("subtext") in radio_subtext.READINGS:
             label += " · " + radio_subtext.READINGS[r["subtext"]].label
+            if pause := r.get("hesitation"):
+                label += f' · Kısa tereddüt ({pause["duration_ms"]} ms)'
         if r.get("perception", {}).get("kind") in radio_perception.READINGS:
             label += " · " + radio_perception.READINGS[r["perception"]["kind"]].label
         if r.get("physical_beat"):
