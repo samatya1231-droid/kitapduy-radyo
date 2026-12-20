@@ -179,6 +179,7 @@ class KnowledgeTests(unittest.TestCase):
             first = scene(275)
             first["scene_tone"] = "korku"
             first["lines"][0]["physical_state"] = "winded"
+            first["lines"][0]["movement"] = "far"
             first["lines"][0].update(knowledge={"topic": TOPIC, "event": "know"}, text="İmzayı biliyorum.")
             with patch.object(radio_episode, "request_json", side_effect=[plan(4), first, RuntimeError("ara")]) as start, \
                     self.assertRaisesRegex(RuntimeError, "ara"):
@@ -188,7 +189,9 @@ class KnowledgeTests(unittest.TestCase):
                 result = radio_episode.long_script(*args, knowledge_start=history("suspects"))
             self.assertEqual(result["scenes"][0]["scene_tone"], "korku")
             self.assertEqual(result["scenes"][0]["lines"][0]["physical_state"], "winded")
+            self.assertEqual(result["scenes"][0]["lines"][0]["movement"], "far")
             for call in [start.call_args, *resume.call_args_list]:
+                self.assertIn("next_room", call.args[1])
                 self.assertIn("physical_state", call.args[1])
                 self.assertIn("scene_tone", call.args[1])
                 self.assertIn("subtext", call.args[1])
@@ -221,6 +224,7 @@ class KnowledgeTests(unittest.TestCase):
             two.update(theme="fantastik")
             two["scenes"][0]["scene_tone"] = "komedi"
             two["scenes"][0]["lines"][0]["physical_state"] = "waking"
+            two["scenes"][0]["lines"][0]["movement"] = "near"
             for script in (one, two):
                 script.pop("knowledge_style")
                 for t in script["scenes"][0]["lines"]:
@@ -247,6 +251,7 @@ class KnowledgeTests(unittest.TestCase):
                 self.assertEqual(next_script["theme"], "fantastik")
                 self.assertEqual(next_script["scenes"][0]["scene_tone"], "komedi")
                 self.assertEqual(next_script["scenes"][0]["lines"][0]["physical_beat"]["kind"], "waking")
+                self.assertEqual(next_script["scenes"][0]["lines"][0]["projection"]["kind"], "near")
                 self.assertEqual(store.load()[0]["previous"], snapshot)
                 self.assertEqual(kinds(next_script)[0], "verify")
                 self.assertEqual(next_script["scenes"][0]["lines"][1]["undertone"], "sorrow")

@@ -4,6 +4,7 @@ import re
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
+import radio_distance
 import radio_emotion
 import radio_habits
 import radio_genre
@@ -109,6 +110,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
+    if (script.get("distance_style") == radio_distance.STYLE and mode == "scene"
+            and not body and not line.get("_interrupted") and not line.get("_wait")
+            and line.get("_handoff") not in ("cut_in", "pickup") and not any(intentional(p) for p in local)
+            and original.get("action_frame") != "reported" and original.get("space") != "telephone"):
+        projection = (original.get("projection") or {}).get("kind")
+        cue = radio_distance.CUES.get(projection)
+        if cue and len(" ".join(base+[cue])) <= 250:
+            base.append(cue)
+            if projection != "near":
+                line = dict(line, _expressive=True)
     if (body and not line.get("_interrupted") and line.get("_handoff") not in ("cut_in", "pickup")
             and not any(intentional(p) for p in local)):
         # Give the actor one physical intention, without a competing genre,

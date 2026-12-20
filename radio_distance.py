@@ -1,0 +1,150 @@
+"""Direct the actor toward a listener while the studio hears the scene from one position."""
+
+import re
+from itertools import pairwise
+
+import radio_address
+import radio_context
+import radio_emotion
+from radio_reaction import plain
+
+STYLE = "distance-v1"
+LABELS = {
+    "near": "Yakın konuşma", "far": "Uzaktan sesleniş", "room": "Diğer odadan sesleniş",
+    "call": "Uzaktaki kişiye cevap", "approach": "Yaklaşırken", "away": "Uzaklaşırken",
+}
+CUES = {
+    "near": "Yanındaki kişiye doğal sesle, fısıldamadan söyle.",
+    "far": "Sesini uzağa taşı, bağırmadan net konuş.",
+    "room": "Öteki odaya sesini duyur, bağırmadan net söyle.",
+    "call": "Uzaktaki kişiye sesini ulaştır, bağırma.",
+    "approach": "Yaklaştıkça seslenişten doğal konuşmaya dön.",
+    "away": "Uzaklaşırken de son sözü karşındakine ulaştır.",
+}
+_STATIC = (
+    ("near", re.compile(r"\b(?:hemen yanindan|yaninda durarak|cok yakindan|yakindan) "
+                        r"(?:konus|soyle|seslen|cevap ver|yanit ver)\b")),
+    ("far", re.compile(r"\b(?:uzaktan|biraz oteden|odanin obur ucundan|karsi kaldirimdan|"
+                       r"sokagin karsisindan) (?:seslen|konus|cevap ver|yanit ver)\b")),
+)
+_VETO = re.compile(r"\b(?:degil\w*|sanki|gibi|taklit\w*|hayal\w*|anlat|hatirla|aktarma|aktar|"
+                   r"mecaz\w*|mesafeli|konusma|seslenme)\b")
+_NAME_VERB = r" (?:seslen|don|yanit ver|cevap ver|yaklas|hitap et)(?:erek|arak|ip|up|irken|arken)?\b"
+
+
+def linked_stage(left, right):
+    """A narrated cutaway can continue the same room without carrying dialogue emotion."""
+    if left.get("space") != right.get("space") or left.get("ambience") != right.get("ambience"):
+        return False
+    if radio_emotion.linked(left, right):
+        return True
+    if right.get("continues") is not True or not left["lines"] or not right["lines"]:
+        return False
+    previous, first = left["lines"][-1], right["lines"][0]
+    return (any(item.get("speaker") == "N" for item in (previous, first))
+            and all(item.get("action_frame") != "reported" and item.get("perspective") != "inner"
+                    for item in (previous, first))
+            and not radio_emotion.TIME_JUMP.search(plain(first["text"])))
+
+
+def links(script):
+    scenes = script["scenes"]
+    return {i for i, (left, right) in enumerate(pairwise(scenes), 2) if linked_stage(left, right)}
+
+
+def _listener(line, cast, members, cue):
+    """An explicit addressee also works when a third person is in the room."""
+    named = {slot for slot in members if slot != line["speaker"] and cast.get(slot)
+             for name in (cast[slot].get("name"), *(cast[slot].get("aliases") or []))
+             if name and re.search(r"\b" + re.escape(plain(name)) + r" ?y?[ae]" + _NAME_VERB, cue)}
+    spoken = radio_address._vocatives(line["text"], cast)
+    if named and spoken and spoken != named:
+        return None
+    partner = next(iter(named)) if len(named) == 1 else None
+    if not named:
+        partner = radio_address.listener(line, cast, members)
+    return (cast.get(partner) or {}).get("name")
+
+
+def stage(script, rows, voice, pauses, continuous):
+    # Keep audio dependencies out of the plan-only CLI.
+    import radio_motion
+
+    enabled = script.get("distance_style") == STYLE
+    lines, listeners = [], {}
+    for scene in script["scenes"]:
+        members = {t.get("speaker") for t in scene["lines"] if t.get("speaker") not in (None, "N")
+                   and t.get("perspective", "scene") == "scene"}
+        for original in scene["lines"]:
+            line = dict(original, direction=radio_emotion._parts(original, script)[1])
+            row = rows[len(lines)]
+            lines.append(line)
+            if (not enabled or row["mode"] != "scene" or row.get("space") in ("telephone", "none")
+                    or row.get("_overlap") or row.get("action_frame") == "reported"):
+                continue
+            if (radio_address._QUOTED.search(line["text"]) or radio_address._REPORT.search(plain(line["text"]))):
+                if not row.get("_directed_motion"):
+                    line["movement"] = "still"
+                continue
+            cue = plain(line["direction"])
+            if not line.get("movement") and not _VETO.search(cue):
+                matches = [kind for kind, pattern in _STATIC if pattern.search(cue)]
+                if len(matches) == 1:
+                    line["movement"] = matches[0]
+            listeners[row["line"]] = _listener(line, script.get("cast") or {}, members, cue)
+    radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners)
+
+
+def aim(row, kind, start, end, partner, poses, outside, origin_room):
+    """A reply across a doorway carries further without moving the speaker through it."""
+    other = poses.get(partner, (0., 0., 0.))
+    separated = partner in outside
+    if kind in ("approach", "enter_room") and start != end:
+        style = "approach"
+    elif kind in ("away", "leave_room") and start != end:
+        style = "away"
+    elif (origin_room or kind in ("next_room", "behind_door")) and not separated:
+        style = "room"
+    elif separated and not origin_room and kind not in ("next_room", "behind_door"):
+        style = "call"
+    elif kind in (None, "still", "near", "far", "turn", "face_door"):
+        delta = end[1] - other[1]
+        if delta > .58:
+            style = "far"
+        elif delta < -.58:
+            style = "call"
+        elif min(end[1], other[1]) < -.12 or (partner and min(end[1], other[1]) > .55):
+            style = "near"
+        else:
+            return
+    else:
+        return
+    row["projection"] = {"kind": style}
+    if partner:
+        row["projection"]["listener"] = partner
+
+
+def prepare(script):
+    """Freeze recording directions once. Use the same pose and door rules as the dry mix."""
+    if script.get("distance_style") != STYLE:
+        return
+    from radio_tone import AMBIENCE_TO_SPACE
+
+    rows, lines = [], []
+    for number, scene in enumerate(script["scenes"], 1):
+        space = scene.get("space") or AMBIENCE_TO_SPACE.get(scene.get("ambience"), "wood_room")
+        for line in scene["lines"]:
+            line.pop("projection", None)
+            mode = "narration" if line["speaker"] == "N" else line.get("perspective", "scene")
+            row = {"line": len(rows)+1, "scene": number, "mode": mode, "space": line.get("space") or space,
+                   "name": line.get("character") or line["speaker"],
+                   **{slot: line.get(slot, "none") for slot in ("before", "during", "after")}}
+            if rows and rows[-1]["scene"] == number and (lines[-1].get("pause_ms") or 0) < 0:
+                rows[-1]["_overlap"] = row["_overlap"] = True
+            lines.append(line)
+            rows.append(row)
+    radio_context.apply(script, rows, {})
+    stage(script, rows, None, None, links(script))
+    for line, row in zip(lines, rows, strict=True):
+        if "projection" in row:
+            line["projection"] = row["projection"]

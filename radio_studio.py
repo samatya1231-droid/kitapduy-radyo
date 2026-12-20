@@ -35,6 +35,8 @@ import radio_director
 import radio_emotion
 import radio_genre
 import radio_physical
+import radio_distance
+from radio_distance import linked_stage as linked_stage  # Preserve the studio's public import.
 import radio_tension
 import radio_breath
 import radio_phrasing
@@ -1441,21 +1443,6 @@ def listening_pauses(rows, voice, offset):
     return pauses
 
 
-def linked_stage(left, right):
-    """A narrated cutaway can continue the same room without carrying dialogue emotion."""
-    if left.get("space") != right.get("space") or left.get("ambience") != right.get("ambience"):
-        return False
-    if radio_emotion.linked(left, right):
-        return True
-    if right.get("continues") is not True or not left["lines"] or not right["lines"]:
-        return False
-    previous, first = left["lines"][-1], right["lines"][0]
-    return (any(item.get("speaker") == "N" for item in (previous, first))
-            and all(item.get("action_frame") != "reported" and item.get("perspective") != "inner"
-                    for item in (previous, first))
-            and not radio_emotion.TIME_JUMP.search(radio_actions.words(first["text"])))
-
-
 def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None):
     folder = Path(folder)
     if not -12 <= level <= 3:
@@ -1521,6 +1508,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if use_dry:
         radio_emotion.mark(rows, script, planner=radio_tension.plan)
         for row, line in zip(rows, lines, strict=True):
+            if (script.get("distance_style") == radio_distance.STYLE
+                    and (line.get("projection") or {}).get("kind") in ("room", "far", "call", "away", "approach")):
+                row["_projected"] = True
             if radio_delivery.intentional(line.get("direction")):
                 row["_intentional"] = True
     references = {**local_references(rows), **locked}
@@ -1555,11 +1545,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             row["_period"] = era
         radio_foley.apply(rows, lines, plan, clean_voice_mono,
                           find_speech_valleys, script.get("series_cast", script["title"]))
-        continuous = {i for i, (left, right) in enumerate(zip(script["scenes"], script["scenes"][1:]), 2)
-                      if linked_stage(left, right)}
-        # Only stage the current action, not a trait in the actor's stored delivery.
-        stage_lines = [dict(line, direction=radio_emotion._parts(line, script)[1]) for line in lines]
-        radio_motion.plan(rows, stage_lines, clean_voice_mono, find_speech_valleys, continuous=continuous)
+        continuous = radio_distance.links(script)
+        radio_distance.stage(script, rows, clean_voice_mono, find_speech_valleys, continuous)
         report["props"] = radio_props.plan(rows, lines, clean_voice_mono, find_speech_valleys,
                                           script.get("series_cast", script["title"]), plan, continuous=continuous)
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
@@ -1643,7 +1630,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_actions", None)
         r.pop("_details", None)
         r.pop("_pre_fx", None)
-        for key in ("_overlap", "_intentional", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
+        for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame",
                     "_walk", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",

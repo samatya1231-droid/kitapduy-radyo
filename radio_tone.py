@@ -344,9 +344,13 @@ def direct(stereo, rows, locked, *, dry=False):
                 close = _fft_eq(shaped, [20., 90., 175., 300., 600., 1600., 11800.],
                                 [0., .5, 1.55, 1.0, .3, 0., 0.])
                 shaped += (close-shaped) * np.clip((-depth-.12)/.38, 0., 1.)
+            wall = 0.
             if row["motion"]["kind"] in radio_motion.ROOM_MOVES or row["motion"].get("from_room"):
                 barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2.4, -7., -11.])
-                shaped += radio_motion.obstruction(row, t) * (barrier-shaped)
+                obstruction = radio_motion.obstruction(row, t)
+                shaped += obstruction * (barrier-shaped)
+                if row.get("projection"):
+                    wall = obstruction
             # Roll off a little top end off-axis. No time warp or pitch change.
             softer = _fft_eq(shaped, [20., 850., 2600., 5300., 11500.], [0., 0., -.7, -2.3, -3.6])
             shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
@@ -354,6 +358,11 @@ def direct(stereo, rows, locked, *, dry=False):
             wet_gain = 1. + .48*depth + .12*off
             if located and space in radio_space.ROOMS:
                 wet_gain += .32*np.maximum(depth, 0.) + .10*off
+            if row.get("projection"):
+                # A wall absorbs some direct AND reflected energy. Let the
+                # existing hinge/threshold envelope clear both paths together.
+                dry_gain *= 10**(-2.7*wall/20.)
+                wet_gain *= (1.-.23*wall)*(1.-.44*np.maximum(-depth, 0.))
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
         placed = place_source(shaped * dry_gain, pan, directional=located)

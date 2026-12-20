@@ -1,8 +1,6 @@
 """Let phrases within a line carry different intentions. Never synthesize air or retime speech."""
 import re
 
-import numpy as np
-
 from radio_address import manner
 from radio_knowledge import READINGS
 import radio_perception
@@ -67,6 +65,8 @@ def intention(text, direction, beat, response):
 
 def _spans(samples, sr):
     """A valley separates two thoughts only if both have sustained speech."""
+    import numpy as np
+
     hop = sr // 100
     frames = samples[:len(samples)//hop*hop].reshape(-1, hop)
     if len(frames) < 65:
@@ -161,6 +161,8 @@ def mark(rows, lines, voice, sr):
 
 def shape(samples, row, sr):
     """The whole-line gain and the response boost are replaced, never stacked."""
+    import numpy as np
+
     kind, spans = row["_phrasing"]
     out = samples.copy()
     scale = .72 if row.get("boundary") == "tahmini" else 1.

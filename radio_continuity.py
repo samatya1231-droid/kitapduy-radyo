@@ -95,7 +95,8 @@ class Doors:
             row["before"] = "none"
         at_start = self.known.get(key, (None, None))[0]
         hinge = None
-        if row.get("during") in HINGES and row["end_frame"]-row["start_frame"] >= round(.12*SR):
+        if row.get("during") in HINGES and ("end_frame" not in row
+                                            or row["end_frame"]-row["start_frame"] >= round(.12*SR)):
             if not keep("during", row["during"]):
                 row["during"] = "none"
         if details:

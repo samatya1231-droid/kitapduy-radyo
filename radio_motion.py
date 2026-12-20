@@ -4,6 +4,7 @@ import re
 import numpy as np
 
 import radio_continuity as continuity
+import radio_distance
 import radio_floor
 from radio_actions import words
 from radio_profiles import valid_cue
@@ -91,6 +92,10 @@ def destination(kind, start, home, partner):
         return (-.28 + .075*side, .66, .65)
     if kind == "face_door":
         return (max(-.45, home-.19), depth, .85)
+    if kind == "near":
+        return (.64*home, -.35, 0.)
+    if kind == "far":
+        return (.32*side, .88, .12)
     if kind == "behind_door":
         return (-.24, .76, .55)
     if kind in ("next_room", "leave_room"):
@@ -178,8 +183,8 @@ def _doorway(motion, row, voice, pauses, open_at_start, hinge):
     motion["open"] = not motion["opens"]
 
 
-def plan(rows, lines, voice, pauses, *, continuous=()):
-    """Carry poses across turns of the same scene. Never pan voice-over or a phone call."""
+def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
+    """Resolve poses before recording and in the studio. Only time the motion with real audio."""
     actors = {}
     for row in rows:
         if row["mode"] == "scene" and row.get("space") not in ("telephone", "none"):
@@ -220,9 +225,10 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
         home = homes[actor]
         entrance = entrances.setdefault(actor, home)
         row["_seat"] = home
-        a, b = row["start_frame"], row["end_frame"]
-        if b <= a or (b-a < .24*SR and actor not in poses):
-            continue
+        if voice is not None:
+            a, b = row["start_frame"], row["end_frame"]
+            if b <= a or (b-a < .24*SR and actor not in poses):
+                continue
         others = [name for part, name in actors[scene].items() if part != actor]
         kind, source, anchor = infer(line, others)
         direction = words(line.get("direction", ""))
@@ -248,8 +254,13 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
                 if kind in TRAVEL:
                     continuity.note(row, "still_outside", actor=actor, movement=kind)
                 kind, source = origin_room, "continuity"
-        elif origin_room and kind not in TRAVEL | ROOM_MOVES:
+        elif origin_room and kind not in TRAVEL | ROOM_MOVES | {"near", "far"}:
             kind, source = origin_room, "continuity"
+        if directed and kind in ("near", "far"):
+            # A studio position correction establishes a new mark, not a walk.
+            outside.pop(actor, None)
+            entered.add(actor)
+            origin_room = None
         if kind == "approach" and not origin_room and (actor not in poses or re.search(r"\b(?:koridordan|uzaktan|ileriden)\b", direction)):
             start = (.33 if home >= 0 else -.33, .72, .1)
         if kind == "enter_room" and not origin_room:
@@ -267,8 +278,11 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
             end = _beside(start, poses.get(target, (homes[target], 0., 0.)))
         else:
             target = None
-        if kind in ("behind_door", "next_room") or source == "handle" or (kind == "face_door" and line.get("before") == "knock" and actor not in poses):
+        if (kind in ("near", "far", "behind_door", "next_room") or source == "handle"
+                or (kind == "face_door" and line.get("before") == "knock" and actor not in poses)):
             start = end
+        if listeners and row["line"] in listeners:
+            radio_distance.aim(row, kind, start, end, target or listeners[row["line"]], poses, outside, origin_room)
         if kind in TRAVEL:
             homes[actor] = end[0]
             outside.pop(actor, None)
@@ -284,6 +298,9 @@ def plan(rows, lines, voice, pauses, *, continuous=()):
             entered.discard(actor)
         if kind != "behind_door" or source == "script":
             poses[actor] = end
+        if voice is None:
+            previous = row
+            continue
         # The previous speaker can be leaving while a second actor calls after them.
         if (row.get("after") == "running" and previous and previous["name"] != actor
                 and previous.get("motion", {}).get("kind") in ("away", "leave_room", "still")):

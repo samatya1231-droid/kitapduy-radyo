@@ -78,6 +78,7 @@ DURING_PUNCTUATED_EVENTS = tuple(
     name for name in EVENTS[1:] if name not in DURING_CONTINUOUS_EVENTS
 )
 MOVEMENTS = {
+    "near": "Yakından konuş", "far": "Uzaktan seslen",
     "still": "Yerinde kal", "approach": "Yaklaş", "away": "Uzaklaş",
     "to_door": "Kapıya yürü", "face_door": "Kapıya dön", "turn": "Karşındakine dön",
     "behind_door": "Kapının ardından konuş",

@@ -17,6 +17,7 @@ import radio_subtext
 import radio_perception
 import radio_genre
 import radio_physical
+import radio_distance
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -304,7 +305,8 @@ def stage_clips(rows, notes):
 
 def movement_clips(rows, events):
     """Audition a few distinct actions on the final MP3 clock, including nearby foley."""
-    labels = {"face_door": "Kapıya sesleniyor", "turn": "Başını çeviriyor",
+    labels = {"near": "Yakından konuşuyor", "far": "Uzaktan sesleniyor",
+              "face_door": "Kapıya sesleniyor", "turn": "Başını çeviriyor",
               "to_door": "Kapının yanında", "approach": "Yaklaşıyor", "away": "Uzaklaşıyor",
               "enter_room": "İçeri giriyor", "leave_room": "Odadan çıkıyor",
               "left": "Sola ilerliyor", "right": "Sağa ilerliyor",
@@ -475,6 +477,34 @@ def subtext_clips(rows, pauses):
                f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
         if len(seen) >= 6:
             return
+
+
+def distance_clips(rows, pauses):
+    """Audition a voice from the listener's position, then the reply or arrival."""
+    seen = set()
+    for i, row in enumerate(rows):
+        reach = row.get("projection") or {}
+        kind = reach.get("kind")
+        if kind not in radio_distance.LABELS or kind in seen:
+            continue
+        seen.add(kind)
+        partner = reach.get("listener")
+        title = escape(row["name"]) + (" → " + escape(partner) if partner else "")
+        buttons = []
+        for other in rows[i:i+4]:
+            if other["scene"] != row["scene"] or other["mode"] != "scene":
+                break
+            if other is not row and other["name"] not in (partner, row["name"]):
+                continue
+            start = other["radio_start_ms"]
+            end = clip_end(other, start, 9000, pauses)
+            buttons.append(f'<button data-start="{max(0,start-100)}" data-end="{end}">'
+                           f'{escape(other["name"])} <time>{start//60000:02}:{start//1000%60:02}</time></button>')
+            if len(buttons) == 2:
+                break
+        pair = '<button class="pair">İkisini sırayla dinle</button>' if len(buttons) > 1 else ""
+        yield (f'<article><b>{title} · {radio_distance.LABELS[kind]}</b>'
+               f'<div>{"".join(buttons)}</div>{pair}</article>')
 
 
 def physical_clips(rows, pauses):
@@ -778,6 +808,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     perception = "".join(perception_clips(rows, pauses or {}))
     genres = "".join(genre_clips(rows, pauses or {}))
     physical = "".join(physical_clips(rows, pauses or {}))
+    distances = "".join(distance_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -932,6 +963,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "
+           "Yaklaşırken ses netleşiyor mu? Uzaktan da her sözü anlayabiliyor musun?</p>" + distances
+           if distances else "")
         + ("<h2>Fiziksel durum ve toparlanma</h2><p>İlk replikle sonraki cevabı karşılaştır. "
            "Oyuncunun ses rengi korunuyor mu? Kelimeler açıkça duyuluyor mu?</p>" + physical if physical else "")
         + ("<h2>Sahne havası ve müzik</h2><p>Sahne değişirken karakterin sesini, "

@@ -55,6 +55,11 @@ PHYSICAL_GUIDE = (
     "holding_tears seç. Toparlandığı açıkça belirtilmişse steady kullan. Diğer repliklerde null bırak. "
     "Geçmişi anlatan, alıntı yapan veya başkasının durumundan söz eden kişiye o hâli verme. "
     "Bunu kalıcı sese, direction veya text alanına yazma. Nefes, esneme, hıçkırık sesi ya da yeni söz ekleme."
+    "\nMesafe kaynakta açıksa movement kullan. Yerinde duran konuşan hemen yakındaysa near, "
+    "aynı mekânda uzaktaysa far, yan odadaysa next_room. Konuşurken yaklaşırsa approach, "
+    "içeri girerse enter_room seç. Sıradan diyalogda null bırak. Seslenen kişinin yerini işaretle. "
+    "Karşısındaki uzaktaysa direction içinde adını ve kime seslendiğini belirt. "
+    "Anılarda ve mecazlarda mesafe verme. Yankı, kısık ses ve filtre isteme."
 )
 
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]
@@ -639,6 +644,7 @@ def _prepare_performances(script):
             line.pop("undertone_manner", None)
             line.pop("perception", None)
             line.pop("physical_beat", None)
+            line.pop("projection", None)
             if (line.get("physical_state") not in PHYSICAL_STATES or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("physical_state", None)

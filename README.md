@@ -220,6 +220,22 @@ Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Pl
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
+### Konuşma mesafesi
+
+Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.
+
+| Sahnedeki durum | Hareket seçimi |
+| --- | --- |
+| Kişi hemen yanında konuşuyor | `near` |
+| Aynı mekânın öteki ucundan sesleniyor | `far` |
+| Yan odadan veya kapı arkasından konuşuyor | `next_room` veya `behind_door` |
+| Konuşurken yaklaşıyor veya uzaklaşıyor | `approach` veya `away` |
+| İçeri giriyor veya odadan çıkıyor | `enter_room` veya `leave_room` |
+
+Konum aynı sahnede cevaplar boyunca korunur. Kapı açıldığında duvarın sesi perdeleme etkisi azalır. `near` ve `far` seçimi kendi başına adım sesi eklemez. Birden fazla muhatap varsa sistem yalnız açıkça tanıdığı kişiye özel bir yönlendirme yapar. İç ses, anlatıcı ve telefon konuşmaları bu işlemin dışında kalır. Oyuncunun belirgin bir fiziksel durumu veya fısıltı talimatı varsa o öncelik kazanır.
+
+Kuru ses kanalıyla hazırlanmış stüdyo çıktısında `ses-kontrol.html` içindeki **Konuşma mesafesi** bölümünden örnekleri dinleyebilirsin. `dinle.html` içindeki hareket alanından konumu elle değiştirebilirsin. Yeniden mikslemek mevcut oyuncu kaydının mekândaki duyuluşunu değiştirir. Yeni oyunculuk talimatları yalnız yeni senaryolarda seslendirme sırasında uygulanır.
+
 ### Fiziksel durum ve toparlanma
 
 Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili oyuncunun ilk repliğinde `physical_state` ile işaretler. Bu özellik kısa ve uzun bölümlerde otomatik çalışır. Ayrı bir ayar veya ek senaryo isteği gerekmez.
