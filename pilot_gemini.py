@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import radio_habits
 import radio_genre
 import radio_soundscape
+import radio_startle
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES, SUBTEXTS, THEMES,
                             actor_index, align_cast, name_key, valid_cue)
@@ -78,6 +79,7 @@ _LINE_FIELDS = {
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
+    "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
@@ -623,6 +625,9 @@ def _prepare_performances(script):
             line.pop("_entrance", None)
             line.pop("ambient_state", None)
             line.pop("_ambient", None)
+            line.pop("sound_beat", None)
+            if line.get("sound_reaction") not in radio_startle.KINDS:
+                line.pop("sound_reaction", None)
             if line.get("sound_change") not in radio_soundscape.STATES:
                 line.pop("sound_change", None)
             char_name = line.get("character")
@@ -870,7 +875,8 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending, narrator=narrator)
                   + radio_habits.PLAN + radio_genre.BOOK_GUIDE + radio_genre.SCENE_GUIDE
-                  + PHYSICAL_GUIDE + radio_soundscape.GUIDE + cast_context + narrator_guide(narrator))
+                  + PHYSICAL_GUIDE + radio_soundscape.GUIDE + radio_startle.GUIDE
+                  + cast_context + narrator_guide(narrator))
     if validate:
         source_text = story
         if story.startswith("{"):

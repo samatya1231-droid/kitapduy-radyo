@@ -56,6 +56,7 @@ EVENTS = (
     "pages_rapid",
     "page_single",
     "glass_set",
+    "glass_break",
     "outside_walk",
 )
 DURING_CONTINUOUS_EVENTS = (

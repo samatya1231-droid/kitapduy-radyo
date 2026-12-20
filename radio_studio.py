@@ -48,6 +48,7 @@ import radio_pronunciation
 import radio_quality
 import radio_rhythm
 import radio_soundscape
+import radio_startle
 import radio_delivery
 import radio_space
 import radio_staging
@@ -1000,6 +1001,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 pan = -0.22 if (seed(series, scene_no, line_no, during_name) % 2 == 0) else 0.22
                 if during_name in radio_door.FIXED:
                     pan = radio_door.SIDE
+                elif r.get("reaction", {}).get("slot") == "during":
+                    pan = .22
                 foley_space = _resolve_foley_space(r)
                 if during_name in DURING_CONTINUOUS:
                     offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
@@ -1052,6 +1055,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         if spoken is not None:
                             hit_frame = spoken
                             v_end = next((hi for lo,hi in valleys if lo <= spoken-a < hi), spoken-a)
+                            if r.get("reaction", {}).get("slot") == "during":
+                                v_end = r["_attention"][1]-a
                         else:
                             v_start, v_end = max(valleys, key=lambda v: v[1] - v[0])
                             nudge = min(round(0.015 * SR), max(0, (v_end - v_start) // 6))
@@ -1068,7 +1073,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         )
                         # Full clarity inside the silent speech valley; smoothly tuck tail under resumed speech.
                         valley_rel_end = max(0, (a + v_end) - hit_frame)
-                        env = np.full(len(cue_mono), 10.0 ** (-2.5 / 20.0), dtype=np.float32)
+                        peak_db = 0. if r.get("reaction", {}).get("slot") == "during" else -2.5
+                        env = np.full(len(cue_mono), 10.0 ** (peak_db / 20.0), dtype=np.float32)
                         if valley_rel_end < len(cue_mono):
                             under_gain = 10.0 ** (-9.5 / 20.0)
                             ramp_n = min(round(0.045 * SR), len(cue_mono) - valley_rel_end) if valley_rel_end else 0
@@ -1152,6 +1158,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         pan = -0.19 if variant == 0 else 0.16
         if name in radio_door.FIXED:
             pan = radio_door.SIDE
+        elif idx+1 < len(rows) and rows[idx+1].get("reaction", {}).get("slot") == "after":
+            pan = .22
         if name in radio_motion.WALK and r.get("motion"):
             stereo_sfx = radio_motion.walking_sound(sound, r, _resolve_foley_space(r),
                                                      r["end_frame"] - r["start_frame"])
@@ -1519,6 +1527,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             if radio_delivery.intentional(line.get("direction")):
                 row["_intentional"] = True
         radio_soundscape.mark(script, rows, lines, meta["takes"])
+        radio_startle.mark(script, rows, lines)
     references = {**local_references(rows), **locked}
     report = review(rows, references)
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
@@ -1612,6 +1621,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                              "bridges": bridges, "rests": rests}
         print(f"Diyalog ritmi · {len(short)} cevap arası, {bridges} geçiş ve {rests} dramatik durak düzenlendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
+    radio_startle.stamp(rows, offset)
     acting = list(radio_emotion.events(rows, offset))
     if acting:
         events.extend(acting)
@@ -1636,6 +1646,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_actions", None)
         r.pop("_details", None)
         r.pop("_pre_fx", None)
+        r.pop("_attention", None)
+        r.pop("_knock_at", None)
         for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame",

@@ -20,6 +20,7 @@ import radio_genre
 import radio_physical
 import radio_distance
 import radio_soundscape
+import radio_startle
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -483,6 +484,21 @@ def subtext_clips(rows, pauses):
             return
 
 
+def startle_clips(rows, pauses):
+    for row in rows:
+        beat = row.get("reaction") or {}
+        kind, cue = beat.get("kind"), beat.get("cue")
+        at, resume = beat.get("sound_ms"), beat.get("resume_ms")
+        if (kind not in radio_startle.LABELS or cue not in radio_startle.NAMES
+                or not isinstance(at, int) or not isinstance(resume, int)):
+            continue
+        end = clip_end(row, resume, 4500, pauses)
+        yield (f'<article><b>{escape(row["name"])} · {radio_startle.NAMES[cue]}</b>'
+               f'<div><button data-start="{max(0, at-1800)}" data-end="{end}">'
+               f'{radio_startle.LABELS[kind]} <time>{at//60000:02}:{at//1000%60:02}</time>'
+               f'</button></div></article>')
+
+
 def ambient_clips(rows, pauses):
     """Pair an actor with their own ordinary voice, if one is available."""
     seen = set()
@@ -839,6 +855,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     physical = "".join(physical_clips(rows, pauses or {}))
     distances = "".join(distance_clips(rows, pauses or {}))
     environments = "".join(ambient_clips(rows, pauses or {}))
+    surprises = "".join(startle_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -993,6 +1010,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + ("<h2>Ani seslere tepki</h2><p>Ses geldiğinde oyuncunun duraksamasını ve ilk sözcüğe "
+           "nasıl döndüğünü dinle. Efekt konuşmayı örtüyor mu?</p>" + surprises if surprises else "")
         + ("<h2>Ortama göre konuşma</h2><p>Ortam değişince aynı karakteri tanıyabiliyor musun? "
            "Arka planda ses varken sözcük sonları anlaşılıyor mu?</p>" + environments if environments else "")
         + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "

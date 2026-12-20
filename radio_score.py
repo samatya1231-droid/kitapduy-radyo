@@ -699,6 +699,7 @@ def _procedural_effect(name, variant=0, duration=0):
         "paper": 0.85,
         "lock_click": 0.65,
         "glass_set": 0.55,
+        "glass_break": 1.03,
         "light_switch": 0.38,
     }.get(name, 1.2)
     size = min(size, duration) if duration > 0 else size
@@ -904,6 +905,20 @@ def _procedural_effect(name, variant=0, duration=0):
             ph = np.cumsum(fc * pitch) / SR
             groan = (np.sin(math.tau * ph) + 0.42 * np.sin(2.0 * math.tau * ph)) * np.sin(math.pi * tc / creak_d) ** 1.6
             add(thump_at + 0.04, groan, 0.26)
+    elif name == "glass_break":
+        # A short fracture followed by many smaller, irregular shard impacts.
+        hit(.011, 216, .77, .105, .48)
+        burst(.002, .043, .48, 1)
+        burst(.012, .15, .27, 2)
+        for _ in range(102):
+            at = .012 + rng.exponential(.108)
+            freq = rng.uniform(1600, 6100)
+            power = rng.uniform(.08, .34)*np.exp(-at*2.9)
+            ring = rng.uniform(.038, .145)
+            hit(at, freq, power, ring, .32)
+            hit(at+.003, freq*1.19, power*.48, ring*.8, .18)
+            if rng.random() < .38:
+                hit(at+rng.uniform(.085, .41), freq, power*.34, ring*.74, .25)
     elif name == "glass_set":
         at = min(0.028, max(0.01, size * 0.18))
         hit(at, 172, 0.84, 0.065, 0.24)
@@ -944,6 +959,23 @@ def _procedural_effect(name, variant=0, duration=0):
     return x.astype(np.float32)
 
 
+def _broken_glass(crack):
+    """Back the fracture with a solid landing, then smaller glass strikes on the floor."""
+    from radio_foley import read_sample
+
+    sound = crack.copy()
+    for cue, variant, delay, rate, level in (
+            ("dish_drop", 2, .004, 1.19, .34), ("glass", 8, .015, .91, .31),
+            ("glass", 6, .062, 1.26, .28), ("glass", 9, .112, 1.07, .21),
+            ("glass", 5, .179, 1.35, .19), ("glass", 8, .242, 1.12, .13),
+            ("glass", 9, .358, 1.4, .095), ("glass", 6, .467, 1.48, .065)):
+        raw = read_sample(cue, variant)
+        points = np.arange(0, len(raw), rate)
+        start = round(delay*SR)
+        sound[start:start+len(points)] += np.interp(points, np.arange(len(raw)), raw)*level
+    return sound*(.098/np.max(abs(sound)))
+
+
 def load_sfx_sample(name, sfx_dir=None, audio_dir=None):
     """Load real CC0 SFX from audio/sfx/ or audio/ (with aliases), falling back to procedural synthesis."""
     if not isinstance(name, str) or not name or name == "none":
@@ -953,7 +985,13 @@ def load_sfx_sample(name, sfx_dir=None, audio_dir=None):
         decoded = _decode_sfx_mono(path)
         if len(decoded):
             return _condition_sfx(decoded, name)
-    return _procedural_effect(name, variant=0)
+    synthesized = _procedural_effect(name, variant=0)
+    if name == "glass_break" and sfx_dir is None and audio_dir is None:
+        try:
+            return _broken_glass(synthesized)
+        except (OSError, KeyError, IndexError, ValueError):
+            pass  # Standalone mixes may not have the optional foley bank.
+    return synthesized
 
 
 def vary_sfx(mono, series="", scene=0, line=0, name="", duration=0, *, max_jitter_ms=14.0):

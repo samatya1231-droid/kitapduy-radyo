@@ -105,7 +105,8 @@ def plan(rows, lines, voice, find_pauses):
 
         if before == "knock":
             urgent = last_knock == row["scene"] and "!" in line["text"]
-            add("door_urgent" if urgent else "door_soft", max(0, a - round(.99 * SR)), 1, "before")
+            at = row.get("_knock_at", max(0, a - round(.99 * SR)))
+            add("door_urgent" if urgent or "_knock_at" in row else "door_soft", at, 1, "before")
             last_knock = row["scene"]
         if after == "running":
             row["_run_floor"] = radio_floor.resolve("", text, row.get("_previous_floor"), row.get("space"))

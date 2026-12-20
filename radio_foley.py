@@ -21,7 +21,7 @@ FAMILIES = (
     {"knock", "door_soft", "door_urgent", "wood_tap", "wood_hit", "pair", "third", "latch", "rattle", "handle_rattle"},
     {"open", "swing", "door_open", "creak_open", "door_creak_open"},
     {"shut", "slam", "door_close", "creak_close"},
-    {"glass", "glass_set", "glass_put", "glass_hit", "saucer"},
+    {"glass", "glass_set", "glass_put", "glass_hit", "glass_break", "saucer"},
     {"change", "coins", "chip", "chips"}, {"keys", "keyring", "keys_jingle"},
     {"drawer", "drawer_wood", "drawer_open", "desk_rummage"},
     {"crowd", "crowd_room"}, {"bell", "bell_large", "chime"},
@@ -106,7 +106,7 @@ _SPOKEN = {
 def scripted_anchor(row, line):
     """Only override a generic intra-line pause when exactly one action matches the cue."""
     wanted = _SPOKEN.get(row.get("during"))
-    if not wanted or not row.get("_clock"):
+    if not wanted or not row.get("_clock") or "_during_frame" in row:
         return
     text = words(line["text"])
     matches = [m for cue, pattern, _ in (*RULES, *ACTIONS) if cue in wanted

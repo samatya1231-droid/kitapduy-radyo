@@ -6,6 +6,7 @@ import radio_motion
 import radio_phrasing
 import radio_space
 import radio_soundscape
+import radio_startle
 import radio_timbre
 from radio_listen import analyze, distance
 from radio_score import SR, place_source
@@ -368,6 +369,10 @@ def direct(stereo, rows, locked, *, dry=False):
                 wet_gain *= (1.-.23*wall)*(1.-.44*np.maximum(-depth, 0.))
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
+        if (dry and "_attention" in row and not row.get("_overlap") and not row.get("_directed_motion")
+                and (row.get("motion") or {}).get("kind") in (None, "still") and row["boundary"] != "tahmini"):
+            pan, facing = radio_startle.turn(row, t, pan)
+            dry_gain = dry_gain*facing
         placed = place_source(shaped * dry_gain, pan, directional=located)
         out[a:b] += env[:, None] * (placed - stereo[a:b])
 

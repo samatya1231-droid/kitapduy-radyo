@@ -17,6 +17,7 @@ import radio_genre
 import radio_physical
 import radio_distance
 import radio_soundscape
+import radio_startle
 from radio_reaction import PLAYS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
@@ -191,6 +192,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_physical.label(r["physical_beat"])
         if r.get("ambient_voice") in radio_soundscape.LABELS:
             label += " · " + radio_soundscape.LABELS[r["ambient_voice"]]
+        reaction = r.get("reaction") or {}
+        if reaction.get("kind") in radio_startle.LABELS:
+            label += " · " + radio_startle.LABELS[reaction["kind"]]
         reach = r.get("projection") or {}
         if reach.get("kind") in radio_distance.LABELS and not r.get("physical_beat"):
             if motion in (None, "still", "turn", "face_door") or reach["kind"] == "call":

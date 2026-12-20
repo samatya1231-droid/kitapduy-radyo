@@ -234,6 +234,14 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
         direction = words(line.get("direction", ""))
         target = _listener(direction, actor, actors[scene], previous)
         directed = row.get("_directed_motion")
+        if "_attention" in row:
+            if kind == "still" and source in ("script", "direction"):
+                row["_directed_motion"] = True
+            elif (kind == "face_door" and source == "direction" and not directed
+                  and row["reaction"]["slot"] == "during" and row["reaction"]["cue"] == "knock"):
+                # The brief glance follows the actual impact in radio_tone. An
+                # inferred full-line turn would anticipate it and persist afterwards.
+                kind, source, anchor = None, None, None
         if not continuity.present(row) and not directed:
             kind, source, anchor = None, None, None
         if kind in ROOM_MOVES and row.get("space", "wood_room") not in INDOORS:

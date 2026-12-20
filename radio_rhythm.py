@@ -17,6 +17,7 @@ import radio_impulse
 import radio_interplay
 import radio_entry
 import radio_pause
+import radio_startle
 import radio_turns
 
 from radio_reaction import PLAYS, RESPONSES, SHORT_REPLIES, classify, plain, play
@@ -315,7 +316,7 @@ def shorten(base, gaps):
             out[dest:dest+count] = base[cursor:pos]
             dest += count
             out[dest:dest-gap.trim] = 0
-            if gap.response in radio_pause.TARGET:
+            if gap.response in radio_pause.TARGET or gap.response == "sound_pause":
                 # Blend only residual noise well inside the measured silence.
                 out[dest-fade:dest] *= 1-weight
                 fade_in.append(dest-gap.trim)
@@ -356,9 +357,13 @@ def arrange(base, rows, lines, meta, *, script=None):
     for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0], corrections=active):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
+    for n, left, right, extra in radio_startle.plan(rows, lines, base, gaps):
+        gaps.append(Gap(n, "sound_pause", left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
+        if g.response == "sound_pause":
+            return True  # The reaction planner already checks both channels.
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
                 and not row.get("insight") and not row.get("subtext") and not row.get("perception")
@@ -374,6 +379,7 @@ def arrange(base, rows, lines, meta, *, script=None):
 
     gaps = [g for g in gaps if safe_other_channel(g)]
     if not gaps:
+        radio_startle.place(rows, lambda frame: frame)
         return base, meta, []
     starts = [g.left for g in gaps]
     sums = [0]
@@ -415,6 +421,7 @@ def arrange(base, rows, lines, meta, *, script=None):
             row = rows[g.line-1]
             row["rest"] = dict(kind=g.response, start_ms=round((remap(g.left)-row["start_frame"])/MS),
                                duration_ms=round((g.right-g.left-g.trim)/MS))
+    radio_startle.place(rows, remap)
     takes = [dict(t, start=remap(t["start"]), end=remap(t["end"])) for t in meta["takes"]]
     return shorten(base, gaps), dict(meta, takes=takes), gaps
 

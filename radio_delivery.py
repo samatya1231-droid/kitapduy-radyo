@@ -6,6 +6,7 @@ from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
 import radio_distance
 import radio_soundscape
+import radio_startle
 import radio_emotion
 import radio_habits
 import radio_genre
@@ -122,6 +123,11 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             base.append(cue)
             if projection != "near":
                 line = dict(line, _expressive=True)
+    if (mode == "scene" and not body and not line.get("_wait") and not line.get("_interrupted")
+            and not any(intentional(p) for p in local)):
+        surprise = radio_startle.instruction(original, script)
+        if surprise and len(" ".join(base+[surprise])) <= 250:
+            return dict(line, direction=" ".join(base+[surprise]), _expressive=True)
     if (mode == "scene" and not (body or carry or impulse or insight or undertone)
             and not any(intentional(p) for p in local) and (beat or {}).get("source") != "exchange"):
         kind = radio_soundscape.voice(line, original, script)
