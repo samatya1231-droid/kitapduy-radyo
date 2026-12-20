@@ -1,0 +1,49 @@
+import contextlib
+import io
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import scene_rehearsal as scene
+
+
+class SceneRehearsal(unittest.TestCase):
+    def test_same_event_two_reactions_mask_and_probe(self):
+        script, takes = scene.prepare()
+        lines = script["scenes"][0]["lines"]
+        self.assertEqual(lines[0]["sound_beat"]["manner"], "temkinli")
+        self.assertEqual(lines[1]["sound_reply"]["manner"], "kolay irkilir")
+        self.assertEqual(lines[3]["undertone"], "fear")
+        self.assertEqual(lines[3]["hesitation_after"], 1)
+        self.assertEqual(lines[4]["perception"], {"kind": "probe", "source": 4})
+        take, = takes[0]["lines"]
+        turns = take["turns"]
+        self.assertEqual([t["speaker"] for t in turns], list("ABABAB"))
+        self.assertEqual([t["text"] for t in turns], [t["text"] for t in lines])
+        for row, cue in zip(turns[:5], ("Önce dinle", "ürküntünün izi", "Elindeki", "bir an çekin", "kuşkuyla sor"),
+                            strict=True):
+            self.assertIn(cue, row["direction"])
+        self.assertTrue(all(len(t["direction"]) <= 250 for t in turns))
+        self.assertEqual(sum(t["before"] == "knock" for t in turns), 1)
+
+    def test_no_external_calls_or_files_by_default(self):
+        with TemporaryDirectory() as tmp, patch("socket.create_connection", side_effect=AssertionError), \
+                contextlib.redirect_stdout(io.StringIO()):
+            target = Path(tmp) / "preview"
+            scene.rehearse(target)
+            self.assertFalse(target.exists())
+
+    def test_one_synthesis_no_retry_on_bad_words(self):
+        with TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(scene.pilot_gemini, "speak_dialogue", return_value=b"audio") as synth, \
+                patch.object(scene.pilot_qa, "verify", side_effect=[None, RuntimeError("döküm")]) as check, \
+                patch.object(scene.pilot_mix, "render") as render, \
+                patch.object(scene.radio_studio, "render_studio") as mix:
+            with self.assertRaisesRegex(RuntimeError, "döküm"):
+                scene.rehearse(Path(tmp) / "preview", live=True)
+            synth.assert_called_once()
+            self.assertTrue(check.call_args.kwargs["second_opinion"])
+            self.assertTrue(check.call_args.kwargs["transcribe"])
+            render.assert_called_once()
+            mix.assert_not_called()

@@ -1,0 +1,106 @@
+"""A fixed original two-actor audition. No story selection, series writes or publishing."""
+import argparse
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pilot
+import pilot_gemini
+import pilot_mix
+import pilot_qa
+import radio_studio
+import radio_wordmarks
+
+
+def prepare():
+    cast = {
+        "A": {"name": "Ece", "voice_type": "female",
+              "delivery": "Genç yetişkin, açık ve canlı bir tınıyla doğal konuş.",
+              "speech": {"surprise": "temkinli", "pace": "akıcı"}},
+        "B": {"name": "Murat", "voice_type": "male",
+              "delivery": "Otuzlarında, tok ve sıcak bir sesle doğal konuş.",
+              "speech": {"surprise": "kolay irkilir", "fear": "tutuk"}},
+    }
+
+    def turn(actor, text, cue, **notes):
+        return {"character": actor, "text": text, "direction": cue, "before": "none",
+                "after": "none", "perspective": "scene", "pause_ms": 260, **notes}
+
+    lines = [
+        turn("Ece", "Açayım mı?", "Önce kapıyı dinle, sonra ağabeyine sor.",
+             before="knock", sound_reaction="natural"),
+        turn("Murat", "Dur, Ece. Bir dakika.", "Kardeşini kapının önünde durdur."),
+        turn("Ece", "Abi, elin titriyor. Ne oldu?", "Elindeki bardağı fark et, merakla sor."),
+        turn("Murat", "İyiyim. Biraz üşüdüm sadece.", "Kardeşini telaşlandırma.",
+             subtext="fear", action_frame="present"),
+        turn("Ece", "Sana da babamın kapıyı çalışını hatırlattı, değil mi?",
+             "Ağabeyinin yüzünü oku, emin olmadan sor.", notices="probe"),
+        turn("Murat", "Hayır. Babamın anahtarı vardı. Kapıyı böyle çalan, o gece babamı götüren adamdı.",
+             "İlk sözü sakin söyle. Son cümledeki gerçeği kardeşine güçlükle açıkla.", pause_ms=900),
+    ]
+    scene = {"id": "ev", "ambience": "rain", "space": "wood_room", "soundscape": "normal",
+             "scene_tone": "gerilim", "music_mode": "drone", "lines": lines}
+    script = pilot_gemini._prepare_performances(
+        {"title": "Kapıdaki", "theme": "gerilim", "cast": cast, "scenes": [scene]})
+    script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
+                  emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
+                  interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
+                  tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
+                  speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,
+                  trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
+                  subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
+                  perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
+                  physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
+                  soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
+    pilot.radio_subtext.prepare(script)
+    pilot.radio_trust.prepare(script)
+    pilot.radio_knowledge.prepare(script)
+    pilot.radio_perception.prepare(script, planner=pilot.radio_tension.plan)
+    pilot.radio_physical.prepare(script)
+    pilot.radio_distance.prepare(script)
+    pilot.radio_soundscape.prepare(script)
+    pilot.radio_startle.prepare(script)
+    pilot.radio_subtext.prepare_hesitations(script)
+    model = pilot_gemini.DEFAULT_TTS_MODEL
+    script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
+    scenes = pilot.recording_scenes(script, model)
+    return script, scenes
+
+
+def rehearse(output, *, live=False):
+    script, scenes = prepare()
+    take, = scenes[0]["lines"]
+    turns = take["turns"]
+    if len(turns) != 6 or len(take["text"]) > 450:
+        raise ValueError("Prova tek bir ortak kayda sığmadı.")
+    for turn in turns:
+        print(turn["character"], turn["text"], turn["direction"], flush=True)
+    if not live:
+        return
+    output.mkdir(parents=True, exist_ok=False)
+    engine = script["recording"]
+    pcm = pilot_gemini.speak_dialogue(turns, engine["voices"], engine["model"])
+    model = os.getenv("PILOT_TEXT_MODEL") or pilot_gemini.DEFAULT_TEXT_MODEL
+    pilot_qa.verify(pcm, take["text"], model, transcribe=False)
+    with TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        path = work / "01-01.pcm"
+        path.write_bytes(pcm)
+        try:
+            marks = pilot_qa.verify(pcm, take["text"], model, transcribe=True, second_opinion=True)
+        except RuntimeError:
+            pilot_mix.render(scenes, work, work).replace(output / "kontrol-bekleyen-prova.mp3")
+            raise
+        radio_wordmarks.store(path, pcm, take["text"], marks, pilot.save)
+        radio_studio.write(output / "senaryo.json", script)
+        pilot_mix.render(scenes, work, output)
+    report = radio_studio.render_studio(output, level=-3)
+    print(json.dumps(report["master"], ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true")
+    args = parser.parse_args()
+    rehearse(Path("prova"), live=args.live)
