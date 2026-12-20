@@ -40,7 +40,7 @@ def response(space):
     return np.pad(stereo, ((0, 0), (round(first * SR / 1000), 0)))
 
 
-def reflect(out, at, dry, space, *, gain=1.0, stop=None):
+def reflect(out, at, dry, space, *, gain=1.0, stop=None, shared_scale=None):
     """Overlap-add a mono source into stereo. Never feed a return back into itself."""
     if space not in ROOMS or at < 0 or not len(dry) or not np.any(dry):
         return
@@ -67,6 +67,10 @@ def reflect(out, at, dry, space, *, gain=1.0, stop=None):
     # Bound the return even for low voices that coincide with a strong room mode.
     power = float(np.sum(wet**2)) / 2
     scale = min(1.0, np.sqrt(float(np.sum(dry**2)) / max(1e-12, power)))
+    if shared_scale is not None:
+        # Use a common return for the whole exchange, retaining a safety cap
+        # for a take that excites a particularly strong room resonance.
+        scale = min(shared_scale, 1.25*scale)
     fade = min(count // 2, round(0.032 * SR))
     wet[-fade:] *= np.linspace(1, 0, fade)[:, None]
     out[at : at + count] += wet * (scale * gain * ROOMS[space][2])

@@ -242,6 +242,12 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.
 
+**Aynı odada ayrı kaydedilen oyuncular.** Yeni uyarlamalarda ve sahne provalarında stüdyo, aynı kapalı mekânda art arda konuşan oyuncular için ortak bir dinleme noktası kullanır. Odanın yankı seviyesini belirlerken her oyuncunun kayıtlarına eşit ağırlık verir. Böylece bir oyuncunun uzun bir konuşması odanın yankısını tek başına belirlemez. Karakterlerin yönleri, kapıya yürüyüşleri ve baş dönüşleri korunur. Elle belirlenen konumlar ve özellikle yakın ya da uzak konuşma talimatları önceliklidir.
+
+İki ayrı kayıt arasındaki sessizlik 80–720 ms sürüyorsa stüdyo, uygun geçişlerde arka planın birden yükselmesini sınırlar. Bu ayar duraklama süresini değiştirmez. Anlatıcı, iç ses, telefon, farklı odalar, üst üste binen konuşmalar ve sınırı belirsiz replikler ortak yankı hesabına katılmaz. Tek parça kaydedilmiş bir konuşma kendi ayarını korur. Yeni bir mekân başladığında ortak yankı sıfırlanır.
+
+`ses-kontrol.html` içindeki **Geçişi dinle** düğmesiyle soru ve cevabı birlikte dinleyebilirsin. `zamanlama.json` içinde `shared_room` işareti ortak oda ayarını, varsa `bridge_ms` ortam sesi dengelenen aralığı gösterir. `kontrol.json` içinde `shared_rooms` bu ayarın uygulandığı konuşma gruplarının sayısıdır. Bu işlem ayrı konuşma kanalı olan `room_style = shared-room-v1` senaryolarında çalışır. Ek bir seslendirme isteği gönderilmez. Eski senaryolardaki kayıtlar kendiliğinden değişmez.
+
 | Sahnedeki durum | Hareket seçimi |
 | --- | --- |
 | Kişi hemen yanında konuşuyor | `near` |

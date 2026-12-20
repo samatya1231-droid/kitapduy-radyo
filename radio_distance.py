@@ -10,6 +10,7 @@ from radio_reaction import plain
 
 STYLE = "distance-v1"
 FACING_STYLE = "facing-v1"
+ROOM_STYLE = "shared-room-v1"
 LABELS = {
     "near": "Yakın konuşma", "far": "Uzaktan sesleniş", "room": "Diğer odadan sesleniş",
     "call": "Uzaktaki kişiye cevap", "approach": "Yaklaşırken", "away": "Uzaklaşırken",

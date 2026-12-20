@@ -5,6 +5,7 @@ import numpy as np
 import radio_motion
 import radio_phrasing
 import radio_space
+import radio_shared_room
 import radio_soundscape
 import radio_startle
 import radio_timbre
@@ -344,8 +345,14 @@ def direct(stereo, rows, locked, *, dry=False):
         located = (mode == "scene" and space not in ("none", "telephone") and
                    "_seat" in row and not row.get("_overlap"))
         pan = 0.
-        if mode == "scene" and row.get("motion") and space not in ("none", "telephone") and not row.get("_overlap"):
-            pan, depth, off = radio_motion.voice_curve(row, t)
+        room = row.get("shared_room") if dry else None
+        if mode == "scene" and (row.get("motion") or room) and space not in ("none", "telephone") and not row.get("_overlap"):
+            if row.get("motion"):
+                pan, depth, off = radio_motion.voice_curve(row, t)
+            else:
+                pan, depth, off = row.get("_seat", positions.get(name, 0.)), 0., 0.
+            if room:
+                depth = radio_shared_room.microphone(row, depth)
             # Short proximity boost in the lower mids. Keep the consonant band,
             # fundamental frequency and duration independent of the movement.
             if np.min(depth) < -.12:
@@ -353,7 +360,7 @@ def direct(stereo, rows, locked, *, dry=False):
                                 [0., .5, 1.55, 1.0, .3, 0., 0.])
                 shaped += (close-shaped) * np.clip((-depth-.12)/.38, 0., 1.)
             wall = 0.
-            if row["motion"]["kind"] in radio_motion.ROOM_MOVES or row["motion"].get("from_room"):
+            if row.get("motion") and (row["motion"]["kind"] in radio_motion.ROOM_MOVES or row["motion"].get("from_room")):
                 barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2.4, -7., -11.])
                 obstruction = radio_motion.obstruction(row, t)
                 shaped += obstruction * (barrier-shaped)
@@ -390,11 +397,16 @@ def direct(stereo, rows, locked, *, dry=False):
         for following in rows[index+1:]:
             if following["start_frame"] >= limit:
                 break
+            if room:
+                if (following.get("shared_room") or {}).get("first_line") != room["first_line"]:
+                    limit = max(b, following["start_frame"])
+                    break
+                continue
             if (following.get("mode") != "scene" or following.get("scene") != row.get("scene")
                     or resolve_space(following) != space):
                 limit = min(limit, max(b, following["start_frame"]) + round(.08*SR))
                 break
-        radio_space.reflect(out, a, wet_source, space, stop=limit)
+        radio_space.reflect(out, a, wet_source, space, stop=limit, shared_scale=room and room["return_scale"])
         for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(space, SPACE_TAPS["wood_room"])):
             at = a + round(delay_s * SR)
             if at >= len(out):

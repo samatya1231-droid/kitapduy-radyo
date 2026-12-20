@@ -741,14 +741,20 @@ def address_clips(rows, pauses):
 
 def listening_clips(rows, pauses):
     """Report the acting intention separately from what the mixer measured."""
+    rooms = {"wood_room": "Ahşap oda", "stone_corridor": "Taş koridor",
+             "hearing_room": "Duruşma salonu", "small_cabin": "Küçük kabin"}
     seen = set()
     for prev, row in pairwise(rows):
         note = row.get("listening", {})
         balance = row.get("reply_balance")
+        room = row.get("shared_room") or {}
+        shared = (room.get("space") in rooms and room["first_line"] == (prev.get("shared_room") or {}).get("first_line")
+                  and row["group"] != prev["group"] and row["name"] != prev["name"])
         key = note.get("kind")
-        if (not balance and not key) or key in seen:
+        sample = key or ("balance" if balance else room.get("space"))
+        if not (balance or key or shared) or sample in seen:
             continue
-        seen.add(key)
+        seen.add(sample)
         details = []
         if key in radio_listener.LABELS:
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
@@ -758,8 +764,12 @@ def listening_clips(rows, pauses):
             details.append(f'Cevaptan önce {note["added_ms"]} ms eklendi')
         if balance:
             details.append(f'Cevap girişi {balance["gain_db"]:+.1f} dB')
+        if shared:
+            details.append("Ortak yankı · "+rooms[room["space"]])
+            if room.get("bridge_ms"):
+                details.append(f'{room["bridge_ms"]} ms boyunca ortam sesi dengelendi')
         start = max(prev["radio_start_ms"], prev["radio_end_ms"]-3400)
-        end = clip_end(row, row["radio_start_ms"], 5200, pauses)
+        end = clip_end(row, row["radio_start_ms"], 5200, pauses or {})
         yield (f'<article><b>{escape(prev["name"])} → {escape(row["name"])}</b>'
                f'<p>{" · ".join(details)}</p>'
                f'<button data-start="{start}" data-end="{end}">Geçişi dinle</button></article>')
@@ -1093,7 +1103,7 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + ("<h2>Karşısındaki ne sezdi?</h2><p>Önce gizlenen duyguyu, ardından verilen cevabı dinle. "
            "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
         + ("<h2>Dinleyenin tepkisi ve cevap seviyesi</h2><p>Oyunculuk notu hedeflenen tepkiyi gösterir. "
-           "Kaydın nasıl duyulduğunu soruyla birlikte dinle.</p>" + listening if listening else "")
+           "İki sesi birlikte dinle. Konuşmacı değiştiğinde mekânın hissi korunuyor mu?</p>" + listening if listening else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

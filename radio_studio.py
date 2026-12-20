@@ -49,6 +49,7 @@ import radio_quality
 import radio_rhythm
 import radio_listener
 import radio_reply_mix
+import radio_shared_room
 import radio_soundscape
 import radio_startle
 import radio_delivery
@@ -67,7 +68,7 @@ from radio_score import (
     vary_sfx,
 )
 from radio_listen import analyze, review, split_turns
-from radio_tone import AMBIENCE_TO_SPACE, direct, local_references, share_overlap
+from radio_tone import AMBIENCE_TO_SPACE, direct, local_references, resolve_space, share_overlap
 from radio_voice import read_profiles
 from radio_player import player
 
@@ -482,6 +483,8 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
             depth = radio_soundscape.depth(r, amb_mono[a:b], rms[a//hop:math.ceil(b/hop)], depth)
         duck_target_db[h0:h1] = np.minimum(duck_target_db[h0:h1], depth)
 
+    if script.get("room_style") == radio_distance.ROOM_STYLE:
+        radio_shared_room.bridge(active, duck_target_db, rows, hop)
     env_db = np.zeros(n_hops, dtype=np.float32)
     cur = 0.0
     for i in range(n_hops):
@@ -1574,6 +1577,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                                       for r in rows for item in r.get("stage_notes", ())]
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
         delivery = radio_breath.apply(base, rows)
+        if script.get("room_style") == radio_distance.ROOM_STYLE:
+            report["shared_rooms"] = radio_shared_room.plan(base, rows, resolve_space, continuous)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
     if use_dry and script.get("listening_style") == radio_listener.STYLE:
         radio_reply_mix.balance(base, rows, lines)
@@ -1603,6 +1608,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_reply_mix.events(rows, offset))
+    events.extend(radio_shared_room.events(rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]
     report["effect_timing"] = {method: sum(e.get("timing") == method for e in events)
                                for method in ("word","speech")}
