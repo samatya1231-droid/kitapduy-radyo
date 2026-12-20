@@ -169,6 +169,19 @@ def identify(rows, lines, voice, *, script=None):
             target += {"surprise": 75, "halting": 90, "sharp": -20, "rush": -25}.get(curr["impulse"], 0)
             if kind not in ("retort", "defend") and right-left >= target*MS:
                 continue
+        beat = beats[i] or {}
+        settle = False
+        if (beat.get("source") == "exchange" and not entry and not intent
+                and kind in ("answer", "reply", "certain", "follow_up")
+                and not any(r.get("_intentional") or r.get("space") == "telephone"
+                            or r.get("action_frame") == "reported" for r in (prev, curr))):
+            # Preserve some of the real pause. Only the first tense reply may
+            # need extra room, never every turn in a back-and-forth.
+            room = {"flinch": 255, "guarded": 205, "anger": 175, "defend": 135, "soothe": 110}
+            target += round(room[beat["role"]] * beat["strength"])
+            settle = (beat["phase"] == "carry" and beat["replies"] == 1 and beat["strength"] > .7
+                      and beat["role"] in ("anger", "flinch", "guarded") and right-left < 325*MS
+                      and kind != "certain")
         if active:
             target = radio_exchange.timing(script, answer, kind, target)
             if kind in SHORT_REPLIES:
@@ -177,17 +190,17 @@ def identify(rows, lines, voice, *, script=None):
             target = max(target, round((.30 if entry else .65)*pause))
         else:
             target = max(target, pause)
-        if intent or (observed and kind in radio_cadence.THINK):
+        if settle or intent or (observed and kind in radio_cadence.THINK):
             # An admission can need more time than a factual reply. Only
             # extend a real break. Check *both* sides so the insertion never
             # separates a consonant or an inhalation from the following word.
-            wait = target if observed or active or curr.get("impulse") else PLAYS[intent].wait_ms
-            extra = min(wait*MS-(right-left), 350*MS)
+            wait = target if settle or observed or active or curr.get("impulse") else PLAYS[intent].wait_ms
+            extra = min(wait*MS-(right-left), (145 if settle else 350)*MS)
             mid = (left+right)//2
             if (extra >= 85*MS and right-left >= 105*MS
                     and (not gaps or left > gaps[-1].right)
                     and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
-                gaps.append(Gap(curr["line"], kind, left, right, -extra, bool(observed)))
+                gaps.append(Gap(curr["line"], "settle" if settle else kind, left, right, -extra, bool(observed)))
                 continue
         limit = {"retort": 185, "defend": 150}.get(kind, 550 if entry else 440)
         trim = min((right-left)-target*MS, limit*MS)
@@ -254,7 +267,9 @@ def arrange(base, rows, lines, meta, *, script=None):
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
-        if not g.measured and not active and not rows[g.line-1].get("impulse"):
+        row = rows[g.line-1]
+        if (not g.measured and not active and not row.get("impulse")
+                and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]
         # Gaps between independent recordings need not span whole analysis frames.
@@ -291,6 +306,8 @@ def arrange(base, rows, lines, meta, *, script=None):
     for g in gaps:
         if g.measured:
             rows[g.line-1]["_cadence"] = g.response
+        if g.response == "settle":
+            rows[g.line-1]["acting"]["pause_added_ms"] = round(-g.trim/MS)
         if g.response == "anger_tempo":
             rows[g.line-1]["clause_change_ms"] = round(-g.trim/MS)
         if g.response in PLAYS:

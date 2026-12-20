@@ -23,6 +23,7 @@ LABELS = {
     "flinch": "Çekinip toparlanma",
     "defend": "İtirazdan açıklamaya",
     "soothe": "Öfkeye yumuşak karşılık",
+    "tension": "Tartışmanın ardından",
 }
 CUES = {
     "appeal": "Cevap bekle. Son isteği daha kişisel, net söyle.",
@@ -111,6 +112,11 @@ def mark(rows, lines, voice, sr):
         elif row.get("impulse"):
             kind = {"loss": "recover", "surprise": "surprised", "restrained": "composure",
                     "halting": "composure"}.get(row["impulse"], "objection")
+        elif ((row.get("acting") or {}).get("source") == "exchange"
+              and not row.get("response") and not row.get("handoff")
+              and row.get("action_frame") != "reported" and row.get("space") != "telephone"):
+            kind = "tension"
+            row["_keep_air"] = True
         if kind not in LABELS or row.get("_intentional") or line.get("emotion") == "neutral":
             continue
         parts = re.findall(r"[^.!?…]+[.!?…]*", line["text"].strip())
@@ -133,8 +139,15 @@ def shape(samples, row, sr):
     kind, spans = row["_phrasing"]
     out = samples.copy()
     scale = .72 if row.get("boundary") == "tahmini" else 1.
+    profile = kind
+    if kind == "tension":
+        beat = row["acting"]
+        scale *= beat["strength"]
+        profile = {"anger": "objection", "guarded": "composure"}.get(beat["role"], beat["role"])
+        if beat["phase"] in ("apology", "accepted", "heard_apology"):
+            profile = "soothe"
     margins = []
-    for (a,b),(first,last) in zip(spans, _profile(kind, len(spans)), strict=True):
+    for (a,b),(first,last) in zip(spans, _profile(profile, len(spans)), strict=True):
         # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.
         t = np.arange(b-a, dtype=np.float32)
         fade = min(sr*.047, (b-a)*.22)

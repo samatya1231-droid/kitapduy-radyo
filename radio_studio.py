@@ -33,6 +33,7 @@ import radio_dynamics
 import radio_diction
 import radio_director
 import radio_emotion
+import radio_tension
 import radio_breath
 import radio_phrasing
 import radio_timbre
@@ -1494,7 +1495,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         if left["end_frame"] > right["start_frame"]:
             left["_overlap"] = right["_overlap"] = True
     if use_dry:
-        radio_emotion.mark(rows, script)
+        radio_emotion.mark(rows, script, planner=radio_tension.plan)
         for row, line in zip(rows, lines, strict=True):
             if radio_delivery.intentional(line.get("direction")):
                 row["_intentional"] = True

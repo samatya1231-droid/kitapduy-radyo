@@ -186,7 +186,7 @@ def phrase_dynamics(shaped, row):
     if row.get("_phrasing") and row.get("mode") == "scene" and not row.get("_overlap"):
         return radio_phrasing.shape(shaped, row, SR)
     beat = row.get("acting")
-    if not beat or row.get("mode") != "scene" or row.get("_overlap"):
+    if not beat or beat.get("source") == "exchange" or row.get("mode") != "scene" or row.get("_overlap"):
         return shaped
     # Only the dry channel is marked for this pass. Estimate a single spoken
     # span, never gate individual syllables or turn up the space between them.

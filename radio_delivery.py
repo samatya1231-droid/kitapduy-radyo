@@ -74,15 +74,19 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     elif mode == "inner":
         base.append("Ses rengini koru. Kendi kendine düşün.")
     else:
-        if not carry and not impulse and local and len(" ".join(base+local[:1])) <= 154:
+        if (not carry and not impulse and (beat or {}).get("source") != "exchange"
+                and local and len(" ".join(base+local[:1])) <= 154):
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
-    if impulse:
+    aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
+                 and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
+                 and not any(intentional(p) for p in local))
+    if impulse or aftermath:
         # One intention instead of stacking generic answer, feeling and habit cues.
-        cue = radio_impulse.CUES[impulse]
+        cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
         if len(" ".join(base+[cue])) <= 250:
             base.append(cue)
             for part in local:
@@ -102,7 +106,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             note = RESPONSES[classify(previous, reply)][1]
     if note:
         priority.append(clauses(note)[0])
-    feeling = clauses(radio_emotion.note(beat)) if beat else []
+    feeling = clauses(radio_emotion.note(beat)) if beat and beat.get("source") != "exchange" else []
     if carry:
         if line.get("_handoff") not in ("pickup", "cut_in") and not line.get("_response"):
             priority, note = [], ""

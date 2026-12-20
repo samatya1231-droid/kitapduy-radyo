@@ -33,6 +33,7 @@ ALARM = re.compile(r"^(?:cabuk|kos|hemen|yardim edin|acele et)\b")
 
 # Compact, playable cues, rather than a number or another actor's spoken words.
 FEELING = {
+    "tension": ("Gerginlik", "Gerginliğini"),
     "worry": ("Kaygı", "Kaygını"), "fear": ("Korku", "Korkunu"),
     "anger": ("Öfke", "Öfkeni"), "sorrow": ("Hüzün", "Hüznünü"),
     "shame": ("Mahcubiyet", "Mahcubiyetini"), "joy": ("Sevinç", "Sevincini"),
@@ -351,12 +352,12 @@ def arc(script, *, follow=True):
         previous_scene, last_actors = scene, actors
 
 
-def closing_moods(scenes, cast):
+def closing_moods(scenes, cast, *, planner=arc):
     """Small context for the next writer call, also reconstructed on draft resume."""
     if not scenes:
         return {}
     script = {"cast": cast, "scenes": scenes}
-    last = list(arc(script))[-1]
+    last = list(planner(script))[-1]
     moods = {}
     for line, beat in zip(scenes[-1]["lines"], last, strict=True):
         if line.get("speaker") == "N" or line.get("perspective", "scene") != "scene":
@@ -376,6 +377,8 @@ def closing_moods(scenes, cast):
 
 
 def label(beat):
+    if beat.get("source") == "exchange":
+        return beat["description"]
     name = FEELING[beat["emotion"]][0]
     if beat.get("from_emotion"):
         name = FEELING[beat["from_emotion"]][0] + " → " + name
@@ -391,6 +394,8 @@ def label(beat):
 
 
 def note(beat):
+    if beat.get("source") == "exchange":
+        return beat["direction"]
     kind, stage = beat["emotion"], beat["stage"]
     noun, obj = FEELING[kind]
     if stage == "release":
@@ -477,8 +482,8 @@ def coach(lines, script, beats=None):
     return result
 
 
-def mark(rows, script):
-    beats = [beat for scene in arc(script) for beat in scene]
+def mark(rows, script, *, planner=arc):
+    beats = [beat for scene in planner(script) for beat in scene]
     for row, beat in zip(rows, beats, strict=True):
         if beat:
             row["acting"] = beat

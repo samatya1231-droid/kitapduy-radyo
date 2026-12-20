@@ -188,6 +188,14 @@ O andaki yönerge ve repliğin anlamı önceliklidir. Örneğin normalde çekine
 
 **Duygusal tepkiler** bölümündeki ok, kimin kime cevap verdiğini gösterir. Örneğin “Mert → Ada” satırında önce Mert’in çıkışını, sonra Ada’nın karşılığını dinleyebilirsin. Kayıttan devam ederken eski oyunculuk talimatları korunur.
 
+### Tartışmanın ardından
+
+Yeni uyarlamalarda karşılıklı konuşmadaki gerginlik iki kişi için ayrı ayrı izlenir. İlk çıkış ve ilk tepkinin ardından her oyuncunun en fazla üç cevabında tartışmanın izi giderek azalabilir. Birinin kendini savunması, çekinmesi veya karşısındakini yatıştırması bu geçişi etkiler. Anlatıcının kısa bir araya girmesi oyuncuların cevap hakkını tüketmez. Zaman atlaması, yeni bir konuşmacı ya da bağlantısız bir sahne bu takibi sonlandırır.
+
+İki kişi arasında “Özür dilerim” sözü gerilimi azaltabilir. “Özrünü kabul ediyorum” ile bu tartışmanın etkisi sona erer. “Özrünü kabul etmiyorum” ile gerginlik yeniden artabilir. Bu geçişler açık Türkçe ifadelerle sınırlıdır. Yeni bir tartışma veya özür cümlesi eklenmez. Yazarın açık duygu ve süreklilik işaretleri önceliklidir.
+
+Yeni kayıtlarda oyunculuk yönergeleri otomatik hazırlanır. Yarım kalan kayıtların talimatları korunur. Stüdyoda ayrı konuşma kanalı varsa sonraki cevapların vurgusu hafifçe değişebilir. İlk gergin cevap fazla hızlı gelirse iki kanalda doğrulanan kısa bir sessizlik en fazla 145 ms uzatılabilir. Örnekleri dinlemek için `ses-kontrol.html` içinde **Tartışmanın ardından** bölümünü aç. Bu bölüm, böyle bir geçiş saptandığında görünür.
+
 **Dinleme kontrolü** için arşivi çıkarıp önizlemede `onizleme-kontrol.html`, tam stüdyo çıktısında `ses-kontrol.html` dosyasını aç. MP3 dosyasını aynı klasörde tut. **Duygu geçişleri** bölümünde aynı karakterin bağlantılı repliklerini **Geçişi sırayla dinle** düğmesiyle dinleyebilirsin. Etiketler senaryodaki oyunculuk hedefini gösterir. Yalnızca iki veya daha fazla uygun replik bulunduğunda bu bölüm görünür. Oyuncu karşılaştırma düğmeleri aynı karakter ve anlatım kipindeki iki ayrı kayıttan kısa kesitler çalar. Ortak kayıtlarda kesitlerin başlangıçları yaklaşık olabilir.
 
 **Son dinleme** bölümünde önce işaretli yerleri dinle. Düğmedeki dakika ve saniye, son MP3 içindeki konumu gösterir. Oynatma birkaç saniye önce başlar. Birden fazla kesit varsa **İşaretleri sırayla dinle** düğmesini kullanabilirsin. En yüksek 100 milisaniyeyi çevresiyle dinleme düğmesi bir kontrol örneğidir. Bu kesitin yüksek olması tek başına sorun anlamına gelmez.

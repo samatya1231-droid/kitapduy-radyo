@@ -25,6 +25,7 @@ import radio_emotion
 import radio_wordmarks
 import radio_exchange
 import radio_impulse
+import radio_tension
 import radio_context
 import radio_habits
 import radio_reaction
@@ -285,7 +286,9 @@ def recording_scenes(script, model):
     gap_limit = 400 if modern else 250
     scenes = []
     continuity = None
-    if modern and script.get("emotion_style") in (radio_emotion.STYLE, radio_emotion.LEGACY_STYLE):
+    if modern and script.get("tension_style") == radio_tension.STYLE:
+        continuity = radio_tension.plan(script)
+    elif modern and script.get("emotion_style") in (radio_emotion.STYLE, radio_emotion.LEGACY_STYLE):
         continuity = radio_emotion.arc(script, follow=script["emotion_style"] == radio_emotion.STYLE)
     elif modern and script.get("emotion_style") == "dialogue-v2":
         continuity = radio_emotion.story_beats(script)
@@ -776,6 +779,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
             script["impulse_style"] = radio_impulse.STYLE
+            script["tension_style"] = radio_tension.STYLE
             script["voice_style"] = radio_delivery.STYLE
             script["speech_style"] = radio_habits.STYLE
             script["diction_style"] = "tr-v1"

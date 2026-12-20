@@ -42,11 +42,30 @@ _ADDRESS = re.compile(
     r"(?:yapti|etti|soyledi|cagirdi|birakti|unuttu|sakladi|geldi|gitti|verdi|aldi|gordu|sustu)n(?:iz|uz)?|"
     r"(?:yapar|eder|der|mi)sin(?:iz)?|(?:musun|yapiyorsun|istiyorsun|diyorsun)(?:uz)?|"
     r"dinle|dinleyin|cevap ver(?:in)?|sus|susun)\b")
+_OMISSION = re.compile(r"\b(?:etme|yapma|soyleme|anlatma|verme|dinleme|arama|gelme|haber verme)din(?:iz)?\b")
 _QUOTE = re.compile(r"""[“”"«»‘]|(?<!\w)'|['’](?!\w)""")
 _REPORTED = re.compile(r"\b(?:dedi|diyordu|demisti|diye bagirdi|anlatti|soylemisti)\b")
 _DO_NOT_PLAY = re.compile(
     r"\b(?:alay\w*|saka\w*|sogukkanli\w*|duygusuz\w*|tepkisiz\w*|dalgaci\w*|"
     r"kendini savunma|cekinme|cekinmeden|yatistirma|yumusama|itiraz etme|umursama|gulumse\w*)\b")
+
+
+def addressed(before, line, script, pair):
+    # Without a clear vocative, don't guess who was addressed in a group.
+    text = before["text"].strip()
+    if any(_QUOTE.search(t) or _REPORTED.search(plain(t)) for t in (text, line["text"])):
+        return False
+    name = plain(line.get("character"))
+    parts = text.split(",")
+    addresses = {plain(parts[0]), plain(parts[-1])} if len(parts) > 1 else set()
+    named = name and name in addresses
+    if not named and any(plain(role.get("name")) in addresses for role in (script.get("cast") or {}).values()
+                         if role and role.get("name")):
+        return False
+    words = plain(text)
+    # Previously signed dialogue takes used only the original address list.
+    omission = script.get("tension_style") and _OMISSION.search(words)
+    return bool(named or (pair and (_ADDRESS.search(words) or omission)))
 
 
 def _listener(before, line, heard, beat, script, pair, cue):
@@ -56,20 +75,8 @@ def _listener(before, line, heard, beat, script, pair, cue):
             or heard.get("stage") not in ("begin", "rise", "peak")
             or _DO_NOT_PLAY.search(cue) or (beat and (
                 beat.get("unresolved") or beat.get("stage") in ("held", "release", "peak")
-                or beat.get("source") in ("mask", "warning", "comfort", "news")))):
-        return None
-    # Without a clear vocative, don't guess who was addressed in a group.
-    text = before["text"].strip()
-    if any(_QUOTE.search(t) or _REPORTED.search(plain(t)) for t in (text, line["text"])):
-        return None
-    name = plain(line.get("character"))
-    parts = text.split(",")
-    addresses = {plain(parts[0]), plain(parts[-1])} if len(parts) > 1 else set()
-    named = name and name in addresses
-    if not named and any(plain(role.get("name")) in addresses for role in (script.get("cast") or {}).values()
-                         if role and role.get("name")):
-        return None
-    if not named and not (pair and _ADDRESS.search(plain(text))):
+                or beat.get("source") in ("mask", "warning", "comfort", "news")))
+            or not addressed(before, line, script, pair)):
         return None
     actor = (script.get("cast") or {}).get(line["speaker"]) or {}
     # The actor's current intention takes precedence over their general habit.

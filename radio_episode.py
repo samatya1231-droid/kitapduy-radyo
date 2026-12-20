@@ -7,6 +7,7 @@ from copy import deepcopy
 from pilot_gemini import (_EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
                           _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
 import radio_habits
+import radio_tension
 from radio_profiles import THEMES, align_cast, name_key
 from radio_emotion import closing_moods
 from pilot_writer import request_json, writing_session
@@ -300,7 +301,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
-        moods = closing_moods(scenes, plan["cast"])
+        moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan)
         if moods:
             context["önceki_sahnenin_duyguları"] = moods
             brief += (" Yalnız konuşma kesintisiz sürüyorsa continues true seç ve her oyuncunun "

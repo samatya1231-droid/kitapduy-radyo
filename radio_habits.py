@@ -33,6 +33,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "hitabı muhataba göre kur. Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
          "direction ile oynat. Bir kişi diğerine çıkışırsa öfkelenene emotion=anger ver. "
          "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
+         "Tartışmanın izi sonraki birkaç cevapta azalsın. Özrü ve barışmayı ayır. "
+         "Kaynakta yoksa barışma veya yeni bir tartışma ekleme. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "

@@ -429,6 +429,28 @@ def reaction_clips(rows, events, pauses):
             break
 
 
+def tension_clips(rows):
+    """Hear the inciting line and both voices together, on the final MP3 clock."""
+    groups = defaultdict(list)
+    for row in rows:
+        beat = row.get("acting") or {}
+        if beat.get("source") == "exchange":
+            groups[beat["origin"]].append(row)
+    for number, turns in list(groups.items())[:4]:
+        first, second = rows[number-1:number+1]
+        start, end = first["radio_start_ms"], turns[-1]["radio_end_ms"]
+        changes = [r for r in turns if r["acting"]["phase"] in ("apology", "accepted")]
+        if end-start > 45000:
+            # Prefer a complete exchange around the apology over a mid-word cut.
+            focus = (changes or turns)[0]["line"]
+            start = rows[max(number-1, focus-3)]["radio_start_ms"]
+            end = rows[min(turns[-1]["line"], focus+2)-1]["radio_end_ms"]
+        stages = " · ".join(dict.fromkeys(acting_label(t["acting"]) for t in turns))
+        yield (f'<article><b>{escape(first["name"])} ve {escape(second["name"])}</b>'
+               f'<p>{escape(stages)}</p><button data-start="{max(0,start-80)}" data-end="{end}">'
+               f'Konuşmayı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+
+
 def impulse_clips(rows, pauses):
     """Use the master clock. Distinguish an inferred cue from a measured edit."""
     heard = set()
@@ -560,6 +582,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
     impulses = "".join(impulse_clips(rows, pauses or {}))
+    tension = "".join(tension_clips(rows))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -719,6 +742,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + ("<h2>Duygusal tepkiler</h2><p>Karakter duyduğuna nasıl karşılık veriyor? "
            "Süreler, kurgu sırasında aralara eklenen veya aralardan çıkarılan zamanı gösterir.</p>"
            + impulses if impulses else "")
+        + ("<h2>Tartışmanın ardından</h2><p>İki oyuncunun sonraki cevaplarında gerilimin nasıl değiştiğini dinle.</p>"
+           + tension if tension else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
