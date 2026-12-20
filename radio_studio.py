@@ -39,6 +39,7 @@ import radio_distance
 from radio_distance import linked_stage as linked_stage  # Preserve the studio's public import.
 import radio_tension
 import radio_breath
+import radio_declick
 import radio_phrasing
 import radio_timbre
 import radio_foley
@@ -1555,6 +1556,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta, script=script)
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     delivery = []
+    clicks = []
     ambience_bed = None
     moments = []
     if theme == "polisiye":
@@ -1576,6 +1578,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
                                       for r in rows for item in r.get("stage_notes", ())]
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
+        if script.get("declick_style") == radio_declick.STYLE:
+            clicks = radio_declick.apply(base, rows, lines)
+            total = sum(event["count"] for event in clicks)
+            report["declick"] = {"intervals": len(clicks), "ticks": total}
+            if clicks:
+                print(f"Konuşma araları · {len(clicks)} aralıkta {total} kısa tık hafifletildi.")
         delivery = radio_breath.apply(base, rows)
         if script.get("room_style") == radio_distance.ROOM_STYLE:
             report["shared_rooms"] = radio_shared_room.plan(base, rows, resolve_space, continuous)
@@ -1607,6 +1615,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         final_check=final_check,
     )
     events.extend(radio_diction.events(edits, rows, offset))
+    events.extend(radio_declick.events(clicks, offset))
     events.extend(radio_reply_mix.events(rows, offset))
     events.extend(radio_shared_room.events(rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]

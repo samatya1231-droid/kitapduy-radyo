@@ -383,6 +383,10 @@ Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sö
 
 `ses-kontrol.html` içinde **Dinleyenin tepkisi ve cevap seviyesi** bölümünden iki repliği birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening` oyunculuk niyetini ve duraklama ölçümünü, `reply_balance` uygulanan seviye ayarını gösterir. Yeni kurallar `listening_style` değeri `listening-v1` olan senaryolarda açıktır. Eski senaryoları sürdürürken onaylı kayıtların yönergeleri korunur.
 
+**Konuşma aralarındaki kısa tıklar.** Stüdyo, yeni senaryolarda (`declick_style = declick-v1`) müzik ve efektleri eklemeden önce ayrı konuşma kanalını tarar. Bir repliğin içindeki duraklamada iki yanında da en az 110 ms sakin alan bulunan tek veya ikili tıkları hafifletir. Sesin kaynağını kesin olarak belirlemez. Kelimelere yakın sesleri, uzayan nefesleri, özellikle yutkunma istenen replikleri ve üst üste konuşmaları korumak için kuşkulu aralıkları atlar. Kayıttan süre kesmez, onaylı dosyayı değiştirmez ve ek API isteği göndermez.
+
+Bir tık hafifletildiyse `ses-kontrol.html` içinde **Aralığı dinle** ile öncesini ve sonrasını birlikte dinleyebilirsin. Sayfa en fazla altı örnek gösterir. Tüm aralıkların son miksteki zamanları ve konuşma kanalındaki en yüksek azaltma miktarı `zamanlama.json` içinde `declick` olarak yer alır. `kontrol.json` içindeki `declick` bölümünde aralık ve tık sayıları bulunur.
+
 **Cevabın zamanı** yeni yapımlarda sahneye göre belirlenir. Aynı hikâyeyi tekrar yüklemen gerekmez. Yarım kalmış kayıtlar önceki yönergelerle sürer.
 
 - “Açayım mı?” sorusuna “Dur, Ece” diyen kişi, yönetmenlik yönergesi de durdurmayı işaret ediyorsa son heceyi bekleyip hemen karşılık verir. Stüdyo iki sesin arasındaki boşluktan en fazla 420 ms alabilir. Gerçek söz kesmelerde “sözünü yarıda kes” ve “lafını böl” gibi yönergeler ayrı değerlendirilir. “Sözünü kesme” ve “lafını bölmeden dinle” yönlendirmeleri önceliklidir.

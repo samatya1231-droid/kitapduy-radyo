@@ -739,6 +739,20 @@ def address_clips(rows, pauses):
                 return
 
 
+def declick_clips(rows, events):
+    names = {r["line"]: r["name"] for r in rows}
+    changes = [e for e in events if e.get("when") == "declick"]
+    examples = sorted(changes, key=lambda e: -e["cut_db"])[:6]
+    for event in sorted(examples, key=lambda e: e["at_ms"]):
+        at = event["at_ms"]
+        minutes, ms = divmod(at, 60000)
+        time = f"{minutes:02d}:{ms//1000:02d},{ms%1000:03d}"
+        name = escape(names[event["line"]])
+        yield (f'<article><b>{name} · {time}</b>'
+               f'<p>{event["count"]} kısa tık · Konuşma kanalında en fazla {event["cut_db"]:.1f} dB azaltıldı.</p>'
+               f'<button data-start="{max(0, at-1500)}" data-end="{at+1700}">Aralığı dinle</button></article>')
+
+
 def listening_clips(rows, pauses):
     """Report the acting intention separately from what the mixer measured."""
     rooms = {"wood_room": "Ahşap oda", "stone_corridor": "Taş koridor",
@@ -901,6 +915,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
     listening = "".join(listening_clips(rows, pauses))
+    cleaned = "".join(declick_clips(rows, events))
     stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
     props = "".join(prop_clips(events))
     timed = "".join(timed_clips(events))
@@ -1102,6 +1117,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            + subtext if subtext else "")
         + ("<h2>Karşısındaki ne sezdi?</h2><p>Önce gizlenen duyguyu, ardından verilen cevabı dinle. "
            "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
+        + ("<h2>Konuşma aralarındaki kısa tıklar</h2><p>Sesi azaltılan aralıklardan örnekler. "
+           "Duraklama ve iki yanındaki kelimeler doğal duyuluyor mu?</p>" + cleaned if cleaned else "")
         + ("<h2>Dinleyenin tepkisi ve cevap seviyesi</h2><p>Oyunculuk notu hedeflenen tepkiyi gösterir. "
            "İki sesi birlikte dinle. Konuşmacı değiştiğinde mekânın hissi korunuyor mu?</p>" + listening if listening else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
