@@ -1521,6 +1521,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if use_dry:
         radio_emotion.mark(rows, script, planner=radio_tension.plan)
         for row, line in zip(rows, lines, strict=True):
+            if script.get("identity_style") == radio_delivery.IDENTITY_STYLE:
+                intent = radio_delivery.voice_intent(line, row.get("acting"))
+                if intent:
+                    row["voice_intent"] = intent
             if (script.get("distance_style") == radio_distance.STYLE
                     and (line.get("projection") or {}).get("kind") in ("room", "far", "call", "away", "approach")):
                 row["_projected"] = True
@@ -1605,6 +1609,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         events.extend(matched)
         shifted = sum(event["pitch_adjusted"] for event in matched)
         report["voice_matching"] = {"accepted": len(matched), "pitch": shifted}
+        if script.get("identity_style") == radio_delivery.IDENTITY_STYLE:
+            comparisons = [{"line": r["line"], "anchor_line": r["correction"]["anchor_line"]}
+                           for r in rows if (r.get("correction") or {}).get("reference") == "sahne"]
+            report["voice_matching"]["scene_pairs"] = comparisons
+            print(f"Aynı sahnede tını dengesi · {len(comparisons)} replik. Ses perdesi korundu.")
         print(f"Ses tutarlılığı · {len(matched)} replikte doğrulandı. {shifted} replikte perde ayarlandı.")
     for move in delivery:
         events.append(dict(move, start_ms=move["start_ms"]+offset, end_ms=move["end_ms"]+offset))

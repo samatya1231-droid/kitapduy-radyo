@@ -93,7 +93,9 @@ def review(rows, profiles=None):
         m = r["measure"]
         key = (r["name"], r.get("mode", "scene"))
         if m and "pitch" in m and r["boundary"] != "tahmini" and not r.get("_overlap"):
-            reference.setdefault(key, r)
+            first = reference.setdefault(key, r)
+            if first.get("voice_intent") and not r.get("voice_intent"):
+                reference[key] = r
     for r in rows:
         m = r["measure"]
         mode = r.get("mode", "scene")

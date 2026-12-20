@@ -800,6 +800,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["impulse_style"] = radio_impulse.STYLE
             script["tension_style"] = radio_tension.STYLE
             script["voice_style"] = radio_delivery.STYLE
+            script["identity_style"] = radio_delivery.IDENTITY_STYLE
             script["speech_style"] = radio_habits.STYLE
             script["address_style"] = radio_address.STYLE
             script["trust_style"] = radio_address.TRUST_STYLE

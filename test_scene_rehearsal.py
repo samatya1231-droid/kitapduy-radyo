@@ -26,6 +26,9 @@ class SceneRehearsal(unittest.TestCase):
                             strict=True):
             self.assertIn(cue, row["direction"])
         self.assertTrue(all(len(t["direction"]) <= 250 for t in turns))
+        self.assertIn("üç hecesini", turns[0]["direction"])
+        self.assertIn("Tereddüdü ritimde", turns[3]["direction"])
+        self.assertIn("aceleye getirme", turns[4]["direction"])
         self.assertEqual(sum(t["before"] == "knock" for t in turns), 1)
 
     def test_no_external_calls_or_files_by_default(self):

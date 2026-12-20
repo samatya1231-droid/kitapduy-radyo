@@ -29,7 +29,7 @@ def prepare():
                 "after": "none", "perspective": "scene", "pause_ms": 260, **notes}
 
     lines = [
-        turn("Ece", "Açayım mı?", "Önce kapıyı dinle, sonra ağabeyine sor. Açayım sözcüğünün üç hecesini net söyle.",
+        turn("Ece", "Açayım mı?", "Kapıyı dinle, açayım sözcüğünün üç hecesini de net söyle.",
              before="knock", sound_reaction="natural"),
         turn("Murat", "Dur, Ece. Bir dakika.", "Kardeşini kapının önünde durdur."),
         turn("Ece", "Abi, elin titriyor. Ne oldu?", "Elindeki bardağı fark et, merakla sor."),
@@ -48,6 +48,7 @@ def prepare():
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
                   tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
+                  identity_style=pilot.radio_delivery.IDENTITY_STYLE,
                   speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,

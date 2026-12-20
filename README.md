@@ -155,6 +155,14 @@ Kararlar bölüm kaydında saklanır. Uzun senaryolarda önceki sahnelerin durum
 
 Stüdyo çıktısındaki `ses-kontrol.html` dosyasında **Güvenin değişimi** başlığı görünürse dönüm noktasını ve ardından gelen örnekleri sırayla dinleyebilirsin. `dinle.html` içinde ilgili replikler de işaretlenir.
 
+### Duygu değişirken karakterin sesi
+
+Yeni kitaplarda oyuncu korkuyu nefesiyle, öfkeyi vurguyla, şaşkınlığı ilk sözcükte hissettirmeye yönlendirilir. Birinin korktuğundan söz etmek bu yönergeyi tek başına tetiklemez. Oyuncunun çekindiği, irkildiği veya kuşkusunu belli ettiği replikler normal sesini öğrenmek için kullanılmaz. Yarım kalan işlerde kayıtlı yönergeler korunur.
+
+Stüdyo önce karakterin seri veya bölüm içindeki sesini esas alır. Kısa sahnelerde yeterli örnek yoksa aynı kişinin yakınındaki tek bir sakin repliği yalnız o sahnede karşılaştırma için kullanabilir. Bunun için konuşma sınırlarının belirli olması ve başka bir karakterle karışma şüphesi bulunmaması gerekir. Bu geçici karşılaştırmada her frekans bandı en fazla 0,85 dB değişir. Ses perdesine müdahale edilmez. Ölçüm iyileşmezse özgün kayıt korunur.
+
+`kontrol.json` içindeki `voice_matching.scene_pairs` alanında ayarlanan repliği ve karşılaştırılan repliği görebilirsin. Bu işlem ek ses isteği göndermez. Ses modelinin her duyguyu aynı başarıyla oynaması garanti edilemez.
+
 ### Sözün altındaki duygu
 
 Yeni kitaplarda ek ayar gerekmez. Örneğin Deniz, “Ben gayet iyiyim” dediğinde sözleri tek başına gizli bir duygu sayılmaz. Hemen önce korktuğunu biliyorsak ilk söze çekinerek girebilir. Az önce üzüldüyse cümlenin sonunu hafifçe yumuşatabilir. Rahatladığında veya içten konuşacağı belirtildiğinde bu yorum eklenmez.

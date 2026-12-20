@@ -271,6 +271,7 @@ def direct(stereo, rows, locked, *, dry=False):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     levels = radio_timbre.levels(stereo, rows) if dry else {}
+    guides = radio_timbre.scene_guides(rows, refs) if dry else {}
     positions = {}
     casts = {}
     previous = {}
@@ -300,10 +301,13 @@ def direct(stereo, rows, locked, *, dry=False):
             if row["boundary"] == "tahmini":
                 cast = casts[row["group"]]
                 targets = {k: refs[k] for k in cast} if cast <= refs.keys() else {}
-            spoken, changes = radio_timbre.align(mono, row, targets, shift_pitch)
+            guide = guides.get(row.get("line"))
+            spoken, changes = radio_timbre.align(mono, row, targets, shift_pitch, guide=guide)
             spoken, changes = radio_timbre.follow(spoken, row, targets.get(key), levels.get(key), changes, shift_pitch)
             if changes:
                 row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
+                if guide is not None:
+                    row["correction"].update(reference="sahne", anchor_line=guide["line"])
             # Compare consecutive performances of this actor after treatment, before
             # a room, a change of distance or music can colour the measurement.
             if (row["boundary"] in ("tek", "ayrı") and not row.get("_overlap")

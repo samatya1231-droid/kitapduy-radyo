@@ -22,6 +22,48 @@ from radio_turns import NOTES
 
 LEGACY_STYLE = "actor-v1"
 STYLE = "actor-v2"
+IDENTITY_STYLE = "emotion-voice-v1"
+_VOICE = "Ses rengini koru. Yaşın ve aksanın aynı kalsın."
+# Fit in the space already reserved for _VOICE. Keep the actor card, diction,
+# and the actual acting instruction, even on the longest two-person turns.
+_INFLECTION = {
+    "fear": "Tınıyı koru. Korkuyu nefeste duyur.",
+    "anger": "Tınıyı koru. Öfkeyi vurguyla ver.",
+    "surprise": "Tınıyı koru. Şaşkınlığı ilk vurguda ver.",
+    "hidden": "Tınıyı koru. Tereddüdü ritimde hissettir.",
+    "probe": "Tınıyı koru. Sorunun sonunu aceleye getirme.",
+    "recovery": "Tınıyı koru. Olağan ritmine yavaşça dön.",
+}
+
+
+def _direction(parts, voice):
+    """Keep the full age and accent reminder whenever the acting cue fits."""
+    text = " ".join(parts)
+    if voice != _VOICE:
+        full = text.replace(voice, _VOICE + " " + voice.removeprefix("Tınıyı koru. "), 1)
+        if len(full) <= 250:
+            return full
+    return text
+
+
+def voice_intent(original, beat):
+    """Use performance metadata only. A character can talk *about* fear calmly."""
+    beat = beat or {}
+    if original.get("undertone") == "fear":
+        return "hidden"
+    if (original.get("perception") or {}).get("kind") == "probe":
+        return "probe"
+    if original.get("sound_reply") or original.get("sound_beat"):
+        # Keep the specific listen/startle direction selected for this actor.
+        return "reaction"
+    emotion = beat.get("emotion") or original.get("emotion")
+    if beat.get("stage") == "release" and (
+            emotion in _INFLECTION or beat.get("from_emotion") in _INFLECTION):
+        return "recovery"
+    if emotion in ("fear", "anger", "surprise"):
+        return "hidden" if beat.get("stage") == "held" else emotion
+
+
 _QUIET = re.compile(r"\b(?:fisild\w*|fisilti\w*|sesini (?:kis|alcalt)\w*|alcak ses\w*|"
                     r"sir (?:ver|paylas)\w*|kulagina|nefesli ses)\b")
 _CHANGE = re.compile(r"\b(?:kiliginda|taklit et|sesini degistir|sesini gizle|yasli (?:adam|kitapci)\w*|"
@@ -66,6 +108,17 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base += persona
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
     body = radio_physical.reading(original, script)
+    voice = _VOICE
+    if script.get("identity_style") == IDENTITY_STYLE:
+        intent = voice_intent(original, beat)
+        if intent:
+            line = dict(line, _expressive=True)
+            if (mode == "scene" and not body and not original.get("projection")
+                    and not line.get("_wait") and not line.get("_interrupted")
+                    and line.get("_handoff") not in ("pickup", "cut_in")
+                    and original.get("action_frame") != "reported" and original.get("space") != "telephone"
+                    and not any(intentional(p) for p in local)):
+                voice = _INFLECTION.get(intent, voice)
     if body:
         # An unusually breathy or tremulous line must never train the series voice.
         line = dict(line, _expressive=True)
@@ -111,7 +164,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 and local and len(" ".join(base+local[:1])) <= 154):
             optional_local = len(base)
             base.append(local[0])
-        base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
+        base.append(voice)
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
@@ -170,7 +223,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             for part in local:
                 if part not in base and len(" ".join(base+[part])) <= 250:
                     base.append(part)
-            directed = dict(line, direction=" ".join(base))
+            directed = dict(line, direction=_direction(base, voice))
             if not address and not insight:
                 directed["_expressive"] = True
             return directed
@@ -234,7 +287,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                                  partner, " ".join(base))
         if habit and habit not in base and len(" ".join(base+[habit])) <= 250:
             base.append(habit)
-    directed = dict(line, direction=" ".join(base))
+    directed = dict(line, direction=_direction(base, voice))
     if any(intentional(p) for p in local):
         directed["_expressive"] = True
     return directed

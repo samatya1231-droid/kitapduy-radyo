@@ -22,7 +22,8 @@ def equalize(source, original, gains):
 
 def expressive(row):
     acting = row.get("acting") or {}
-    return (row.get("_intentional") or row.get("_projected") or bool(row.get("subtext") or row.get("perception"))
+    return (row.get("_intentional") or row.get("_projected") or bool(row.get("voice_intent"))
+            or bool(row.get("subtext") or row.get("perception"))
             or acting.get("unresolved") or acting.get("source") in ("comfort", "exchange")
             or acting.get("stage") in ("rise", "release", "peak", "held")
             or acting.get("emotion") in ("anger", "fear", "surprise", "sorrow", "urgency", "joy"))
@@ -106,10 +107,63 @@ def settle_opening(w, ref, shift_pitch):
     return trial, step
 
 
-def align(w, row, refs, shift_pitch):
+def scene_guides(rows, refs):
+    """One unambiguous neighbour can guide a small EQ move, never train a voice."""
+    def usable(row):
+        m = row.get("measure") or {}
+        return (row.get("boundary") in ("tek", "ayrı") and not row.get("_overlap")
+                and row["mode"] in ("scene", "narration") and row.get("space") != "telephone"
+                and not (row.get("_projected") or row.get("_intentional") or row.get("physical_beat"))
+                and row.get("words", 0) >= 3 and "pitch" in m and m["level"] > -39 and m["silence_s"] < 1.9)
+
+    guides = {}
+    for i, row in enumerate(rows):
+        if not row.get("voice_intent") or (row["name"], row["mode"]) in refs or not usable(row):
+            continue
+        nearby = [r for r in rows[max(0, i-6):i+7]
+                  if r["scene"] == row["scene"] and r["mode"] == row["mode"] and usable(r)]
+        neutral = [r for r in nearby if r["name"] == row["name"] and not expressive(r)
+                   and not (r.get("response") or r.get("handoff"))]
+        # Contradictory samples cannot be resolved by choosing a convenient one.
+        if len(neutral) != 1:
+            continue
+        anchor = neutral[0]
+        measured = row["measure"]
+        pitch, color = difference(anchor["measure"], measured)
+        if abs(pitch) > 5 or not 1.2 <= color <= 4.5:
+            continue
+        # Require the correct role to win on colour alone AND on the combined
+        # listening metric. A different actor can have the same register.
+        own = distance(anchor["measure"], measured)
+        if any(difference(r["measure"], measured)[1] <= color
+               or distance(r["measure"], measured) <= own + 1.
+               for r in nearby if r["name"] != row["name"]):
+            continue
+        guides[row["line"]] = anchor
+    return guides
+
+
+def _same_inflection(before, after):
+    for field in ("pitch", "thirds"):
+        if field not in before:
+            continue
+        if field not in after:
+            return False
+        delta = 12 * np.log2(np.asarray(after[field]) / np.asarray(before[field]))
+        if not np.all(np.abs(delta) <= .25):
+            return False
+    return True
+
+
+def align(w, row, refs, shift_pitch, *, guide=None):
     key = row["name"], row["mode"]
     ref = refs.get(key)
     joint = row.get("boundary") == "tahmini"
+    if row.get("voice_intent") and (row.get("_intentional") or row.get("_projected")
+                                    or row.get("physical_beat") or row.get("space") == "telephone"):
+        return w, None
+    if guide is not None and not ref and not joint and row.get("voice_intent"):
+        ref = guide["measure"]
     words = row.get("words", 0)
     if not ref or row.get("_overlap") or words < 3 or len(w) < 1.35*SR:
         return w, None
@@ -121,7 +175,7 @@ def align(w, row, refs, shift_pitch):
     if not admissible(before, ref, refs, key, joint):
         return w, None
     protect = expressive(row) or bool(row.get("response") or row.get("handoff"))
-    limit = .65 if joint else (.95 if protect else 2.1)
+    limit = .65 if joint else (.85 if guide is not None else (.95 if protect else 2.1))
     shift = 0. if joint or protect else register_shift(before, ref)
     p, color = difference(ref, before)
     # Prefer the unshifted EQ pass if pitch resynthesis is unavailable,
@@ -143,8 +197,12 @@ def align(w, row, refs, shift_pitch):
         after = analyze(result, words, contour=True)
         if not after or "pitch" not in after or abs(after["level"]-before["level"]) > 1.:
             continue
+        if row.get("voice_intent") and not _same_inflection(before, after):
+            continue
         p2, color2 = difference(ref, after)
         if color2 > color-.05 or abs(p2-p-step) > .42 or (step and abs(p2) >= abs(p)):
+            continue
+        if guide is not None and (color2 > color-.15 or abs(after["level"]-before["level"]) > .5):
             continue
         out = w.copy()
         out[margin:len(w)-margin] = result
