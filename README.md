@@ -364,6 +364,14 @@ Kontrol sayfasında **Ses sürekliliği** altında oyuncunun düzeltmeden sonra 
 
 **Karşılıklı konuşma** için yeni senaryolarda oyuncu, karşısındakinin son sözüne ve kendi rolüne göre bir tepki yönergesi alır. Örneğin acele bir uyarı daha çabuk gelirken kararsız bir cevapta oyuncuya düşünme payı kalır. Metne dolgu sözcüğü veya yapay nefes eklenmez.
 
+**Cevabın zamanı** yeni yapımlarda sahneye göre belirlenir. Aynı hikâyeyi tekrar yüklemen gerekmez. Yarım kalmış kayıtlar önceki yönergelerle sürer.
+
+- “Açayım mı?” sorusuna “Dur, Ece” diyen kişi, yönetmenlik yönergesi de durdurmayı işaret ediyorsa son heceyi bekleyip hemen karşılık verir. Stüdyo iki sesin arasındaki boşluktan en fazla 420 ms alabilir. Gerçek söz kesmelerde “sözünü yarıda kes” ve “lafını böl” gibi yönergeler ayrı değerlendirilir. “Sözünü kesme” ve “lafını bölmeden dinle” yönlendirmeleri önceliklidir.
+- “Sen olsan ne yapardın?” sorusuna cevap verirken oyuncu düşünüp konuşabilir. Uygun bir boşluk varsa stüdyo en fazla 220 ms ekler.
+- “Ben… sanırım giderdim” gibi bir replikte oyuncu önce söze girer. Stüdyo tereddüdün duyulduğu aralığı en fazla 145 ms uzatabilir. Aynı cevap için ayrıca giriş beklemesi eklenmez.
+
+Stüdyo bu üç düzenlemede replik sınırlarını veya doğrulanmış kelime zamanlarını kullanır. Konuşma, nefes ya da belirsiz bir kesim algıladığında ilgili aralığı korur. `zamanlama.json` içinde uygulanan değişiklikleri `stop`, `weigh` ve `hesitate` olarak bulabilirsin.
+
 Yeni yapımlarda iki oyuncunun birbirine verdiği cevaplar aynı sahne içinde birlikte değerlendirilir. Bir soru geçiştirilince ilk oyuncu tekrar sorusuna dönebilir. Sözü kesilen oyuncu son heceyi net bırakır ve metin devamı işaret ediyorsa yarım kalan düşüncesine döner. Soruşturma sırasında kısa bir doğrulama ile yeni konuya geçiş farklı hızlarda oynanır. Kararlar metindeki ve oyunculuk yönergesindeki ipuçlarına dayanır. Konuşmacı çifti değişince, sahne bitince veya araya belirgin bir eylem girince bu takip sıfırlanır.
 
 **Karşılıklı konuşmalar** bölümünde **Konuşmayı dinle** düğmesi, iki kişinin repliklerini aradaki beklemeler ve efektlerle kesintisiz çalar. Uygun konuşma bulunduğunda bu bölüm önizlemede ve stüdyo kontrol sayfasında görünür. Kayıtlı yapımlarda oyunculuk yönergeleri korunur. Yeni stüdyo kurgusu ayrı konuşma kanalında yalnızca uygun boşlukları ve ilk vurgunun seviyesini ayarlar. Bu işlem ek seslendirme veya yapay zekâ isteği gerektirmez.

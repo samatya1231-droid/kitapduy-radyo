@@ -168,6 +168,18 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
+    if line.get("_entrance") == "stop" or line.get("_response") in ("weigh", "hesitate"):
+        # The speaker can react to an earlier sound and still catch the other
+        # actor's last syllable. Never trade the last word of a cue for space.
+        cue = (radio_interplay.CUES["stop"] if line.get("_entrance") == "stop"
+               else PLAYS[line["_response"]].cue)
+        reaction = radio_startle.instruction(original, script)
+        if optional_local is not None and len(" ".join(base+[cue, reaction or ""])) > 250:
+            base.pop(optional_local)
+        for part in [cue, reaction, *local]:
+            if part and part not in base and len(" ".join(base+[part])) <= 250:
+                base.append(part)
+        return dict(line, direction=_direction(base, voice), _expressive=True)
     if (script.get("distance_style") == radio_distance.STYLE and mode == "scene"
             and not body and not line.get("_interrupted") and not line.get("_wait")
             and line.get("_handoff") not in ("cut_in", "pickup") and not any(intentional(p) for p in local)

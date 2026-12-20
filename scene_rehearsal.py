@@ -47,6 +47,7 @@ def prepare():
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
+                  conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,
                   tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
                   identity_style=pilot.radio_delivery.IDENTITY_STYLE,
                   speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,

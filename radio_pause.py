@@ -8,7 +8,7 @@ from radio_drama import turning_point
 from radio_exchange import correction
 from radio_reaction import plain
 from radio_score import SR
-from radio_wordmarks import checked_frames
+from radio_wordmarks import checked_frames, words as spoken_words
 
 MS = SR//1000
 TARGET = {"stillness": 840, "loss": 720, "discovery": 585, "doubt": 640, "clue": 535, "rethink": 365}
@@ -98,6 +98,63 @@ def _hidden_break(row, text, base):
         lo, hi = spans[points.index(cut)]
     if clean_break(base, a+lo, a+hi):
         return a+lo, a+hi
+
+
+def turn(base, prev, row, before, line, kind, quiet):
+    """Place thought either before the answer or inside it. Never silence a speaker."""
+    edges = []
+    for item, text, last in ((prev, before["text"], True), (row, line["text"], False)):
+        if item.get("_overlap") or item.get("_intentional"):
+            return
+        a, b = item["start_frame"], item["end_frame"]
+        if item.get("_word_frames") is not None:
+            marks = checked_frames(item["_word_frames"], len(spoken_words(text).split()), b-a)
+            if not marks:
+                return
+            edges.append(a+(marks[-1][1] if last else marks[0][0]))
+        elif item.get("boundary") in ("tek", "ayrı"):
+            edges.append(b if last else a)
+        else:
+            return
+    left, right = edges
+    if left > right:
+        return
+    pause = max(right-left, quiet[1]-quiet[0] if quiet else 0)
+    if kind == "hesitate":
+        if pause > 400*MS:
+            return
+        # The script supplies the ellipsis. Only lengthen a single matching
+        # pause, never cut after a predicted syllable.
+        text = re.sub(r"\s*(?:…|\.{3})\s*", ". ", line["text"])
+        span = _hidden_break(dict(row, hesitation_after=1), text, base)
+        if span:
+            lo, hi = span
+            extra = min(145*MS, 340*MS-(hi-lo))
+            if extra >= 60*MS:
+                return lo, hi, -extra
+        return
+    if kind == "stop":
+        # Use only the space outside both takes or their verified words.
+        # Preserve a soft trailing consonant and a full attack on either side.
+        trim = min(420*MS, right-left-150*MS)
+        if trim < 45*MS:
+            return
+        samples = base[left:right]
+        n = len(samples)//(5*MS)
+        blocks = samples[:n*5*MS].reshape(n, 5*MS, 2)
+        if np.max(abs(samples)) < .010 and np.max(np.mean(blocks**2, axis=1)) < 1e-5:
+            return left, right, trim
+        return
+    if kind != "weigh" or not quiet or pause >= 450*MS or right-left < 105*MS:
+        return
+    # Do not stack silence when the actor is already thinking aloud.
+    a = row["start_frame"]
+    if any(lo < 950*MS for lo, _ in _pauses(base[a:row["end_frame"], 0], margin=45)):
+        return
+    left, right = max(left, quiet[0]), min(right, quiet[1])
+    extra = min(220*MS, 510*MS-pause)
+    if (right-left >= 105*MS and np.max(abs(base[left:right])) < .0001):
+        return left, right, -extra
 
 
 def hesitations(rows, lines, base, gaps):

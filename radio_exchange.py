@@ -61,13 +61,15 @@ def score(lines, beats, script, rows=None, *, space=None):
             replies[i] = None
             continue
         fast = _FAST.search(cue) or NO_DOUBT.search(cue)
-        if _WAIT.search(cue) or (not fast and dialogue.waiting(cue)):
+        conversation = script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE
+        if (_WAIT.search(cue) or (not fast and dialogue.waiting(cue))
+                or (conversation and radio_interplay.let_finish(cue))):
             replies[i], hold[i] = None, True
             continue
         if fast:
             cue = NO_DOUBT.sub("hemen", _FAST.sub("hemen", cue))
             b = local[i] = dict(b, direction=cue)
-        entry = dialogue.entry(a, b)
+        entry = radio_interplay.cut_choice(a, b, cue) if conversation else dialogue.entry(a, b)
         if entry == "press" and b.get("perception") and script.get("perception_style") == PERCEPTION_STYLE:
             # A short question can be tentative. Keep the writer's original pause for the studio.
             entry = None
@@ -103,7 +105,7 @@ def score(lines, beats, script, rows=None, *, space=None):
         elif not replies[i]:
             entries[i] = entry
     if script.get("interplay_style") == radio_interplay.STYLE:
-        radio_interplay.plan(local, script, entries, replies, hold, rows, space)
+        radio_interplay.plan(local, script, entries, replies, hold, rows, space, beats)
     return local, replies, entries, hold
 
 

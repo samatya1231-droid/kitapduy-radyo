@@ -63,6 +63,8 @@ class Response(NamedTuple):
 
 # One playable intention at a change of speaker. Never put spoken text in a cue.
 PLAYS = {
+    "weigh": Response("Cevabı tartma", "Soruyu bitirene kadar dinle. Kısaca düşün, sonra cevap ver.", 510, 0.),
+    "hesitate": Response("İlk sözde tereddüt", "İlk sözü geciktirme. Orada bir an tereddüt et, sonra devam et.", 200, 0.),
     "absorb": Response("Haberi sindirme", "Sözün ağırlığını duy. Acele etmeden cevap ver.", 605, -.85),
     "admit": Response("İtiraf", "Bir an tart. İlk sözü güçlükle çıkar, sonra açıl.", 645, -1.55),
     "decide": Response("Karar anı", "Cevabı ararken kısa bir es ver, kararınla netleş.", 510, -1.15),

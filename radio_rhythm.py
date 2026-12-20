@@ -140,7 +140,7 @@ def identify(rows, lines, voice, *, script=None):
         if not reply and radio_turns.WAIT.search(cue):
             continue
         entrance = answer.get("_entrance") if active and entries[i] == "pickup" else None
-        if entrance in radio_interplay.REST_MS:
+        if entrance in radio_interplay.REST_MS or entrance == "stop":
             curr["entrance"] = entrance
         overlap = prev.get("_overlap") or curr.get("_overlap")
         if active and overlap:
@@ -149,6 +149,10 @@ def identify(rows, lines, voice, *, script=None):
             curr["exchange_from"] = rows[reply.start]["line"]
             curr["response"] = reply.kind
         if overlap:
+            continue
+        if entrance == "stop" or (reply and reply.kind in ("weigh", "hesitate")):
+            # These turns get one edit at most, after checking both channels.
+            # A failed check must not fall through to the generic gap editor.
             continue
         entry = entries[i] if active else (None if reply else radio_dialogue.entry(before, answer))
         intent = reply.kind if reply else play(before, answer, prev.get("acting"), curr.get("acting"))
@@ -320,7 +324,7 @@ def shorten(base, gaps):
             out[dest:dest+count] = base[cursor:pos]
             dest += count
             out[dest:dest-gap.trim] = 0
-            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause"):
+            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause", "hesitate"):
                 # Blend only residual noise well inside the measured silence.
                 out[dest-fade:dest] *= 1-weight
                 fade_in.append(dest-gap.trim)
@@ -342,6 +346,19 @@ def shorten(base, gaps):
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     gaps = identify(rows, lines, base[:, 0], script=script)
+    if active and script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE:
+        for i, row in enumerate(rows[1:], 1):
+            kind = "stop" if row.get("entrance") == "stop" else row.get("response")
+            if kind not in ("stop", "weigh", "hesitate"):
+                continue
+            prev = rows[i-1]
+            boundary = (prev["end_frame"]+row["start_frame"])//2
+            quiet = quiet_at(base[:, 0], prev["start_frame"], row["end_frame"], boundary)
+            edit = radio_pause.turn(base, prev, row, lines[i-1], lines[i], kind, quiet)
+            if edit:
+                left, right, trim = edit
+                if all(right <= g.left or left >= g.right for g in gaps):
+                    gaps.append(Gap(row["line"], kind, left, right, trim, True))
     for row, line in zip(rows, lines, strict=True):
         span = radio_impulse.clause_break(row, line)
         if not span:
@@ -368,8 +385,8 @@ def arrange(base, rows, lines, meta, *, script=None):
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
-        if g.response in ("sound_pause", "hidden_pause"):
-            return True  # Both planners already check both channels.
+        if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate"):
+            return True  # These planners already check both channels.
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
                 and not row.get("insight") and not row.get("subtext") and not row.get("perception")
@@ -425,7 +442,7 @@ def arrange(base, rows, lines, meta, *, script=None):
                 "start_ms": round((remap(g.left)-row["start_frame"])/MS),
                 "duration_ms": round((g.right-g.left-g.trim)/MS),
             }
-        if g.response in PLAYS:
+        if g.response in PLAYS and g.response != "hesitate":
             rows[g.line-1]["_reply_window"] = (remap(g.left), remap(g.right))
             if rows[g.line-1].get("impulse"):
                 rows[g.line-1]["reply_change_ms"] = round(-g.trim/MS)
@@ -458,7 +475,7 @@ def events(gaps, offset):
         if g.measured:
             change["cadence"] = True
         when = "dramatic_pause" if g.response in radio_pause.TARGET else ("bridge" if g.trim < 0 else "reply")
-        if g.response in ("anger_tempo", "hidden_pause"):
+        if g.response in ("anger_tempo", "hidden_pause", "hesitate"):
             when = "clause_gap"
         yield dict(line=g.line, when=when, response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),
