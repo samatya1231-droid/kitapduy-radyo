@@ -325,10 +325,14 @@ def movement_clips(rows, events):
     for i, row in enumerate(rows):
         group = by_line[row["line"]]
         move = next((e for e in group if e.get("when") == "movement"), None)
-        if not move or move["movement"] not in labels or move["movement"] in used:
+        if not move or move["movement"] not in labels:
             continue
         kind = move["movement"]
-        used.add(kind)
+        facing = move.get("facing")
+        sample = kind, bool(facing)
+        if sample in used:
+            continue
+        used.add(sample)
         start = max(0, move["start_ms"]-3600, min(row["radio_start_ms"], *(e["start_ms"] for e in group))-180)
         end = min(move["end_ms"]+3000, row["radio_end_ms"]+180)
         # Someone can call after the departing actor while the steps recede.
@@ -339,6 +343,10 @@ def movement_clips(rows, events):
                 end = max(end, step["end_ms"]+120)
         minute, second = divmod(move["start_ms"]//1000, 60)
         toward = f' · Hedef kişi {escape(move["toward"])}' if move.get("toward") else ""
+        if facing:
+            end = max(end, min(row["radio_end_ms"]+180, facing.get("return_end_ms", facing["end_ms"])+1400))
+            turn_minute, turn_second = divmod(facing["start_ms"]//1000, 60)
+            toward += f' · {turn_minute:02}:{turn_second:02} baş dönüşü · {escape(facing["toward"])}'
         yield (f'<article><b>{escape(row["name"])} · {labels[kind]}{toward}</b>'
                f'<p>{row["line"]}. replik · {minute:02}:{second:02}</p>'
                f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')

@@ -61,7 +61,10 @@ PHYSICAL_GUIDE = (
     "aynı mekânda uzaktaysa far, yan odadaysa next_room. Konuşurken yaklaşırsa approach, "
     "içeri girerse enter_room seç. Sıradan diyalogda null bırak. Seslenen kişinin yerini işaretle. "
     "Karşısındaki uzaktaysa direction içinde adını ve kime seslendiğini belirt. "
-    "Anılarda ve mecazlarda mesafe verme. Yankı, kısık ses ve filtre isteme."
+    "Anılarda ve mecazlarda mesafe verme. Yankı, kısık ses ve filtre isteme. "
+    "Kaynakta konuşarak kapıya yürüyorsa movement=to_door seç ve yürüyüşü direction içinde belirt. "
+    "Aynı replikte başını birine çeviriyorsa dönüş anını ve kişinin adını ayrı cümlede direction içine yaz. "
+    "Örnek ‘Kapıya doğru yürü. Son soruda başını muhatabına çevir.’ Hareket uydurma."
 )
 
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]

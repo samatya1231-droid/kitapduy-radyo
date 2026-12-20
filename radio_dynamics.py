@@ -98,7 +98,7 @@ def _perspective(bus, row, lead, events):
             _event(events, row, "hesitation", a, b)
     elif motion and np.any(bus[a:b]):
         # Match the distance in the performance, without moving the orchestra in stereo.
-        _, depth, off = radio_motion.curve(row, np.arange(0, b-a, 20*MS))
+        _, depth, off = radio_motion.voice_curve(row, np.arange(0, b-a, 20*MS))
         attenuation = np.clip(.34*depth+.14*off, 0., .42)
         if np.max(attenuation) < .10:
             return

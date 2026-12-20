@@ -248,11 +248,16 @@ Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesaf
 | Aynı mekânın öteki ucundan sesleniyor | `far` |
 | Yan odadan veya kapı arkasından konuşuyor | `next_room` veya `behind_door` |
 | Konuşurken yaklaşıyor veya uzaklaşıyor | `approach` veya `away` |
+| Kapıya doğru yürüyor | `to_door` |
 | İçeri giriyor veya odadan çıkıyor | `enter_room` veya `leave_room` |
 
 Konum aynı sahnede cevaplar boyunca korunur. Kapı açıldığında duvarın sesi perdeleme etkisi azalır. `near` ve `far` seçimi kendi başına adım sesi eklemez. Birden fazla muhatap varsa sistem yalnız açıkça tanıdığı kişiye özel bir yönlendirme yapar. İç ses, anlatıcı ve telefon konuşmaları bu işlemin dışında kalır. Oyuncunun belirgin bir fiziksel durumu veya fısıltı talimatı varsa o öncelik kazanır.
 
-Kuru ses kanalıyla hazırlanmış stüdyo çıktısında `ses-kontrol.html` içindeki **Konuşma mesafesi** bölümünden örnekleri dinleyebilirsin. `dinle.html` içindeki hareket alanından konumu elle değiştirebilirsin. Yeniden mikslemek mevcut oyuncu kaydının mekândaki duyuluşunu değiştirir. Yeni oyunculuk talimatları yalnız yeni senaryolarda seslendirme sırasında uygulanır.
+**Yürürken başını çevirme** yeni uyarlamalarda ve sahne provalarında çalışır. Örneğin Deniz kapıya ilerlerken Can’a dönüyorsa `movement` alanı `to_door`, `direction` alanı “Kapıya doğru yürü. Son soruda başını Can’a çevir.” olabilir. Adımlar kapıya ilerlerken son soru Can’a yönelir. Deniz’in mikrofona uzaklığı ve bir sonraki replikteki yeri korunur. “Bir an başını Can’a çevir” dendiğinde vakit varsa ses yeniden eski yönüne döner. Tek başına baş dönüşü adım sesi üretmez.
+
+Stüdyo dönüşü replikteki uygun bir duraklamaya denk getirir. Duraklama bulamazsa replik süresine göre yumuşak bir geçiş yapar. Bu zamanlama yaklaşık hesaplanır. Kimin konuştuğu veya kime dönüldüğü belirsizse, sesler üst üste biniyorsa ya da replik yarım saniye kadar kısaysa ek dönüş uygulanmaz. Elle seçtiğin hareket önceliklidir. Önceden kaydedilen senaryolar eski hareket kurallarını korur.
+
+Kuru ses kanalıyla hazırlanmış stüdyo çıktısında `ses-kontrol.html` içindeki **Konuşma mesafesi** bölümünden örnekleri dinleyebilirsin. Hareket örneklerinde baş dönüşünün zamanı ve hedef kişi de görünür. `zamanlama.json` dosyasındaki hareket kaydının `facing` alanı dönüşün son MP3 üzerindeki başlangıç ve bitiş zamanını milisaniye cinsinden verir. `dinle.html` içindeki hareket alanından konumu elle değiştirebilirsin. Yeniden mikslemek mevcut oyuncu kaydının mekândaki duyuluşunu değiştirir. Yeni oyunculuk talimatları yalnız yeni senaryolarda seslendirme sırasında uygulanır.
 
 ### Fiziksel durum ve toparlanma
 

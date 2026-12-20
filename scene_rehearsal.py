@@ -55,6 +55,7 @@ def prepare():
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
+                  facing_style=pilot.radio_distance.FACING_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
     pilot.radio_subtext.prepare(script)
     pilot.radio_trust.prepare(script)

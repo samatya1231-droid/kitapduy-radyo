@@ -34,6 +34,7 @@ DIRECTIONS = (
 _LATE = re.compile(r"\b(?:son anda|son (?:sozde|cumlede|soze dogru)|(?:sozunun|cumlenin) sonunda)\b")
 _EARLY = re.compile(r"\b(?:ilk (?:cumlede|sozde)|cumlenin basinda)\b")
 _WALK = re.compile(r"\b(?:yuruyerek|yururken|yuru|adim adim|adimlarla|adim atarak)\b")
+_LAST_TURN = re.compile(r"\b(?:son (?:soruda|kelimede|vurguda)|bitirirken|sonunda)\b")
 
 
 def _named(direction, name, verb):
@@ -183,7 +184,26 @@ def _doorway(motion, row, voice, pauses, open_at_start, hinge):
     motion["open"] = not motion["opens"]
 
 
-def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
+def _turn_window(voice, pauses, cue, listener, position, *, follows_walk=False):
+    """Make the turn on a phrase break while leaving speech after the turn."""
+    n = len(voice)
+    late = _LATE.search(cue) or _LAST_TURN.search(cue)
+    early = _EARLY.search(cue) or re.search(r"\b(?:ilk soruda|baslarken)\b", cue)
+    focus = .74 if late or follows_walk else .17 if early else .40
+    gaps = [(a+b)/2 for a, b in pauses(voice, min_ms=100, thresh_db=-40)
+            if a >= .10*n and b <= n-.26*SR and abs((a+b)/2/n-focus) <= .27]
+    center = min(gaps, key=lambda t: abs(t/n-focus), default=focus*n)
+    width = min(.48*SR, .36*n)
+    first = round(max(0, min(n-width-.09*SR, center-width/2)))
+    end = first + round(width)
+    turn = dict(start=first, end=end, toward=listener, listener_pan=position[0], listener_depth=position[1])
+    if re.search(r"\b(?:bir an|kisaca)\b", cue) and n-end >= .45*SR:
+        turn["return_start"] = end + round(min(.45*SR, (n-end)*.45))
+        turn["return_end"] = round(min(n, turn["return_start"]+width))
+    return turn
+
+
+def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=False):
     """Resolve poses before recording and in the studio. Only time the motion with real audio."""
     actors = {}
     for row in rows:
@@ -232,7 +252,11 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
         others = [name for part, name in actors[scene].items() if part != actor]
         kind, source, anchor = infer(line, others)
         direction = words(line.get("direction", ""))
-        target = _listener(direction, actor, actors[scene], previous)
+        timing = direction
+        destination_cue = direction
+        if facing and line.get("_facing") and line["_facing"][1] != direction:
+            destination_cue = direction.replace(line["_facing"][1], "")
+        target = _listener(destination_cue, actor, actors[scene], previous)
         directed = row.get("_directed_motion")
         if "_attention" in row:
             if kind == "still" and source in ("script", "direction"):
@@ -280,8 +304,36 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
             if actor not in poses or x*start[0] < 0:
                 start = (x, .64, .36)
         partner = homes.get(target or (previous["name"] if previous and previous["name"] != actor else None))
+        # Snapshot the listener's actual mark before moving the speaker. A glance
+        # must never update a body position, the footstep path or the next line.
+        turn = None
+        head_only = False
+        follows_walk = False
+        if (facing and line.get("_facing") and not directed and not origin_room
+                and kind in (None, "turn", "near", "far", "to_door", "left", "right", "away", "approach")
+                and not row.get("_attention") and row.get("boundary") != "tahmini"
+                and continuity.present(row) and (voice is None or b-a >= .55*SR)):
+            listener, cue = line["_facing"]
+            if listener in homes and listener not in outside and listener != actor:
+                mark = poses.get(listener, (homes[listener], 0., 0.))
+                if kind is None:
+                    kind, source = "turn", "direction"
+                head_only = kind == "turn"
+                if kind in TRAVEL:
+                    # "Walk to the door. On the last word look back." The late
+                    # cue belongs to the head, not the start of the walk.
+                    timing = destination_cue if cue != direction else ""
+                    anchor = anchor if "son anda" in timing else None
+                    follows_walk = bool(re.search(r"\b(?:yuruyup|vardiktan sonra|durup|ardindan)\b", direction))
+                if voice is not None:
+                    turn = _turn_window(voice[a:b], pauses, cue, listener, mark, follows_walk=follows_walk)
+        if not head_only and kind == "turn" and not directed and "_facing" in line:
+            # Do not fall back to the previous speaker on an ambiguous or vetoed direction.
+            kind, source, anchor = None, None, None
         # A visit to the door must not swap the actor's side of the room.
         end = destination(kind, start, entrance if kind == "away" else home, partner)
+        if head_only:
+            end = start
         if kind in ("approach", "enter_room") and target in homes and target not in outside:
             end = _beside(start, poses.get(target, (homes[target], 0., 0.)))
         else:
@@ -290,7 +342,8 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
                 or (kind == "face_door" and line.get("before") == "knock" and actor not in poses)):
             start = end
         if listeners and row["line"] in listeners:
-            radio_distance.aim(row, kind, start, end, target or listeners[row["line"]], poses, outside, origin_room)
+            radio_distance.aim(row, kind, start, end, target or listeners[row["line"]], poses, outside,
+                               origin_room, facing=facing)
         if kind in TRAVEL:
             homes[actor] = end[0]
             outside.pop(actor, None)
@@ -321,9 +374,15 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
         if kind in (None, "still") and end == (home, 0., 0.):
             continue
         moving = start != end or kind in ("pass_by", "lean_in")
-        first, last = window(voice[a:b], kind, anchor, pauses, direction) if moving else (0, b-a)
+        first, last = window(voice[a:b], kind, anchor, pauses, timing) if moving else (0, b-a)
+        if turn and kind == "turn":
+            first, last = turn["start"], turn.get("return_end", turn["end"])
+        elif turn and follows_walk and turn["start"]-first >= .45*SR:
+            last = min(last, turn["start"])
         motion = row["motion"] = dict(kind=kind or "still", source=source or "continuity",
                                        start=first, end=last, origin=start, target=end)
+        if turn:
+            motion["facing"] = turn
         if target:
             motion["toward"] = target
         if origin_room and kind in TRAVEL and kind != "leave_room":
@@ -336,7 +395,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None):
                 and row.get("during", "none") == "none" and not row.get("_details") and not row.get("_actions")
                 and not {line.get("before"), line.get("after")} & WALK
                 and not re.search(r"\b(?:gibi|sanki|degil|adim atma|yurume|yurumeden)\b", direction)
-                and _WALK.search(direction)):
+                and (_WALK.search(direction) or (facing and "yuruyup" in direction.split()))):
             row["during"] = {"stone_corridor": "steps_corridor", "wood_room": "steps_wood",
                              "exterior_open": "outside_walk"}.get(row.get("space"), "steps")
             row["_walk"] = radio_floor.recent(direction) or "auto"
@@ -358,6 +417,28 @@ def curve(row, frames):
     # Joint recordings can have estimated turn boundaries. Narrow the movement.
     scale = .68 if row.get("boundary") == "tahmini" else 1.
     return np.clip(x*scale, -.48, .48), depth*scale, off*scale
+
+
+def voice_curve(row, frames):
+    """The mouth can point back toward a listener while the feet keep going."""
+    x, depth, off = curve(row, frames)
+    turn = row["motion"].get("facing")
+    if not turn:
+        return x, depth, off
+
+    def smooth(a, b):
+        t = np.clip((frames-a)/max(1, b-a), 0., 1.)
+        return t*t*(3.-2.*t)
+
+    amount = smooth(turn["start"], turn["end"])
+    if "return_start" in turn:
+        amount *= 1.-smooth(turn["return_start"], turn["return_end"])
+    # Keep the voice on the speaker's side. A distant actor looking back to
+    # the mic regains clarity, but the distance and the room remain audible.
+    dx = turn["listener_pan"]-x
+    x += np.clip(.48*dx, -.235, .235)*amount
+    axis = np.clip(.46 + .80*(turn["listener_depth"]-depth), 0., .83)
+    return x, depth, off + (axis-off)*amount
 
 
 def obstruction(row, frames):
@@ -409,6 +490,12 @@ def event(row, lead):
     detail = {}
     if "toward" in m:
         detail["toward"] = m["toward"]
+    if "facing" in m:
+        turn = m["facing"]
+        marks = {key+"_ms": round(1000*(row["start_frame"]+lead+turn[key])/SR)
+                 for key in ("start", "end", "return_start", "return_end") if key in turn}
+        voice_pan, _, _ = voice_curve(row, np.array([turn["start"], turn["end"]]))
+        detail["facing"] = dict(toward=turn["toward"], pan=voice_pan.round(3).tolist(), **marks)
     if "door_frame" in m:
         detail["door_ms"] = round(1000*(row["start_frame"] + lead + m["door_frame"])/SR)
     if m["kind"] in ("lean_in", "pass_by"):

@@ -9,6 +9,7 @@ import radio_emotion
 from radio_reaction import plain
 
 STYLE = "distance-v1"
+FACING_STYLE = "facing-v1"
 LABELS = {
     "near": "Yakın konuşma", "far": "Uzaktan sesleniş", "room": "Diğer odadan sesleniş",
     "call": "Uzaktaki kişiye cevap", "approach": "Yaklaşırken", "away": "Uzaklaşırken",
@@ -30,6 +31,17 @@ _STATIC = (
 _VETO = re.compile(r"\b(?:degil\w*|sanki|gibi|taklit\w*|hayal\w*|anlat|hatirla|aktarma|aktar|"
                    r"mecaz\w*|mesafeli|konusma|seslenme)\b")
 _NAME_VERB = r" (?:seslen|don|yanit ver|cevap ver|yaklas|hitap et)(?:erek|arak|ip|up|irken|arken)?\b"
+_ADDRESS = r"(?:ona|karsindakine|muhatabina|arkadasina|dinleyene) (?:dogru )?"
+_TURN_REPLY = r"don(?:up|erek|erken) (?:cevap ver|yanit ver|seslen|konus|soyle)"
+_HEAD = re.compile(r"\b(?:(?:basini|yuzunu) (?:\w+ ){0,5}cevir(?:ip|erek|irken)?|"
+                   r"omzunun (?:uzerinden|ustunden) (?:\w+ ){0,4}(?:bak|seslen|cevap ver|yanit ver)|"
+                   rf"(?:\w+ y?[ae] (?:dogru )?|{_ADDRESS})don|{_TURN_REPLY})\b")
+_HEAD_VERB = (r" (?:dogru )?(?:(?:basini|yuzunu) )?"
+              r"(?:cevir(?:ip|erek|irken)?|don(?:up|erek|erken)?|bak|seslen|cevap ver|yanit ver)\b")
+_NO_TURN = re.compile(r"\b(?:donme\w*|cevirme\w*|kipirdama|fisilda\w*|kisik sesle|kiligin[ad]\w*)\b")
+_UNNAMED_HEAD = re.compile(rf"\b(?:(?:basini|yuzunu) (?:{_ADDRESS})?cevir(?:ip|erek|irken)?|"
+                           rf"omzunun (?:uzerinden|ustunden) (?:{_ADDRESS})?(?:bak|seslen|cevap ver|yanit ver)|"
+                           rf"{_ADDRESS}(?:don|{_TURN_REPLY})|^{_TURN_REPLY})\b")
 
 
 def linked_stage(left, right):
@@ -52,11 +64,17 @@ def links(script):
     return {i for i, (left, right) in enumerate(pairwise(scenes), 2) if linked_stage(left, right)}
 
 
-def _listener(line, cast, members, cue):
+def _listener(line, cast, members, cue, *, head=False):
     """An explicit addressee also works when a third person is in the room."""
+    verb = _HEAD_VERB if head else _NAME_VERB
     named = {slot for slot in members if slot != line["speaker"] and cast.get(slot)
              for name in (cast[slot].get("name"), *(cast[slot].get("aliases") or []))
-             if name and re.search(r"\b" + re.escape(plain(name)) + r" ?y?[ae]" + _NAME_VERB, cue)}
+             if name and re.search(r"\b" + re.escape(plain(name)) + r" ?y?[ae]" + verb, cue)}
+    if head and not named:
+        # An unknown person or object (e.g. the window) must not silently become
+        # the only other member of the cast.
+        if not _UNNAMED_HEAD.search(cue) or re.search(r"\b\w+ y?[ae]" + verb, cue):
+            return None
     spoken = radio_address._vocatives(line["text"], cast)
     if named and spoken and spoken != named:
         return None
@@ -66,17 +84,34 @@ def _listener(line, cast, members, cue):
     return (cast.get(partner) or {}).get("name")
 
 
+def _facing(line, cast, members, cue):
+    """Read only the local stage direction, never a request in the spoken words."""
+    if (_VETO.search(cue) or _NO_TURN.search(cue) or radio_address._GROUP.search(plain(line["text"]))
+            or line.get("movement") == "still"):
+        return None
+    clauses = [plain(part) for part in re.split(r"[.!?;,]", line["direction"])]
+    turns = [part for part in clauses if _HEAD.search(part)]
+    if len(turns) != 1 or len(_HEAD.findall(turns[0])) != 1:
+        return None
+    partner = _listener(line, cast, members, turns[0], head=True)
+    if partner:
+        return partner, turns[0]
+
+
 def stage(script, rows, voice, pauses, continuous):
     # Keep audio dependencies out of the plan-only CLI.
     import radio_motion
 
     enabled = script.get("distance_style") == STYLE
+    facing = enabled and script.get("facing_style") == FACING_STYLE
+    cast = script.get("cast") or {}
     lines, listeners = [], {}
     for scene in script["scenes"]:
         members = {t.get("speaker") for t in scene["lines"] if t.get("speaker") not in (None, "N")
                    and t.get("perspective", "scene") == "scene"}
         for original in scene["lines"]:
             line = dict(original, direction=radio_emotion._parts(original, script)[1])
+            line.pop("_facing", None)
             row = rows[len(lines)]
             lines.append(line)
             if (not enabled or row["mode"] != "scene" or row.get("space") in ("telephone", "none")
@@ -91,11 +126,16 @@ def stage(script, rows, voice, pauses, continuous):
                 matches = [kind for kind, pattern in _STATIC if pattern.search(cue)]
                 if len(matches) == 1:
                     line["movement"] = matches[0]
-            listeners[row["line"]] = _listener(line, script.get("cast") or {}, members, cue)
-    radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners)
+            if facing and not row.get("_directed_motion") and _HEAD.search(cue):
+                turn = _facing(line, cast, members, cue)
+                line["_facing"] = turn
+                listeners[row["line"]] = turn[0] if turn else None
+            else:
+                listeners[row["line"]] = _listener(line, cast, members, cue)
+    radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners, facing=facing)
 
 
-def aim(row, kind, start, end, partner, poses, outside, origin_room):
+def aim(row, kind, start, end, partner, poses, outside, origin_room, *, facing=False):
     """A reply across a doorway carries further without moving the speaker through it."""
     other = poses.get(partner, (0., 0., 0.))
     separated = partner in outside
@@ -107,6 +147,9 @@ def aim(row, kind, start, end, partner, poses, outside, origin_room):
         style = "room"
     elif separated and not origin_room and kind not in ("next_room", "behind_door"):
         style = "call"
+    elif (facing and kind == "to_door" and partner
+          and abs(end[1]-other[1]) > abs(start[1]-other[1]) + .20):
+        style = "away"
     elif kind in (None, "still", "near", "far", "turn", "face_door"):
         delta = end[1] - other[1]
         if delta > .58:

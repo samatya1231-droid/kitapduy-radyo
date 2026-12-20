@@ -813,6 +813,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["genre_style"] = radio_genre.STYLE
             script["physical_style"] = radio_physical.STYLE
             script["distance_style"] = radio_distance.STYLE
+            script["facing_style"] = radio_distance.FACING_STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["reaction_style"] = radio_startle.STYLE
             script["knowledge_start"] = knowledge_start

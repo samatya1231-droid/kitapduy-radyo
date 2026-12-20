@@ -345,7 +345,7 @@ def direct(stereo, rows, locked, *, dry=False):
                    "_seat" in row and not row.get("_overlap"))
         pan = 0.
         if mode == "scene" and row.get("motion") and space not in ("none", "telephone") and not row.get("_overlap"):
-            pan, depth, off = radio_motion.curve(row, t)
+            pan, depth, off = radio_motion.voice_curve(row, t)
             # Short proximity boost in the lower mids. Keep the consonant band,
             # fundamental frequency and duration independent of the movement.
             if np.min(depth) < -.12:
