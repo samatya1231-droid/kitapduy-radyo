@@ -6,6 +6,7 @@ import numpy as np
 from radio_address import manner
 from radio_knowledge import READINGS
 from radio_reaction import plain
+import radio_subtext
 
 # Explicit author instructions outrank inferred reactions.
 _STILL = re.compile(r"\b(?:duygusuz|tekduze|duz oku|tonunu degistirme|"
@@ -27,6 +28,7 @@ LABELS = {
     "soothe": "Öfkeye yumuşak karşılık",
     "tension": "Tartışmanın ardından",
     "address": "Muhataba göre vurgu",
+    "subtext": "Sözün altındaki duygu",
     "insight": "Bilgiye göre vurgu",
 }
 CUES = {
@@ -87,6 +89,8 @@ def _profile(kind, count, form=None):
         edges[kind] = manner(form).edges_db
     elif kind == "insight":
         edges[kind] = READINGS[form].edges_db
+    elif kind == "subtext":
+        edges[kind] = radio_subtext.READINGS[form].edges_db
     if kind in edges:
         first, last = edges[kind]
         if count == 1:
@@ -125,6 +129,8 @@ def mark(rows, lines, voice, sr):
               and row.get("action_frame") != "reported" and row.get("space") != "telephone"):
             kind = "tension"
             row["_keep_air"] = True
+        elif row.get("subtext") in radio_subtext.READINGS and not _STILL.search(plain(direction)):
+            kind = "subtext"
         elif not kind and row.get("insight", {}).get("active") and not _STILL.search(plain(direction)):
             kind = "insight"
         elif not kind and row.get("address") and not _STILL.search(plain(direction)):
@@ -161,6 +167,8 @@ def shape(samples, row, sr):
             profile = "soothe"
     margins = []
     form = row["insight"]["kind"] if profile == "insight" else row.get("address", {}).get("form")
+    if profile == "subtext":
+        form = row["subtext"]
     levels = _profile(profile, len(spans), form)
     for (a,b),(first,last) in zip(spans, levels, strict=True):
         # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.

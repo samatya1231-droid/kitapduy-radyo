@@ -6,6 +6,7 @@ import radio_address as address
 import radio_context
 import radio_emotion
 import radio_exchange
+import radio_subtext
 import radio_tension
 from radio_profiles import plain as name_key
 from radio_reaction import plain, play
@@ -84,6 +85,7 @@ def track(script, initial):
             marks.append(None)
             speaker = line.get("speaker")
             if (speaker not in members or line.get("perspective", "scene") != "scene"
+                    or radio_subtext.deceptive(line, script)
                     or line["action_frame"] == "reported" or line.get("space") == "telephone"
                     or scene.get("space") == "telephone"):
                 continue

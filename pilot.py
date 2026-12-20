@@ -29,6 +29,7 @@ import radio_impulse
 import radio_tension
 import radio_trust
 import radio_knowledge
+import radio_subtext
 import radio_context
 import radio_habits
 import radio_reaction
@@ -508,7 +509,8 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
         return pcm
     # Let the studio measure the original silence when an actor needs thinking time.
-    if turns[1].get("_wait") or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns):
+    if (turns[1].get("_wait") or turns[1].get("undertone")
+            or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
             and radio_reaction.PLAYS[turns[1]["_response"]].wait_ms > 250):
@@ -794,6 +796,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["trust_style"] = radio_address.TRUST_STYLE
             script["trust_start"] = trust_start
             script["knowledge_style"] = radio_knowledge.STYLE
+            script["subtext_style"] = radio_subtext.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
@@ -821,6 +824,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script = persist_cast(store, script, voice_model, snapshot, recorded=not pending)
         if pending and script.get("take_policy") in ("scene-v3", "scene-v4", TAKE_POLICY):
             apply_studio_notes(script, source, episode)
+        if pending and script.get("subtext_style") == radio_subtext.STYLE:
+            radio_subtext.prepare(script)
         if pending and script.get("trust_style") == radio_address.TRUST_STYLE:
             radio_trust.prepare(script)
         if pending and script.get("knowledge_style") == radio_knowledge.STYLE:

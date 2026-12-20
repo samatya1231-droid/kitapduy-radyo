@@ -185,6 +185,7 @@ class KnowledgeTests(unittest.TestCase):
             with patch.object(radio_episode, "request_json", side_effect=[scene(275) for _ in range(3)]) as resume:
                 radio_episode.long_script(*args, knowledge_start=history("suspects"))
             for call in [start.call_args, *resume.call_args_list]:
+                self.assertIn("subtext", call.args[1])
                 self.assertEqual(json.loads(call.args[2])["kişilerin_bilgisi"],
                                  [{"name": "Elif", "topic": TOPIC, "state": "known"}])
 
@@ -207,7 +208,7 @@ class KnowledgeTests(unittest.TestCase):
                 return json.loads((out / "senaryo.json").read_text("utf8"))
 
             one = play([line("A", "Bunu Selin yazdı.", "reveal"), line("B", "Anladım.")])
-            two = play([line("B", "Kimden geldi?", "ask"), line("A", "Orada yazıyor.")])
+            two = play([line("B", "Kimden geldi?", "ask"), line("A", "Orada yazıyor.", subtext="sorrow")])
             two["cast"] = {"A": two["cast"]["B"], "B": two["cast"]["A"]}
             for script in (one, two):
                 script.pop("knowledge_style")
@@ -220,6 +221,7 @@ class KnowledgeTests(unittest.TestCase):
             self.assertNotIn("previous", store.load()[0])
             schema = pilot_writer._strict_schema(write.call_args.args[3])
             self.assertIn("knowledge", json.dumps(schema))
+            self.assertIn("subtext", json.dumps(schema))
             with patch.object(pilot_gemini, "request_json", return_value=two) as write, \
                     patch.object(pilot, "render", side_effect=finish):
                 run(1, resume=True)
@@ -228,6 +230,7 @@ class KnowledgeTests(unittest.TestCase):
                 next_script = run(2, isolated=True)
                 self.assertEqual(store.load()[0]["previous"], snapshot)
                 self.assertEqual(kinds(next_script)[0], "verify")
+                self.assertEqual(next_script["scenes"][0]["lines"][1]["undertone"], "sorrow")
                 self.assertEqual(next_script, run(2, resume=True))
                 self.assertEqual(write.call_count, 1)
                 self.assertIn(TOPIC, write.call_args.args[1])

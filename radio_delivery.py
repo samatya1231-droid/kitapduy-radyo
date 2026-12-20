@@ -9,6 +9,7 @@ import radio_habits
 import radio_impulse
 import radio_knowledge
 import radio_phrasing
+import radio_subtext
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_turns import NOTES
 
@@ -74,7 +75,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     modern_address = script.get("address_style") == radio_address.STYLE
     address = None
     insight = None
-    if (not impulse and not line.get("_wait") and not line.get("_interrupted")
+    undertone = None
+    if (not impulse and mode == "scene" and not line.get("_wait") and not line.get("_interrupted")
+            and not any(intentional(p) for p in local)):
+        undertone = radio_subtext.reading(original, script, beat, response=line.get("_response"),
+                                          entry=line.get("_handoff"))
+    if (not undertone and not impulse and not line.get("_wait") and not line.get("_interrupted")
             and not line.get("_response") and not line.get("_handoff")
             and not any(intentional(p) for p in local)
             and not (previous and intentional(previous.get("direction", "")))):
@@ -86,7 +92,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     elif mode == "inner":
         base.append("Ses rengini koru. Kendi kendine düşün.")
     else:
-        if (not carry and not impulse and not insight and (beat or {}).get("source") != "exchange"
+        if (not carry and not impulse and not insight and not undertone and (beat or {}).get("source") != "exchange"
                 and local and len(" ".join(base+local[:1])) <= 154):
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
@@ -96,9 +102,11 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))
-    if impulse or aftermath or address or insight:
+    if impulse or aftermath or address or insight or undertone:
         # One intention instead of stacking generic answer, feeling and habit cues.
-        if insight:
+        if undertone:
+            cue = undertone.cue
+        elif insight:
             cue = insight.cue
         elif address:
             cue = radio_address.manner(address["form"]).cue

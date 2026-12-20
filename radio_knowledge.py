@@ -6,6 +6,7 @@ from typing import NamedTuple
 import radio_address
 import radio_context
 import radio_emotion
+import radio_subtext
 import radio_turns
 from radio_profiles import KNOWLEDGE_EVENTS, name_key
 from radio_reaction import plain
@@ -135,6 +136,7 @@ def track(script, initial):
             slot = line.get("speaker")
             mode = line.get("perspective", "scene")
             if (slot not in cast or mode not in ("scene", "inner")
+                    or radio_subtext.deceptive(line, script)
                     or scene["lines"][i].get("action_frame") == "reported"
                     or radio_address._QUOTED.search(line["text"]) or radio_address._REPORT.search(plain(line["text"]))
                     or _PRETEND.search(plain(radio_emotion._parts(line, script)[1]))):

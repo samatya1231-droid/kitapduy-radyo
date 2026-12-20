@@ -16,7 +16,8 @@ from urllib.request import Request, urlopen
 
 import radio_habits
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, THEMES, actor_index, align_cast, name_key, valid_cue
+from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, SUBTEXTS, THEMES,
+                            actor_index, align_cast, name_key, valid_cue)
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -61,6 +62,7 @@ _LINE_FIELDS = {
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_hold": {"type": "boolean"},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
+    "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
         "topic": {"type": "string", "maxLength": 48},
         "event": {"type": "string", "enum": list(KNOWLEDGE_EVENTS)},
@@ -618,6 +620,11 @@ def _prepare_performances(script):
             if (line.get("trust_change") not in ("lost", "restored")
                     or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
                 line.pop("trust_change", None)
+            line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
+            line.pop("undertone_manner", None)
+            if (line.get("subtext") not in SUBTEXTS or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("subtext", None)
             marker = line.get("knowledge")
             if (not isinstance(marker, dict) or marker.get("event") not in KNOWLEDGE_EVENTS
                     or not isinstance(marker.get("topic"), str) or not 1 <= len(marker["topic"].strip()) <= 48

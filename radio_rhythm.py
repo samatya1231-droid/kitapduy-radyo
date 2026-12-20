@@ -6,6 +6,7 @@ import re
 import numpy as np
 import radio_address
 import radio_knowledge
+import radio_subtext
 import radio_cadence
 import radio_dialogue
 import radio_exchange
@@ -60,8 +61,13 @@ def identify(rows, lines, voice, *, script=None):
     beats = [r.get("acting") for r in rows]
     actors = {}
     members = {}
-    for row, line in zip(rows, lines, strict=True):
+    for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
         if row["mode"] == "scene":
+            if ((not index or rows[index-1]["scene"] != row["scene"])
+                    and not row.get("_intentional") and not row.get("_overlap")
+                    and row.get("space") != "telephone" and row.get("action_frame") != "reported"
+                    and radio_subtext.reading(line, script or {}, beats[index])):
+                radio_subtext.mark(row, line)
             actors.setdefault(row["scene"], set()).add(row["name"])
             members.setdefault(row["scene"], set()).add(line.get("speaker"))
             if ((script or {}).get("knowledge_style") == radio_knowledge.STYLE
@@ -151,6 +157,11 @@ def identify(rows, lines, voice, *, script=None):
                 intent = radio_impulse.RESPONSES.get(impulse, "retort")
                 entry = None
                 curr["_keep_air"] = True
+        if direct and not curr.get("impulse") and radio_subtext.reading(
+                answer, script, beats[i], response=intent, entry=entry):
+            radio_subtext.mark(curr, answer)
+            curr.pop("response", None)
+            intent = None
         if intent:
             curr["response"] = intent
         if pause > 400:
@@ -159,7 +170,7 @@ def identify(rows, lines, voice, *, script=None):
         hearing = (curr.get("insight", {}).get("source") == prev["line"]
                    and prev.get("insight", {}).get("kind") == "tell"
                    and not any(r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
-        if (direct or hearing) and not entry and not intent:
+        if (direct or hearing) and not entry and not intent and not curr.get("subtext"):
             reading = radio_knowledge.reading(answer, script, beats[i])
             if reading and curr.get("insight"):
                 curr["insight"]["active"] = True
@@ -215,7 +226,9 @@ def identify(rows, lines, voice, *, script=None):
         # Turning to a third actor can change the delivery but not the previous actor's gap.
         address = curr.get("address")
         offset = 0
-        if address and address["reply"]:
+        if curr.get("subtext") and kind in ("reply", "answer", "certain", "follow_up"):
+            offset = radio_subtext.performance(curr["subtext"], curr.get("subtext_manner")).wait_ms
+        elif address and address["reply"]:
             offset = radio_address.manner(address["form"]).wait_ms
         elif curr.get("insight", {}).get("active") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_knowledge.READINGS[curr["insight"]["kind"]].wait_ms
@@ -305,7 +318,7 @@ def arrange(base, rows, lines, meta, *, script=None):
     def safe_other_channel(g):
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
-                and not row.get("insight")
+                and not row.get("insight") and not row.get("subtext")
                 and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]

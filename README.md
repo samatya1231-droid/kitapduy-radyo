@@ -153,6 +153,23 @@ Kararlar bölüm kaydında saklanır. Uzun senaryolarda önceki sahnelerin durum
 
 Stüdyo çıktısındaki `ses-kontrol.html` dosyasında **Güvenin değişimi** başlığı görünürse dönüm noktasını ve ardından gelen örnekleri sırayla dinleyebilirsin. `dinle.html` içinde ilgili replikler de işaretlenir.
 
+### Sözün altındaki duygu
+
+Yeni kitaplarda ek ayar gerekmez. Örneğin Deniz, “Ben gayet iyiyim” dediğinde sözleri tek başına gizli bir duygu sayılmaz. Hemen önce korktuğunu biliyorsak ilk söze çekinerek girebilir. Az önce üzüldüyse cümlenin sonunu hafifçe yumuşatabilir. Rahatladığında veya içten konuşacağı belirtildiğinde bu yorum eklenmez.
+
+Senarist kaynağa dayanarak yalnız ilgili replikte `subtext` işareti kullanabilir. Oyuncuya kısa bir yönerge gider. Replik, oyuncu ve ses kimliği korunur.
+
+| İşaret | Oyunculuk örneği |
+| --- | --- |
+| `fear` | Korkusunu gizler. Tutuk biri ilk sözde çekinir, keskin konuşan biri ilk vurguyu yumuşatır. |
+| `sorrow` | Kırgınlığını veya üzüntüsünü saklarken son sözde sesi yumuşar. |
+| `jealousy` | Nezaketini korur, son sözde gülümsemesi bir an donar. |
+| `deception` | Karşısındakini inandırmak için son sözü özenle bitirir. Bu söz bilgi ve güven kayıtlarını değiştirmez. |
+
+Sistem yalnızca kısa bir aralıktaki aynı karakterin duygusundan ve sınırlı sayıdaki Türkçe ifadeden çıkarım yapar. Kıskançlık ve yanıltma için senaryo işareti veya açık oyunculuk talimatı aranır. Anlatım, iç ses, alıntı ve aktarılan olaylar bu yorumun dışında kalır. Senarist gizli niyeti kaçırabilir veya yanlış yorumlayabilir.
+
+Stüdyo, uygun sessizliklerde cevaba biraz daha zaman bırakabilir. Ölçülebilen konuşma parçalarında vurgu değişimi en çok 0,7 dB olur. Kayıt hızı ve ses perdesi bu işlemde değişmez. `ses-kontrol.html` içindeki **Sözün altındaki duygu** bölümünde örnekleri, mümkünse önceki sözle birlikte dinleyebilirsin. `dinle.html` içinde de ilgili anlar işaretlenir. Ek model çağrısı yapılmaz. Yarım kalan kayıtlar kendi yönergeleriyle sürer.
+
 ### Kim neyi biliyor?
 
 Yeni uyarlamalarda senarist önemli bilgileri konuşan kişiye ve konuya göre işaretler. Örneğin Can “Mektubu kim yazdı?” diye sorduğunda Deniz’in cevabı bildiğini önceden öğrenmiş olabiliriz. Can bu cevabı ilk kez duyuyorsa kısa bir şaşkınlıkla karşılık verebilir. Zaten biliyorsa aynı soruyu bu kez Deniz’in tepkisini yoklayarak sorabilir. Tahmini varsa duyduğunu tartar. Bir karakterin içinden geçirdiği bilgi başkalarına aktarılmaz.

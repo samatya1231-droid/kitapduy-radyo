@@ -13,6 +13,7 @@ from radio_reaction import PLAYS
 from radio_turns import LABELS
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
+import radio_subtext
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -453,6 +454,26 @@ def tension_clips(rows):
                f'Konuşmayı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def subtext_clips(rows, pauses):
+    """Keep a short lead-in to hear the contrast with the line being answered."""
+    seen = set()
+    for i, row in enumerate(rows):
+        kind = row.get("subtext")
+        if kind not in radio_subtext.READINGS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        start = row["radio_start_ms"]
+        if i and rows[i-1]["scene"] == row["scene"] and start - rows[i-1]["radio_start_ms"] <= 8500:
+            start = rows[i-1]["radio_start_ms"]
+        end = clip_end(row, row["radio_start_ms"], 8500, pauses)
+        reading = radio_subtext.performance(kind, row.get("subtext_manner"))
+        yield (f'<article><b>{escape(row["name"])} · {reading.label}</b><p>{reading.cue}</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+               f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+        if len(seen) >= 6:
+            return
+
+
 def knowledge_clips(rows, pauses):
     """Group the same clue in story order. Listen to an answer with its disclosure."""
     groups = defaultdict(list)
@@ -672,12 +693,13 @@ def page(path, rows, report, pauses=None, *, events=()):
     addresses = "".join(address_clips(rows, pauses or {}))
     trust = "".join(trust_clips(rows, pauses or {}))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
+    subtext = "".join(subtext_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight"):
+        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext"):
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)
@@ -840,6 +862,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            + trust if trust else "")
         + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
            + knowledge if knowledge else "")
+        + ("<h2>Sözün altındaki duygu</h2><p>Oyunculuk notunu dinlediğin cevapla karşılaştır. "
+           "Karakterin sakladığı duygu, ses kimliği değişmeden seziliyor mu?</p>"
+           + subtext if subtext else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
