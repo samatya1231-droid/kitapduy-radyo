@@ -11,6 +11,7 @@ from radio_turns import LABELS as HANDOFFS
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
+import radio_perception
 from radio_reaction import PLAYS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
@@ -177,6 +178,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + READINGS[r["insight"]["kind"]].label
         if r.get("subtext") in radio_subtext.READINGS:
             label += " · " + radio_subtext.READINGS[r["subtext"]].label
+        if r.get("perception", {}).get("kind") in radio_perception.READINGS:
+            label += " · " + radio_perception.READINGS[r["perception"]["kind"]].label
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(

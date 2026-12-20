@@ -5,6 +5,7 @@ import numpy as np
 
 from radio_address import manner
 from radio_knowledge import READINGS
+import radio_perception
 from radio_reaction import plain
 import radio_subtext
 
@@ -29,6 +30,7 @@ LABELS = {
     "tension": "Tartışmanın ardından",
     "address": "Muhataba göre vurgu",
     "subtext": "Sözün altındaki duygu",
+    "perception": "Sezilen duyguya karşılık",
     "insight": "Bilgiye göre vurgu",
 }
 CUES = {
@@ -91,6 +93,8 @@ def _profile(kind, count, form=None):
         edges[kind] = READINGS[form].edges_db
     elif kind == "subtext":
         edges[kind] = radio_subtext.READINGS[form].edges_db
+    elif kind == "perception":
+        edges[kind] = radio_perception.READINGS[form].edges_db
     if kind in edges:
         first, last = edges[kind]
         if count == 1:
@@ -131,6 +135,8 @@ def mark(rows, lines, voice, sr):
             row["_keep_air"] = True
         elif row.get("subtext") in radio_subtext.READINGS and not _STILL.search(plain(direction)):
             kind = "subtext"
+        elif row.get("perception", {}).get("kind") in radio_perception.READINGS and not _STILL.search(plain(direction)):
+            kind = "perception"
         elif not kind and row.get("insight", {}).get("active") and not _STILL.search(plain(direction)):
             kind = "insight"
         elif not kind and row.get("address") and not _STILL.search(plain(direction)):
@@ -169,6 +175,8 @@ def shape(samples, row, sr):
     form = row["insight"]["kind"] if profile == "insight" else row.get("address", {}).get("form")
     if profile == "subtext":
         form = row["subtext"]
+    elif profile == "perception":
+        form = row["perception"]["kind"]
     levels = _profile(profile, len(spans), form)
     for (a,b),(first,last) in zip(spans, levels, strict=True):
         # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.

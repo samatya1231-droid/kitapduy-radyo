@@ -30,6 +30,7 @@ import radio_tension
 import radio_trust
 import radio_knowledge
 import radio_subtext
+import radio_perception
 import radio_context
 import radio_habits
 import radio_reaction
@@ -509,7 +510,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
         return pcm
     # Let the studio measure the original silence when an actor needs thinking time.
-    if (turns[1].get("_wait") or turns[1].get("undertone")
+    if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
@@ -797,6 +798,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["trust_start"] = trust_start
             script["knowledge_style"] = radio_knowledge.STYLE
             script["subtext_style"] = radio_subtext.STYLE
+            script["perception_style"] = radio_perception.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
@@ -830,6 +832,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_trust.prepare(script)
         if pending and script.get("knowledge_style") == radio_knowledge.STYLE:
             radio_knowledge.prepare(script)
+        if pending and script.get("perception_style") == radio_perception.STYLE:
+            radio_perception.prepare(script, planner=radio_tension.plan)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:

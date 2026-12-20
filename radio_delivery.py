@@ -8,6 +8,7 @@ import radio_emotion
 import radio_habits
 import radio_impulse
 import radio_knowledge
+import radio_perception
 import radio_phrasing
 import radio_subtext
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
@@ -80,6 +81,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not any(intentional(p) for p in local)):
         undertone = radio_subtext.reading(original, script, beat, response=line.get("_response"),
                                           entry=line.get("_handoff"))
+        if not undertone and previous and not intentional(previous.get("direction", "")):
+            undertone = radio_perception.reading(original, script)
     if (not undertone and not impulse and not line.get("_wait") and not line.get("_interrupted")
             and not line.get("_response") and not line.get("_handoff")
             and not any(intentional(p) for p in local)

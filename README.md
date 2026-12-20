@@ -170,6 +170,16 @@ Sistem yalnızca kısa bir aralıktaki aynı karakterin duygusundan ve sınırl�
 
 Stüdyo, uygun sessizliklerde cevaba biraz daha zaman bırakabilir. Ölçülebilen konuşma parçalarında vurgu değişimi en çok 0,7 dB olur. Kayıt hızı ve ses perdesi bu işlemde değişmez. `ses-kontrol.html` içindeki **Sözün altındaki duygu** bölümünde örnekleri, mümkünse önceki sözle birlikte dinleyebilirsin. `dinle.html` içinde de ilgili anlar işaretlenir. Ek model çağrısı yapılmaz. Yarım kalan kayıtlar kendi yönergeleriyle sürer.
 
+### Karşısındaki ne sezdi?
+
+Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısındaki “Emin misin?” diye sorarken duyduğu tereddüdü tartabilir. Bir başkası kırgınlığı sezince sesini yumuşatabilir veya konuyu üstelemeyebilir. Bu yorum yeni kısa ve uzun uyarlamalarda kendiliğinden çalışır. Ek bir model çağrısı gerekmez.
+
+Senarist, kaynakta dayanağı varsa hemen sonraki cevaba `notices` ekleyebilir. `probe` soruyla yoklamayı, `comfort` destek vermeyi, `tact` üstelememeyi, `miss` karakterin ipucunu kaçırdığını belirtir. İşaret yoksa sistem “Gerçekten iyi misin?” veya “İstersen konuşabiliriz” gibi sınırlı sayıda Türkçe ifadeyi tanır. `miss` bu çıkarımı kapatır. Sezgi, kendi başına bilgi veya güven kayıtlarını değiştirmez.
+
+Yorum yalnızca aynı sahnedeki ardışık iki replik için geçerlidir. İlk replikte gizlenen bir duygu bulunmalı ve iki tarafın kime seslendiği anlaşılmalıdır. Kalabalık sahnelerde iki yönde de ad veya kayıtlı hitap aranır. Alıntı, iç ses, söz kesme, belirgin oyunculuk talimatı ve sahne hareketleri önceliklidir. İmalar kaçabilir, senarist de niyeti yanlış yorumlayabilir.
+
+Stüdyo, konuşmayı kesmeden uygun sessizliği ve cevabın vurgusunu düzenler. `ses-kontrol.html` içinde **Karşısındaki ne sezdi?** başlığından iki oyuncuyu arka arkaya dinleyebilirsin. `dinle.html` içinde cevabın yanında oyunculuk notu görünür. Kaydedilmiş eski senaryolar ve yarım kalan sesler kendi ayarlarıyla devam eder.
+
 ### Kim neyi biliyor?
 
 Yeni uyarlamalarda senarist önemli bilgileri konuşan kişiye ve konuya göre işaretler. Örneğin Can “Mektubu kim yazdı?” diye sorduğunda Deniz’in cevabı bildiğini önceden öğrenmiş olabiliriz. Can bu cevabı ilk kez duyuyorsa kısa bir şaşkınlıkla karşılık verebilir. Zaten biliyorsa aynı soruyu bu kez Deniz’in tepkisini yoklayarak sorabilir. Tahmini varsa duyduğunu tartar. Bir karakterin içinden geçirdiği bilgi başkalarına aktarılmaz.

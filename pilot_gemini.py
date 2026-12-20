@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 
 import radio_habits
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, SUBTEXTS, THEMES,
+from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, SUBTEXTS, THEMES,
                             actor_index, align_cast, name_key, valid_cue)
 
 
@@ -63,6 +63,7 @@ _LINE_FIELDS = {
     "emotion_hold": {"type": "boolean"},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
+    "notices": {"type": "string", "enum": list(NOTICES)},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
         "topic": {"type": "string", "maxLength": 48},
         "event": {"type": "string", "enum": list(KNOWLEDGE_EVENTS)},
@@ -622,6 +623,10 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
+            line.pop("perception", None)
+            if (line.get("notices") not in NOTICES or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("notices", None)
             if (line.get("subtext") not in SUBTEXTS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("subtext", None)

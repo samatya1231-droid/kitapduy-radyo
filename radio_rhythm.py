@@ -6,6 +6,7 @@ import re
 import numpy as np
 import radio_address
 import radio_knowledge
+import radio_perception
 import radio_subtext
 import radio_cadence
 import radio_dialogue
@@ -162,6 +163,14 @@ def identify(rows, lines, voice, *, script=None):
             radio_subtext.mark(curr, answer)
             curr.pop("response", None)
             intent = None
+        elif (direct and before.get("undertone") and not prev.get("impulse") and not curr.get("impulse") and not entry
+              and radio_perception.reading(answer, script) and answer["perception"]["source"] == prev["line"]):
+            # An aside before the hidden line can rule out a gap edit there, but the listener still heard it.
+            curr["perception"] = dict(answer["perception"])
+            curr["_keep_air"] = True
+            curr.pop("response", None)
+            curr.pop("exchange_from", None)
+            reply = intent = None
         if intent:
             curr["response"] = intent
         if pause > 400:
@@ -170,7 +179,7 @@ def identify(rows, lines, voice, *, script=None):
         hearing = (curr.get("insight", {}).get("source") == prev["line"]
                    and prev.get("insight", {}).get("kind") == "tell"
                    and not any(r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
-        if (direct or hearing) and not entry and not intent and not curr.get("subtext"):
+        if (direct or hearing) and not entry and not intent and not curr.get("subtext") and not curr.get("perception"):
             reading = radio_knowledge.reading(answer, script, beats[i])
             if reading and curr.get("insight"):
                 curr["insight"]["active"] = True
@@ -226,7 +235,9 @@ def identify(rows, lines, voice, *, script=None):
         # Turning to a third actor can change the delivery but not the previous actor's gap.
         address = curr.get("address")
         offset = 0
-        if curr.get("subtext") and kind in ("reply", "answer", "certain", "follow_up"):
+        if curr.get("perception") and kind in ("reply", "answer", "certain", "follow_up"):
+            offset = radio_perception.READINGS[curr["perception"]["kind"]].wait_ms
+        elif curr.get("subtext") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_subtext.performance(curr["subtext"], curr.get("subtext_manner")).wait_ms
         elif address and address["reply"]:
             offset = radio_address.manner(address["form"]).wait_ms
@@ -318,7 +329,7 @@ def arrange(base, rows, lines, meta, *, script=None):
     def safe_other_channel(g):
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
-                and not row.get("insight") and not row.get("subtext")
+                and not row.get("insight") and not row.get("subtext") and not row.get("perception")
                 and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]

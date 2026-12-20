@@ -14,6 +14,7 @@ from radio_turns import LABELS
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
+import radio_perception
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -474,6 +475,30 @@ def subtext_clips(rows, pauses):
             return
 
 
+def perception_clips(rows, pauses):
+    """Audition each reaction together with the actual line that prompted it."""
+    seen = set()
+    for before, answer in zip(rows, rows[1:]):
+        mark = answer.get("perception") or {}
+        kind = mark.get("kind")
+        if (kind not in radio_perception.READINGS or mark.get("source") != before["line"]
+                or before["scene"] != answer["scene"]):
+            continue
+        key = before["name"], answer["name"], kind
+        if key in seen:
+            continue
+        seen.add(key)
+        start = before["radio_start_ms"]
+        end = clip_end(answer, answer["radio_start_ms"], 8500, pauses)
+        reading = radio_perception.READINGS[kind]
+        yield (f'<article><b>{escape(before["name"])} → {escape(answer["name"])}</b>'
+               f'<p>{reading.label} · {reading.cue}</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+               f'İkisini dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+        if len(seen) >= 6:
+            return
+
+
 def knowledge_clips(rows, pauses):
     """Group the same clue in story order. Listen to an answer with its disclosure."""
     groups = defaultdict(list)
@@ -694,12 +719,13 @@ def page(path, rows, report, pauses=None, *, events=()):
     trust = "".join(trust_clips(rows, pauses or {}))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     subtext = "".join(subtext_clips(rows, pauses or {}))
+    perception = "".join(perception_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext"):
+        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext", "perception"):
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)
@@ -865,6 +891,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + ("<h2>Sözün altındaki duygu</h2><p>Oyunculuk notunu dinlediğin cevapla karşılaştır. "
            "Karakterin sakladığı duygu, ses kimliği değişmeden seziliyor mu?</p>"
            + subtext if subtext else "")
+        + ("<h2>Karşısındaki ne sezdi?</h2><p>Önce gizlenen duyguyu, ardından verilen cevabı dinle. "
+           "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

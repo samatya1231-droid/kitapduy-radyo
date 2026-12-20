@@ -4,6 +4,7 @@ import re
 import radio_dialogue as dialogue
 import radio_emotion
 import radio_turns
+from radio_profiles import PERCEPTION_STYLE
 from radio_reaction import EXCHANGE_STYLE as STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
 
 _FINISH = re.compile(r"\b(?:cumlesini tamamla|onun yerine tamamla|sonunu sen getir)\b")
@@ -66,6 +67,9 @@ def score(lines, beats, script, rows=None):
             cue = NO_DOUBT.sub("hemen", _FAST.sub("hemen", cue))
             b = local[i] = dict(b, direction=cue)
         entry = dialogue.entry(a, b)
+        if entry == "press" and b.get("perception") and script.get("perception_style") == PERCEPTION_STYLE:
+            # A short question can be tentative. Keep the writer's original pause for the studio.
+            entry = None
         intent = play(a, b, beats[i-1], beats[i])
         broken = dialogue._ends(a, "—", "–", "…", "...")
         # A supplied ending and a hostile interruption sound very different.
