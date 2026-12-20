@@ -16,6 +16,7 @@ from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
 import radio_genre
+import radio_physical
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -476,6 +477,36 @@ def subtext_clips(rows, pauses):
             return
 
 
+def physical_clips(rows, pauses):
+    """Compare the onset and the same actor's recovery without playing an entire scene."""
+    seen = set()
+    for i, row in enumerate(rows):
+        beat = row.get("physical_beat")
+        if not beat or beat["stage"] != "onset":
+            continue
+        key = row["name"], beat["kind"]
+        if key in seen:
+            continue
+        seen.add(key)
+        buttons = []
+        for other in rows[i:i+4]:
+            mark = other.get("physical_beat") or {}
+            if (mark.get("source") != row["line"] or other["name"] != row["name"]
+                    or other["scene"] != row["scene"] or mark.get("kind") != beat["kind"]):
+                continue
+            start = other["radio_start_ms"]
+            end = clip_end(other, start, 8500, pauses)
+            title = "İlk replik" if other is row else "Toparlanma"
+            buttons.append(f'<button data-start="{max(0,start-180)}" data-end="{end}">'
+                           f'{title} <time>{start//60000:02}:{start//1000%60:02}</time></button>')
+        pair = ('<button class="pair" aria-pressed="false">İkisini sırayla dinle</button>'
+                if len(buttons) > 1 else "")
+        yield (f'<article><b>{escape(row["name"])} · {radio_physical.label(beat)}</b>'
+               f'<p>{radio_physical.READINGS[beat["kind"]].onset}</p><div>{"".join(buttons)}</div>{pair}</article>')
+        if len(seen) >= 12:
+            return
+
+
 def genre_clips(rows, pauses):
     """Play the tail of the last turn and the first reply across a scene boundary."""
     seen = set()
@@ -746,6 +777,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
     genres = "".join(genre_clips(rows, pauses or {}))
+    physical = "".join(physical_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -900,6 +932,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + ("<h2>Fiziksel durum ve toparlanma</h2><p>İlk replikle sonraki cevabı karşılaştır. "
+           "Oyuncunun ses rengi korunuyor mu? Kelimeler açıkça duyuluyor mu?</p>" + physical if physical else "")
         + ("<h2>Sahne havası ve müzik</h2><p>Sahne değişirken karakterin sesini, "
            "cevabın ritmini ve müziğin girişini karşılaştır.</p>" + genres if genres else "")
         + ("<h2>Sinematik atmosfer</h2><p>Müziğin geri çekildiği anları ve mekân değişimlerini dinle.</p>"

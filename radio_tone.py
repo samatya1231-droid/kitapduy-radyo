@@ -317,7 +317,8 @@ def direct(stereo, rows, locked, *, dry=False):
                     previous[key] = row, check
         elif (not row.get("_overlap") and row.get("boundary") != "tahmini"
                 and key in refs and m and "pitch" in m and m["level"] > -39):
-            expressive = (row.get("acting") or {}).get("stage") in ("peak", "rise", "release")
+            expressive = (bool(row.get("physical_beat"))
+                          or (row.get("acting") or {}).get("stage") in ("peak", "rise", "release"))
             spoken, changes = match(mono, m, refs[key], protect_delivery=expressive)
             row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
 

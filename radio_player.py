@@ -13,6 +13,7 @@ from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
 import radio_genre
+import radio_physical
 from radio_reaction import PLAYS
 from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
@@ -181,6 +182,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_subtext.READINGS[r["subtext"]].label
         if r.get("perception", {}).get("kind") in radio_perception.READINGS:
             label += " · " + radio_perception.READINGS[r["perception"]["kind"]].label
+        if r.get("physical_beat"):
+            label += " · " + radio_physical.label(r["physical_beat"])
         note = notes.get(line_no, "")
         approx = "≈ " if r.get("boundary") == "tahmini" else ""
         cues.append(

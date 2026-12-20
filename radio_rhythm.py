@@ -7,6 +7,7 @@ import numpy as np
 import radio_address
 import radio_knowledge
 import radio_genre
+import radio_physical
 import radio_perception
 import radio_subtext
 import radio_cadence
@@ -236,7 +237,15 @@ def identify(rows, lines, voice, *, script=None):
         # Turning to a third actor can change the delivery but not the previous actor's gap.
         address = curr.get("address")
         offset = 0
-        if curr.get("perception") and kind in ("reply", "answer", "certain", "follow_up"):
+        body = curr.get("physical_beat")
+        if body:
+            # Leave a little of the actor's own pause. Never insert air or delay a cut-in.
+            if not entry and not intent and not observed and kind in ("reply", "answer", "certain", "follow_up"):
+                floor = radio_physical.READINGS[body["kind"]].pause_ms
+                if body["stage"] == "recovery":
+                    floor = (floor + target)//2
+                target = max(target, min(floor, (right-left)//MS))
+        elif curr.get("perception") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_perception.READINGS[curr["perception"]["kind"]].wait_ms
         elif curr.get("subtext") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_subtext.performance(curr["subtext"], curr.get("subtext_manner")).wait_ms
@@ -336,7 +345,7 @@ def arrange(base, rows, lines, meta, *, script=None):
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
                 and not row.get("insight") and not row.get("subtext") and not row.get("perception")
-                and not row.get("scene_tone")
+                and not row.get("scene_tone") and not row.get("physical_beat")
                 and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]

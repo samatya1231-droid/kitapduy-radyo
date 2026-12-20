@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 import radio_habits
 import radio_genre
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, SUBTEXTS, THEMES,
+from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES, SUBTEXTS, THEMES,
                             actor_index, align_cast, name_key, valid_cue)
 
 
@@ -49,6 +49,14 @@ _model_retry_at = {}
 _quota_models = set()
 _active_models = {}
 
+PHYSICAL_GUIDE = (
+    "\nphysical_state konuşanın o anki hâlidir. Kaynak açıksa, durumun başladığı ilk replikte işaretle. "
+    "Koşup gelmiş ve soluğu kesikse winded, uykudan yeni uyandıysa waking, ağlamasını tutuyorsa "
+    "holding_tears seç. Toparlandığı açıkça belirtilmişse steady kullan. Diğer repliklerde null bırak. "
+    "Geçmişi anlatan, alıntı yapan veya başkasının durumundan söz eden kişiye o hâli verme. "
+    "Bunu kalıcı sese, direction veya text alanına yazma. Nefes, esneme, hıçkırık sesi ya da yeni söz ekleme."
+)
+
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]
 _LINE_FIELDS = {
     "character": {"type": "string"},
@@ -62,6 +70,7 @@ _LINE_FIELDS = {
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_hold": {"type": "boolean"},
+    "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
@@ -629,6 +638,10 @@ def _prepare_performances(script):
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
             line.pop("perception", None)
+            line.pop("physical_beat", None)
+            if (line.get("physical_state") not in PHYSICAL_STATES or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("physical_state", None)
             if (line.get("notices") not in NOTICES or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("notices", None)
@@ -840,7 +853,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending, narrator=narrator)
                   + radio_habits.PLAN + radio_genre.BOOK_GUIDE + radio_genre.SCENE_GUIDE
-                  + cast_context + narrator_guide(narrator))
+                  + PHYSICAL_GUIDE + cast_context + narrator_guide(narrator))
     if validate:
         source_text = story
         if story.startswith("{"):

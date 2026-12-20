@@ -220,6 +220,23 @@ Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Pl
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
+### Fiziksel durum ve toparlanma
+
+Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili oyuncunun ilk repliğinde `physical_state` ile işaretler. Bu özellik kısa ve uzun bölümlerde otomatik çalışır. Ayrı bir ayar veya ek senaryo isteği gerekmez.
+
+| Sahnedeki durum | İşaret | Oyunculuk |
+| --- | --- | --- |
+| Koşudan sonra soluğu kesilmiş | `winded` | Sözü anlamına göre kısa parçalara ayırır, heceleri açık bırakır. |
+| Uykudan yeni uyanmış | `waking` | İlk söze biraz ağır girer, dikkati açıldıkça doğal hızına döner. |
+| Ağlamasını tutuyor | `holding_tears` | Sesi kısa süre hafifçe titrer, son heceyi belirgin söyler. |
+| Toparlanmış | `steady` | O kişinin geçici hâlini bitirir. |
+
+Sistem aynı sahnede, aynı oyuncunun en fazla bir sonraki yakın cevabına toparlanma notu verir. Araya iki replikten fazlası girdiğinde, konuşma uzadığında veya uzun bir es verildiğinde bu not düşer. İç ses, anlatım, alıntı ve aktarılan olaylar ayrı tutulur. Replikte koşmaktan söz edilmesi tek başına oyuncunun soluğunu değiştirmez.
+
+Stüdyo, işaretli replikteki doğal soluğu korur. Hazır nefes, esneme veya hıçkırık efekti eklemez. Bu kayıtları oyuncunun kalıcı sesine örnek seçmez. Eski kayıtlar ve yarım kalmış bölümlerin kayıtlı talimatları korunur.
+
+`dinle.html` içinde karakterin yanında durumunu görebilirsin. `ses-kontrol.html` içindeki **Fiziksel durum ve toparlanma** bölümünde eşleşen replikler varsa **İkisini sırayla dinle** seçeneğiyle karşılaştır. Bu işaretler yönetmenlik talimatını gösterir. Ses modelinin yorumu kayıttan kayda değişebilir.
+
 ### Kitabın türü ve sahnenin havası
 
 Yeni bir kitap için **Ana müzik** seçimini **otomatik** bırak. Senarist kısa ve uzun yapımlarda uyarlamanın genel türünü (`theme`) ve gerektiğinde her sahnenin havasını (`scene_tone`) aynı senaryo istekleri içinde seçer. Örneğin bir polisiye içinde iki arkadaş şakalaşırken komedi, birinin takip edildiklerini fark ettiği sahnede gerilim kullanabilir. Ayrı bir hava belirtilmeyen sahne ana temaya döner.

@@ -34,6 +34,7 @@ import radio_diction
 import radio_director
 import radio_emotion
 import radio_genre
+import radio_physical
 import radio_tension
 import radio_breath
 import radio_phrasing
@@ -1513,6 +1514,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     radio_genre.mark(script, rows, theme, automatic=automatic)
     locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
+    radio_physical.mark(script, rows, lines)
     for left, right in zip(rows, rows[1:]):
         if left["end_frame"] > right["start_frame"]:
             left["_overlap"] = right["_overlap"] = True

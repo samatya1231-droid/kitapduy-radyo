@@ -178,6 +178,7 @@ class KnowledgeTests(unittest.TestCase):
             args = ("Bir mektup.", 10, "model", pilot_gemini.SERIAL_ENDING, draft, pilot.valid_script)
             first = scene(275)
             first["scene_tone"] = "korku"
+            first["lines"][0]["physical_state"] = "winded"
             first["lines"][0].update(knowledge={"topic": TOPIC, "event": "know"}, text="İmzayı biliyorum.")
             with patch.object(radio_episode, "request_json", side_effect=[plan(4), first, RuntimeError("ara")]) as start, \
                     self.assertRaisesRegex(RuntimeError, "ara"):
@@ -186,7 +187,9 @@ class KnowledgeTests(unittest.TestCase):
             with patch.object(radio_episode, "request_json", side_effect=[scene(275) for _ in range(3)]) as resume:
                 result = radio_episode.long_script(*args, knowledge_start=history("suspects"))
             self.assertEqual(result["scenes"][0]["scene_tone"], "korku")
+            self.assertEqual(result["scenes"][0]["lines"][0]["physical_state"], "winded")
             for call in [start.call_args, *resume.call_args_list]:
+                self.assertIn("physical_state", call.args[1])
                 self.assertIn("scene_tone", call.args[1])
                 self.assertIn("subtext", call.args[1])
                 self.assertIn("notices", call.args[1])
@@ -217,6 +220,7 @@ class KnowledgeTests(unittest.TestCase):
             two["cast"] = {"A": two["cast"]["B"], "B": two["cast"]["A"]}
             two.update(theme="fantastik")
             two["scenes"][0]["scene_tone"] = "komedi"
+            two["scenes"][0]["lines"][0]["physical_state"] = "waking"
             for script in (one, two):
                 script.pop("knowledge_style")
                 for t in script["scenes"][0]["lines"]:
@@ -231,6 +235,8 @@ class KnowledgeTests(unittest.TestCase):
             self.assertIn("subtext", json.dumps(schema))
             self.assertIn("notices", json.dumps(schema))
             self.assertIn("scene_tone", json.dumps(schema))
+            self.assertIn("physical_state", json.dumps(schema))
+            self.assertIn("physical_state", write.call_args.args[1])
             with patch.object(pilot_gemini, "request_json", return_value=two) as write, \
                     patch.object(pilot, "render", side_effect=finish):
                 run(1, resume=True)
@@ -240,6 +246,7 @@ class KnowledgeTests(unittest.TestCase):
                 self.assertEqual(next_script["genre_style"], pilot.radio_genre.STYLE)
                 self.assertEqual(next_script["theme"], "fantastik")
                 self.assertEqual(next_script["scenes"][0]["scene_tone"], "komedi")
+                self.assertEqual(next_script["scenes"][0]["lines"][0]["physical_beat"]["kind"], "waking")
                 self.assertEqual(store.load()[0]["previous"], snapshot)
                 self.assertEqual(kinds(next_script)[0], "verify")
                 self.assertEqual(next_script["scenes"][0]["lines"][1]["undertone"], "sorrow")

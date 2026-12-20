@@ -10,6 +10,7 @@ import radio_genre
 import radio_impulse
 import radio_knowledge
 import radio_perception
+import radio_physical
 import radio_phrasing
 import radio_subtext
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
@@ -60,6 +61,10 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if persona and len(" ".join(base+persona)) <= 98:
         base += persona
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
+    body = radio_physical.reading(original, script)
+    if body:
+        # An unusually breathy or tremulous line must never train the series voice.
+        line = dict(line, _expressive=True)
     # Reserve space before optional instructions, including a generic
     # response such as "rahatla" that could contradict unresolved tension.
     carry = (mode == "scene" and script.get("emotion_style") == radio_emotion.STYLE
@@ -96,13 +101,25 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     elif mode == "inner":
         base.append("Ses rengini koru. Kendi kendine düşün.")
     else:
-        if (not carry and not impulse and not insight and not undertone and (beat or {}).get("source") != "exchange"
+        if (not body and not carry and not impulse and not insight and not undertone
+                and (beat or {}).get("source") != "exchange"
                 and local and len(" ".join(base+local[:1])) <= 154):
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
+    if (body and not line.get("_interrupted") and line.get("_handoff") not in ("cut_in", "pickup")
+            and not any(intentional(p) for p in local)):
+        # Give the actor one physical intention, without a competing genre,
+        # automatic tempo or a generic instruction to speak in one breath.
+        cue = body.onset if original["physical_beat"]["stage"] == "onset" else body.recovery
+        if len(" ".join(base + [cue])) <= 250:
+            base.append(cue)
+            for part in local:
+                if part not in base and len(" ".join(base + [part])) <= 250:
+                    base.append(part)
+            return dict(line, direction=" ".join(base))
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))
