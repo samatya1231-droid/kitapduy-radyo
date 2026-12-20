@@ -1,6 +1,7 @@
 import contextlib
 import io
 import unittest
+import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -36,10 +37,12 @@ class SceneRehearsal(unittest.TestCase):
 
     def test_one_synthesis_no_retry_on_bad_words(self):
         with TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
-                patch.object(scene.pilot_gemini, "speak_dialogue", return_value=b"audio") as synth, \
+                patch.object(scene.pilot_gemini, "speak_dialogue", return_value=b"\x10\x00"*480) as synth, \
                 patch.object(scene.pilot_qa, "verify", side_effect=[None, RuntimeError("döküm")]) as check, \
                 patch.object(scene.pilot_mix, "render") as render, \
                 patch.object(scene.radio_studio, "render_studio") as mix:
+            render.return_value = Path(tmp) / "sample.mp3"
+            render.return_value.write_bytes(b"review")
             with self.assertRaisesRegex(RuntimeError, "döküm"):
                 scene.rehearse(Path(tmp) / "preview", live=True)
             synth.assert_called_once()
@@ -47,3 +50,10 @@ class SceneRehearsal(unittest.TestCase):
             self.assertTrue(check.call_args.kwargs["transcribe"])
             render.assert_called_once()
             mix.assert_not_called()
+            target = Path(tmp) / "preview"
+            self.assertEqual({p.name for p in target.iterdir()},
+                             {"kontrol-bekleyen-ses.wav", "kontrol-bekleyen-prova.mp3"})
+            self.assertEqual((target / "kontrol-bekleyen-prova.mp3").read_bytes(), b"review")
+            with wave.open(str(target / "kontrol-bekleyen-ses.wav"), "rb") as recording:
+                self.assertEqual(recording.getparams()[:3], (1, 2, 24000))
+                self.assertEqual(recording.readframes(480), synth.return_value)

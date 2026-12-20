@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,7 +29,7 @@ def prepare():
                 "after": "none", "perspective": "scene", "pause_ms": 260, **notes}
 
     lines = [
-        turn("Ece", "Açayım mı?", "Önce kapıyı dinle, sonra ağabeyine sor.",
+        turn("Ece", "Açayım mı?", "Önce kapıyı dinle, sonra ağabeyine sor. Açayım sözcüğünün üç hecesini net söyle.",
              before="knock", sound_reaction="natural"),
         turn("Murat", "Dur, Ece. Bir dakika.", "Kardeşini kapının önünde durdur."),
         turn("Ece", "Abi, elin titriyor. Ne oldu?", "Elindeki bardağı fark et, merakla sor."),
@@ -90,6 +91,11 @@ def rehearse(output, *, live=False):
         try:
             marks = pilot_qa.verify(pcm, take["text"], model, transcribe=True, second_opinion=True)
         except RuntimeError:
+            # Keep the exact take for listening without room effects. Never put a
+            # rejected take at an approved stem path or go through studio delivery.
+            with wave.open(str(output / "kontrol-bekleyen-ses.wav"), "wb") as stream:
+                stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                stream.writeframes(pcm)
             pilot_mix.render(scenes, work, work).replace(output / "kontrol-bekleyen-prova.mp3")
             raise
         radio_wordmarks.store(path, pcm, take["text"], marks, pilot.save)

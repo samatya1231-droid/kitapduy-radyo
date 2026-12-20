@@ -41,7 +41,7 @@ jobs:
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
         run: python3 -B scene_rehearsal.py --live
       - name: Sadece prova dosyalarını sakla
-        if: always() && hashFiles('prova/*.mp3') != ''
+        if: always() && hashFiles('prova/*.mp3', 'prova/kontrol-bekleyen-ses.wav') != ''
         uses: actions/upload-artifact@v4
         with:
           name: kapidaki-${{ github.run_id }}
@@ -50,6 +50,7 @@ jobs:
             prova/pilot.mp3
             prova/dry_voices.flac
             prova/kontrol-bekleyen-prova.mp3
+            prova/kontrol-bekleyen-ses.wav
             prova/senaryo.json
             prova/kayitlar.json
             prova/kontrol.json
