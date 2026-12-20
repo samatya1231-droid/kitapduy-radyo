@@ -20,6 +20,9 @@ LABELS = {
     "surprised": "Şaşkınlıktan cevaba",
     "objection": "İtirazdan karara",
     "composure": "Öfkeyi kontrol etme",
+    "flinch": "Çekinip toparlanma",
+    "defend": "İtirazdan açıklamaya",
+    "soothe": "Öfkeye yumuşak karşılık",
 }
 CUES = {
     "appeal": "Cevap bekle. Son isteği daha kişisel, net söyle.",
@@ -72,9 +75,11 @@ def _spans(samples, sr):
 
 def _profile(kind, count):
     # Each pair is the change in dB over a voiced phrase, with unity in the gaps.
-    if kind in ("recover", "surprised", "objection", "composure"):
-        first, last = {"recover": (-1.25, .35), "surprised": (.80, -.35),
-                       "objection": (.55, -.55), "composure": (-.60, .45)}[kind]
+    edges = {"recover": (-1.25, .35), "surprised": (.80, -.35),
+             "objection": (.55, -.55), "composure": (-.60, .45),
+             "flinch": (-1.15, .35), "defend": (.9, -.35), "soothe": (-.6, -.15)}
+    if kind in edges:
+        first, last = edges[kind]
         if count == 1:
             return [(first, last)]
         return [(first, 0.)] + [(0., 0.)]*(count-2) + [(0., last)]
@@ -101,7 +106,9 @@ def mark(rows, lines, voice, sr):
                 or (row.get("acting") or {}).get("emotion") in ("shame", "doubt")):
             row["_keep_air"] = True
         kind = intention(line["text"], direction, row.get("acting"), response)
-        if row.get("impulse"):
+        if row.get("impulse") in ("flinch", "soothe", "defend"):
+            kind = row["impulse"]
+        elif row.get("impulse"):
             kind = {"loss": "recover", "surprise": "surprised", "restrained": "composure",
                     "halting": "composure"}.get(row["impulse"], "objection")
         if kind not in LABELS or row.get("_intentional") or line.get("emotion") == "neutral":

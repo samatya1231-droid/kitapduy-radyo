@@ -39,7 +39,7 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None, *, pair=False):
+def stable(line, original, script, beat, previous=None, *, pair=False, heard=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -62,10 +62,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False):
                            or beat.get("unresolved") or beat.get("stage") == "release")
              and not line.get("_interrupted") and not any(intentional(p) for p in local))
     impulse = None
-    if (script.get("impulse_style") == radio_impulse.STYLE and mode == "scene"
+    style = script.get("impulse_style")
+    if (style in (radio_impulse.LEGACY_STYLE, radio_impulse.STYLE) and mode == "scene"
             and not line.get("_wait") and not line.get("_interrupted")
             and not any(intentional(p) for p in local)):
         impulse = radio_impulse.choose(previous, original, beat, script, pair=pair,
+                                       heard=heard if style == radio_impulse.STYLE else None,
                                        response=line.get("_response"), entry=line.get("_handoff"))
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")

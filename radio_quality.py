@@ -446,7 +446,10 @@ def impulse_clips(rows, pauses):
         details = [f'{label} {row[field]:+d} ms' for field, label in (
             ("reply_change_ms", "Cevap öncesi"), ("clause_change_ms", "Cümle arası")) if field in row]
         info = " · ".join(details) or "Kayıttaki aralar korundu"
-        yield (f'<article><b>{escape(row["name"])} · {IMPULSES[key]}</b>'
+        who = escape(row["name"])
+        if key in ("flinch", "defend", "soothe"):
+            who = escape(prev["name"]) + " → " + who
+        yield (f'<article><b>{who} · {IMPULSES[key]}</b>'
                f'<p>{info}</p><button data-start="{max(0,start-80)}" data-end="{stop}">'
                f'Sözü ve tepkiyi dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 

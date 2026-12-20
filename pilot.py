@@ -321,12 +321,13 @@ def recording_scenes(script, model):
             pair = len({t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
                         and t.get("perspective", "scene") == "scene"}) == 2
             originals = scene["lines"]
-            if script.get("impulse_style") == radio_impulse.STYLE:
+            if script.get("impulse_style") in (radio_impulse.LEGACY_STYLE, radio_impulse.STYLE):
                 # Match the studio's reading of reported dialogue without changing the saved script.
                 frames = radio_context.frames({"scenes": [scene]})
                 originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
             lines = [radio_delivery.stable(line, originals[i], script, beats[i],
-                                           originals[i-1] if i else None, pair=pair)
+                                           originals[i-1] if i else None, pair=pair,
+                                           heard=beats[i-1] if i else None)
                      for i, line in enumerate(lines)]
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]

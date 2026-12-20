@@ -133,6 +133,7 @@ def identify(rows, lines, voice, *, script=None):
         if (script and not any(r.get("_intentional") or r.get("action_frame") == "reported"
                                or r.get("space") == "telephone" for r in (prev, curr))):
             impulse = radio_impulse.choose(before, answer, beats[i], script, response=intent, entry=entry,
+                                           heard=beats[i-1],
                                            pair=len(actors[curr["scene"]]) == 2)
             if impulse:
                 curr["impulse"] = impulse
@@ -166,7 +167,7 @@ def identify(rows, lines, voice, *, script=None):
             # Preserve an actor's real hesitation. Don't stack dead air on
             # an existing pause or rush a considered reply to fit the grid.
             target += {"surprise": 75, "halting": 90, "sharp": -20, "rush": -25}.get(curr["impulse"], 0)
-            if kind != "retort" and right-left >= target*MS:
+            if kind not in ("retort", "defend") and right-left >= target*MS:
                 continue
         if active:
             target = radio_exchange.timing(script, answer, kind, target)
@@ -188,7 +189,7 @@ def identify(rows, lines, voice, *, script=None):
                     and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
                 gaps.append(Gap(curr["line"], kind, left, right, -extra, bool(observed)))
                 continue
-        limit = 185 if kind == "retort" else (550 if entry else 440)
+        limit = {"retort": 185, "defend": 150}.get(kind, 550 if entry else 440)
         trim = min((right-left)-target*MS, limit*MS)
         if trim >= 90*MS and (not gaps or left > gaps[-1].right):
             gaps.append(Gap(curr["line"], kind, left, right, trim, bool(observed)))

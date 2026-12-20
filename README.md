@@ -176,6 +176,18 @@ Yeni yapımlarda repliğin başında önceki duygunun izi korunabilir. Örneğin
 
 Önceden kayıtlı bir bölümün seslendirme talimatları korunur. Ayrı konuşma kanalı olan stüdyo mikslerinde sistem mevcut nefesi korur ve gerçek sessizlikleri ölçer. Keskin bir itirazdaki iki cümle arasında yalnızca doğrulanmış kelime zamanları ve iki kanalda da sessizlik varsa en çok 105 ms kısaltma yapabilir. Konuşma hızını dijital olarak değiştirmez ve yapay nefes eklemez. `ses-kontrol.html` içinde **Duygusal tepkiler** görünüyorsa önceki sözü ve karşılığını birlikte dinleyebilirsin. Gösterilen süre farkları kurgu değişikliğini belirtir.
 
+**Bir karakter diğerine çıkıştığında** yeni uyarlamalarda karşılık veren oyuncunun tavrı da planlanır. Kaynakta yeterli ipucu varsa senarist, o kitabın oyuncu kartına `speech.conflict` alanını ekler. Bu özellik sonraki bölümlerde karakterin adıyla eşleşir. Aynı isimli başka bir kitabın karakterine aktarılmaz.
+
+| Karakterin alışkanlığı | Cevabın oynanışı |
+| --- | --- |
+| Çekinir | İlk sözden önce bir an bekler, sonra toparlanır. |
+| Kendini savunur | Sözün bitmesini bekler, itirazını net söyler ve açıklarken yumuşar. |
+| Yatıştırır | Karşısındakinin öfkesine kapılmadan güven veren bir sesle cevap verir. |
+
+O andaki yönerge ve repliğin anlamı önceliklidir. Örneğin normalde çekinen biri “Ben yapmadım” diyorsa bu kez kendini savunabilir. Sistem, sahnede yeni veya artan bir öfke ve doğrudan hitap arar. Üç veya daha fazla konuşmacı varsa tepkiyi kime yönelteceğini belirlemek için isimle hitap bekler. Geçmişteki bir konuşmanın aktarımında, belirsiz bir hitapta veya oyuncunun tepkisini gizlediği yerde bu çıkarımı yapmaz. Sözcük eklemez. Ek ses isteği yapmaz.
+
+**Duygusal tepkiler** bölümündeki ok, kimin kime cevap verdiğini gösterir. Örneğin “Mert → Ada” satırında önce Mert’in çıkışını, sonra Ada’nın karşılığını dinleyebilirsin. Kayıttan devam ederken eski oyunculuk talimatları korunur.
+
 **Dinleme kontrolü** için arşivi çıkarıp önizlemede `onizleme-kontrol.html`, tam stüdyo çıktısında `ses-kontrol.html` dosyasını aç. MP3 dosyasını aynı klasörde tut. **Duygu geçişleri** bölümünde aynı karakterin bağlantılı repliklerini **Geçişi sırayla dinle** düğmesiyle dinleyebilirsin. Etiketler senaryodaki oyunculuk hedefini gösterir. Yalnızca iki veya daha fazla uygun replik bulunduğunda bu bölüm görünür. Oyuncu karşılaştırma düğmeleri aynı karakter ve anlatım kipindeki iki ayrı kayıttan kısa kesitler çalar. Ortak kayıtlarda kesitlerin başlangıçları yaklaşık olabilir.
 
 **Son dinleme** bölümünde önce işaretli yerleri dinle. Düğmedeki dakika ve saniye, son MP3 içindeki konumu gösterir. Oynatma birkaç saniye önce başlar. Birden fazla kesit varsa **İşaretleri sırayla dinle** düğmesini kullanabilirsin. En yüksek 100 milisaniyeyi çevresiyle dinleme düğmesi bir kontrol örneğidir. Bu kesitin yüksek olması tek başına sorun anlamına gelmez.

@@ -9,10 +9,11 @@ STYLE = "speech-v1"
 PACE = {"ölçülü": "Ölçülü ilerle.", "akıcı": "Akıcı konuş.", "atik": "Çevik ve net konuş."}
 REACTION = {"keskin": "Vurguları keskinleştir.", "tutuk": "İlk söze çekinerek gir.",
             "kontrollü": "Gerilimi dizginle.", "telaşlı": "Telaşı heceleri yutmadan duyur."}
+CONFLICT = {"çekinir": "flinch", "kendini savunur": "defend", "yatıştırır": "soothe"}
 ADDRESS = {"samimi": "İçten seslen.", "resmi": "Resmiyeti koru.",
            "mesafeli": "Mesafeni koru.", "şefkatli": "Şefkatle seslen."}
 FIELDS = {"pace": "Tempo", "syntax": "Cümleler", "words": "Sözcük seçimi", "humor": "Mizah",
-          "anger": "Öfkelendiğinde", "fear": "Korktuğunda"}
+          "anger": "Öfkelendiğinde", "fear": "Korktuğunda", "conflict": "Kendisine çıkışıldığında"}
 
 
 def _choice(values):
@@ -23,15 +24,19 @@ SCHEMA = {"type": "object", "properties": {
     "pace": _choice(PACE), "syntax": _choice(("kısa", "bağlantılı", "soru ağırlıklı", "değişken")),
     "words": {"type": "string", "maxLength": 60}, "humor": {"type": "string", "maxLength": 36},
     "anger": _choice(REACTION), "fear": _choice(REACTION),
+    "conflict": _choice(CONFLICT),
     "address": {"type": "array", "maxItems": 5, "items": {
         "type": "object", "properties": {"name": {"type": "string", "maxLength": 100},
                                           "form": _choice(ADDRESS)}, "required": ["name", "form"]}},
 }}
 WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı ve kelimeleri kişiye, "
          "hitabı muhataba göre kur. Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
-         "direction ile oynat. Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
+         "direction ile oynat. Bir kişi diğerine çıkışırsa öfkelenene emotion=anger ver. "
+         "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
+         "Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
-        "words sözcük seçimi, humor mizah biçimi, anger ve fear öfke ve korku tepkisi, address "
+        "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
+        "conflict kendisine çıkışıldığında ne yaptığı, address "
         "kadroda adı geçen muhataplara hitap tavrıdır. Dayanağı olmayan alanlar null kalsın. "
         "Kayıtlı alışkanlıkları koru.") + WRITE
 

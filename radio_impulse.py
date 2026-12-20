@@ -3,16 +3,19 @@ import re
 
 import radio_dialogue
 import radio_emotion
+import radio_habits
 import radio_phrasing
 import radio_turns
-from radio_reaction import NO_DOUBT, plain
+from radio_reaction import NO_DOUBT, PLAYS, plain
 from radio_wordmarks import checked_frames, words
 
-STYLE = "reply-v1"
+LEGACY_STYLE = "reply-v1"
+STYLE = "reply-v2"
 
 # A playable direction, never text or an audio sample. A restrained actor
 # shouldn't suddenly race through the same line as a hot-headed one.
 CUES = {
+    **{key: PLAYS[key].cue for key in radio_habits.CONFLICT.values()},
     "loss": "Önce kısa, doğal bir nefes al. İlk söz zor gelsin, sonra toparlan.",
     "surprise": "Şaşkınlıkla bir an dur. İlk söze tutun, sonra doğal hızına dön.",
     "brisk": "Öfkeyle tempoyu sıkılaştır. Bağırmadan son sözü tane tane söyle.",
@@ -22,21 +25,80 @@ CUES = {
     "halting": "Öfkeni tutarken bir an dur. Sonra heceleri yutmadan toparlan.",
 }
 LABELS = {
+    **{key: PLAYS[key].label for key in radio_habits.CONFLICT.values()},
     "loss": "Haberi sindirme", "surprise": "Şaşkınlık",
     "brisk": "Öfkeyle hızlanma", "sharp": "Keskin itiraz", "rush": "Telaşlı itiraz",
     "restrained": "Kontrollü öfke", "halting": "Tutuk öfke",
 }
-RESPONSES = {"loss": "absorb", "surprise": "shock", "restrained": "restrain", "halting": "restrain"}
+RESPONSES = {"loss": "absorb", "surprise": "shock", "restrained": "restrain", "halting": "restrain",
+             **{key: key for key in radio_habits.CONFLICT.values()}}
 _PACE = re.compile(r"\b(?:hemen|bekleme\w*|tereddut\w*|durak\w*|yavas\w*|hiz\w*|acele\w*|"
                    r"ara ver|es (?:ver|birak)|bir an dur|sakin\w*|nefes\w*|soluk\w*|"
                    r"duygusuz\w*|sasirma|ofkelenme|sesini degistir\w*)\b")
 
 
-def choose(before, line, beat, script, *, pair, response=None, entry=None):
+_ADDRESS = re.compile(
+    r"\b(?:sen|siz|seni|senin|sana|sizin|size|sizi|senden|sizden|"
+    r"(?:yapti|etti|soyledi|cagirdi|birakti|unuttu|sakladi|geldi|gitti|verdi|aldi|gordu|sustu)n(?:iz|uz)?|"
+    r"(?:yapar|eder|der|mi)sin(?:iz)?|(?:musun|yapiyorsun|istiyorsun|diyorsun)(?:uz)?|"
+    r"dinle|dinleyin|cevap ver(?:in)?|sus|susun)\b")
+_QUOTE = re.compile(r"""[“”"«»‘]|(?<!\w)'|['’](?!\w)""")
+_REPORTED = re.compile(r"\b(?:dedi|diyordu|demisti|diye bagirdi|anlatti|soylemisti)\b")
+_DO_NOT_PLAY = re.compile(
+    r"\b(?:alay\w*|saka\w*|sogukkanli\w*|duygusuz\w*|tepkisiz\w*|dalgaci\w*|"
+    r"kendini savunma|cekinme|cekinmeden|yatistirma|yumusama|itiraz etme|umursama|gulumse\w*)\b")
+
+
+def _listener(before, line, heard, beat, script, pair, cue):
+    """React to an audible outburst aimed at this actor. Do not copy the anger."""
+    if (not heard or heard.get("emotion") != "anger"
+            or heard.get("source") not in ("script", "direction")
+            or heard.get("stage") not in ("begin", "rise", "peak")
+            or _DO_NOT_PLAY.search(cue) or (beat and (
+                beat.get("unresolved") or beat.get("stage") in ("held", "release", "peak")
+                or beat.get("source") in ("mask", "warning", "comfort", "news")))):
+        return None
+    # Without a clear vocative, don't guess who was addressed in a group.
+    text = before["text"].strip()
+    if any(_QUOTE.search(t) or _REPORTED.search(plain(t)) for t in (text, line["text"])):
+        return None
+    name = plain(line.get("character"))
+    parts = text.split(",")
+    addresses = {plain(parts[0]), plain(parts[-1])} if len(parts) > 1 else set()
+    named = name and name in addresses
+    if not named and any(plain(role.get("name")) in addresses for role in (script.get("cast") or {}).values()
+                         if role and role.get("name")):
+        return None
+    if not named and not (pair and _ADDRESS.search(plain(text))):
+        return None
+    actor = (script.get("cast") or {}).get(line["speaker"]) or {}
+    # The actor's current intention takes precedence over their general habit.
+    answer = plain(line["text"])
+    mood = (beat or {}).get("emotion") or line.get("emotion")
+    if re.search(r"\b(?:yatistir\w*|teselli et|gerilimi dusur|sakinlestir\w*)\b", cue):
+        kind = "soothe"
+    elif re.search(r"\b(?:kendini savun|sucu reddet|itiraz et|hakkini savun)\b", cue):
+        kind = "defend"
+    elif re.search(r"\b(?:cekinerek|sinerek|urker\w*|irkil\w*)\b", cue):
+        kind = "flinch"
+    elif re.match(r"(?:lutfen )?(?:sakin ol(?:un)?|beni dinle(?:yin)? lutfen|kizma(?:yin)?|bir soluk al)\b", answer):
+        kind = "soothe"
+    elif re.match(r"(?:hayir )?(?:ben yapmadim|benim sucum degil|bana haksizlik ediyor\w*|haksizsin\w*)\b", answer):
+        kind = "defend"
+    elif mood in ("fear", "worry", "doubt"):
+        kind = "flinch"
+    else:
+        speech = radio_habits.clean(actor.get("speech"))
+        kind = radio_habits.CONFLICT.get(speech.get("conflict"))
+    if mood and not ((kind == "flinch" and mood in ("fear", "worry", "doubt"))
+                     or (kind == "defend" and mood == "resolve")):
+        return None
+    return kind
+
+
+def choose(before, line, beat, script, *, pair, response=None, entry=None, heard=None):
     """Respect explicit timing, reported speech, and feelings already in progress."""
-    if (not before or not beat or not radio_dialogue._pair(before, line)
-            or beat.get("stage") not in ("begin", "rise", "peak")
-            or beat.get("source") not in ("news", "direction", "script")
+    if (not before or not radio_dialogue._pair(before, line)
             or before["pause_ms"] < 0 or line.get("emotion") == "neutral"
             or any(t.get("action_frame") == "reported" for t in (before, line))
             or entry in ("cut_in", "pickup", "quick_answer")
@@ -44,9 +106,17 @@ def choose(before, line, beat, script, *, pair, response=None, entry=None):
             or radio_dialogue._ends(before, "…", "...", "—", "–")):
         return None
     cue = plain(radio_emotion._parts(line, script)[1])
+    if heard and heard.get("emotion") == "anger":
+        cue = re.sub(r"\bsakinlestir", "yatistir", cue)
     if (radio_dialogue.waiting(cue) or radio_turns.CUT.search(cue) or NO_DOUBT.search(cue)
             or radio_phrasing._STILL.search(cue) or radio_phrasing._AIR.search(cue)
             or radio_emotion.MASK.search(cue) or _PACE.search(cue)):
+        return None
+    reaction = _listener(before, line, heard, beat, script, pair, cue)
+    if reaction:
+        return reaction
+    if (not beat or beat.get("stage") not in ("begin", "rise", "peak")
+            or beat.get("source") not in ("news", "direction", "script")):
         return None
     emotion = beat["emotion"]
     if emotion == "sorrow" and pair:
