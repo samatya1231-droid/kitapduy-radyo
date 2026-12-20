@@ -24,6 +24,8 @@ import radio_delivery
 import radio_emotion
 import radio_wordmarks
 import radio_exchange
+import radio_impulse
+import radio_context
 import radio_habits
 import radio_reaction
 import radio_turns
@@ -318,8 +320,13 @@ def recording_scenes(script, model):
         if modern and script.get("voice_style") in (radio_delivery.LEGACY_STYLE, radio_delivery.STYLE):
             pair = len({t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
                         and t.get("perspective", "scene") == "scene"}) == 2
-            lines = [radio_delivery.stable(line, scene["lines"][i], script, beats[i],
-                                           scene["lines"][i-1] if i else None, pair=pair)
+            originals = scene["lines"]
+            if script.get("impulse_style") == radio_impulse.STYLE:
+                # Match the studio's reading of reported dialogue without changing the saved script.
+                frames = radio_context.frames({"scenes": [scene]})
+                originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
+            lines = [radio_delivery.stable(line, originals[i], script, beats[i],
+                                           originals[i-1] if i else None, pair=pair)
                      for i, line in enumerate(lines)]
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
@@ -767,6 +774,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
+            script["impulse_style"] = radio_impulse.STYLE
             script["voice_style"] = radio_delivery.STYLE
             script["speech_style"] = radio_habits.STYLE
             script["diction_style"] = "tr-v1"

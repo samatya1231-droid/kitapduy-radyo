@@ -71,6 +71,8 @@ PLAYS = {
     "insist": Response("Kesin cevap", "Sorudaki kuşkuyu duy. İlk sözü netleştir, sonra açıkla.", 210, .95),
     "offer": Response("Yardım teklifi", "Telaşını duyunca yardıma yönel. Sonunda cevabını bekle.", 240, .85),
     "shock": Response("Şaşkınlık", "Duyduğun seni durdursun. İlk söze şaşkınlıkla dön.", 395, .85),
+    "retort": Response("Öfkeli itiraz", "Söze çevik gir, sonunu netleştir.", 185, .4),
+    "restrain": Response("Öfkeyi dizginleme", "Bir an kendini tut. Ölçülü cevap ver.", 425, -.55),
     "resume": Response("Yarım kalan söze dönüş", "Yarım kalan sözü tamamla. İlk vurgunu kaldığın yerden sürdür.", 195, .45),
     "evade": Response("Cevabı erteleme", "Soruyu geçiştir. Karşındakinin tepkisini kolla.", 380, -.45),
     "return_question": Response("İlk soruya dönüş", "İlk soruna dön. Israrını sesini yükseltmeden duyur.", 175, .65),

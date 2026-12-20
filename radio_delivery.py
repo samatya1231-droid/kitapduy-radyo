@@ -5,6 +5,7 @@ import re
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_emotion
 import radio_habits
+import radio_impulse
 import radio_phrasing
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_turns import NOTES
@@ -60,17 +61,32 @@ def stable(line, original, script, beat, previous=None, *, pair=False):
              and beat and (beat.get("source") in ("comfort", "warning", "previous_scene")
                            or beat.get("unresolved") or beat.get("stage") == "release")
              and not line.get("_interrupted") and not any(intentional(p) for p in local))
+    impulse = None
+    if (script.get("impulse_style") == radio_impulse.STYLE and mode == "scene"
+            and not line.get("_wait") and not line.get("_interrupted")
+            and not any(intentional(p) for p in local)):
+        impulse = radio_impulse.choose(previous, original, beat, script, pair=pair,
+                                       response=line.get("_response"), entry=line.get("_handoff"))
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
     elif mode == "inner":
         base.append("Ses rengini koru. Kendi kendine düşün.")
     else:
-        if not carry and local and len(" ".join(base+local[:1])) <= 154:
+        if not carry and not impulse and local and len(" ".join(base+local[:1])) <= 154:
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
+    if impulse:
+        # One intention instead of stacking generic answer, feeling and habit cues.
+        cue = radio_impulse.CUES[impulse]
+        if len(" ".join(base+[cue])) <= 250:
+            base.append(cue)
+            for part in local:
+                if part not in base and len(" ".join(base+[part])) <= 250:
+                    base.append(part)
+            return dict(line, direction=" ".join(base), _expressive=True)
     priority = []
     if line.get("_interrupted"):
         priority.append("Son hece net, düşünce yarım kalsın.")

@@ -2,11 +2,13 @@
 
 from collections import defaultdict
 from html import escape
+from itertools import pairwise
 
 from radio_listen import distance
 from radio_voice import drift
 from radio_timbre import expressive
 from radio_emotion import label as acting_label
+from radio_impulse import LABELS as IMPULSES
 from radio_reaction import PLAYS
 from radio_turns import LABELS
 from radio_pause import LABELS as REST_LABELS
@@ -405,7 +407,7 @@ def reaction_clips(rows, events, pauses):
         if not event.get("cadence"):
             continue
         n, kind = event["line"], event["response"]
-        if kind in seen or not 2 <= n <= len(rows):
+        if kind in seen or not 2 <= n <= len(rows) or rows[n-1].get("impulse"):
             continue
         seen.add(kind)
         left, right = rows[n-2:n]
@@ -425,6 +427,28 @@ def reaction_clips(rows, events, pauses):
                f'<button data-start="{start}" data-end="{end}">İki repliği birlikte dinle</button></article>')
         if len(seen) >= 5:
             break
+
+
+def impulse_clips(rows, pauses):
+    """Use the master clock. Distinguish an inferred cue from a measured edit."""
+    heard = set()
+    for prev, row in pairwise(rows):
+        key = row.get("impulse")
+        if key not in IMPULSES or key in heard:
+            continue
+        heard.add(key)
+        start = prev["radio_start_ms"]
+        stop = row["radio_end_ms"]
+        if stop-start > 15500:
+            start = max((start+t for t in pauses.get(prev["line"], ())
+                         if start+t <= prev["radio_end_ms"]-2600), default=start)
+            stop = clip_end(row, row["radio_start_ms"], 7500, pauses)
+        details = [f'{label} {row[field]:+d} ms' for field, label in (
+            ("reply_change_ms", "Cevap öncesi"), ("clause_change_ms", "Cümle arası")) if field in row]
+        info = " · ".join(details) or "Kayıttaki aralar korundu"
+        yield (f'<article><b>{escape(row["name"])} · {IMPULSES[key]}</b>'
+               f'<p>{info}</p><button data-start="{max(0,start-80)}" data-end="{stop}">'
+               f'Sözü ve tepkiyi dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
 def final_clips(rows, report, pauses):
@@ -532,6 +556,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     timed = "".join(timed_clips(events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
+    impulses = "".join(impulse_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
     heard = set()
@@ -688,6 +713,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
         + final_clips(rows, report, pauses or {})
         + ("<h2>Sinematik atmosfer</h2><p>Müziğin geri çekildiği anları ve mekân değişimlerini dinle.</p>"
            + cinema if cinema else "")
+        + ("<h2>Duygusal tepkiler</h2><p>Karakter duyduğuna nasıl karşılık veriyor? "
+           "Süreler, kurgu sırasında aralara eklenen veya aralardan çıkarılan zamanı gösterir.</p>"
+           + impulses if impulses else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

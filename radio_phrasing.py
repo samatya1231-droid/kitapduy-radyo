@@ -16,6 +16,10 @@ LABELS = {
     "admission": "İtiraftan açıklamaya",
     "held": "Kaygıyı gizleme",
     "resolve": "Tereddüdü aşma",
+    "recover": "İlk sözden sonra toparlanma",
+    "surprised": "Şaşkınlıktan cevaba",
+    "objection": "İtirazdan karara",
+    "composure": "Öfkeyi kontrol etme",
 }
 CUES = {
     "appeal": "Cevap bekle. Son isteği daha kişisel, net söyle.",
@@ -68,6 +72,12 @@ def _spans(samples, sr):
 
 def _profile(kind, count):
     # Each pair is the change in dB over a voiced phrase, with unity in the gaps.
+    if kind in ("recover", "surprised", "objection", "composure"):
+        first, last = {"recover": (-1.25, .35), "surprised": (.80, -.35),
+                       "objection": (.55, -.55), "composure": (-.60, .45)}[kind]
+        if count == 1:
+            return [(first, last)]
+        return [(first, 0.)] + [(0., 0.)]*(count-2) + [(0., last)]
     if kind == "appeal":
         return [(0., .25)] + [(.65, 1.55)]*(count-2) + [(.35, -.85)]
     if kind == "alarm":
@@ -91,6 +101,9 @@ def mark(rows, lines, voice, sr):
                 or (row.get("acting") or {}).get("emotion") in ("shame", "doubt")):
             row["_keep_air"] = True
         kind = intention(line["text"], direction, row.get("acting"), response)
+        if row.get("impulse"):
+            kind = {"loss": "recover", "surprise": "surprised", "restrained": "composure",
+                    "halting": "composure"}.get(row["impulse"], "objection")
         if kind not in LABELS or row.get("_intentional") or line.get("emotion") == "neutral":
             continue
         parts = re.findall(r"[^.!?…]+[.!?…]*", line["text"].strip())
