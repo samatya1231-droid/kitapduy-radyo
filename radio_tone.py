@@ -373,6 +373,8 @@ def direct(stereo, rows, locked, *, dry=False):
                 and (row.get("motion") or {}).get("kind") in (None, "still") and row["boundary"] != "tahmini"):
             pan, facing = radio_startle.turn(row, t, pan)
             dry_gain = dry_gain*facing
+        if dry and row.get("sound_reply") and row["boundary"] in ("tek", "ayrı") and not row.get("_overlap"):
+            dry_gain = dry_gain*radio_startle.reply_gain(row, t)
         placed = place_source(shaped * dry_gain, pan, directional=located)
         out[a:b] += env[:, None] * (placed - stereo[a:b])
 

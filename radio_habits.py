@@ -9,11 +9,13 @@ STYLE = "speech-v1"
 PACE = {"ölçülü": "Ölçülü ilerle.", "akıcı": "Akıcı konuş.", "atik": "Çevik ve net konuş."}
 REACTION = {"keskin": "Vurguları keskinleştir.", "tutuk": "İlk söze çekinerek gir.",
             "kontrollü": "Gerilimi dizginle.", "telaşlı": "Telaşı heceleri yutmadan duyur."}
+SURPRISE = ("soğukkanlı", "temkinli", "kolay irkilir")
 CONFLICT = {"çekinir": "flinch", "kendini savunur": "defend", "yatıştırır": "soothe"}
 ADDRESS = {"samimi": "İçten seslen.", "resmi": "Resmiyeti koru.",
            "mesafeli": "Mesafeni koru.", "şefkatli": "Şefkatle seslen."}
 FIELDS = {"pace": "Tempo", "syntax": "Cümleler", "words": "Sözcük seçimi", "humor": "Mizah",
-          "anger": "Öfkelendiğinde", "fear": "Korktuğunda", "conflict": "Kendisine çıkışıldığında"}
+          "anger": "Öfkelendiğinde", "fear": "Korktuğunda", "surprise": "Ani ses duyduğunda",
+          "conflict": "Kendisine çıkışıldığında"}
 
 
 def _choice(values):
@@ -24,6 +26,7 @@ SCHEMA = {"type": "object", "properties": {
     "pace": _choice(PACE), "syntax": _choice(("kısa", "bağlantılı", "soru ağırlıklı", "değişken")),
     "words": {"type": "string", "maxLength": 60}, "humor": {"type": "string", "maxLength": 36},
     "anger": _choice(REACTION), "fear": _choice(REACTION),
+    "surprise": _choice(SURPRISE),
     "conflict": _choice(CONFLICT),
     "address": {"type": "array", "maxItems": 5, "items": {
         "type": "object", "properties": {"name": {"type": "string", "maxLength": 100},
@@ -57,7 +60,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
-        "conflict kendisine çıkışıldığında ne yaptığı, address "
+        "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "
+        "davranıştan çıkar. Tek bir korku anını alışkanlık sayma. conflict kendisine çıkışıldığında ne yaptığı, address "
         "kadroda adı geçen muhataplara başlangıçtaki hitap tavrıdır. Sonraki olayları başa taşıma. "
         "Her yönü ayrı değerlendir. "
         "Kaynakta yakınlık varsa samimi, makam gözetiliyorsa resmi, güvenmiyorsa mesafeli, "
@@ -92,6 +96,20 @@ def clean(data):
                     and isinstance(form, str) and form in ADDRESS):
                 result.setdefault("address", []).append({"name": name.strip(), "form": form})
     return result
+
+
+def surprise(role):
+    """Only book-local evidence. Never use a name, assigned voice, age or gender."""
+    habits = clean(role.get("speech"))
+    if habits.get("surprise"):
+        return habits["surprise"]
+    # Existing cast cards sometimes list isolated traits. Don't mine sentences
+    # about another person, a disguise, a comparison or a temporary state.
+    traits = {fold(part) for part in re.split(r"[,;·]", role.get("profile") or "")}
+    matches = [trait for trait in SURPRISE if fold(trait) in traits]
+    if matches:
+        return matches[0] if len(matches) == 1 else None
+    return {"kontrollü": "soğukkanlı", "tutuk": "temkinli", "telaşlı": "kolay irkilir"}.get(habits.get("fear"))
 
 
 def _observed_syntax(scenes, slot):

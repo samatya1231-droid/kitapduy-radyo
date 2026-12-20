@@ -424,11 +424,21 @@ Bu kontrol ayrı ses kanalı olan stüdyo miksinde yerel olarak çalışır. `ko
 
 Değişim sahnedeki diğer oyuncular için de geçerlidir. Anlatım, iç ses, telefon, özel mesafe ve fiziksel durum yönergeleri önceliklidir. Kısık bir replikte stüdyo kalabalığı veya yağmuru biraz daha geri çeker. `ses-kontrol.html` içindeki **Ortama göre konuşma** bölümünde, uygun kayıt varsa aynı oyuncuyu olağan sesiyle karşılaştırabilirsin. Ek seslendirme isteği gerekmez. Önceki bölümlerin kayıt düzeni korunur.
 
-**Ani seslere tepki** yeni kitapların kısa ve uzun uyarlamalarında çalışır. Senaryo yazarı beklenmedik kapı vuruşunu (`knock`), cam kırılmasını (`glass_break`) veya gök gürültüsünü (`thunder`) sahneye yerleştirdiğinde, sesi duyan oyuncuya `sound_reaction` ile kısa bir yönerge verebilir. `listen` bir an kulak kesilip söze dönmeyi, `startle` hafifçe irkilip toparlanmayı, `none` tepkisiz devam etmeyi belirtir. Yalnızca “cam kırıldı” denmesi veya bardağın masaya konması bu tepkiyi başlatmaz.
+**Ani seslere tepki** yeni kitapların kısa ve uzun uyarlamalarında çalışır. Senaryo yazarı beklenmedik kapı vuruşunu (`knock`), cam kırılmasını (`glass_break`) veya gök gürültüsünü (`thunder`) sahneye yerleştirdiğinde `sound_reaction=natural` ile oyuncunun alışkanlığını kullanabilir. O an için açıkça yazılan `listen` (dinle), `startle` (irkil) ve `none` (tepki verme) seçimleri önceliklidir. Yalnızca “cam kırıldı” denmesi veya bardağın masaya konması bu tepkiyi başlatmaz.
+
+**Aynı ses, farklı tepkiler.** Karakterin `speech.surprise` özelliği kitap veya seri kadrosunda adıyla saklanır. İsim, yaş, cinsiyet veya seçilen ses modeli kişiliği belirlemez. Kaynakta yeterli ipucu varsa üç eğilimden biri kullanılabilir.
+
+| Karakter | Sesi duyunca | Hemen ardından cevap veriyorsa |
+|---|---|---|
+| Soğukkanlı | Kısaca durur, daha az yönelir. | Sakin bir giriş yapar. |
+| Temkinli | Biraz dinler, sözüne ölçülü döner. | İlk sözcükleri tartarak söyler. |
+| Kolay irkilir | Daha hızlı yönelir, toparlanmaya zaman ayırır. | İlk sözcükteki ürküntü hafifler. |
+
+Önceki kadroda `surprise` yoksa açıkça kaydedilmiş mizaç veya korku tepkisi kullanılabilir. Bilgi yetersizse olağan tepki korunur. İlk oyuncudan hemen sonra cevap veren kişi de sesi duyabilecek durumdaysa ve kiminle konuştuğu açıksa, ilk cevabında aynı olayın izi duyulabilir. Stüdyo efekti bir kez çalar. Uzun aralarda, belirsiz kalabalık konuşmalarında veya sahne değişiminde etkiyi sonraki oyuncuya taşımaz.
 
 Örneğin oyuncu “Olur mu hiç? Tam vaktinde geldin.” derken `during=knock` ve `sound_reaction=listen` seçildiyse stüdyo iki cümle arasında **en az 150 ms** gerçek bir boşluk arar. İki kanalı ve varsa sözcük zamanlarını kontrol eder. Uygun durak bulursa vuruşa yer açar ve oyuncunun kısa süreliğine sese dönmesini sağlar. Güvenli boşluk yoksa repliği bölmez. Ses, `before=knock` ile replikten hemen önce veya aynı sahnede önceki repliğin `after` alanında da verilebilir. Anılar, iç ses, anlatıcı ve telefon konuşmaları bu işlemden ayrılır.
 
-`ses-kontrol.html` içindeki **Ani seslere tepki** düğmeleriyle efektin öncesi ve sonrasını birlikte dinleyebilirsin. `zamanlama.json` içinde ilgili repliğin `reaction.sound_ms` ve `reaction.resume_ms` değerleri, efekt başlangıcını ve konuşmaya ayrılan durak sonunu bölümün başlangıcına göre milisaniye cinsinden gösterir. Ek ses kaydı istenmez. Eski taslaklar yeniden işlenirken yeni tepkiler kendiliğinden eklenmez.
+`ses-kontrol.html` içindeki **Ani seslere tepki** düğmeleriyle efektin öncesini ve sonrasını dinleyebilirsin. İki isim varsa karşılıklı tepkiler aynı kesitte çalar. `zamanlama.json` içinde ilgili repliğin `reaction.sound_ms` ve `reaction.resume_ms` değerleri, efekt başlangıcını ve konuşmaya ayrılan durak sonunu bölümün başlangıcına göre milisaniye cinsinden gösterir. İkinci oyuncunun `sound_reply.source_line` alanı ilk tepkinin replik numarasına işaret eder. Ek ses kaydı istenmez. Eski taslaklar yeniden işlenirken yeni tepkiler kendiliğinden eklenmez.
 
 Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
 

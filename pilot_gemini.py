@@ -626,6 +626,7 @@ def _prepare_performances(script):
             line.pop("ambient_state", None)
             line.pop("_ambient", None)
             line.pop("sound_beat", None)
+            line.pop("sound_reply", None)
             if line.get("sound_reaction") not in radio_startle.KINDS:
                 line.pop("sound_reaction", None)
             if line.get("sound_change") not in radio_soundscape.STATES:

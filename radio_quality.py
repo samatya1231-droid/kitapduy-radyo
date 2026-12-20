@@ -485,7 +485,7 @@ def subtext_clips(rows, pauses):
 
 
 def startle_clips(rows, pauses):
-    for row in rows:
+    for i, row in enumerate(rows):
         beat = row.get("reaction") or {}
         kind, cue = beat.get("kind"), beat.get("cue")
         at, resume = beat.get("sound_ms"), beat.get("resume_ms")
@@ -493,9 +493,15 @@ def startle_clips(rows, pauses):
                 or not isinstance(at, int) or not isinstance(resume, int)):
             continue
         end = clip_end(row, resume, 4500, pauses)
+        partner = rows[i+1] if i+1 < len(rows) else {}
+        reply = partner.get("sound_reply") or {}
+        detail = radio_startle.label(beat)
+        if reply.get("source_line") == row["line"] and reply.get("manner") in radio_startle.REPLIES:
+            end = clip_end(partner, partner["radio_start_ms"], 3800, pauses)
+            detail += f' → {escape(partner["name"])} · {radio_startle.REPLIES[reply["manner"]]}'
         yield (f'<article><b>{escape(row["name"])} · {radio_startle.NAMES[cue]}</b>'
                f'<div><button data-start="{max(0, at-1800)}" data-end="{end}">'
-               f'{radio_startle.LABELS[kind]} <time>{at//60000:02}:{at//1000%60:02}</time>'
+               f'{detail} <time>{at//60000:02}:{at//1000%60:02}</time>'
                f'</button></div></article>')
 
 
@@ -1010,8 +1016,8 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
 <small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
 """
         + final_clips(rows, report, pauses or {})
-        + ("<h2>Ani seslere tepki</h2><p>Ses geldiğinde oyuncunun duraksamasını ve ilk sözcüğe "
-           "nasıl döndüğünü dinle. Efekt konuşmayı örtüyor mu?</p>" + surprises if surprises else "")
+        + ("<h2>Ani seslere tepki</h2><p>Oyuncunun söze nasıl döndüğünü dinle. İki isim varsa "
+           "aynı sesi duyan diğer karakterin cevabı da kesitte yer alır.</p>" + surprises if surprises else "")
         + ("<h2>Ortama göre konuşma</h2><p>Ortam değişince aynı karakteri tanıyabiliyor musun? "
            "Arka planda ses varken sözcük sonları anlaşılıyor mu?</p>" + environments if environments else "")
         + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "

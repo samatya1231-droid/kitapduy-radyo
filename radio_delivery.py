@@ -100,6 +100,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         insight = radio_knowledge.reading(original, script, beat)
         if not insight and modern_address and previous:
             address = radio_address.choose(previous, original, beat, script, members, heard=heard)
+    optional_local = None
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
     elif mode == "inner":
@@ -108,6 +109,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         if (not body and not carry and not impulse and not insight and not undertone
                 and (beat or {}).get("source") != "exchange"
                 and local and len(" ".join(base+local[:1])) <= 154):
+            optional_local = len(base)
             base.append(local[0])
         base.append("Ses rengini koru. Yaşın ve aksanın aynı kalsın.")
     if script.get("diction_style") == "tr-v1" and any(
@@ -126,6 +128,9 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if (mode == "scene" and not body and not line.get("_wait") and not line.get("_interrupted")
             and not any(intentional(p) for p in local)):
         surprise = radio_startle.instruction(original, script)
+        if (surprise and script.get("reaction_style") == radio_startle.STYLE and optional_local is not None
+                and len(" ".join(base+[surprise])) > 250):
+            base.pop(optional_local)
         if surprise and len(" ".join(base+[surprise])) <= 250:
             return dict(line, direction=" ".join(base+[surprise]), _expressive=True)
     if (mode == "scene" and not (body or carry or impulse or insight or undertone)

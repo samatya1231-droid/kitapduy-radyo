@@ -194,7 +194,10 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_soundscape.LABELS[r["ambient_voice"]]
         reaction = r.get("reaction") or {}
         if reaction.get("kind") in radio_startle.LABELS:
-            label += " · " + radio_startle.LABELS[reaction["kind"]]
+            label += " · " + radio_startle.label(reaction)
+        follow = (r.get("sound_reply") or {}).get("manner")
+        if follow in radio_startle.REPLIES:
+            label += " · " + radio_startle.REPLIES[follow]
         reach = r.get("projection") or {}
         if reach.get("kind") in radio_distance.LABELS and not r.get("physical_beat"):
             if motion in (None, "still", "turn", "face_door") or reach["kind"] == "call":
