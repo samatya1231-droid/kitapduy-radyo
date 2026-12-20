@@ -47,6 +47,7 @@ import radio_motion
 import radio_pronunciation
 import radio_quality
 import radio_rhythm
+import radio_soundscape
 import radio_delivery
 import radio_space
 import radio_staging
@@ -457,6 +458,7 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
             locations.append((amb, frames))
 
     amb_mono = _render_ambience_mono(locations)
+    radio_soundscape.shape(amb_mono, rows)
     if not np.any(amb_mono):
         return
 
@@ -472,6 +474,9 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
         h1 = min(n_hops, math.ceil(r["end_frame"] // hop) + 8)
         mode = r.get("mode", "scene")
         depth = -8.5 if mode == "inner" else (-4.8 if mode == "narration" else -3.8)
+        if r.get("ambient_state"):
+            a, b = r["start_frame"], r["end_frame"]
+            depth = radio_soundscape.depth(r, amb_mono[a:b], rms[a//hop:math.ceil(b/hop)], depth)
         duck_target_db[h0:h1] = np.minimum(duck_target_db[h0:h1], depth)
 
     env_db = np.zeros(n_hops, dtype=np.float32)
@@ -1513,6 +1518,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 row["_projected"] = True
             if radio_delivery.intentional(line.get("direction")):
                 row["_intentional"] = True
+        radio_soundscape.mark(script, rows, lines, meta["takes"])
     references = {**local_references(rows), **locked}
     report = review(rows, references)
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"

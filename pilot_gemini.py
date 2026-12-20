@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import radio_habits
 import radio_genre
+import radio_soundscape
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES, SUBTEXTS, THEMES,
                             actor_index, align_cast, name_key, valid_cue)
@@ -76,6 +77,7 @@ _LINE_FIELDS = {
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
+    "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
@@ -90,6 +92,7 @@ _SCENE_REQUIRED = ["id", "ambience", "lines"]
 _SCENE_FIELDS = {
     "id": {"type": "string"},
     "scene_tone": {"type": "string", "enum": list(radio_genre.GENRES)},
+    "soundscape": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "continues": {"type": "boolean"},
     "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
     "space": {"type": "string", "enum": list(SPACES)},
@@ -130,6 +133,7 @@ _SHORT_PLAN_SCENE = {
     "properties": {
         "id": {"type": "string"},
         "scene_tone": _SCENE_FIELDS["scene_tone"],
+        "soundscape": _SCENE_FIELDS["soundscape"],
         "location": {"type": "string", "maxLength": 100},
         "space": {"type": "string", "enum": list(SPACES)},
         "music_mode": {"type": "string", "enum": list(MUSIC_MODES)},
@@ -605,6 +609,8 @@ def _prepare_performances(script):
     for scene in script["scenes"]:
         if scene.get("scene_tone") not in radio_genre.GENRES:
             scene.pop("scene_tone", None)
+        if scene.get("soundscape") not in radio_soundscape.STATES:
+            scene.pop("soundscape", None)
         if "space" in scene and scene["space"] is None:
             scene.pop("space", None)
         if "space" in scene and scene["space"] not in SPACES:
@@ -615,6 +621,10 @@ def _prepare_performances(script):
             raise ValueError("Sahne müzik kipi geçersiz.")
         for line in scene["lines"]:
             line.pop("_entrance", None)
+            line.pop("ambient_state", None)
+            line.pop("_ambient", None)
+            if line.get("sound_change") not in radio_soundscape.STATES:
+                line.pop("sound_change", None)
             char_name = line.get("character")
             char_key = name_key(char_name) if isinstance(char_name, str) else ""
             role_id = roles.get(char_key)
@@ -849,7 +859,7 @@ def _short_plan_guide(target_minutes, ending, cast_context="", narrator=""):
         "Her sahne için mekân (location), akustik space, music_mode (none/drone/pulse/theme/tension kontrastı), "
         "giriş/çıkış ses köprüsü (sound_bridge: foley veya music_cue) ve duygusal dönüm noktasını "
         "(emotional_turn) kısa yaz. Kaynakta olmayan olay uydurma; yalnız şemada istenen JSON alanlarını ver."
-        + radio_genre.BOOK_GUIDE + radio_genre.SCENE_GUIDE + cast_context + narrator_guide(narrator)
+        + radio_genre.BOOK_GUIDE + radio_genre.SCENE_GUIDE + radio_soundscape.GUIDE + cast_context + narrator_guide(narrator)
     )
 
 
@@ -860,7 +870,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending, narrator=narrator)
                   + radio_habits.PLAN + radio_genre.BOOK_GUIDE + radio_genre.SCENE_GUIDE
-                  + PHYSICAL_GUIDE + cast_context + narrator_guide(narrator))
+                  + PHYSICAL_GUIDE + radio_soundscape.GUIDE + cast_context + narrator_guide(narrator))
     if validate:
         source_text = story
         if story.startswith("{"):
@@ -888,7 +898,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
                 pass
         stage_source = json.dumps({"sahne_plani": plan, "kaynak": story_payload}, ensure_ascii=False)
         base_guide += (
-            "\nKullanıcı iletisindeki sahne_plani içindeki sahne sırası, id, scene_tone, location, space, music_mode, "
+            "\nKullanıcı iletisindeki sahne_plani içindeki sahne sırası, id, scene_tone, soundscape, location, space, music_mode, "
             "sound_bridge ve emotional_turn kararlarına bağlı kalarak tam diyalogları ve "
             "during/before/after foley koreografisini yaz."
         )
@@ -903,12 +913,15 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
             prepared = _prepare_performances(script)
             if use_two_stage:
                 # A revised draft may omit an optional field. Match by ID, never by position.
-                tones = {s["id"]: s["scene_tone"] for s in plan["scenes"]
-                         if isinstance(s, dict) and isinstance(s.get("id"), str)
-                         and s.get("scene_tone") in radio_genre.GENRES}
+                plans = {s["id"]: s for s in plan["scenes"] if isinstance(s, dict) and isinstance(s.get("id"), str)}
                 for scene in prepared["scenes"]:
-                    if scene.get("id") in tones:
-                        scene.setdefault("scene_tone", tones[scene["id"]])
+                    planned = plans.get(scene.get("id"), {})
+                    if planned.get("scene_tone") in radio_genre.GENRES:
+                        scene.setdefault("scene_tone", planned["scene_tone"])
+                    if planned.get("soundscape") in radio_soundscape.STATES:
+                        scene.setdefault("soundscape", planned["soundscape"])
+                    elif kind := radio_soundscape.location(planned.get("location")):
+                        scene.setdefault("soundscape", kind)
             radio_habits.prepare(prepared["cast"], roster, prepared["scenes"])
             check_narrator(prepared, narrator)
             _check_direction_variety(prepared)

@@ -536,6 +536,8 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                     })
                     if marks:
                         timeline[-1]["word_frames"] = marks
+                    if any(t.get("_ambient") for t in turns):
+                        timeline[-1]["ambient_voices"] = [t.get("_ambient") for t in turns]
                     print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "
                           f"{first_frame/SAMPLE_RATE:.3f}–{end_frame/SAMPLE_RATE:.3f} sn",
                           flush=True)

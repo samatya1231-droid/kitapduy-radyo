@@ -413,6 +413,17 @@ Bu kontrol ayrı ses kanalı olan stüdyo miksinde yerel olarak çalışır. `ko
 
 `kayitlar.json` içindeki `word_frames` kayıt başlangıcına göre 24 kHz örnek aralıklarıdır. `zamanlama.json` içindeki `word_start_ms` ve `word_end_ms` son MP3'ün zamanına göredir. `timing` alanı döküm için `word`, tahmin için `speech` değerini alır. `word_index` replikte noktalama işaretleri ayrıldıktan sonraki sıra numarasıdır. `kontrol.json` içindeki `effect_timing` her iki yöntemin kaç efektte kullanıldığını gösterir.
 
+**Ortama göre konuşma** yeni uyarlamalarda otomatik çalışır. Senaryo yazarı sahne başında duyulan ortamı `soundscape` ile, konuşma sırasındaki değişimi `sound_change` ile işaretleyebilir. Bir oyuncu kütüphaneden bahsettiğinde sahne kendiliğinden kütüphaneye dönüşmez. Ortam belirsizse sistem olağan konuşmayı korur.
+
+| Ortam | Oyunculuk ve stüdyo miksi |
+| --- | --- |
+| `quiet` | Kütüphane gibi sessiz yerlerde oyuncu fısıldamadan, biraz daha alçak sesle konuşur. |
+| `crowd` | Kalabalık bir garda oyuncu sesini karşısındakine duyurmaya çalışır. Stüdyo mevcut insan uğultusu kaydını kullanır. Boş bir istasyona sırf tren garı olduğu için kalabalık eklemez. |
+| `downpour` | Açık havada `ambience=rain` ile birlikte yağmur güçlenir. Oyuncu heceleri net tutar. Kapalı odada dışarıdan gelen yağmur bu yönergeyi tetiklemez. |
+| `normal` | Özel koşul biter. Örneğin sağanak hafiflediğinde sahnenin olağan yağmur sesi sürer. |
+
+Değişim sahnedeki diğer oyuncular için de geçerlidir. Anlatım, iç ses, telefon, özel mesafe ve fiziksel durum yönergeleri önceliklidir. Kısık bir replikte stüdyo kalabalığı veya yağmuru biraz daha geri çeker. `ses-kontrol.html` içindeki **Ortama göre konuşma** bölümünde, uygun kayıt varsa aynı oyuncuyu olağan sesiyle karşılaştırabilirsin. Ek seslendirme isteği gerekmez. Önceki bölümlerin kayıt düzeni korunur.
+
 Kapı açılışını gösteren ses efekti varsa stüdyo bulunduğu odanın bilinen dış ortamını kısa süreliğine yükseltir. Örneğin yağmur duyulan bir odada `space` değeri `wood_room`, `ambience` değeri `rain` olabilir. Bitişik dış sahneye geçerken de o sahnenin ortamı kullanılabilir. Kapı vuruşu ve kilit sesi bu geçişi tetiklemez. Dış ortam belirsizse yeni ses eklenmez. `zamanlama.json` içindeki `doorway` olayları duyulan aralığı gösterir.
 
 Kitapların düşüşü, adımlar ve koşu için stüdyo zemini de değerlendirir. “Kitaplar kaldırıma saçıldı” cümlesinde dört kitap hafifçe farklı yönlere düşer. Taş, ahşap ve halı için ayrı kayıtlar kullanılır. Belirsiz bir düşüşte aynı sahnenin yakınındaki yer tarifine ve mekân ayarına bakılır. İpucu yoksa sade bir kitap sesi çalınır. Replikten sonra sayfa efekti işaretliyse ve yeterli boşluk varsa ilk darbe son sözcükten sonra gelir. Kullanılan zemin, zamanlama dosyasındaki `surface` alanında görülebilir.

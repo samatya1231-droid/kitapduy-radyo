@@ -5,6 +5,7 @@ import re
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
 import radio_distance
+import radio_soundscape
 import radio_emotion
 import radio_habits
 import radio_genre
@@ -121,6 +122,14 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             base.append(cue)
             if projection != "near":
                 line = dict(line, _expressive=True)
+    if (mode == "scene" and not (body or carry or impulse or insight or undertone)
+            and not any(intentional(p) for p in local) and (beat or {}).get("source") != "exchange"):
+        kind = radio_soundscape.voice(line, original, script)
+        # A warm or formal reply still has to reach the listener in a noisy place.
+        reserve = [radio_address.manner(address["form"]).cue] if address else []
+        if kind and len(" ".join(base+[radio_soundscape.CUES[kind]]+reserve)) <= 250:
+            base.append(radio_soundscape.CUES[kind])
+            line = dict(line, _expressive=True, _ambient=kind)
     if (body and not line.get("_interrupted") and line.get("_handoff") not in ("cut_in", "pickup")
             and not any(intentional(p) for p in local)):
         # Give the actor one physical intention, without a competing genre,

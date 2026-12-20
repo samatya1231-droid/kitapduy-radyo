@@ -5,6 +5,7 @@ import numpy as np
 import radio_motion
 import radio_phrasing
 import radio_space
+import radio_soundscape
 import radio_timbre
 from radio_listen import analyze, distance
 from radio_score import SR, place_source
@@ -325,6 +326,8 @@ def direct(stereo, rows, locked, *, dry=False):
         space = resolve_space(row)
         shaped = shape_perspective(spoken, mode, space)
         shaped = phrase_dynamics(shaped, row)
+        if dry and row.get("ambient_voice"):
+            shaped = shaped * radio_soundscape.voice_gain(row)
 
         t = np.arange(len(mono), dtype=np.float64)
         ramp = max(1.0, min(0.035 * SR, len(mono) / 4.0))

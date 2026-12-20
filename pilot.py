@@ -35,6 +35,7 @@ import radio_perception
 import radio_genre
 import radio_physical
 import radio_distance
+import radio_soundscape
 import radio_context
 import radio_habits
 import radio_reaction
@@ -808,6 +809,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["genre_style"] = radio_genre.STYLE
             script["physical_style"] = radio_physical.STYLE
             script["distance_style"] = radio_distance.STYLE
+            script["soundscape_style"] = radio_soundscape.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
@@ -846,6 +848,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if pending:
             radio_physical.prepare(script)
             radio_distance.prepare(script)
+            radio_soundscape.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:

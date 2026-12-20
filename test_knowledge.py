@@ -249,6 +249,7 @@ class KnowledgeTests(unittest.TestCase):
                 next_script = run(2, isolated=True)
                 self.assertEqual(next_script["genre_style"], pilot.radio_genre.STYLE)
                 self.assertEqual(next_script["interplay_style"], pilot.radio_interplay.STYLE)
+                self.assertEqual(next_script["soundscape_style"], pilot.radio_soundscape.STYLE)
                 self.assertEqual(next_script["theme"], "fantastik")
                 self.assertEqual(next_script["scenes"][0]["scene_tone"], "komedi")
                 self.assertEqual(next_script["scenes"][0]["lines"][0]["physical_beat"]["kind"], "waking")
