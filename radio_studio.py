@@ -40,6 +40,7 @@ from radio_distance import linked_stage as linked_stage  # Preserve the studio's
 import radio_tension
 import radio_breath
 import radio_declick
+import radio_deesser
 import radio_phrasing
 import radio_timbre
 import radio_foley
@@ -1587,7 +1588,14 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         delivery = radio_breath.apply(base, rows)
         if script.get("room_style") == radio_distance.ROOM_STYLE:
             report["shared_rooms"] = radio_shared_room.plan(base, rows, resolve_space, continuous)
-    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry)
+    deesser = (radio_deesser.DeEsser(lines)
+               if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
+    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser)
+    if deesser is not None:
+        edits_db = [e["cut_db"] for e in deesser.edits]
+        report["deesser"] = {"intervals": len(edits_db), "max_cut_db": max(edits_db, default=0.)}
+        if edits_db:
+            print(f"Tiz dengesi · {len(edits_db)} aralıkta keskin ünsüzler yumuşatıldı.")
     if use_dry and script.get("listening_style") == radio_listener.STYLE:
         radio_reply_mix.balance(base, rows, lines)
         report["dialogue"] = {"listening": sum("listening" in r for r in rows),
@@ -1616,6 +1624,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks, offset))
+    if deesser is not None:
+        events.extend(deesser.events(offset))
     events.extend(radio_reply_mix.events(rows, offset))
     events.extend(radio_shared_room.events(rows, offset))
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]

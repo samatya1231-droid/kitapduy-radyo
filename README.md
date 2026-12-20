@@ -387,6 +387,12 @@ Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sö
 
 Bir tık hafifletildiyse `ses-kontrol.html` içinde **Aralığı dinle** ile öncesini ve sonrasını birlikte dinleyebilirsin. Sayfa en fazla altı örnek gösterir. Tüm aralıkların son miksteki zamanları ve konuşma kanalındaki en yüksek azaltma miktarı `zamanlama.json` içinde `declick` olarak yer alır. `kontrol.json` içindeki `declick` bölümünde aralık ve tık sayıları bulunur.
 
+**Keskin ünsüzler (de-esser).** Yeni yapımlarda ve sahne provalarında (`deesser_style = deesser-v1`) stüdyo S, Ş ve Z içeren repliklerde tizlerin çevredeki hecelere göre ne kadar öne çıktığını ölçer. Yalnızca belirgin ve kısa süreli tizleri yumuşatır. Daha alt frekanslarda yoğunlaşan ünsüzlerde azaltma en fazla 3 dB, daha üsttekilerde en fazla 4 dB olur. İşlem telaffuz kontrolünden sonra, yankı, müzik ve efektler eklenmeden önce ayrı konuşma kanalında çalışır. Yeni kayıt veya API isteği gerektirmez.
+
+Doğrulanmış kelime zamanları varsa müdahale ilgili sözcüklerle sınırlanır. Kelime zamanları yoksa sesin hangi harfe ait olduğu kesin olarak bilinemez. Telefon sesi, üst üste konuşmalar, belirsiz replik sınırları ve bilerek fısıldanan replikler korunur. 320 ms'den kısa veya 35 saniyeden uzun tek bir replik işleme girmez. Eski senaryolar ve onaylı kaynak sesler değişmez.
+
+`ses-kontrol.html` içinde **Ünsüzü dinle** ile en belirgin örnekleri çevrelerindeki konuşmayla birlikte dinleyebilirsin. `zamanlama.json` dosyasındaki `deesser` işaretleri her müdahalenin son miksteki zamanını, filtrenin başladığı frekansı ve en yüksek azaltmayı gösterir. `kontrol.json` içindeki `deesser` bölümünde toplam aralık sayısı ve en yüksek azaltma bulunur.
+
 **Cevabın zamanı** yeni yapımlarda sahneye göre belirlenir. Aynı hikâyeyi tekrar yüklemen gerekmez. Yarım kalmış kayıtlar önceki yönergelerle sürer.
 
 - “Açayım mı?” sorusuna “Dur, Ece” diyen kişi, yönetmenlik yönergesi de durdurmayı işaret ediyorsa son heceyi bekleyip hemen karşılık verir. Stüdyo iki sesin arasındaki boşluktan en fazla 420 ms alabilir. Gerçek söz kesmelerde “sözünü yarıda kes” ve “lafını böl” gibi yönergeler ayrı değerlendirilir. “Sözünü kesme” ve “lafını bölmeden dinle” yönlendirmeleri önceliklidir.

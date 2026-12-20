@@ -268,7 +268,7 @@ def share_overlap(env, spans, index, *, suffix=""):
             env[-n:] *= .5 + .5*np.cos(np.linspace(0, np.pi, n))
 
 
-def direct(stereo, rows, locked, *, dry=False):
+def direct(stereo, rows, locked, *, dry=False, deesser=None):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     levels = radio_timbre.levels(stereo, rows) if dry else {}
@@ -331,6 +331,8 @@ def direct(stereo, rows, locked, *, dry=False):
 
         space = resolve_space(row)
         shaped = shape_perspective(spoken, mode, space)
+        if dry and deesser is not None and space != "telephone":
+            shaped = deesser.process(shaped, row)
         shaped = phrase_dynamics(shaped, row)
         if dry and row.get("ambient_voice"):
             shaped = shaped * radio_soundscape.voice_gain(row)
