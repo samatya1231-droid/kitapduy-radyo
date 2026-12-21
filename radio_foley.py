@@ -275,6 +275,52 @@ def actor_steps(row, series):
     return take * (.12/max(1e-6, float(np.max(np.abs(take))))), floor or "path"
 
 
+def street_tail(mix, rows, lead, events):
+    """Carry an established outdoor crowd quietly under the following exchange."""
+    for i, row in enumerate(rows):
+        if (row.get("space") != "exterior_open" or row.get("ambience") != "none"
+                or row.get("action_frame") != "present"):
+            continue
+        for cue, frame, mono, _, distance, _ in row.get("_details", ()):
+            if cue != "crowd" or distance in ("pass", "away") or len(mono) < 4*SR:
+                continue
+            end = frame + len(mono)
+            stop = row["end_frame"]
+            dialogue = False
+            for following in rows[i+1:]:
+                if (following["scene"] != row["scene"] or following.get("space") != row["space"]
+                        or following.get("ambience") != "none" or following.get("action_frame") != "present"
+                        or following["start_frame"] - stop > 3*SR
+                        or following["start_frame"] >= end + 50*SR
+                        or any(d[0] == "crowd" for d in following.get("_details", ()))):
+                    break
+                if following["mode"] == "scene":
+                    dialogue = True
+                elif dialogue:
+                    break
+                stop = following["end_frame"]
+            n = min(stop-end, 50*SR, len(mix)-lead-end)
+            if not dialogue or n < 2*SR:
+                continue
+            # Crossfade overlapping, offset stretches so the crowd never restarts
+            # with a hard edge. No new foreground action or identifiable words.
+            start = end - SR
+            bed = np.zeros(n + SR, dtype=np.float32)
+            sample = np.convolve(mono, np.ones(9)/9, mode="same").astype(np.float32)
+            sample *= min(.52, .006 / max(1e-6, float(np.mean(sample**2))**.5))
+            ramp = np.sin(np.linspace(0., np.pi/2, SR))**2
+            sample[:SR] *= ramp
+            sample[-SR:] *= ramp[::-1]
+            for at in range(0, len(bed), len(sample)-SR):
+                size = min(len(bed)-at, len(sample))
+                bed[at:at+size] += sample[:size]
+            bed[-SR:] *= ramp[::-1]
+            mix[lead+start:lead+start+len(bed)] += bed[:, None] * np.array([.92, 1.06])
+            events.append(dict(line=row["line"], when="ambience", cue="street_crowd",
+                               start_ms=round((lead+start)*1000/SR),
+                               end_ms=round((lead+start+len(bed))*1000/SR)))
+
+
 def mix_details(mix, voice, row, space, lead, events):
     for cue, frame, mono, variant, distance, source in row.get("_details", []):
         # Keep the centre free for actors. Motion, surface, and playback level are local decisions.

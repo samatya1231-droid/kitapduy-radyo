@@ -3,6 +3,7 @@
 import numpy as np
 
 import radio_motion
+import radio_contrast
 import radio_phrasing
 import radio_space
 import radio_shared_room
@@ -273,6 +274,8 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
     refs = {**local_references(rows), **locked}
     levels = radio_timbre.levels(stereo, rows) if dry else {}
     guides = radio_timbre.scene_guides(rows, refs) if dry else {}
+    if dry:
+        radio_contrast.plan(stereo, rows, refs)
     positions = {}
     casts = {}
     previous = {}
@@ -331,6 +334,9 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
 
         space = resolve_space(row)
         shaped = shape_perspective(spoken, mode, space)
+        contrast = row.get("dialogue_contrast") if dry else None
+        if contrast:
+            shaped = radio_contrast.shape(shaped, row)
         if dry and deesser is not None and space != "telephone":
             shaped = deesser.process(shaped, row)
         shaped = phrase_dynamics(shaped, row)
@@ -388,6 +394,8 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
             dry_gain = dry_gain*facing
         if dry and row.get("sound_reply") and row["boundary"] in ("tek", "ayrı") and not row.get("_overlap"):
             dry_gain = dry_gain*radio_startle.reply_gain(row, t)
+        if contrast:
+            pan = contrast["pan"]
         placed = place_source(shaped * dry_gain, pan, directional=located)
         out[a:b] += env[:, None] * (placed - stereo[a:b])
 

@@ -148,10 +148,20 @@ class VoiceCoach:
 
     def select(self, slot, pcm, lines, record_verified):
         """Only retry a verified take once. On a joint take require corroboration."""
+        from radio_delivery import intentional
+
         scores = self.compare(pcm, lines)
         suspect = set()
         for key, values in scores.items():
-            if any(role(t) == key and emotional_take(t) for t in lines) and all(c < 4.7 for _, c, _ in values):
+            actor = [t for t in lines if role(t) == key]
+            if any(intentional(t.get("direction", "")) for t in actor):
+                continue
+            # A single emotional question can rise naturally. Two turns drifting
+            # in both register and colour on the same side merit a comparison.
+            repeated = abs(sum(np.sign(p) for p, c, off in values
+                               if off and abs(p) >= 4.5 and c >= 3.)) >= 2
+            if (not repeated and any(emotional_take(t) for t in actor)
+                    and all(c < 4.7 for _, c, _ in values)):
                 continue
             signed = [np.sign(p) for p, _, off in values if off]
             if abs(sum(signed)) >= (1 if len(lines) == 1 else 2):

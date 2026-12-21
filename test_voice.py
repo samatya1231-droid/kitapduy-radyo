@@ -102,6 +102,20 @@ class ContinuityTests(unittest.TestCase):
         self.assertEqual(self.coach.select("01", pcm, lines, retry), pcm)
         retry.assert_not_called()
 
+    def test_repeated_excited_drift_must_include_timbre_and_same_pitch_direction(self):
+        lines = [dict(line(), _expressive=True), line("B"), line()]
+        for index, (values, expected) in enumerate((
+                ([(7.5, 3.56, True), (5.12, 3.13, True)], True),
+                ([(7.5, 3.56, True), (-5.12, 3.13, True)], False),
+                ([(7.5, 1.5, False), (5.12, 2., False)], False),
+                ([(7.5, 3.56, True)], False))):
+            retry = Mock(return_value=self.good)
+            with patch.object(self.coach, "compare", side_effect=[
+                    {self.key: values}, {self.key: [(0., 0., False)]*len(values)}]):
+                result = self.coach.select(str(index), self.bad, lines, retry)
+            self.assertEqual(retry.called, expected)
+            self.assertEqual(result, self.good if expected else self.bad)
+
     def test_confirmed_joint_drift_keeps_the_same_pair(self):
         lines = [line(), line("B"), line()]
         gap = bytes(SR // 2)
@@ -111,6 +125,13 @@ class ContinuityTests(unittest.TestCase):
             self.assertEqual(pilot.choose_take(self.coach, "01", pcm, lines, {"A":"Orus", "B":"Charon"},
                                                "test", "qa", True), replacement)
             self.assertEqual([s["speaker"] for s in speak.call_args.args[0]], ["A", "B", "A"])
+
+    def test_disguised_actor_does_not_spend_a_voice_retake(self):
+        lines = [dict(line(), direction="Yaşlı adam kılığında sesini gizle."), line("B"), line()]
+        retry = Mock()
+        with patch.object(self.coach, "compare", return_value={self.key: [(6., 5., True)]*2}):
+            self.assertEqual(self.coach.select("01", self.bad, lines, retry), self.bad)
+        retry.assert_not_called()
 
     def test_grouping_preserves_old_sessions_and_dramatic_cues(self):
         script = episode(7)

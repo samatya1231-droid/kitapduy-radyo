@@ -985,6 +985,14 @@ def load_sfx_sample(name, sfx_dir=None, audio_dir=None):
         decoded = _decode_sfx_mono(path)
         if len(decoded):
             return _condition_sfx(decoded, name)
+    if name == "door_creak_open" and sfx_dir is None and audio_dir is None:
+        # A short real latch and hinge leave room for the incoming speaker.
+        try:
+            from radio_foley import read_sample
+            latch = read_sample("open", 1)
+            return _condition_sfx(latch, name)
+        except (OSError, KeyError, IndexError, ValueError, wave.Error, EOFError):
+            pass
     synthesized = _procedural_effect(name, variant=0)
     if name == "glass_break" and sfx_dir is None and audio_dir is None:
         try:

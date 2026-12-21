@@ -1162,6 +1162,15 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         scene_no = r.get("scene", 1)
         variant = seed(series, scene_no, r["line"], name) % 3
         sound = vary_sfx(load_sfx_sample(name), series, scene_no, r["line"], name, duration=available)
+        pavement = False
+        if name == "steps_gravel" and r.get("_exit_pavement") and len(sound) >= SR:
+            try:
+                steps = radio_foley.sidewalk(min(len(sound), round(1.35*SR)), series, r["line"])
+            except (OSError, KeyError, ValueError, wave.Error, EOFError):
+                pass
+            else:
+                sound = steps * np.linspace(.82, .18, len(steps))
+                pavement = True
         if len(sound) < round(0.06 * SR):
             continue
         pan = -0.19 if variant == 0 else 0.16
@@ -1186,8 +1195,11 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000),
              "end_ms": round((at + len(stereo_sfx)/SR)*1000)}
         )
+        if pavement:
+            events[-1].update(surface="stone", sample="pavement")
 
     if voice_mono is not None:
+        radio_foley.street_tail(mix, rows, lead_frames, events)
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
@@ -1603,6 +1615,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser)
+    contrast = [r["line"] for r in rows if r.get("dialogue_contrast")]
+    if contrast:
+        report["dialogue_contrast"] = contrast
+        print(f"Diyalog ayrımı · {len(contrast)} replikte oyuncu konumu ve ses rengi dengelendi.")
     if deesser is not None:
         edits_db = [e["cut_db"] for e in deesser.edits]
         report["deesser"] = {"intervals": len(edits_db), "max_cut_db": max(edits_db, default=0.)}
@@ -1704,7 +1720,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame",
-                    "_walk", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
+                    "_walk", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)
         r.pop("_mood", None)

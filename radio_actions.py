@@ -79,11 +79,16 @@ def plan(rows, lines, voice, find_pauses):
     """Derive a non-destructive cue list on dry audio only. Preserve authored effects."""
     previous = ""
     previous_scene = None
+    pavement_scene = None
     last_knock = None
     last_end = -SR
     for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
         text = words(line["text"])
         a, b = row["start_frame"], row["end_frame"]
+        if (row["scene"] != previous_scene or row.get("space") != "exterior_open"
+                or row.get("action_frame") == "reported"
+                or re.search(r"\b(?:cakil\w*|toprak\w*|cimen\w*|patika\w*|iceri|merdiven\w*)\b", text)):
+            pavement_scene = None
         if row.get("action_frame") == "reported":
             previous, previous_scene = "", None
             continue
@@ -92,6 +97,9 @@ def plan(rows, lines, voice, find_pauses):
                 and any(visible(line["text"], *m.span()) for m in
                         re.finditer(r"\b(?:kaldirimda|kaldirima|asfaltta|kaldirim taslarinda)\b", text))):
             row["_pavement"] = True
+            pavement_scene = row["scene"]
+        if after == "steps_gravel" and pavement_scene == row["scene"]:
+            row["_exit_pavement"] = True
         if index and previous_scene == row["scene"] and rows[index-1].get("space") == row.get("space"):
             past = lines[index-1]["text"]
             floor = radio_floor.recent(previous, lambda start, end: visible(past, start, end))

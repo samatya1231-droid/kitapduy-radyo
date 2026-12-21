@@ -508,7 +508,10 @@ def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_c
         for line in lines:
             note = line["direction"]
             if role(line) in suspect:
-                note = clear_delivery(note, "Doğal konuşma perdende kal. Duyguyu ritim ve vurguyla ver.")
+                cue = "Doğal konuşma perdende kal. Duyguyu ritim ve vurguyla ver."
+                if len(lines) > 1:
+                    cue = "Kendi tınını ve konuşma perdeni koru. Karşındakinin tonuna geçme. Vurguyla karşılık ver."
+                note = clear_delivery(note, cue)
             retry.append({**line, "direction": note})
         if len(lines) == 1:
             candidate = speak(retry[0]["text"], retry[0]["direction"], voices[retry[0]["speaker"]], voice_model)
