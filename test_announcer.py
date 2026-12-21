@@ -18,6 +18,57 @@ from test_turns import MS, tone
 
 
 class Presenter(unittest.TestCase):
+    def test_new_book_keeps_its_title_through_the_last_episode(self):
+        for header in ("Gümüş Yol\n", "# Gümüş Yol", "Eser adı: Gümüş Yol", "Gümüş Yol\r\nYazar: Deniz"):
+            book = header + "\nYola çıktılar.\n=== BÖLÜM ===\nEve döndüler."
+            for n, ordinal in ((1, "Birinci"), (2, "İkinci")):
+                _, more = pilot.select_episode(book, n, 2, "Otomatik", auto_split=True)
+                info = ann.programme(book, dict(title="Yol ayrımı", theme="macera"), n, more, {})
+                for kind in ("intro", "outro"):
+                    self.assertIn(f"Gümüş Yol. {ordinal} bölüm", info[kind])
+                    self.assertNotIn("Sherlock", info[kind])
+                self.assertEqual("sonraki" in info["outro"], n == 1)
+                self.assertEqual("teşekkürler" in info["outro"], n == 2)
+
+    def test_all_ten_arrangements_loop_without_disturbing_the_host(self):
+        from radio_profiles import GENRES
+        arrangements = set()
+        for theme in GENRES:
+            music = ann.programme_music(theme, "Ada", "intro", 25*ann.SR, ident=ann.IDENT)
+            self.assertGreater(music[-3*ann.SR:-ann.SR].std(), .002)
+            self.assertLess(np.abs(music).max(), .95)
+            arrangements.add(music[6*ann.SR:7*ann.SR].tobytes())
+        self.assertEqual(len(arrangements), len(GENRES))
+
+    def test_same_opening_but_distinct_cadences_in_pilot_and_studio(self):
+        takes = {"intro": tone(3200), "outro": tone(3600)}
+        results = []
+        for episode, more in ((1, True), (2, False)):
+            info = ann.programme("", dict(title="Gün Işığı", theme="romantik"), episode, more, {})
+            a, opening = ann.programme_audio((info, takes), "intro")
+            b, closing = ann.programme_audio((info, takes), "outro")
+            bus = np.zeros((len(a)+len(b)+240, 2), np.float32)
+            ann.bookend_music(bus, info["theme"], info["title"], len(a), len(a)+240,
+                              ident=info["ident"], continues=info["continues"])
+            np.testing.assert_array_equal(bus[-4*ann.SR:], closing[-4*ann.SR:])
+            results.append((opening, closing))
+        (first, next_time), (second, finale) = results
+        np.testing.assert_array_equal(first, second)
+        np.testing.assert_array_equal(next_time[:-6*ann.SR], finale[:-6*ann.SR])
+        self.assertFalse(np.allclose(next_time, finale))
+
+    def test_first_generation_master_stays_in_time_and_mute_preserves_the_words(self):
+        for ident, lead, tail in (("kitapduy-v1", 2950, 4450), ("kitapduy-v2", 3460, 5900)):
+            info = dict(self.programme(), theme="dram", ident=ident)
+            takes = {"intro": tone(2100), "outro": tone(3200)}
+            a, _ = ann.programme_audio((info, takes), "intro")
+            b, _ = ann.programme_audio((info, takes), "outro")
+            self.assertEqual((len(a), len(b)), ((lead+3100)*24, (tail+4200)*24))
+            dry = np.zeros((ann.SR, 2), np.float32)
+            mix, offset, _ = radio_studio.score(dry, [], "kapali", "Ada", 0, presenter=(a, b), ident=ident)
+            self.assertEqual(offset, 4100)
+            np.testing.assert_array_equal(mix[:, 0], np.concatenate((a[(lead-1000)*24:], dry[:, 0], b[:5200*24])))
+
     def test_alternate_recognition_only_extends_real_pauses_and_cannot_approve_a_wrong_brand(self):
         text = "KitapDuy Radyo Tiyatrosu sunar. Sis. Birinci bölüm."
         first, second = tone(650), tone(2200)

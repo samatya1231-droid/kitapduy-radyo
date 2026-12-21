@@ -969,13 +969,19 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
 
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
-          presenter=None, programme_title=None, ident=None):
+          presenter=None, programme_title=None, ident=None, continues=False):
     if theme == "kapali" or voice_mono is None:
         moments = ()
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
     if presenter:
         opening, closing = presenter
+        from radio_announcer import bookend_music, IDENT_TIMING
+        if theme == "kapali" and ident in IDENT_TIMING:
+            # Remove only the extra music margins when muting an existing master.
+            before, after = IDENT_TIMING[ident]
+            opening = opening[before-SR:]
+            closing = closing[:len(closing)-(after-SR)]
         lead_frames = len(opening)
         tail_frames = len(closing)
         lead, tail = lead_frames / SR, tail_frames / SR
@@ -1487,14 +1493,12 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             shaped_music = shaped_bed + shaped_cues
         else:
             shaped_music = shaped_bed
-        if presenter:
-            from radio_announcer import bookend_music, IDENT
-            if ident != IDENT:
-                bookend_music(shaped_music, theme, programme_title or series, lead_frames, close_at)
+        if presenter and ident not in IDENT_TIMING:
+            bookend_music(shaped_music, theme, programme_title or series, lead_frames, close_at)
         scored = shaped_music * (duck_env[:, None] * ref_scale)
-        if presenter and ident == IDENT:
+        if presenter and ident in IDENT_TIMING:
             bookend_music(scored, theme, programme_title or series, lead_frames, close_at,
-                          ident=ident, duck=duck_env, scale=ref_scale)
+                          ident=ident, duck=duck_env, scale=ref_scale, continues=continues)
         if final_check is not None and voice_mono is not None:
             final_check.music(scored[lead_frames:lead_frames+len(stereo)])
         mix += scored
@@ -1694,6 +1698,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         presenter=presenter,
         programme_title=(meta.get("announcements") or {}).get("title"),
         ident=(meta.get("announcements") or {}).get("ident"),
+        continues=(meta.get("announcements") or {}).get("continues", False),
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))

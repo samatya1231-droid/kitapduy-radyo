@@ -36,4 +36,6 @@ Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesil
 
 `score/` içindeki kısa müzik parçaları bu yapım için bestelendi. Piyano, yaylı ve pizzicato çalgı örnekleri Sam Gossner ve Simon Dalzell'in [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) kütüphanesinden alındı. [Örneklerin lisansı](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) CC0 1.0. Çalgılar ayrı ayrı perdelendi, zamanlandı ve oda yansımasıyla birleştirildi.
 
-KitapDuy jeneriğinin açılışı `score/kitapduy-intro.flac` (3,75 sn) ve kapanışı `score/kitapduy-outro.flac` (4,10 sn) aynı piyano cümlesini paylaşır. Bu iki özgün düzenlemede yukarıdaki çalgı örnekleriyle birlikte `actions/page_turn.wav`, sentezlenmiş ince bir çan ve kısa oda yansımaları kullanıldı. Dosyalar 24 kHz stereo olup insan sesi içermez.
+`score/kitapduy-v2/` içindeki açılış (`intro.flac`), ara bölüm kapanışı (`continues.flac`) ve final (`final.flac`) aynı dört notalı KitapDuy motifini paylaşır. On türün her biri için dört ölçülük ayrı bir eşlik bestelendi. Eşliklerin sonundaki oda yansımaları başa taşındığı için uzun anonslarda müzik kesintisiz tekrarlanabilir.
+
+Eski kayıtların yeniden miksi için ilk düzenleme `score/kitapduy-intro.flac` (3,75 sn) ve `score/kitapduy-outro.flac` (4,10 sn) dosyalarında saklanır. Her iki sürümde de yukarıdaki çalgı örnekleriyle birlikte `actions/page_turn.wav`, sentezlenmiş ince bir çan ve kısa oda yansımaları kullanıldı. Dosyalar 24 kHz stereo olup insan sesi içermez.

@@ -4,13 +4,17 @@
 
 **Pilot üret** ve günlük üretim, tamamlanan oyunun iki ucuna otomatik olarak **KitapDuy Radyo Tiyatrosu** anonsu ekler. Eser adının bütün bölümlerde aynı okunması için TXT'nin ilk satırına yalnız eserin adını yazın ve altına boş satır bırakın. Sistem kısa bir başlık bulamazsa senaryonun başlığını kullanır. Bölüm numarasını seçiminizden alır ve Türkçe okunuşuyla söyler.
 
+İlk satırda `# Gümüş Yol` veya `Eser adı: Gümüş Yol` da kullanılabilir. Başlığı doğrudan `Yazar:` satırı izleyebilir. **Otomatik** kapanışta sistem dosyanın bölüm sırasını izler. Elinizde yalnız ilk bölüm varsa ve hikâye sürecekse **Devamı var** seçin veya eserin ayarlarına `"complete": false` ekleyin.
+
 > KitapDuy Radyo Tiyatrosu sunar. Sherlock Holmes maceralarından… Boş Ev. Birinci bölüm.
 >
 > Boş Ev. Birinci bölüm sona erdi. Bir sonraki bölümde, yine KitapDuy Radyo Tiyatrosu’nda buluşmak üzere.
 
 Finalde sunucu “KitapDuy Radyo Tiyatrosu’nu dinlediğiniz için teşekkürler.” diyerek vedalaşır. İki anonsu kadro dışından aynı ses okur. Sunucunun eseri tanıtırken okuyacağı kısa bir ifade varsa kitabın `.yapim.json` dosyasında `announcement_prelude` alanına ekleyebilirsiniz. Bu alan en çok 80 karakter alır ve yalnız o kitaba uygulanır.
 
-Müzik açıkken her yapım KitapDuy'un sayfa çevirme sesi, piyano ve yaylılarla bestelenmiş 3,75 saniyelik jeneriğiyle açılır. Sunucu girerken jenerik kitabın temasına bağlanır. Son sözden sonra aynı melodi 4,10 saniyelik bir kapanışla tamamlanır. `kapali` seçilince yalnız anons sesleri kalır. Jenerik yerel ses dosyalarından gelir ve model kotası kullanmaz. Anonslar hedef oyun süresine eklenir. Stüdyo, anonsları oyuncu analizi ve sahne efektlerinden ayrı işler. Anonslu yapımların yeniden miksinde arşivdeki `dry_voices.flac` dosyasını koruyun.
+KitapDuy'un dört notalı açılışı 5,10 saniye sürer. Sunucu 3,46. saniyede girerken piyano ve yaylılar kitabın müziğine bağlanır. Senaryo veya yapım ayarındaki türe göre on eşlikten biri seçilir. Aynı başlık ve tür için müzik her bölümde aynı yerden başlar. Uzun adlarda eşlik sunucuyla birlikte uzar. Son sözden sonra 5,62 saniyelik iki bitişten biri çalar. Ara bölümde melodi askıda kalır, finalde son akor çözülür.
+
+`kapali` seçilince yalnız anons sesleri kalır. Jenerik müziği yerel ses dosyalarından gelir ve model kotası kullanmaz. Yeni sesli anonslar seslendirme kotasına dahildir. Anonslar hedef oyun süresine eklenir. Stüdyo, anonsları oyuncu analizi ve sahne efektlerinden ayrı işler. Anonslu yapımların yeniden miksinde arşivdeki `dry_voices.flac` dosyasını ve kayıt bilgilerini koruyun. Önceki sürümle kaydedilen oyunlar kendi jeneriklerini kullanır.
 
 GitHub üretimlerinde `PILOT_ANNOUNCEMENTS=1` hazırdır. Yerel tam üretimde aynı ayar kullanılabilir. İlk geçişte iki ek ses isteği ve kelime denetimi açıksa iki ek döküm gerekir. Tekrarlar ek kota kullanabilir. Sistem önce oyuncuların kayıtlarını tamamlar. Kota kesintisinde aynı üretime devam edildiğinde onaylı anonsu tekrar okumaz. Yalnız döküm yarım kalmışsa mevcut sesle denetimi sürdürür. Plan, kısmi önizleme, oyuncu provası ve eski arşivin yeniden miksi yeni anons üretmez.
 
