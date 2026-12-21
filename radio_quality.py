@@ -796,6 +796,8 @@ def listening_clips(rows, pauses):
         details = []
         if key in radio_listener.LABELS:
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
+        if note.get("recorded_gap_ms"):
+            details.append(f'Cevap öncesi kayıtta {note["recorded_gap_ms"]} ms ara')
         if note.get("recorded_rest_ms"):
             details.append(f'Kayıttaki {note["recorded_rest_ms"]} ms durak korundu')
         if note.get("added_ms"):

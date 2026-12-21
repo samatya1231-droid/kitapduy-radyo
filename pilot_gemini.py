@@ -67,6 +67,8 @@ PHYSICAL_GUIDE = (
     "Örnek ‘Kapıya doğru yürü. Son soruda başını muhatabına çevir.’ Hareket uydurma."
     "\nKarşısındakinin sözünü dinlerken belirgin bir tepki varsa yalnız cevap verenin direction alanına yaz. "
     "Kaynak gerektiriyorsa ‘soluğunu bir an tut’, ‘kaygıyla yutkun’ veya ‘cevabı tart’ gibi tek bir not seç. "
+    "Sarsıcı bir kayıp haberinde ‘kötü haberi sindir’ yazabilirsin. "
+    "Son sözü inanamayarak soruyorsa ‘duyduğunu anlamaya çalış’ de. Teyit sorusuna şaşkınlık ekleme. "
     "Bunları text içine koyma. Olağan konuşmaya tepki ekleme."
 )
 

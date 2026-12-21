@@ -411,7 +411,7 @@ def arrange(base, rows, lines, meta, *, script=None):
         gaps.append(Gap(n, "sound_pause", left, right, -extra))
     for n, left, right, extra in radio_pause.hesitations(rows, lines, base, gaps):
         gaps.append(Gap(n, "hidden_pause", left, right, -extra))
-    if (script or {}).get("listening_style") == radio_listener.STYLE:
+    if (script or {}).get("listening_style") in radio_listener.STYLES:
         radio_reply_mix.rests(script, rows, lines, base, gaps, quiet_at, Gap)
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.

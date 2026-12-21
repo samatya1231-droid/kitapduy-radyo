@@ -11,10 +11,10 @@ from radio_phrasing import _spans
 from radio_score import SR
 
 MS = SR//1000
-_WAIT = {"hold": 325, "consider": 395, "swallow": 360}
+_WAIT = {"hold": 325, "consider": 395, "swallow": 360, "disbelief": 495, "receive": 585}
 
 
-def _pair(left, right):
+def _pair(left, right, *, joint=False):
     return (left["scene"] == right["scene"] and left["name"] != right["name"]
             and left.get("space") == right.get("space")
             and left["end_frame"] <= right["start_frame"] <= left["end_frame"]+750*MS
@@ -22,7 +22,7 @@ def _pair(left, right):
             and not right.get("entrance") and right.get("handoff") not in ("cut_in", "pickup", "quick_answer")
             and not right.get("sound_reply") and not right.get("reaction")
             and all(r["mode"] == "scene" and r.get("space") not in ("telephone", "none")
-                    and r.get("boundary") in ("tek", "ayrı") and not r.get("_overlap")
+                    and (joint or r.get("boundary") in ("tek", "ayrı")) and not r.get("_overlap")
                     and r.get("action_frame") != "reported" and not r.get("_intentional")
                     and not r.get("physical_beat") for r in (left, right)))
 
@@ -40,15 +40,44 @@ def _early_rest(stereo):
 
 def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
     """Use only one pause. Never cut a recorded breath, swallow or consonant."""
+    modern = script.get("listening_style") == radio_listener.STYLE
     for i, (prev, row) in enumerate(pairwise(rows), 1):
         kind = radio_listener.reading(script, lines[i])
-        if (not kind or not _pair(prev, row) or row.get("response") in ("hesitate", "weigh", "finish")
-                or row.get("impulse") not in (None, "surprise") or row.get("hesitation_after")
+        joint = (modern and prev.get("boundary") == row.get("boundary") == "tahmini"
+                 and prev.get("group") is not None and prev["group"] == row.get("group"))
+        if (not kind or not _pair(prev, row, joint=joint) or row.get("response") in ("hesitate", "weigh", "finish")
+                or (row.get("impulse") not in (None, "surprise")
+                    and not (kind == "receive" and row.get("impulse") == "loss"))
+                or row.get("hesitation_after")
                 or prev["during"] != "none" or row["during"] != "none"):
             continue
+        a, b = row["start_frame"], row["end_frame"]
+        mid = (prev["end_frame"]+a)//2
+        edit = next((g for g in gaps if g.line == row["line"] and g.left <= mid <= g.right), None)
+        if modern:
+            # The listener owns this handoff even when a word mark or breath
+            # makes the boundary unsafe. Never fall back to trimming an echo.
+            if edit:
+                if edit.response not in ("shock", "answer", "hesitant", "reply", "search", "check",
+                                         "decide", "echo", "follow_up", "absorb"):
+                    continue
+                gaps.remove(edit)
+            row["_keep_air"] = True
+        quiet = quiet_at(base[:, 0], prev["start_frame"], b, mid)
+        if joint:
+            # The speaker split is estimated. Require one common quiet span
+            # across it, bounded by voice on both tracks, even for a long rest.
+            other = quiet_at(base[:, 1], prev["start_frame"], b, mid)
+            if not quiet or not other:
+                continue
+            u, v = max(quiet[0], other[0]), min(quiet[1], other[1])
+            if (v-u < 105*MS or min(mid-u, v-mid) < 35*MS
+                    or (prev.get("_word_frames") and prev["start_frame"]+prev["_word_frames"][-1][1] > u)
+                    or (row.get("_word_frames") and a+row["_word_frames"][0][0] < v)):
+                continue
+            quiet = (u, v)
         row["_keep_air"] = True
         info = row["listening"] = {"kind": kind, "from_line": prev["line"]}
-        a, b = row["start_frame"], row["end_frame"]
         inside = _early_rest(base[a:b])
         if inside:
             info["recorded_rest_ms"] = inside
@@ -61,18 +90,19 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             continue
         end = tail+left[-1][1]
         start = a+right[0][0]
-        wanted = 0 if inside else min(145*MS, _WAIT[kind]*MS-(start-end))
+        room = max(start-end, quiet[1]-quiet[0]) if joint else start-end
+        if modern:
+            info["recorded_gap_ms"] = round(room/MS)
+        wanted = 0 if inside else min(145*MS, _WAIT[kind]*MS-room)
         # Suppress an automatic edit at the handoff only. Leave authored rests
         # inside either line and deliberate pauses on the script intact.
-        mid = (prev["end_frame"]+a)//2
-        edit = next((g for g in gaps if g.line == row["line"] and g.left <= mid <= g.right), None)
-        if edit:
+        if edit and not modern:
             if edit.response not in ("shock", "answer", "hesitant", "reply", "search", "check", "decide"):
                 continue
             gaps.remove(edit)
-        if wanted < 60*MS or (lines[i-1].get("pause_ms") or 0) > 400:
+        if (wanted < 60*MS or (lines[i-1].get("pause_ms") or 0) > 400
+                or (modern and row.get("music_cue", "none") != "none")):
             continue
-        quiet = quiet_at(base[:, 0], prev["start_frame"], b, mid)
         if not quiet:
             continue
         u, v = quiet

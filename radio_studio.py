@@ -1398,6 +1398,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             cue_limit = cue_limits.get(sc, n)
             if cue == "sting_bridge":
                 at_s = max(0.0, line_start_s - 0.25)
+                if idx_r == len(rows)-1:
+                    at_s = radio_listener.bridge_start(r, lead, cue_limit, at_s)
+                    if at_s > line_start_s:
+                        radio_chamber.dip(bed_bus, line_start_s-.25, at_s, .10, attack=.55, release=.52)
                 dur_s = min(4.2, max(0.0, cue_limit - at_s))
             elif cue == "sting_reveal":
                 at_s = max(0.0, line_start_s - 0.12)
@@ -1624,7 +1628,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["deesser"] = {"intervals": len(edits_db), "max_cut_db": max(edits_db, default=0.)}
         if edits_db:
             print(f"Tiz dengesi · {len(edits_db)} aralıkta keskin ünsüzler yumuşatıldı.")
-    if use_dry and script.get("listening_style") == radio_listener.STYLE:
+    if use_dry and script.get("listening_style") in radio_listener.STYLES:
         radio_reply_mix.balance(base, rows, lines)
         report["dialogue"] = {"listening": sum("listening" in r for r in rows),
                               "balanced": sum("reply_balance" in r for r in rows)}

@@ -394,6 +394,10 @@ Kontrol sayfasında **Ses sürekliliği** altında oyuncunun düzeltmeden sonra 
 
 Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sözün ardından belirgin bir ara varsa cevaptan önce ikinci bir bekleme eklemez. Uygun bir sessizlik bulunduğunda tepki için en fazla 145 ms ekleyebilir. Sözcükleri, kayıttaki nefesleri ve yutkunmaları kesmez.
 
+Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna inanamayarak kısa bir soru sorduğunda karakterin tepkisi ayrıca değerlendirilir. “Gitmedim.” ve “Gitmedin mi?” eşleşir. “Gittin mi?” farklı bir anlam taşıdığı için aynı tepkiyi tetiklemez. Sıradan bir teyit sorusu için oyuncudan şaşkınlık istenmez.
+
+Ortak kayıtta stüdyo iki kanalda aynı sessizliği bulamazsa dinleyenin duraklamasına dokunmaz. Bölüm böyle kısa bir şaşkınlık sorusuyla bitiyorsa ve yeterli kapanış süresi varsa `sting_bridge` müziği sorudan 120 ms sonra girer. `zamanlama.json` dosyasında `listening.recorded_gap_ms` kayıtta ölçülen arayı, `added_ms` varsa eklenen süreyi gösterir. Eski kayıtlar kendi sürümlerindeki zamanlamayı korur.
+
 **Cevap seviyesi.** Stüdyo oyuncuların sahnedeki konumunu uyguladıktan sonra ilk oyuncunun son sözüyle diğerinin girişini karşılaştırır. Ayrı kayıtlarda beklenmedik bir sıçrama duyulursa cevabın başını en fazla 3,6 dB azaltır. Kısık cevapları yükseltmez. Üst üste konuşmaları, tahmini replik sınırlarını, telefon sesini ve özellikle bağırılması istenen replikleri bu ayarın dışında tutar.
 
 `ses-kontrol.html` içinde **Dinleyenin tepkisi ve cevap seviyesi** bölümünden iki repliği birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening` oyunculuk niyetini ve duraklama ölçümünü, `reply_balance` uygulanan seviye ayarını gösterir. Yeni kurallar `listening_style` değeri `listening-v1` olan senaryolarda açıktır. Eski senaryoları sürdürürken onaylı kayıtların yönergeleri korunur.

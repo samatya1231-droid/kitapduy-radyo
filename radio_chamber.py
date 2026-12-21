@@ -4,6 +4,7 @@ from itertools import groupby
 from pathlib import Path
 
 import numpy as np
+import radio_listener
 
 from radio_actions import words
 from radio_score import MUSIC_DIR, SR, STEM_NAMES, _decode_stem_file, apply_space_to_sfx
@@ -49,6 +50,7 @@ def arrange(bus, rows, lead, events):
         enabled = mode != "none"
         limit = end if i + 1 == len(scenes) else lead + scenes[i + 1][0]["start_ms"] / 1000 - .25
         pending = []
+        closing_rest = None
         for index, row in enumerate(scene):
             start = lead + row["start_ms"] / 1000
             cue = row.get("music_cue", "none")
@@ -62,7 +64,15 @@ def arrange(bus, rows, lead, events):
                 if cue == "sting_reveal" and row.get("mode") == "narration":
                     # Let the listener discover the character before the orchestra does.
                     start += max(0, (row["end_ms"]-row["start_ms"])/1000 - 1.18)
-                pending.append((max(0, start - .17), row, BY_CUE[cue]))
+                at = max(0, start - .17)
+                if row is rows[-1]:
+                    delayed = radio_listener.bridge_start(row, lead, limit, at)
+                    if delayed > at:
+                        # End the preceding phrase at its original boundary.
+                        # Delaying only the bridge would fill the rest with music.
+                        closing_rest = at
+                        at = delayed
+                pending.append((at, row, BY_CUE[cue]))
                 continue
             if not enabled:
                 continue
@@ -83,6 +93,8 @@ def arrange(bus, rows, lead, events):
                 continue
             stop = next((t for t, r, _ in pending[j + 1:] if r.get("music_cue", "none") != "none"), limit)
             stop = min(stop, limit)
+            if closing_rest is not None and at < closing_rest:
+                stop = min(stop, closing_rest)
             if mood == "reveal":
                 stop = min(stop, at + (4.5 if cue == "sting_bridge" else 6.8))
             elif j + 1 < len(pending) and pending[j + 1][0] - at > 15:

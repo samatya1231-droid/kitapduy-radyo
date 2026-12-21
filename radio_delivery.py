@@ -203,7 +203,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if (listening and previous and mode == "scene" and not (body or carry or insight or undertone)
             and impulse in (None, "surprise") and not line.get("_interrupted") and not line.get("_wait")
             and line.get("_handoff") not in ("pickup", "cut_in", "quick_answer")
-            and line.get("_response") in (None, "shock", "search", "decide", "check")
+            and (line.get("_response") in (None, "shock", "search", "decide", "check")
+                 or (listening == "receive" and line.get("_response") == "absorb"))
             and original.get("action_frame") != "reported" and not any(intentional(p) for p in local)):
         cue = radio_listener.CUES[listening]
         # Give the listener one playable intention without repeating it as a
@@ -211,7 +212,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         parts = [p for i, p in enumerate(base) if i != optional_local]
         if len(" ".join(parts+[cue])) <= 250:
             parts.append(cue)
-            for part in local[1:]:
+            for part in (local if listening == "disbelief" else local[1:]):
                 if part not in parts and len(" ".join(parts+[part])) <= 250:
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
