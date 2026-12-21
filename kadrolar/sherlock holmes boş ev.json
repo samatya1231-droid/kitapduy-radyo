@@ -11,6 +11,12 @@
       ],
       "profile": "Olgun, serinkanlı ve keskin. Çıkarım yaparken hızlanır. Watson’a kuru mizahla takılır. Holmes adını Holms diye söyle.",
       "voice": "Orus",
+      "speech": {
+        "pace": "ölçülü",
+        "syntax": "bağlantılı",
+        "humor": "kuru ve ince",
+        "address": [{"name": "Watson", "form": "samimi"}]
+      },
       "delivery": "Olgun erkek sesiyle, ölçülü ve ince bir mizahla konuş."
     },
     {
@@ -23,6 +29,11 @@
       ],
       "profile": "Olgun bir doktor. Dinleyiciyle sıcak, Holmes ile sitemli ama dostça konuşur. Watson adını Vatsın diye söyle.",
       "voice": "Charon",
+      "speech": {
+        "pace": "akıcı",
+        "syntax": "soru ağırlıklı",
+        "address": [{"name": "Holmes", "form": "samimi"}]
+      },
       "delivery": "Olgun, tok, rahat ve anlaşılır konuş. Doğal hızını koru."
     },
     {

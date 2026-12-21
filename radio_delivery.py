@@ -274,6 +274,24 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         scene_cue = radio_genre.cue(tone, original, beat, " ".join(local))
         if scene_cue and len(" ".join(base+[scene_cue])) <= 250:
             note = scene_cue
+    # Replace only a generic reply cue. Reserve room for diction, identity,
+    # the local objective and specific reactions, including urgent entries.
+    rhythm = None
+    masked = radio_habits.in_disguise(script, previous, original)
+    if (script.get("rhythm_style") == radio_habits.RHYTHM_STYLE and mode == "scene"
+            and not (masked or carry or body or line.get("_response") or line.get("_handoff")
+                     or line.get("_interrupted") or line.get("_wait") or line.get("_entrance"))
+            and not any(intentional(p) for p in local)
+            and (not previous or previous["speaker"] == "N"
+                 or previous.get("perspective") == "narration"
+                 or classify(previous, original) in ("reply", "answer", "follow_up", "certain"))):
+        rhythm = radio_habits.rhythm(actor, original, beat)
+        if rhythm:
+            actor_cue = radio_habits.RHYTHMS[rhythm][0]
+            if len(" ".join(base+[actor_cue])) <= 250:
+                note = actor_cue
+            else:
+                rhythm = None
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat and beat.get("source") != "exchange" else []
@@ -300,7 +318,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     for part in priority + local[:1] + feeling + local[1:] + clauses(note)[1:]:
         if part not in base and len(" ".join(base+[part])) <= 250:
             base.append(part)
-    if (script.get("speech_style") == radio_habits.STYLE and actor.get("speech") and mode == "scene"
+    if (not rhythm and not masked and script.get("speech_style") == radio_habits.STYLE
+            and actor.get("speech") and mode == "scene"
             and original.get("action_frame") != "reported"
             and not line.get("_wait") and not (script.get("turn_style") == EXCHANGE_STYLE
                                                and line.get("_response") in ("search", "decide", "repair"))

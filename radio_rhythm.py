@@ -7,6 +7,7 @@ import numpy as np
 import radio_address
 import radio_knowledge
 import radio_genre
+import radio_habits
 import radio_physical
 import radio_perception
 import radio_subtext
@@ -36,6 +37,23 @@ class Gap:
     right: int
     trim: int
     measured: bool = False
+    rhythm: str = ""
+
+
+def character_rhythm(script, prev, curr, answer, kind, left, right):
+    """Only adjust ordinary dialogue with an intact quiet span, not a staged pause."""
+    if (script.get("rhythm_style") != radio_habits.RHYTHM_STYLE
+            or kind not in ("answer", "reply", "certain", "follow_up")
+            or any(r.get("_intentional") or r.get("_projected") or r.get("space") == "telephone"
+                   or r.get("physical_beat") or r.get("listening") or r.get("sound_reply")
+                   or r.get("_keep_air") for r in (prev, curr))
+            or (prev.get("_word_frames") and prev["start_frame"] + prev["_word_frames"][-1][1] > left)
+            or (curr.get("_word_frames") and curr["start_frame"] + curr["_word_frames"][0][0] < right)):
+        return ""
+    actor = (script.get("cast") or {}).get(answer.get("speaker")) or {}
+    if actor.get("name") != curr["name"]:
+        return ""
+    return radio_habits.rhythm(actor, answer, curr.get("acting")) or ""
 
 
 def quiet_at(voice, start, end, boundary):
@@ -254,8 +272,16 @@ def identify(rows, lines, voice, *, script=None):
             settle = (beat["phase"] == "carry" and beat["replies"] == 1 and beat["strength"] > .7
                       and beat["role"] in ("anger", "flinch", "guarded") and right-left < 325*MS
                       and kind != "certain")
-        if active:
-            target = radio_exchange.timing(script, answer, kind, target)
+        rhythm = ""
+        masked = active and radio_habits.in_disguise(script, before, answer)
+        if active and not (masked or entry or intent or settle or curr.get("impulse") or curr.get("address")
+                           or curr.get("insight") or curr.get("subtext") or curr.get("perception")):
+            rhythm = character_rhythm(script, prev, curr, answer, kind, left, right)
+        if rhythm:
+            target = max(175, min(525, target + radio_habits.RHYTHMS[rhythm][1]))
+        elif active:
+            if not masked:
+                target = radio_exchange.timing(script, answer, kind, target)
             if kind in SHORT_REPLIES:
                 pause = min(pause, PLAYS[kind].wait_ms)
         # Turning to a third actor can change the delivery but not the previous actor's gap.
@@ -281,7 +307,7 @@ def identify(rows, lines, voice, *, script=None):
             offset = radio_address.manner(address["form"]).wait_ms
         elif curr.get("insight", {}).get("active") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_knowledge.READINGS[curr["insight"]["kind"]].wait_ms
-        elif (direct and not entry and not intent and not address and not observed
+        elif (direct and not rhythm and not entry and not intent and not address and not observed
               and curr.get("scene_tone") in radio_genre.DIRECTIONS
               and kind in ("reply", "answer", "follow_up")
               and radio_genre.ordinary(answer, beats[i], answer.get("direction"))):
@@ -292,23 +318,24 @@ def identify(rows, lines, voice, *, script=None):
             target = max(target, round((.30 if entry else .65)*pause))
         else:
             target = max(target, pause)
-        if settle or intent or offset > 0 or (observed and kind in radio_cadence.THINK):
+        extra_room = max(0, radio_habits.RHYTHMS[rhythm][1]) if rhythm else 0
+        if settle or intent or offset > 0 or extra_room or (observed and kind in radio_cadence.THINK):
             # An admission can need more time than a factual reply. Only
             # extend a real break. Check *both* sides so the insertion never
             # separates a consonant or an inhalation from the following word.
             wait = target if settle or offset or observed or active or curr.get("impulse") else PLAYS[intent].wait_ms
-            cap = offset if offset > 0 else (145 if settle else 350)
+            cap = extra_room or (offset if offset > 0 else (145 if settle else 350))
             extra = min(wait*MS-(right-left), cap*MS)
             mid = (left+right)//2
             if (extra >= (55 if offset else 85)*MS and right-left >= 105*MS
                     and (not gaps or left > gaps[-1].right)
                     and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
-                gaps.append(Gap(curr["line"], "settle" if settle else kind, left, right, -extra, bool(observed)))
+                gaps.append(Gap(curr["line"], "settle" if settle else kind, left, right, -extra, bool(observed), rhythm))
                 continue
         limit = {"retort": 185, "defend": 150}.get(kind, 550 if entry else 440)
         trim = min((right-left)-target*MS, limit*MS)
         if trim >= 90*MS and (not gaps or left > gaps[-1].right):
-            gaps.append(Gap(curr["line"], kind, left, right, trim, bool(observed)))
+            gaps.append(Gap(curr["line"], kind, left, right, trim, bool(observed), rhythm))
     return gaps
 
 
@@ -478,6 +505,8 @@ def events(gaps, offset):
         change = {"added_ms": round(-g.trim/MS)} if g.trim < 0 else {"removed_ms": round(g.trim/MS)}
         if g.measured:
             change["cadence"] = True
+        if g.rhythm:
+            change["character_rhythm"] = g.rhythm
         when = "dramatic_pause" if g.response in radio_pause.TARGET else ("bridge" if g.trim < 0 else "reply")
         if g.response in ("anger_tempo", "hidden_pause", "hesitate"):
             when = "clause_gap"

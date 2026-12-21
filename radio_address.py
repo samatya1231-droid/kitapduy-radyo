@@ -105,6 +105,8 @@ def choose(before, line, beat, script, members, *, heard=None):
             return None
         return {"name": role["name"], "form": shift["form"], "reply": target == before["speaker"],
                 "trust": True}
+    if radio_habits.in_disguise(script, before, line):
+        return None
     aliases = {name_key(n) for n in (role["name"], *role.get("aliases", []))}
     forms = {c["form"] for c in contacts if name_key(c["name"]) in aliases}
     if len(forms) != 1:

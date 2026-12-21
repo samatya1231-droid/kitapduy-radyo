@@ -130,6 +130,14 @@ Birinci bölümün kaynak metni burada.
 
 Sahne yazılırken konuşma alışkanlıkları repliklere yön verir. Seslendirmede yalnızca uygun anlarda kısa bir oyunculuk notu eklenir. Duygu geçişleri, anlatım ve iç ses korunur. Onaylı metin sonradan değiştirilmez. Bu işlem ayrı bir model çağrısı gerektirmez. Yeni kayıtlarda `dinle.html` içindeki **Karakterlerin konuşma alışkanlıkları** bölümünden özellikleri inceleyebilirsin. Yarım kalmış eski kayıtlar önceki yönergeleriyle sürer.
 
+### Karakterin konuşma ritmi
+
+Yeni diyaloglarda oyuncunun kendi kitabındaki `speech` kartı cevabın ritmine de yön verir. Örneğin sorularla ilerleyen meraklı bir kişi söze daha çabuk girebilir. Ölçülü konuşan bir kişi karşılık vermeden önce biraz düşünebilir. İnce mizah için hem kartta bu özellik hem de replikte şakayı destekleyen bir oyunculuk yönergesi gerekir.
+
+Anlatım, iç ses, söz kesme ve özel olarak yazılmış bekleyişler önceliklidir. Stüdyo kurgusu iki kanalda da sessiz bir aralık bulduğunda, uygun cevaplarda karaktere göre bekleme hedefini en fazla 115 ms kısaltabilir veya 135 ms uzatabilir. Sözcüklerin hızı ve ses perdesi değişmez. Uygulanan düzenleme `zamanlama.json` içindeki olayda `character_rhythm` alanıyla gösterilir. Önceki sürümden sürdürülen kayıtlar kendi ayarlarını korur.
+
+Oyunculuk notunda kılık değiştirme veya ses taklidi varsa o replikte ve karşılığında otomatik yakınlık ve karakter temposu uygulanmaz. Böylece kimliğini saklayan birine diğer oyuncu önceden tanıyormuş gibi seslenmez.
+
 ### Muhataba göre hitap
 
 Yeni bir eserde senarist kaynakta dayanak bulursa kişinin kime nasıl hitap ettiğini `speech.address` alanına kaydeder. Örneğin Deniz aynı “Sabah gelirim” sözünü arkadaşına rahat, amirine ölçülü söyleyebilir. Can’ın Deniz’e nasıl seslendiği ayrıca değerlendirilir. Bir kitaptaki ilişkiler diğerine taşınmaz.

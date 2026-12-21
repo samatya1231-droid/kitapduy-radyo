@@ -6,6 +6,69 @@ from radio_profiles import actor_index, plain
 from radio_reaction import plain as fold
 
 STYLE = "speech-v1"
+RHYTHM_STYLE = "character-rhythm-v1"
+# An acting cue and a preference for the quiet part of an ordinary handoff.
+# Never change playback speed, syllable duration or the actor's pitch.
+RHYTHMS = {
+    "curious": ("Soruyu merakla yakala. Son heceyi net bırak.", -115),
+    "wry": ("Şakayı belli etmeden, son söze hafifçe yaslan.", 95),
+    "measured": ("Düşünceni tart, sözü kesin bitir.", 135),
+    "flowing": ("Düşünceleri doğal bir nefesle bağla.", -45),
+    "brisk": ("Çabuk karşılık ver, heceleri tam söyle.", -75),
+}
+_FIXED = re.compile(r"\b(?:acele\w*|hemen|yavas\w*|agir agir|agir(dan)? al|durak\w*|"
+                    r"bekle\w*|tek nefeste|soluk\w*|ara ver|es ver|es birak|hizlan\w*|"
+                    r"fisild\w*|bagir\w*|kiligin\w*|taklit\w*|yasli\w*|ihtiyar\w*|"
+                    r"tereddut\w*|kesik kesik|duz oku|dedi|diyordu|diye sordu)\b")
+_MASK = re.compile(r"\b(?:kiligin[ad]\w*|kiliga gir\w*|takli[dt]\w*|kimligini gizle\w*|"
+                   r"(?:yasli|ihtiyar)\b.{0,38}\b(?:sesi\w*|gibi))\b")
+
+
+def in_disguise(script, *turns):
+    """Don't reveal a relationship via the reply to an assumed identity."""
+    if script.get("rhythm_style") != RHYTHM_STYLE:
+        return False
+    for line in turns:
+        if not line or line.get("speaker") == "N" or line.get("perspective", "scene") != "scene":
+            continue
+        actor = (script.get("cast") or {}).get(line.get("speaker")) or {}
+        local = (line.get("direction") or "").removeprefix((actor.get("delivery") or "").strip())
+        if _MASK.search(fold(local)):
+            return True
+    return False
+
+
+def rhythm(actor, line, beat=None):
+    """Prefer a book-local trait supported by this turn. No speaker or voice defaults."""
+    speech = clean(actor.get("speech"))
+    beat = beat or {}
+    if (not speech or line.get("speaker") == "N" or line.get("perspective", "scene") != "scene"
+            or line.get("space") == "telephone" or line.get("emotion") == "neutral"
+            or (beat.get("emotion") or line.get("emotion")) in ("anger", "fear", "sorrow", "surprise", "urgency")
+            or beat.get("source") in ("exchange", "mask", "news") or beat.get("unresolved")
+            or beat.get("stage") in ("held", "peak")
+            or any(line.get(field) for field in ("projection", "physical_beat", "undertone",
+                                                  "perception", "insight", "sound_reply", "listening"))):
+        return None
+    text = line.get("text", "").strip()
+    local = (line.get("direction") or "").removeprefix((actor.get("delivery") or "").strip()).strip()
+    cue = fold(local)
+    if (len(text.split()) < 3 or text.endswith(("…", "...", "!", "—"))
+            or re.search(r'[“”«»"]', text) or _FIXED.search(cue)
+            or re.search(r"\b(?:dedi|demisti|diyordu|diye sordu)\b", fold(text))):
+        return None
+    humor = fold(speech.get("humor", ""))
+    if (re.search(r"\b(?:kuru|ince)\b", humor)
+            and not re.search(r"\b(?:yok\w*|degil\w*|sevmez|kullanmaz|kacin\w*)\b", humor)
+            and re.search(r"\b(?:sakaci\w*|saka yap|takil|espri yap|muzip\w*)\b", cue)
+            and not re.search(r"\b(?:birak\w*|sakasiz|ciddi\w*|yapma\w*|olma\w*|degil\w*|kacin\w*)\b", cue)):
+        return "wry"
+    if speech.get("syntax") == "soru ağırlıklı" and "?" in text and not re.search(
+            r"\b(?:gecistir\w*|retorik|sitem\w*)\b", cue):
+        return "curious"
+    return {"ölçülü": "measured", "akıcı": "flowing", "atik": "brisk"}.get(speech.get("pace"))
+
+
 PACE = {"ölçülü": "Ölçülü ilerle.", "akıcı": "Akıcı konuş.", "atik": "Çevik ve net konuş."}
 REACTION = {"keskin": "Vurguları keskinleştir.", "tutuk": "İlk söze çekinerek gir.",
             "kontrollü": "Gerilimi dizginle.", "telaşlı": "Telaşı heceleri yutmadan duyur."}
