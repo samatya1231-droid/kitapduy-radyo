@@ -4,13 +4,22 @@
 
 **Pilot üret** ve günlük üretim, tamamlanan oyunun iki ucuna otomatik olarak **KitapDuy Radyo Tiyatrosu** anonsu ekler. Eser adının bütün bölümlerde aynı okunması için TXT'nin ilk satırına yalnız eserin adını yazın ve altına boş satır bırakın. Sistem kısa bir başlık bulamazsa senaryonun başlığını kullanır. Bölüm numarasını seçiminizden alır ve Türkçe okunuşuyla söyler.
 
-> KitapDuy Radyo Tiyatrosu sunar. Boş Ev. Birinci bölüm.
+> KitapDuy Radyo Tiyatrosu sunar. Sherlock Holmes’un maceralarından… Boş Ev. Birinci bölüm.
 >
-> KitapDuy Radyo Tiyatrosu. Boş Ev. Birinci bölüm sona erdi. Bir sonraki bölümde buluşmak üzere.
+> Boş Ev. Birinci bölüm sona erdi. Bir sonraki bölümde, yine KitapDuy Radyo Tiyatrosu’nda buluşmak üzere.
 
-Finalde son cümle “Dinlediğiniz için teşekkürler.” olur. İki anonsu kadro dışından aynı ses okur. Müzik açıksa sunucu konuşurken tema geri çekilir. Anonslar hedef oyun süresine eklenir. Stüdyo, anonsları oyuncu analizi ve sahne efektlerinden ayrı işler. Yeni anonslu yapımların yeniden miksinde arşivdeki `dry_voices.flac` dosyasını koruyun.
+Finalde sunucu “KitapDuy Radyo Tiyatrosu’nu dinlediğiniz için teşekkürler.” diyerek vedalaşır. İki anonsu kadro dışından aynı ses okur. Sunucunun eseri tanıtırken okuyacağı kısa bir ifade varsa kitabın `.yapim.json` dosyasında `announcement_prelude` alanına ekleyebilirsiniz. Bu alan en çok 80 karakter alır ve yalnız o kitaba uygulanır.
+
+Müzik açıkken her yapım KitapDuy'un sayfa çevirme sesi, piyano ve yaylılarla bestelenmiş 3,75 saniyelik jeneriğiyle açılır. Sunucu girerken jenerik kitabın temasına bağlanır. Son sözden sonra aynı melodi 4,10 saniyelik bir kapanışla tamamlanır. `kapali` seçilince yalnız anons sesleri kalır. Jenerik yerel ses dosyalarından gelir ve model kotası kullanmaz. Anonslar hedef oyun süresine eklenir. Stüdyo, anonsları oyuncu analizi ve sahne efektlerinden ayrı işler. Anonslu yapımların yeniden miksinde arşivdeki `dry_voices.flac` dosyasını koruyun.
 
 GitHub üretimlerinde `PILOT_ANNOUNCEMENTS=1` hazırdır. Yerel tam üretimde aynı ayar kullanılabilir. İlk geçişte iki ek ses isteği ve kelime denetimi açıksa iki ek döküm gerekir. Tekrarlar ek kota kullanabilir. Sistem önce oyuncuların kayıtlarını tamamlar. Kota kesintisinde aynı üretime devam edildiğinde onaylı anonsu tekrar okumaz. Yalnız döküm yarım kalmışsa mevcut sesle denetimi sürdürür. Plan, kısmi önizleme, oyuncu provası ve eski arşivin yeniden miksi yeni anons üretmez.
+
+### Yalnız anonsları denemek
+
+1. GitHub Actions'ta **KitapDuy · Anons provası** akışını açın. Eser adını, bölüm numarasını, müzik temasını ve gerekiyorsa sunuş ifadesini girin. Son bölümde **Son bölüm** kutusunu işaretleyin.
+2. **ikisi**, **intro** (açılış) veya **outro** (kapanış) seçin. Yeni provada Gemini seçilen her anons için bir kayıt üretir. Senaryo ve oyuncular değişmez.
+3. Denetimden geçen kayıtlar WAV ve jenerikli MP3 olarak bir gün saklanır. `-incele.wav` ile biten kayıtlar kelime denetimini geçmemiştir.
+4. Aynı kaydı yeniden kontrol etmek veya farklı müzikle dinlemek için arşiv süresi dolmadan **çalışma numarası** alanına önceki provanın GitHub Actions numarasını girin. Eseri, sunuşu ve bölümü aynı bırakın. Bu işlem yeni ses üretmez. Onaylanmış kayıtların dökümünü de tekrarlamaz. Eksik dosya ya da farklı metin varsa işlem durur.
 
 ## Diyalogda araya girme
 

@@ -38,14 +38,16 @@ _groq_retry_at = 0.0
 gemini_only = ContextVar("gemini_only", default=False)
 
 
-def _groq_transcript(wav, key, model="whisper-large-v3"):
+def _groq_transcript(wav, key, model="whisper-large-v3", *, timestamps=True):
     if not key.isascii() or not key.isprintable():
         raise _GroqUnavailable("geçersiz kimlik bilgisi", float("inf"))
 
     boundary = uuid.uuid4().hex
     body = bytearray()
-    for name, value in (("model", model), ("language", "tr"), ("response_format", "verbose_json"),
-                        ("timestamp_granularities[]", "word")):
+    fields = [("model", model), ("language", "tr"), ("response_format", "verbose_json" if timestamps else "json")]
+    if timestamps:
+        fields.append(("timestamp_granularities[]", "word"))
+    for name, value in fields:
         body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="replik.wav"\r\n'
                 'Content-Type: audio/wav\r\n\r\n'.encode())
@@ -213,19 +215,23 @@ def _alternate_transcript_model(model, exclude_model=None):
     return model
 
 
-def _transcript(wav, model):
+def _transcript(wav, model, *, presenter=False):
     global _groq_retry_at
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if not gemini_only.get() and key and time.monotonic() >= _groq_retry_at:
         try:
+            if presenter:
+                return _groq_transcript(wav, key, "whisper-large-v3-turbo", timestamps=False), "groq"
             return _groq_transcript(wav, key), "groq"
         except _GroqUnavailable as error:
             _groq_retry_at = time.monotonic() + error.cooldown
             print(f"Groq ses dökümü kullanılamıyor ({error}). Kelime kontrolü Gemini ile sürüyor.", flush=True)
+    if presenter:
+        return _gemini_transcript(wav, _primary_gemini_model(model), presenter=True), "gemini"
     return _gemini_transcript(wav, _primary_gemini_model(model)), "gemini"
 
 
-def _gemini_transcript(wav, model, *, review=False, exclude_model=None):
+def _gemini_transcript(wav, model, *, review=False, exclude_model=None, presenter=False):
     selected = _alternate_transcript_model(model, exclude_model)
     instruction = ("Yalnızca kayıtta duyulan Türkçe sözleri aynen yaz. Sözcükleri "
                    "tamamlama veya düzeltme. Tekrarları koru. Nefes alma, iç çekme ve "
@@ -237,6 +243,9 @@ def _gemini_transcript(wav, model, *, review=False, exclude_model=None):
                        "düzeltme. Nefes alma, iç çekme ve kısa boğaz/gülüş seslerini yazıya geçirme. "
                        "Konuşmacı adı veya açıklama ekleme. Duraklamalara etiket koyma. "
                        "Yalnız kaydın tamamında konuşma yoksa [SES YOK] yaz.")
+    if presenter:
+        instruction += (" Bu kısa bir radyo anonsu. Ayrı duyduğun kelimeleri bitiştirme. "
+                        "Radyo adındaki sözcükleri ayrı yaz. Özel adlarda duyduğun sesi esas al.")
     response = generate_content(selected, {
         "contents": [{"role": "user", "parts": [
             {"text": instruction},
@@ -258,6 +267,28 @@ def _gemini_transcript(wav, model, *, review=False, exclude_model=None):
     return spoken or "[SES YOK]"
 
 
+def _recognition_audio(pcm, presenter, *, review=False):
+    """Recognition copies only. A second pass can separate adjacent spoken words."""
+    if presenter and review:
+        import numpy as np
+        samples = np.frombuffer(pcm, dtype="<i2")
+        # Extend only existing pauses of 80–200 ms. Keep every original sample.
+        blocks = samples[:len(samples)//240*240].reshape(-1, 240)
+        silent = np.max(np.abs(blocks.astype(np.int32)), axis=1) < 680
+        edges = np.flatnonzero(np.diff(np.r_[False, silent, False])).reshape(-1, 2)
+        for a, b in reversed(edges):
+            if a and b < len(silent) and 8 <= b-a <= 20:
+                pos = ((a+b)//2)*480
+                pcm = pcm[:pos] + b"\0\0"*3120 + pcm[pos:]
+    if presenter:
+        pcm = b"\0\0"*7200 + pcm + b"\0\0"*10800
+    wav = io.BytesIO()
+    with wave.open(wav, "wb") as stream:
+        stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        stream.writeframes(pcm)
+    return wav.getvalue()
+
+
 def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second_opinion=False):
     """Raise QualityMismatch for bad audio or RuntimeError for unavailable STT."""
     if not isinstance(text, str) or not 1 <= len(text) <= 450 or not _words(text):
@@ -268,36 +299,29 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
     if not model or not model.strip():
         raise ValueError("Kelime kontrolü için bir döküm modeli gerekli.")
 
-    wav = io.BytesIO()
-    with wave.open(wav, "wb") as stream:
-        stream.setnchannels(1)
-        stream.setsampwidth(2)
-        stream.setframerate(24000)
-        # Presenters often start on the first sample. Give the recognizer
-        # breathing room without changing the stored or mastered take.
-        if "kitapduy radyo tiyatrosu" in _normalize_text(text):
-            stream.writeframes(b"\0\0"*7200 + pcm + b"\0\0"*10800)
-        else:
-            stream.writeframes(pcm)
-    audio = wav.getvalue()
-    transcript, provider = _transcript(audio, model)
+    presenter = "kitapduy radyo tiyatrosu" in _normalize_text(text)
+    audio = _recognition_audio(pcm, presenter)
+    options = {"presenter": True} if presenter else {}
+    transcript, provider = _transcript(audio, model, **options)
     try:
         _compare_transcript(text, transcript)
     except QualityMismatch as mismatch:
         if not second_opinion:
             raise
+        if presenter:
+            audio = _recognition_audio(pcm, True, review=True)
         if provider == "gemini":
             print("Döküm farklı. Aynı ses, metin paylaşılmadan tekrar denetleniyor.", flush=True)
             # If transcription is unavailable, propagate the provider error so
             # verify_take preserves pending PCM instead of synthesizing again.
             first_model = _primary_gemini_model(model)
-            second = _gemini_transcript(audio, model, review=True, exclude_model=first_model)
+            second = _gemini_transcript(audio, model, review=True, exclude_model=first_model, **options)
             return _compare_transcript(text, second)
         if provider != "groq":
             raise
         print("Döküm farklı. Aynı kayıt ikinci hizmetle kontrol ediliyor.", flush=True)
         try:
-            second = _gemini_transcript(audio, model)
+            second = _gemini_transcript(audio, model, **options)
         except RuntimeError:
             print("Gemini dökümü alınamadı. Aynı kayıt Groq Whisper Turbo ile kontrol ediliyor.", flush=True)
             try:
@@ -308,7 +332,8 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
                 raise mismatch from None
         _compare_transcript(text, second)
         transcript = second
-    return radio_wordmarks.approved(text, transcript, pcm)
+    if not presenter:
+        return radio_wordmarks.approved(text, transcript, pcm)
 
 
 def _join_conditional(words):

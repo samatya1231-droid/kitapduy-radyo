@@ -1,5 +1,7 @@
 """Offline acceptance tests for the presenter and the final programme clock."""
 import json
+import io
+import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -16,6 +18,27 @@ from test_turns import MS, tone
 
 
 class Presenter(unittest.TestCase):
+    def test_alternate_recognition_only_extends_real_pauses_and_cannot_approve_a_wrong_brand(self):
+        text = "KitapDuy Radyo Tiyatrosu sunar. Sis. Birinci bölüm."
+        first, second = tone(650), tone(2200)
+        pcm = first + b"\0\0"*(120*MS) + second
+        with patch.object(pilot_qa, "_transcript", return_value=("Kitapçoy Radyo Tiyatrosu sunar. Sis. Birinci bölüm.", "gemini")), \
+                patch.object(pilot_qa, "_gemini_transcript", return_value="Kitapuy Radyo Tiyatrosu sunar. Sis. Birinci bölüm.") as review:
+            with self.assertRaises(pilot_qa.QualityMismatch):
+                pilot_qa.verify(pcm, text, "model", second_opinion=True)
+            with wave.open(io.BytesIO(review.call_args.args[0])) as wav:
+                self.assertEqual(wav.readframes(wav.getnframes()),
+                                 b"\0\0"*7200 + first + b"\0\0"*(250*MS) + second + b"\0\0"*10800)
+            self.assertNotIn(text, str(review.call_args.kwargs))
+
+    def test_presenter_needs_no_word_positions(self):
+        with patch.dict("os.environ", GROQ_API_KEY="mock"), patch.object(pilot_qa, "_groq_retry_at", 0), \
+                patch.object(pilot_qa, "_groq_transcript", return_value="ok") as service:
+            self.assertEqual(pilot_qa._transcript(b"wav", "model", presenter=True), ("ok", "groq"))
+            self.assertFalse(service.call_args.kwargs["timestamps"])
+            pilot_qa._transcript(b"wav", "model")
+            self.assertNotIn("timestamps", service.call_args.kwargs)
+
     def test_signature_is_common_and_the_genre_can_change_beneath_the_host(self):
         for kind in ("intro", "outro"):
             stem = slice(0, 2*ann.SR) if kind == "intro" else slice(-3*ann.SR, None)
