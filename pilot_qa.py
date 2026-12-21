@@ -396,6 +396,8 @@ def _spoken_form(words):
     text = " ".join(words)
     text = re.sub(r"\b(?:bişey|bi şey|birşey)\b", "bir şey", text)
     text = re.sub(r"\bnapacaksın\b", "ne yapacaksın", text)
+    # STT can split uyuyakal- after uyuya. Preserve every letter and suffix.
+    text = re.sub(r"\buyuya (?=kal[a-zçğıöşü]*\b)", "uyuya", text)
     for joined, separate in (("herşey", "her şey"), ("birçok", "bir çok"),
                              ("birkaç", "bir kaç"), ("hiçbir", "hiç bir")):
         text = re.sub(rf"\b{joined}\b", separate, text)

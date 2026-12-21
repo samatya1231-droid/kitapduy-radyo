@@ -161,6 +161,13 @@ class TurkishNormalizationAndExpressiveQATest(unittest.TestCase):
                 with self.assertRaises(qa.QualityMismatch):
                     qa._compare_transcript(expected, heard)
 
+    def test_uyuyakal_spacing_preserves_letters_and_suffixes(self):
+        qa._compare_transcript("Uyuyakaldı herhalde.", "Uyuya kaldı herhalde.")
+        qa._compare_transcript("Uyuya kalmışım.", "Uyuyakalmışım.")
+        for heard in ("Uykuya kaldı", "Uyuya kalmadı", "Uyuya kaldım", "Kaldı", "Uyuya"):
+            with self.subTest(heard=heard), self.assertRaises(qa.QualityMismatch):
+                qa._compare_transcript("Uyuyakaldı", heard)
+
     def test_strict_safety_invariants_negation_da_de_and_mismatch_metadata(self):
         # Default QualityMismatch backward compatibility.
         plain = qa.QualityMismatch("eksik")
