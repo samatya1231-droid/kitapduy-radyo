@@ -25,6 +25,7 @@ import radio_chamber
 import radio_cinema
 from radio_final import FinalCheck
 import radio_repair
+import radio_review
 import radio_clarity
 import radio_door
 import radio_context
@@ -1446,7 +1447,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             shaped_music = shaped_bed + shaped_cues
         else:
             shaped_music = shaped_bed
-        mix += shaped_music * (duck_env[:, None] * ref_scale)
+        scored = shaped_music * (duck_env[:, None] * ref_scale)
+        if final_check is not None and voice_mono is not None:
+            final_check.music(scored[lead_frames:lead_frames+len(stereo)])
+        mix += scored
 
     events.extend(radio_cinema.markers(moments, lead_frames))
     return mix, round(1000 * lead), events
@@ -1458,7 +1462,7 @@ def listening_pauses(rows, voice, offset):
     for row in rows:
         a = round((row["radio_start_ms"]-offset)*SR/1000)
         b = round((row["radio_end_ms"]-offset)*SR/1000)
-        if b-a > 3.6*SR:
+        if b-a > SR:
             pauses[row["line"]] = [round(500*(u+v)/SR) for u, v in
                                    find_speech_valleys(voice[a:b], min_ms=175, thresh_db=-40)]
     return pauses
@@ -1608,7 +1612,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_reply_mix.balance(base, rows, lines)
         report["dialogue"] = {"listening": sum("listening" in r for r in rows),
                               "balanced": sum("reply_balance" in r for r in rows)}
-    final_check = FinalCheck()
+    final_check = FinalCheck(lines)
     report["transitions"] = radio_quality.transitions(rows)
     if use_dry:
         report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
@@ -1712,8 +1716,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 r[key] = r.pop("base_" + key)
                 r[edge + "_ms"] = round(r[key]*1000/SR)
     write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
-    write(folder / "kontrol.json", report)
     pauses = listening_pauses(rows, clean_voice_mono, offset) if use_dry else {}
+    radio_review.prepare(folder, inspection, rows, pauses)
+    write(folder / "kontrol.json", report)
     radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses, events=events)
     player(folder, script, rows, report, offset)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")

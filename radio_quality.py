@@ -20,6 +20,7 @@ import radio_genre
 import radio_physical
 import radio_distance
 import radio_listener
+import radio_review
 import radio_soundscape
 import radio_startle
 from radio_pause import LABELS as REST_LABELS
@@ -847,67 +848,85 @@ def final_clips(rows, report, pauses):
     out = ["<h2>Son dinleme</h2>",
            f'<p>MP3 · {master["LUFS"]:.1f} LUFS · {master["dBTP"]:.1f} dBTP</p>']
     if check["isolated"]:
+        compared = check["compared_lines"]
+        scored = check.get("music_checked", 0)
+        voice_note = (f"{compared} replikte aynı oyuncunun sesi karşılaştırıldı." if compared else
+                      "Oyuncu karşılaştırması için yeterli bağımsız ve ölçülebilir kayıt bulunamadı.")
+        music_note = (f"{scored} replikte müzik dengesi incelendi." if scored else
+                      "Ayrı müzik kanalı veya ölçülebilir replik bulunmadığı için müzik dengesi taranmadı.")
         out.append(f'<p>{check["edges_checked"]} repliğin başı ve sonu incelendi. '
-                   f'{check["compared_lines"]} replikte aynı oyuncunun sesi karşılaştırıldı. '
-                   'Efektler konuşmayla, son MP3 ise konuşma kaydıyla karşılaştırıldı.</p>')
+                   f'{music_note} Uzun sessizlikler konuşma kanalı ve son MP3 üzerinden tarandı.</p>'
+                   f'<p>{voice_note}</p>')
     else:
         out.append("<p>Ayrı konuşma kanalı yok. Yalnızca MP3’teki ses yükselmeleri incelendi.</p>")
 
-    def button(at, label):
-        start, stop = max(0, at-2250), min(total, at+3000)
-        # Include both sides of a suspected edit. Prefer actual pauses to
-        # arbitrary clip boundaries, without playing an entire monologue.
-        for row in rows:
-            a, b = row["radio_start_ms"], row["radio_end_ms"]
-            if a < start < b or a < stop < b:
-                points = [a, b] + [a+t for t in pauses.get(row["line"], ())]
-                if a < start < b:
-                    start = max((t for t in points if start-1800 <= t <= start), default=start)
-                if a < stop < b:
-                    stop = min((t for t in points if stop <= t <= min(total, stop+1800)), default=stop)
+    def button(at, label, clip=None):
+        start, stop = ((clip["start_ms"], clip["end_ms"]) if clip else
+                       (max(0, at-2250), min(total, at+3000)))
         minute, second = divmod(at//1000, 60)
         return (f'<button data-start="{start}" data-end="{stop}">{label}'
                 f'<time>{minute:02}:{second:02}</time></button>')
 
     if check.get("repair_status") == "verified":
         edits = check["adjustments"]
-        out.append(f'<article><b>Otomatik düzeltme · {len(edits)} ayar doğrulandı</b>'
+        out.append(f'<details><summary>Otomatik düzeltme · {len(edits)} ayar doğrulandı</summary>'
                    '<p>MP3 yeniden tarandı. Düzeltilen yerleri aşağıdan dinleyebilirsin.</p><div>')
         for edit in edits:
             label = "Efekt" if edit["kind"] == "mask" else "Ani yükseliş"
             amount = f'{edit["cut_db"]:.1f}'.replace(".", ",")
             out.append(button(edit["at_ms"], f"{label} · −{amount} dB"))
-        out.append("</div></article>")
+        out.append("</div></details>")
     elif check.get("repair_status") == "retained":
         out.append("<p>Düzeltme doğrulanamadı. İlk miks ve dinleme işaretleri korundu.</p>")
     elif check.get("repair_status") == "unchanged":
         out.append("<p>Otomatik düzeltme uygulanmadı. İlk miks korundu.</p>")
     if findings:
-        out.append(f'<p>{len(findings)} noktayı dinleyerek kontrol et. '
-                   'Bir vurgu veya ses değişimi sahnenin gereği olabilir.</p><aside>')
+        review = check.get("review") or radio_review.plan(check, rows, pauses)
+        clips = review["clips"]
+        minutes, seconds = divmod((review["duration_ms"]+999)//1000, 60)
+        out.append(f'<aside><strong>{len(findings)} işaret · {len(clips)} kesit · '
+                   f'{minutes:02}:{seconds:02}</strong>'
+                   '<p>İşaretler dinleme önerisidir. Vurgu veya duraklama sahnenin gereği olabilir.</p>')
+        if len(clips) > 1:
+            out.append('<button class="pair" aria-pressed="false">İşaretleri sırayla dinle</button>')
+        if review.get("file"):
+            out.append('<a class="reel" href="son-dinleme.mp3" target="_blank" rel="noopener">'
+                       'Kısa MP3’ü ayrı sekmede aç ↗</a>')
         labels = {"head": ("Replik başlangıcı", "İlk hece tam duyuluyor mu?"),
                   "tail": ("Replik sonu", "Son sözcük yarıda kesiliyor mu?"),
                   "voice": ("Oyuncu sesi", "Perde ve tını birlikte değişti. İki repliği karşılaştır."),
+                  "voice_level": ("Oyuncunun ses düzeyi", "Aynı roldeki diğer kayıtlarla karşılaştır."),
+                  "music": ("Müzik ve konuşma", "Müzik sözcükleri bastırıyor mu?"),
+                  "silence": ("Uzun sessizlik", "Bu bekleme sahnenin akışına uyuyor mu?"),
                   "dropout": ("Ses kesintisi", "Konuşma sürerken MP3’te ses çok azaldı."),
                   "truncated": ("Erken bitiş", "Konuşma kaydı MP3’ten daha uzun."),
                   "mask": ("Efekt ve konuşma", "Efekt konuşmayı örtüyor mu?"),
                   "jump": ("Ani yükseliş", "Ses düzeyi rahatsız edici biçimde artıyor mu?")}
-        for hit in findings:
-            title, note = labels[hit["kind"]]
-            line = hit["line"]
-            if line:
-                title += f' · {line}. replik'
-            if "length_ms" in hit:
-                note += f' ({hit["length_ms"]} ms)'
-            if "rise_db" in hit:
-                note += f' (+{hit["rise_db"]:.1f} dB)'
-            out.append(f'<article><b>{title}</b><p>{note}</p><div>')
-            if "reference" in hit:
-                ref = rows[hit["reference"]-1]
-                out.append(button(ref["radio_start_ms"], "Örnek replik"))
-            out.append(button(hit["at_ms"], "İşareti dinle") + "</div></article>")
-        if len(findings) > 1 or "reference" in findings[0]:
-            out.append('<button class="pair" aria-pressed="false">İşaretleri sırayla dinle</button>')
+        actions = {"reference": "Örnek replik", "comparison": "Karşılaştır",
+                   "gap_start": "Duraklama başı", "gap_end": "Duraklama sonu", "issue": "İşareti dinle"}
+        for clip in clips:
+            role = clip["role"]
+            if role not in ("comparison", "gap_end"):
+                out.append("<article>")
+                for index in clip["indices"]:
+                    hit = findings[index]
+                    title, note = labels[hit["kind"]]
+                    if hit["line"]:
+                        title += f' · {hit["line"]}. replik'
+                    if "length_ms" in hit:
+                        note += f' ({hit["length_ms"]/1000:.2f} sn)'.replace(".", ",")
+                    for field in ("rise_db", "delta_db"):
+                        if field in hit:
+                            note += f' ({hit[field]:+.1f} dB)'.replace(".", ",")
+                    minute, sec = divmod(hit["at_ms"]//1000, 60)
+                    out.append(f'<b>{title}</b><time>{minute:02}:{sec:02}</time><p>{note}</p>')
+                if review.get("file"):
+                    m, s = divmod(clip["review_ms"]//1000, 60)
+                    out.append(f'<small>Kısa MP3 · {m:02}:{s:02}</small>')
+                out.append("<div>")
+            out.append(button(clip["at_ms"], actions[role], clip))
+            if role not in ("reference", "gap_start"):
+                out.append("</div></article>")
         out.append('</aside>')
     else:
         out.append("<p>Bu taramada dinleme gerektiren bir nokta işaretlenmedi.</p>")
@@ -1107,11 +1126,17 @@ div{display:flex;flex-wrap:wrap;gap:8px;margin-top:.5em}button{cursor:pointer;ba
 color:inherit;border-radius:10px;padding:12px;font:inherit;font-size:.88rem;flex:1 1 145px}button:hover,button[aria-pressed=true]{background:#225455}
 time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;color:#b4d2ca;margin-top:10px}
 .pair{width:100%;margin-top:8px;color:#ffdb96;background:#1c3938}
+aside{border-top:1px solid #335252;padding-top:16px;margin-top:16px}
+aside strong{color:#9ee5ca}.reel{display:block;color:#9ee5ca;text-align:center;padding:12px}
+aside .pair{background:#98e1c5;color:#102929;font-weight:650}aside .pair[aria-pressed=true]{background:#ffdb96}
+summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
 </style><body><header>KİTAPDUY RADYO</header><h1>Dinleme kontrolü</h1>
 <section><audio src="radyo.mp3" controls preload="metadata"></audio>
-<small>Bir replik seçince kısa bir kesit çalar. Oynatıcıdan devam edebilirsin.</small></section>
+<small id="playing" role="status">Bir işaret seçince kısa bir kesit çalar.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + ('<details><summary>Diğer stüdyo kontrolleri ve oyunculuk örnekleri</summary>'
+           if report.get("final_check") else "")
         + ("<h2>Ani seslere tepki</h2><p>Oyuncunun söze nasıl döndüğünü dinle. İki isim varsa "
            "aynı sesi duyan diğer karakterin cevabı da kesitte yer alır.</p>" + surprises if surprises else "")
         + ("<h2>Ortama göre konuşma</h2><p>Ortam değişince aynı karakteri tanıyabiliyor musun? "
@@ -1188,11 +1213,16 @@ Diğer harfleri değerlendirmez. Dinleyerek doğrula.</p>"""
                                       else "<p>Ayrı konuşma kanalı olmadığı için tarama yapılmadı.</p>"))
         + "<h2>Oyuncu karşılaştırması</h2>"
         + ("".join(clips) or "<p>Karşılaştırma için ikinci kayıt yok.</p>")
+        + ("</details>" if report.get("final_check") else "")
         + """<script>
 const audio=document.querySelector('audio'),buttons=document.querySelectorAll('button');
-let timer=null, active=null, version=0;
+const statusLine=document.getElementById('playing');
+const reel=document.querySelector('.reel');
+if(reel)reel.onclick=()=>{reset();audio.pause()};
+let timer=null, active=null, version=0, advance=null;
 function reset(){
- clearInterval(timer);active=null;version++;
+ clearInterval(timer);active=null;advance=null;version++;
+ statusLine.textContent='Bir işaret seçince kısa bir kesit çalar.';
  buttons.forEach(b=>b.setAttribute('aria-pressed','false'));
 }
 buttons.forEach(button=>button.onclick=()=>{
@@ -1204,21 +1234,27 @@ buttons.forEach(button=>button.onclick=()=>{
  const run=version;
  function play(i){
   const clip=clips[i];
+  if(!clip){reset();return}
   button.setAttribute('aria-pressed','true');
   clip.setAttribute('aria-pressed','true');
+  statusLine.textContent=(i+1)+' / '+clips.length+' · '+clip.textContent;
   audio.currentTime=Number(clip.dataset.start)/1000;
   audio.play().catch(()=>{if(run===version)reset()});
-  timer=setInterval(()=>{
-   if(run!==version||audio.seeking||audio.currentTime<Number(clip.dataset.end)/1000)return;
+  advance=()=>{
+   if(run!==version)return;
    clearInterval(timer);
    clip.setAttribute('aria-pressed','false');
    if(i+1<clips.length)play(i+1);
    else{reset();audio.pause()}
+  };
+  timer=setInterval(()=>{
+   if(run===version&&!audio.seeking&&audio.currentTime>=Number(clip.dataset.end)/1000)advance();
   },25);
  }
  play(0);
 });
-audio.onpause=audio.onended=reset;
+audio.onpause=()=>{if(audio.paused&&!audio.ended)reset()};
+audio.onended=()=>{if(audio.ended&&advance)advance()};
 </script></body></html>""",
         encoding="utf8",
     )

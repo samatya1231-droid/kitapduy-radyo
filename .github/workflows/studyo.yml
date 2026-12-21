@@ -71,6 +71,7 @@ jobs:
           if-no-files-found: error
           path: |
             output/radyo.mp3
+            output/son-dinleme.mp3
             output/dinle.html
             output/karakter-provasi.html
             output/ses-kontrol.html

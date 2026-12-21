@@ -485,6 +485,14 @@ em:not(:empty){color:#f2bc74;margin-top:8px}
         f"<h1>{h(script['title'])}</h1>"
         f"<p>{len(rows)} replik · Temel kayıtta {len(notes)} dinleme notu{approximate}</p>"
     )
+    final = report.get("final_check", {})
+    if "review" in final:
+        page += (f'<p>Son dinleme · {len(final["findings"])} işaret · '
+                 '<a style="color:#b9e7d4" href="ses-kontrol.html">Kontrolü aç</a>')
+        if final["review"].get("file"):
+            page += (' · <a style="color:#efbe76" href="son-dinleme.mp3" target="_blank" '
+                     'rel="noopener">Kısa MP3’ü aç ↗</a>')
+        page += '</p>'
     cards = []
     for role in script.get("cast", {}).values():
         if not role or not (traits := radio_habits.describe(role.get("speech"))):

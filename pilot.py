@@ -133,9 +133,16 @@ def render_preview(scenes, state, output, script=None):
                 plan.replace(output / radio_director.PLAN)
             (Path(temp) / "radyo.mp3").replace(output / "onizleme-studyo.mp3")
             checks = Path(temp) / "ses-kontrol.html"
+            short = Path(temp) / "son-dinleme.mp3"
+            target = output / "onizleme-son-dinleme.mp3"
+            if short.is_file():
+                short.replace(target)
+            else:
+                target.unlink(missing_ok=True)
             if checks.is_file():
                 save(output / "onizleme-kontrol.html", checks.read_bytes().replace(
-                    b'src="radyo.mp3"', b'src="onizleme-studyo.mp3"'))
+                    b'src="radyo.mp3"', b'src="onizleme-studyo.mp3"').replace(
+                    b'href="son-dinleme.mp3"', b'href="onizleme-son-dinleme.mp3"'))
             timing = Path(temp) / "zamanlama.json"
             if timing.exists():
                 # Export cues only, without dry stems, voice measurements or transcript.

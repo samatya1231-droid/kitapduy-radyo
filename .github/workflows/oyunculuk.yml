@@ -47,6 +47,8 @@ jobs:
           name: kapidaki-${{ github.run_id }}
           path: |
             prova/radyo.mp3
+            prova/son-dinleme.mp3
+            prova/ses-kontrol.html
             prova/pilot.mp3
             prova/dry_voices.flac
             prova/kontrol-bekleyen-prova.mp3

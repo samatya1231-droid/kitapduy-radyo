@@ -54,6 +54,51 @@ def _conflicts(voice, fx):
     return _runs(conflict.any(axis=1), 5)
 
 
+def _masked_speech(voice, music, source):
+    """Require 240 ms of competition, bridging only short breaks between syllables."""
+    same_band = (voice > -41) & (music > -42) & (music >= voice-3)
+    busy = np.flatnonzero(same_band.any(axis=1) & (source > -42))
+    for group in np.split(busy, np.flatnonzero(np.diff(busy) > 4)+1):
+        if len(group) >= 12 and len(group) >= .6*(group[-1]-group[0]+1):
+            yield int(group[0]), int(group[-1])+1
+
+
+def _silences(source, delivered, rows, lines):
+    """Quiet in both the retimed voice and the MP3, with real speech on both sides."""
+    size = min(len(source), len(delivered))
+    quiet = (source[:size] < -48) & (delivered[:size] < -46)
+    protected = np.zeros(size, dtype=bool)
+    for row in rows:
+        spans = []
+        if row.get("_holds"):
+            spans.append(row["_holds"][1:])
+        for key in ("rest", "hesitation"):
+            if row.get(key):
+                start = row["start_frame"] + row[key]["start_ms"]*MS
+                spans.append((start, start+row[key]["duration_ms"]*MS))
+        for a, b in spans:
+            protected[max(0, a//HOP):max(0, (b+HOP-1)//HOP)] = True
+    for a, b in _runs(quiet, 100):
+        if (protected[a:b].any() or np.count_nonzero(source[max(0, a-50):a] > -38) < 5
+                or np.count_nonzero(source[b:b+50] > -38) < 5):
+            continue
+        # A gap can include silence recorded at either end of the neighbouring takes.
+        left = next((r for r in reversed(rows) if r["start_frame"] < a*HOP), None)
+        right = next((r for r in rows if r["end_frame"] > b*HOP), None)
+        if not left or not right or left.get("scene") != right.get("scene"):
+            continue
+        if any(r.get("_overlap") or r.get("boundary") not in ("tek", "ayrı")
+               or r.get("music_cue") == "cut_to_silence" for r in (left, right)):
+            continue
+        if right is not left:
+            if (right["line"] != left["line"]+1 or b-a < 125
+                    or left.get("after", "none") != "none" or right.get("before", "none") != "none"
+                    or right.get("_keep_air") or right.get("_reply_window")
+                    or (lines and lines[left["line"]-1].get("pause_ms", 0) >= 1000)):
+                continue
+        yield left, a, b
+
+
 def _edge_is_hot(x):
     # Test the unshaped take: the studio fades its outer 35 ms. A quiet
     # pad, an isolated click or a decaying breath is not a clipped word.
@@ -80,18 +125,36 @@ def _changes(rows):
             others = [(s, v) for s, v in group if s["group"] != r["group"] and not drift(ref, v)]
             if others:
                 anchor, example = min(others, key=lambda item: distance(ref, item[1]))
-                yield r, anchor, drift(ref, m) and drift(example, m)
+                changed = drift(ref, m) and drift(example, m)
+                # Do not judge a level change on a single take or a role in motion.
+                delta = None
+                if not changed and "level" in m and not r.get("motion"):
+                    levels = {s["group"]: v["level"] for s, v in others
+                              if "level" in v and not s.get("motion")}
+                    if len(levels) >= 2:
+                        typical = float(np.median(list(levels.values())))
+                        stable = {g for g, level in levels.items() if abs(level-typical) <= 2.}
+                        if (len(stable) > len(levels)//2 and abs(m["level"]-typical) >= 7.
+                                and abs(m["level"]-example.get("level", m["level"])) >= 6.
+                                and anchor["group"] in stable):
+                            delta = round(m["level"]-typical, 1)
+                yield r, anchor, changed, delta
 
 
 class FinalCheck:
     """Consume the isolated tracks where they exist, then check the encoded copy."""
-    def __init__(self):
+    def __init__(self, lines=()):
+        self.lines = lines
         self.voice = None
         self.fx = None
+        self.score_bands = None
         self.excerpts = {}
 
     def dialogue(self, directed):
         self.voice = _bands(directed)
+
+    def music(self, scored):
+        self.score_bands = _bands(scored)
 
     def effects(self, protected, rows=()):
         self.fx = _bands(protected)
@@ -114,7 +177,7 @@ class FinalCheck:
     def finish(self, mp3, rows, offset, dry):
         duration = len(mp3)//MS
         hits = []
-        result = dict(duration_ms=duration, edges_checked=0, compared_lines=0,
+        result = dict(duration_ms=duration, edges_checked=0, compared_lines=0, music_checked=0,
                       isolated=dry is not None, findings=hits)
 
         def note(kind, at, row=None, **extra):
@@ -152,6 +215,9 @@ class FinalCheck:
         start = offset*MS
         delivered = _db(_power(mp3[start:start+len(dry)]))
         source = _db(_power(dry))
+        for row, p, q in _silences(source, delivered, rows, self.lines):
+            note("silence", offset+(p+q)*10, row, start_ms=offset+p*20,
+                 end_ms=offset+q*20, length_ms=(q-p)*20)
         for r in rows:
             a, b = r["start_frame"], r["end_frame"]
             lo, hi = (a+HOP-1)//HOP, b//HOP
@@ -173,15 +239,27 @@ class FinalCheck:
             if hi-len(delivered) >= 3 and np.any(source[max(lo,len(delivered)):hi] > -34):
                 note("truncated", duration, r)
                 break
-            if self.voice is None or self.fx is None or r.get("_overlap"):
+            if self.voice is None or r.get("_overlap"):
+                continue
+            if self.score_bands is not None and r["boundary"] in ("tek", "ayrı"):
+                stop = min(hi, len(self.voice), len(self.score_bands), len(source), len(delivered))
+                if stop-lo >= 12:
+                    result["music_checked"] += 1
+                    for p, q in _masked_speech(self.voice[lo:stop], self.score_bands[lo:stop], source[lo:stop]):
+                        note("music", offset+(2*lo+p+q)*10, r, length_ms=(q-p)*20,
+                             start_ms=offset+(lo+p)*20, end_ms=offset+(lo+q)*20)
+            if self.fx is None:
                 continue
             voice, fx = self.voice[lo:hi], self.fx[lo:hi]
             for p, q in _conflicts(voice, fx):
                 note("mask", offset+lo*20+(p+q)*10, r, length_ms=(q-p)*20)
 
-        for row, anchor, changed in _changes(rows):
+        for row, anchor, changed, delta in _changes(rows):
             result["compared_lines"] += 1
             if changed:
                 note("voice", offset+round(row["start_frame"]/MS), row, reference=anchor["line"])
+            elif delta is not None:
+                note("voice_level", offset+round(row["start_frame"]/MS), row,
+                     reference=anchor["line"], delta_db=delta)
         hits.sort(key=lambda item: item["at_ms"])
         return result
