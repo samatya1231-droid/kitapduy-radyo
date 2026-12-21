@@ -527,6 +527,24 @@ def startle_clips(rows, pauses):
                f'</button></div></article>')
 
 
+def window_clips(events):
+    labels = {"open": "Pencere açılıyor", "ajar": "Pencere aralanıyor", "close": "Pencere kapanıyor"}
+    sounds = {"rain": "Yağmur", "street": "Sokak", "rain_street": "Yağmur ve sokak"}
+    seen = set()
+    for event in events:
+        if event.get("when") != "window":
+            continue
+        kind = event["state"], event["outside"]
+        if kind in seen:
+            continue
+        seen.add(kind)
+        minute, second = divmod(event["start_ms"]//1000, 60)
+        start, end = max(0, event["start_ms"]-2200), event["end_ms"]+2800
+        yield (f'<article><b>{labels[kind[0]]} · {sounds[kind[1]]}</b>'
+               f'<p>{event["line"]}. replik · {minute:02}:{second:02}</p>'
+               f'<button data-start="{start}" data-end="{end}">Dış sesi dinle</button></article>')
+
+
 def ambient_clips(rows, pauses):
     """Pair an actor with their own ordinary voice, if one is available."""
     seen = set()
@@ -980,6 +998,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     physical = "".join(physical_clips(rows, pauses or {}))
     distances = "".join(distance_clips(rows, pauses or {}))
     environments = "".join(ambient_clips(rows, pauses or {}))
+    windows = "".join(window_clips(events))
     surprises = "".join(startle_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
@@ -1145,6 +1164,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "aynı sesi duyan diğer karakterin cevabı da kesitte yer alır.</p>" + surprises if surprises else "")
         + ("<h2>Ortama göre konuşma</h2><p>Ortam değişince aynı karakteri tanıyabiliyor musun? "
            "Arka planda ses varken sözcük sonları anlaşılıyor mu?</p>" + environments if environments else "")
+        + ("<h2>Pencereden gelen sesler</h2><p>Hareket öncesi ve sonrasında dış sesi karşılaştır. "
+           "Konuşma net kalıyor mu?</p>" + windows if windows else "")
         + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "
            "Yaklaşırken ses netleşiyor mu? Uzaktan da her sözü anlayabiliyor musun?</p>" + distances
            if distances else "")

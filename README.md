@@ -246,6 +246,22 @@ Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Pl
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
+### Pencereden gelen sesler
+
+Yeni diyalog ve prova kayıtlarında stüdyo, pencerenin hareketine göre dış sesin yüksekliğini ve netliğini birlikte değiştirir. Pencere aralandığında sokak hafifçe duyulur, tamamen açıldığında ses belirginleşir. Kapanınca dışarıdaki sesler yumuşar. Konuşma ve müzik kanalları bu filtreden geçmez. Ayrı konuşma kanalı ve `window_style = window-v1` gerekir. Eski kayıtların miksi kendiliğinden değişmez.
+
+Senarist kaynağa göre sahnede `outside` alanına yağmur için `rain`, sokak uğultusu için `street` yazar. Kapalı mekânda `ambience = rain` varsa stüdyo aynı yağmur kaydını kullanır. Odaya sırf pencereden söz edildiği için sokak veya yağmur eklenmez.
+
+| Hareket | Replikteki işaret | Duyulan değişim |
+| --- | --- | --- |
+| Pencereyi arala. | `window = ajar` | Dış ses biraz belirginleşir. |
+| Pencereyi aç. | `window = open` | Dış ses netleşir. |
+| Pencereyi kapat. | `window = close` | Dış ses hafifler. |
+
+Stüdyo açık bir hareket yönergesini veya anlatıcının “Pencereyi açtı” gibi kısa eylem cümlelerini de tanıyabilir. Aktarılan olaylarda, iç seslerde, belirsiz veya üst üste gelen repliklerde pencereyi hareket ettirmez. Önce yürüyüş varsa oyuncunun pencereye ulaşmasını bekler. Eylem söyleniyorsa sözcüğün zamanını, yalnız yönerge varsa uygun bir konuşma arasını kullanır. İlk hareket kapatma ise pencerenin başlangıçta açık olduğu varsayılır. Aynı odada kesintisiz süren sahnelerde (`continues = true`) pencerenin konumu korunur.
+
+`ses-kontrol.html` içindeki **Pencereden gelen sesler** bölümünde hareket öncesi ve sonrasını birlikte dinleyebilirsin. `zamanlama.json` içindeki `when = window` işaretleri, dış sesin değişmeye başladığı ve geçişi tamamladığı zamanı son MP3 üzerinde milisaniye cinsinden gösterir.
+
 ### Konuşma mesafesi
 
 Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.

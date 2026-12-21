@@ -302,7 +302,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                                    ending if index == count - 1 else "Sonraki sahneye alan bırak.",
                                    scene_words=target, narrator=narrator)
         scene_guide += radio_habits.WRITE + radio_genre.SCENE_GUIDE + PHYSICAL_GUIDE + radio_soundscape.GUIDE
-        scene_guide += radio_startle.GUIDE
+        scene_guide += radio_soundscape.WINDOW_GUIDE + radio_startle.GUIDE
         if narrator:
             scene_guide += (narrator_guide(narrator) if index == 0 else
                             f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")

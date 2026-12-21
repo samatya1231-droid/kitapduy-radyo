@@ -7,12 +7,21 @@ import radio_context
 from radio_reaction import plain
 
 STYLE = "soundscape-v1"
+WINDOW_STYLE = "window-v1"
+OUTSIDE = ("rain", "street")
+WINDOW = ("open", "ajar", "close")
 STATES = ("normal", "quiet", "crowd", "downpour")
 GUIDE = (
     "\nSahne başında gerçekten duyulan özel koşulu soundscape ile işaretle. Sessiz kütüphane gibi "
     "yerlerde quiet, kalabalık garda crowd ve ambience=station, açıkta sağanakta downpour ve "
     "ambience=rain kullan. Replikte sound_change yalnız ortam o anda değişirse kullanılır. "
     "Koşul bitince normal seç. Belirsizse null bırak. Anı, benzetme ve iç ses ortamı değiştirmez."
+)
+WINDOW_GUIDE = (
+    "\nKapalı mekânda pencere gerçekten hareket ediyorsa sahnede outside alanına kaynağa göre "
+    "rain (yağmur) veya street (sokak uğultusu), hareketin olduğu repliğe window alanında "
+    "open (aç), ajar (arala) ya da close (kapat) yaz. Emir, anı, düşünce ve bakış için işaret koyma. "
+    "Dış ses belirsizse bu alanları atla. Pencere için kapı efekti kullanma."
 )
 LABELS = {"quiet": "Sessiz ortam", "crowd": "Kalabalık", "downpour": "Sağanak"}
 CUES = {
@@ -141,7 +150,7 @@ def depth(row, bed, rms, default):
     """Keep a soft line clear. One target per line avoids syllable-by-syllable pumping."""
     import numpy as np
 
-    if row.get("ambient_state") not in ("crowd", "downpour"):
+    if not row.get("_window_bed") and row.get("ambient_state") not in ("crowd", "downpour"):
         return default
     active = rms[rms > .006]
     if not len(active) or not len(bed):
@@ -180,6 +189,25 @@ def _region(row):
     return row.get("ambience"), row.get("space"), kind
 
 
+def street_blocks(loop, start, end):
+    """Vary the bundled walla without a hard splice, in bounded one-second blocks."""
+    import numpy as np
+    from radio_score import SR
+
+    rng = np.random.default_rng(start)
+    offset = 0
+    for pos in range(start, end, SR):
+        at = np.arange(pos, min(end, pos+SR))
+        if pos > start and (pos-start) % (3*SR) == 0:
+            old = offset
+            offset += int(rng.integers(len(loop)//4, 3*len(loop)//4))
+            angle = (at-pos)*(np.pi/2/SR)
+            yield (loop[(at-start+old) % len(loop)]*np.cos(angle)
+                   + loop[(at-start+offset) % len(loop)]*np.sin(angle))
+        else:
+            yield loop[(at-start+offset) % len(loop)]
+
+
 def shape(bed, rows):
     """Swell or settle the room before speech ducking, independent of music and effects."""
     import numpy as np
@@ -212,8 +240,7 @@ def shape(bed, rows):
             loop = loops[outside]
             if loop is None:
                 continue
-            rng = np.random.default_rng(start)
-            offset = 0
+            layers = street_blocks(loop, start, end)
         # Process one second at a time, even for a scene lasting several minutes.
         for pos in range(start, end, SR):
             part = bed[pos:min(end, pos+SR)]
@@ -221,16 +248,6 @@ def shape(bed, rows):
             fade = np.clip(np.minimum(at-start, end-1-at)/(.46*SR), 0, 1)
             gain = np.sin(fade*np.pi/2)**2
             if kind == "crowd":
-                # Crossfade different stretches rather than replaying the
-                # same five seconds of chatter in a long station scene.
-                if pos > start and (pos-start) % (3*SR) == 0:
-                    old = offset
-                    offset += int(rng.integers(len(loop)//4, 3*len(loop)//4))
-                    angle = (at-pos)*(np.pi/2/SR)
-                    layer = (loop[(at-start+old) % len(loop)]*np.cos(angle)
-                             + loop[(at-start+offset) % len(loop)]*np.sin(angle))
-                else:
-                    layer = loop[(at-start+offset) % len(loop)]
-                part += layer*gain
+                part += next(layers)*gain
             else:
                 part *= 1 + gain*(.68 if kind == "downpour" else -.30)

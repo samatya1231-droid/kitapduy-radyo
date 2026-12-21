@@ -85,6 +85,7 @@ _LINE_FIELDS = {
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
+    "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
@@ -101,6 +102,7 @@ _SCENE_FIELDS = {
     "id": {"type": "string"},
     "scene_tone": {"type": "string", "enum": list(radio_genre.GENRES)},
     "soundscape": {"type": "string", "enum": list(radio_soundscape.STATES)},
+    "outside": {"type": "string", "enum": list(radio_soundscape.OUTSIDE)},
     "continues": {"type": "boolean"},
     "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
     "space": {"type": "string", "enum": list(SPACES)},
@@ -619,6 +621,8 @@ def _prepare_performances(script):
             scene.pop("scene_tone", None)
         if scene.get("soundscape") not in radio_soundscape.STATES:
             scene.pop("soundscape", None)
+        if scene.get("outside") not in radio_soundscape.OUTSIDE:
+            scene.pop("outside", None)
         if "space" in scene and scene["space"] is None:
             scene.pop("space", None)
         if "space" in scene and scene["space"] not in SPACES:
@@ -637,6 +641,8 @@ def _prepare_performances(script):
                 line.pop("sound_reaction", None)
             if line.get("sound_change") not in radio_soundscape.STATES:
                 line.pop("sound_change", None)
+            if line.get("window") not in radio_soundscape.WINDOW:
+                line.pop("window", None)
             char_name = line.get("character")
             char_key = name_key(char_name) if isinstance(char_name, str) else ""
             role_id = roles.get(char_key)
@@ -881,7 +887,7 @@ def adapt(story: str, target_minutes: int, model: str = DEFAULT_SCRIPT_MODEL, en
     use_two_stage = (os.environ.get("PILOT_TWO_STAGE", "").strip() == "1") if two_stage is None else bool(two_stage)
     base_guide = (acting_guide(target_minutes, "İki ila dört sahne kur.", 48, ending, narrator=narrator)
                   + radio_habits.PLAN + radio_genre.BOOK_GUIDE + radio_genre.SCENE_GUIDE
-                  + PHYSICAL_GUIDE + radio_soundscape.GUIDE + radio_startle.GUIDE
+                  + PHYSICAL_GUIDE + radio_soundscape.GUIDE + radio_soundscape.WINDOW_GUIDE + radio_startle.GUIDE
                   + cast_context + narrator_guide(narrator))
     if validate:
         source_text = story

@@ -55,6 +55,7 @@ import radio_listener
 import radio_reply_mix
 import radio_shared_room
 import radio_soundscape
+import radio_window
 import radio_startle
 import radio_delivery
 import radio_space
@@ -466,6 +467,8 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
             locations.append((amb, frames))
 
     amb_mono = _render_ambience_mono(locations)
+    radio_window.shape(amb_mono, script, rows, locations, _render_ambience_mono,
+                       voice_mono, find_speech_valleys)
     radio_soundscape.shape(amb_mono, rows)
     if not np.any(amb_mono):
         return
@@ -482,7 +485,7 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
         h1 = min(n_hops, math.ceil(r["end_frame"] // hop) + 8)
         mode = r.get("mode", "scene")
         depth = -8.5 if mode == "inner" else (-4.8 if mode == "narration" else -3.8)
-        if r.get("ambient_state"):
+        if r.get("ambient_state") or r.get("_window_bed"):
             a, b = r["start_frame"], r["end_frame"]
             depth = radio_soundscape.depth(r, amb_mono[a:b], rms[a//hop:math.ceil(b/hop)], depth)
         duck_target_db[h0:h1] = np.minimum(duck_target_db[h0:h1], depth)
@@ -1203,6 +1206,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
 
     if voice_mono is not None:
         radio_foley.street_tail(mix, rows, lead_frames, events)
+        radio_window.mix(mix, rows, events, lead_frames)
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
@@ -1726,7 +1730,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_hits", "_word_frames", "_during_frame",
+                    "_clock", "_hits", "_word_frames", "_during_frame", "_window", "_window_bed",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)
