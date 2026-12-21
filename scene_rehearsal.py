@@ -59,6 +59,7 @@ def prepare():
                   room_style=pilot.radio_distance.ROOM_STYLE,
                   declick_style=pilot.radio_declick.STYLE,
                   deesser_style=pilot.radio_deesser.STYLE,
+                  deplosive_style=pilot.radio_deplosive.STYLE,
                   listening_style=pilot.radio_listener.STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
     pilot.radio_subtext.prepare(script)

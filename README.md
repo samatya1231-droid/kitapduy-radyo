@@ -393,6 +393,12 @@ Doğrulanmış kelime zamanları varsa müdahale ilgili sözcüklerle sınırlan
 
 `ses-kontrol.html` içinde **Ünsüzü dinle** ile en belirgin örnekleri çevrelerindeki konuşmayla birlikte dinleyebilirsin. `zamanlama.json` dosyasındaki `deesser` işaretleri her müdahalenin son miksteki zamanını, filtrenin başladığı frekansı ve en yüksek azaltmayı gösterir. `kontrol.json` içindeki `deesser` bölümünde toplam aralık sayısı ve en yüksek azaltma bulunur.
 
+**Mikrofon patlamaları (De-Plosive).** Yeni yapımlarda ve sahne provalarında (`deplosive_style = deplosive-v1`) stüdyo P veya B içeren repliklerdeki kısa bas darbelerini arar. Konuşmadan önceki duraklamayı, darbenin süresini ve onu izleyen heceyi kontrol eder. Kelime zamanları varsa ilgili sözcüğün yakınında çalışır. Uygun bir darbe bulursa yalnızca o aralıktaki en düşük frekansları en fazla 10 dB azaltır. Oyuncunun ölçülen ses perdesine göre filtrenin üst sınırını ayarlar. Eserin türü veya karakter adı bu kararı etkilemez.
+
+İşlem müzik, efekt ve yankıdan önce ayrı konuşma kanalında çalışır. Kaynak dosyayı değiştirmez ve ek API isteği göndermez. Telefon sesleri, üst üste konuşmalar, tahmini replik sınırları, özellikle fısıldanan replikler ve 220 ms ile 35 saniye aralığının dışındaki replikler atlanır. Eski senaryolarda kendiliğinden açılmaz. Hava darbesiyle doğal bası her zaman ayırt etmek mümkün olmadığı için bazı patlamalar kalabilir.
+
+Düzeltme varsa `ses-kontrol.html` içindeki **Bas düzeltmesini dinle** düğmesiyle kelimeyi çevresindeki konuşmayla birlikte kontrol edebilirsin. `zamanlama.json` içindeki `deplosive` işaretleri her müdahalenin son miksteki zamanını ve filtredeki en yüksek azaltma miktarını içerir. `kontrol.json` toplam sayıyı ve en yüksek azaltmayı gösterir.
+
 **Cevabın zamanı** yeni yapımlarda sahneye göre belirlenir. Aynı hikâyeyi tekrar yüklemen gerekmez. Yarım kalmış kayıtlar önceki yönergelerle sürer.
 
 - “Açayım mı?” sorusuna “Dur, Ece” diyen kişi, yönetmenlik yönergesi de durdurmayı işaret ediyorsa son heceyi bekleyip hemen karşılık verir. Stüdyo iki sesin arasındaki boşluktan en fazla 420 ms alabilir. Gerçek söz kesmelerde “sözünü yarıda kes” ve “lafını böl” gibi yönergeler ayrı değerlendirilir. “Sözünü kesme” ve “lafını bölmeden dinle” yönlendirmeleri önceliklidir.

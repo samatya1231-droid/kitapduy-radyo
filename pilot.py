@@ -25,6 +25,7 @@ import radio_delivery
 import radio_listener
 import radio_declick
 import radio_deesser
+import radio_deplosive
 import radio_emotion
 import radio_wordmarks
 import radio_exchange
@@ -820,6 +821,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["room_style"] = radio_distance.ROOM_STYLE
             script["declick_style"] = radio_declick.STYLE
             script["deesser_style"] = radio_deesser.STYLE
+            script["deplosive_style"] = radio_deplosive.STYLE
             script["listening_style"] = radio_listener.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["reaction_style"] = radio_startle.STYLE

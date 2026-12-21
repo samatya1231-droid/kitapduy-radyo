@@ -745,8 +745,8 @@ def cleanup_clips(rows, events, kind):
     examples = []
     for event in sorted(changes, key=lambda e: -e["cut_db"]):
         # Adjacent consonants often fit into one listening window.
-        if kind == "deesser" and any(e["line"] == event["line"]
-                                     and abs(e["at_ms"]-event["at_ms"]) < 1400 for e in examples):
+        if kind in ("deesser", "deplosive") and any(
+                e["line"] == event["line"] and abs(e["at_ms"]-event["at_ms"]) < 1400 for e in examples):
             continue
         examples.append(event)
         if len(examples) == 6:
@@ -756,10 +756,14 @@ def cleanup_clips(rows, events, kind):
         minutes, ms = divmod(at, 60000)
         time = f"{minutes:02d}:{ms//1000:02d},{ms%1000:03d}"
         name = escape(names[event["line"]])
-        if kind == "deesser":
+        if kind in ("deesser", "deplosive"):
             amount = f'{event["cut_db"]:.1f}'.replace(".", ",")
-            details = f'Tizler en fazla {amount} dB azaltıldı.'
-            action = "Ünsüzü dinle"
+            if kind == "deplosive":
+                details = f'Baslar bu aralıkta en fazla {amount} dB azaltıldı.'
+                action = "Bas düzeltmesini dinle"
+            else:
+                details = f'Tizler en fazla {amount} dB azaltıldı.'
+                action = "Ünsüzü dinle"
         else:
             details = f'{event["count"]} kısa tık · Konuşma kanalında en fazla {event["cut_db"]:.1f} dB azaltıldı.'
             action = "Aralığı dinle"
@@ -936,6 +940,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     listening = "".join(listening_clips(rows, pauses))
     cleaned = "".join(declick_clips(rows, events))
     deessed = "".join(cleanup_clips(rows, events, "deesser"))
+    plosives = "".join(cleanup_clips(rows, events, "deplosive"))
     stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
     props = "".join(prop_clips(events))
     timed = "".join(timed_clips(events))
@@ -1137,6 +1142,9 @@ time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;colo
            + subtext if subtext else "")
         + ("<h2>Karşısındaki ne sezdi?</h2><p>Önce gizlenen duyguyu, ardından verilen cevabı dinle. "
            "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
+        + ("<h2>Mikrofon patlamaları · De-Plosive</h2><p>P ve B seslerinin çevresini dinle. "
+           "Bas darbesi hafiflerken sesin doğal dolgunluğu ve kelime başları korundu mu?</p>"
+           + plosives if plosives else "")
         + ("<h2>Keskin ünsüzler · De-esser</h2><p>Seçilen örneklerde S, Ş ve Z seslerini dinle. "
            "Tizler yumuşarken sözcükler anlaşılır kalıyor mu?</p>" + deessed if deessed else "")
         + ("<h2>Konuşma aralarındaki kısa tıklar</h2><p>Sesi azaltılan aralıklardan örnekler. "
