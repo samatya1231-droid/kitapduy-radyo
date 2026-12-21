@@ -1,5 +1,23 @@
 # KitapDuy Radyo
 
+## Açılış ve kapanış
+
+**Pilot üret** ve günlük üretim, tamamlanan oyunun iki ucuna otomatik olarak **KitapDuy Radyo Tiyatrosu** anonsu ekler. Eser adının bütün bölümlerde aynı okunması için TXT'nin ilk satırına yalnız eserin adını yazın ve altına boş satır bırakın. Sistem kısa bir başlık bulamazsa senaryonun başlığını kullanır. Bölüm numarasını seçiminizden alır ve Türkçe okunuşuyla söyler.
+
+> KitapDuy Radyo Tiyatrosu sunar. Boş Ev. Birinci bölüm.
+>
+> KitapDuy Radyo Tiyatrosu. Boş Ev. Birinci bölüm sona erdi. Bir sonraki bölümde buluşmak üzere.
+
+Finalde son cümle “Dinlediğiniz için teşekkürler.” olur. İki anonsu kadro dışından aynı ses okur. Müzik açıksa sunucu konuşurken tema geri çekilir. Anonslar hedef oyun süresine eklenir. Stüdyo, anonsları oyuncu analizi ve sahne efektlerinden ayrı işler. Yeni anonslu yapımların yeniden miksinde arşivdeki `dry_voices.flac` dosyasını koruyun.
+
+GitHub üretimlerinde `PILOT_ANNOUNCEMENTS=1` hazırdır. Yerel tam üretimde aynı ayar kullanılabilir. İlk geçişte iki ek ses isteği ve kelime denetimi açıksa iki ek döküm gerekir. Tekrarlar ek kota kullanabilir. Sistem önce oyuncuların kayıtlarını tamamlar. Kota kesintisinde aynı üretime devam edildiğinde onaylı anonsu tekrar okumaz. Yalnız döküm yarım kalmışsa mevcut sesle denetimi sürdürür. Plan, kısmi önizleme, oyuncu provası ve eski arşivin yeniden miksi yeni anons üretmez.
+
+## Diyalogda araya girme
+
+Yeni uyarlamalarda senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Sesler kırpılmaz. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
+
+## Üretim ve stüdyo
+
 Groq veya OpenRouter kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, kayıpsız kuru konuşma kanalını (`dry_voices.flac`) arşivler, efektleri ve müziği ekler, miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.
 
 ## Stüdyo ve dinleme

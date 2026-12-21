@@ -9,6 +9,7 @@ from radio_reaction import plain, play
 
 STYLE = "interplay-v1"
 CONVERSATION_STYLE = "conversation-v1"
+INTERRUPTION_STYLE = "interruptions-v1"
 LABELS = {"warning": "Ani uyarı", "objection": "Anlık itiraz", "surprise": "Ani şaşkınlık",
           "cut": "Araya giriş", "stop": "Harekete geçmeden durdurma"}
 CUES = {
@@ -36,6 +37,18 @@ _THINK = re.compile(r"\b(?:bir an dusun(?:up|erek)?|(?:cevabi|cevabini|yaniti|ya
 _DECISION = re.compile(r"\b(?:yoksa|sen olsan|siz olsaniz|ne yapalim|hangisini|hangi yolu)\b")
 _UNCERTAIN = re.compile(r"^(?:bilmiyorum|bilmem|emin degilim|sanirim|belki|galiba|karar veremedim)\b")
 _OPEN = {"ben", "biz", "yani", "sey", "aslinda", "sanirim", "belki"}
+_ALARM = re.compile(r"\b(?:telas\w*|tehlike\w*|uyar\w*|koru\w*|panik\w*|acilen|engelle\w*)\b")
+
+
+def _urgent_warning(before, reply, cue):
+    """A short prohibitive imperative plus evidence of immediate danger, never punctuation alone."""
+    if before["text"].rstrip().endswith("?") or not _ALARM.search(cue):
+        return False
+    first, mark, _ = reply["text"].partition("!")
+    if not mark or len(first.split()) > 5 or re.search(r"[.?…]", first):
+        return False
+    return bool(re.search(r"(?:\b(?:durun|cekilin|kacin|egilin|dikkat|sakin)|\w+m[ae]y[iu]n(?:[iu]z)?)$",
+                          plain(first)))
 
 
 def let_finish(cue):
@@ -134,17 +147,30 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
         if not cut and (entries[i] not in (None, "pickup", "press") or (replies[i] and not search) or i-last < 3):
             continue
         cue = plain(b.get("direction"))
+        warning = (not cut and script.get("interruption_style") == INTERRUPTION_STYLE
+                   and not let_finish(cue) and _urgent_warning(a, b, cue))
         timing_cue = re.sub(r"\btereddutle\b", "", cue) if conversational and not cut else cue
         if (space == "telephone" or _STOP.search(timing_cue) or _protected(a) or _protected(b)
                 or (frames and "reported" in frames[i-1:i+1])
                 or (rows and any(r.get("action_frame") == "reported" or r.get("mode") != "scene"
-                                 or r.get("_intentional") or r.get("space") == "telephone"
+                                 or (r.get("_intentional") and not (warning and r.get("_disguise")))
+                                 or r.get("space") == "telephone"
                                  for r in rows[i-1:i+1]))):
             if cut or entries[i] == "pickup" or (conversational and (
                     stop(a, b, script.get("cast") or {}) or deliberation(a, b, cue))):
                 entries[i], hold[i] = None, True
             continue
         if cut:
+            if script.get("interruption_style") == INTERRUPTION_STYLE:
+                actors = members[rows[i]["scene"] if rows else 0]
+                if radio_address.listener(a, script.get("cast") or {}, actors) != b["speaker"] or let_finish(cue):
+                    entries[i], hold[i] = None, True
+                    continue
+                # Only an intentional cut on a fading open vowel can share voiced time.
+                ending = plain(a["text"])
+                if (ending.endswith(("a", "e", "i", "o", "u")) and not ending.endswith(("ma", "me"))
+                        and (_BLOCK.search(cue) or radio_turns.CUT.search(cue) or _ALARM.search(cue))):
+                    b["_takeover"] = True
             b["_entrance"] = "cut"
             last = i
             continue
@@ -168,6 +194,8 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
                 or radio_dialogue.waiting(plain(b["direction"])) or radio_turns.WAIT.search(plain(b["direction"]))):
             continue
         kind = _attack(a, b)
+        if not kind and warning:
+            kind = "warning"
         if not kind:
             continue
         if radio_address.listener(a, script.get("cast") or {}, actors) != b["speaker"]:

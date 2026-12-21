@@ -117,6 +117,7 @@ jobs:
         if: steps.plan.outputs.run == 'yes'
         env:
           PILOT_REHEARSAL: auto
+          PILOT_ANNOUNCEMENTS: '1'
           RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'qwen' }}
           PILOT_CAST_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

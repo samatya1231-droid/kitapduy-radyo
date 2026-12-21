@@ -1,0 +1,145 @@
+"""Offline acceptance tests for the presenter and the final programme clock."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import pilot
+import pilot_mix
+import pilot_qa
+import radio_announcer as ann
+import radio_studio
+from test_turns import MS, tone
+
+
+class Presenter(unittest.TestCase):
+    def test_full_production_reuses_actors_after_an_outro_pause_and_preview_stays_free(self):
+        lines = [dict(speaker=who, text=text, direction="Sakin.", before="none", pause_ms=200)
+                 for who, text in (("A", "Ne oldu?"), ("B", "Gitti."))]
+        script = dict(title="İskele", scenes=[dict(id="pier", ambience="none", lines=lines)])
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", PILOT_ANNOUNCEMENTS="1"), \
+                patch.object(pilot, "adapt", return_value=script), patch.object(pilot, "verify"), \
+                patch.object(pilot, "speak", return_value=tone(1000)) as actors, \
+                patch.object(ann, "speak", side_effect=[tone(1500), RuntimeError("quota"), tone(1800)]) as calls:
+            output = Path(tmp)/"out"
+            args = ("son-vapur.txt", 2, False, Path(tmp)/"state", output)
+            with self.assertRaisesRegex(RuntimeError, "quota"):
+                pilot.run(*args)
+            pilot.run(*args, preview=True)
+            self.assertEqual(calls.call_count, 2)
+            pilot.run(*args, resume=True)
+            self.assertEqual(actors.call_count, 2)
+            self.assertEqual(calls.call_count, 3)
+            metadata = json.loads((output/"kayitlar.json").read_bytes())
+            self.assertEqual(metadata["announcements"]["title"], "Son Vapur")
+            self.assertGreaterEqual(metadata["takes"][0]["start_ms"], 3500)
+            self.assertEqual(len(metadata["takes"]), 2)
+
+    def programme(self, book="Boş Ev\n\nHikâye", episode=1, continues=True):
+        return ann.programme(book, {"title": "Boş Ev – Birinci Bölüm", "theme": "kapali"},
+                             episode, continues, {"A": "Alnilam", "N": "Schedar"})
+
+    def test_book_heading_episode_ordinal_and_no_promise_after_the_finale(self):
+        info = self.programme("Kayıp Ada\n\nUzun bir hikâye.\n\n", 21, False)
+        for side in ("intro", "outro"):
+            self.assertIn("KitapDuy Radyo Tiyatrosu", info[side])
+            self.assertIn("Kayıp Ada. Yirmi birinci bölüm", info[side])
+            self.assertNotIn("sonraki", info[side])
+        self.assertIn("teşekkürler", info["outro"])
+        self.assertNotIn(info["voice"], ("Schedar", "Alnilam"))
+        self.assertIn("sonraki", self.programme()["outro"])
+        self.assertIn("Boş Ev. İkinci bölüm.", self.programme("Boş Ev – Birinci Bölüm\n\nMetin", 2)["intro"])
+        for book in ("Doğrudan öyküyle başlar.", "Yağmur yağıyordu.\n\nMetin", "— Ne oldu?\n\nBaşlangıç"):
+            self.assertEqual(self.programme(book)["intro"], "KitapDuy Radyo Tiyatrosu sunar. Boş Ev. Birinci bölüm.")
+
+    def test_brand_spacing_does_not_relax_any_other_word_or_the_number(self):
+        expected = self.programme()["intro"]
+        heard = "Kitap Duy Radyo Tiyatrosu sunar. Boş Ev. 1. bölüm."
+        self.assertEqual(pilot_qa._words(expected), pilot_qa._words(heard))
+        self.assertNotEqual(pilot_qa._words(expected), pilot_qa._words(heard.replace("1.", "2.")))
+
+    def test_resume_quota_cache_tamper_and_qa_modes(self):
+        info = self.programme()
+        with TemporaryDirectory() as tmp, patch.object(ann, "speak") as speak, patch.object(pilot, "verify") as verify:
+            def record(check=True):
+                return ann.record(info, Path(tmp), "tts", "stt", check, pilot.save, pilot.verify_take)[1]
+            speak.side_effect = [b"opening", RuntimeError("quota"), b"closing", b"fixed"]
+            with self.assertRaisesRegex(RuntimeError, "quota"):
+                record()
+            self.assertEqual(record(), dict(intro=b"opening", outro=b"closing"))
+            self.assertEqual(record(False)["outro"], b"closing")
+            self.assertEqual(speak.call_count, 3)
+            self.assertTrue(verify.call_args.kwargs["second_opinion"])
+            (Path(tmp)/"anons-intro.pcm").write_bytes(b"wrong")
+            self.assertEqual(record(False)["intro"], b"fixed")
+            speak.side_effect = [b"corrected"]
+            self.assertEqual(record()["intro"], b"corrected")
+            self.assertEqual(speak.call_count, 5)
+            self.assertEqual({call.args[2] for call in speak.call_args_list}, {info["voice"]})
+
+    def test_transcription_pause_only_rechecks_the_pending_audio(self):
+        with TemporaryDirectory() as tmp, patch.object(ann, "speak", side_effect=[b"i", b"o"]) as speak, \
+                patch.object(pilot, "verify", side_effect=[None, RuntimeError("STT"), None]):
+            args = self.programme(), Path(tmp), "tts", "stt", True, pilot.save, pilot.verify_take
+            with self.assertRaisesRegex(RuntimeError, "STT"):
+                ann.record(*args)
+            self.assertEqual(ann.record(*args)[1], {"intro": b"i", "outro": b"o"})
+            self.assertEqual(speak.call_count, 2)
+            self.assertFalse(list(Path(tmp).glob("*.pending")))
+
+    def test_mismatch_not_published(self):
+        with TemporaryDirectory() as tmp, patch.object(ann, "speak", return_value=b"x") as speak, \
+                patch.object(pilot, "verify", side_effect=pilot_qa.QualityMismatch("wrong number")):
+            with self.assertRaises(pilot_qa.QualityMismatch):
+                ann.record(self.programme(), Path(tmp), "tts", "stt", True, pilot.save, pilot.verify_take)
+            self.assertEqual(speak.call_count, 2)
+            self.assertFalse(list(Path(tmp).glob("*.ok")))
+
+    def test_studio_round_trip_keeps_word_marks_relative_and_presenter_out_of_cast(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path/"01-01.pcm").write_bytes(tone(1100))
+            scenes = [dict(ambience="none", lines=[dict(speaker="A", before="none", pause_ms=200)])]
+            info = self.programme()
+            info["theme"] = "dram"
+            pair = info, dict(intro=tone(1101, .15), outro=tone(1250, .15))
+            pilot_mix.render(scenes, path, path, announcements=pair)
+            meta = json.loads((path/"kayitlar.json").read_bytes())
+            self.assertEqual(len(meta["takes"]), 1)
+            take = meta["takes"][0]
+            take["word_frames"] = [[0, 500*MS]]
+            take["bounds"] = [[take["start"], take["end"]]]
+            raw = radio_studio.mono_audio(path/"dry_voices.flac")
+            moved, dry, presenters = ann.separate(meta, raw)
+            body = moved["takes"][0]
+            self.assertEqual(body["word_frames"], take["word_frames"])
+            self.assertEqual(body["bounds"], [[body["start"], body["end"]]])
+            self.assertEqual(take["start"]-body["start"], len(presenters[0]))
+            self.assertEqual(body["start_ms"], 250)
+            self.assertEqual(len(raw), sum(map(len, presenters))+len(dry))
+            mix, offset, events = radio_studio.score(np.column_stack((dry, dry)), [], "kapali", "test", 0,
+                                                      voice_mono=dry, presenter=presenters)
+            self.assertEqual(offset*MS, len(presenters[0]))
+            self.assertEqual([e["kind"] for e in events], ["intro", "outro"])
+            np.testing.assert_allclose(mix[:, 0], raw)
+            self.assertGreater(np.std(presenters[0]), .02)
+            self.assertGreater(np.std(presenters[1]), .02)
+            meta["announcements"]["intro_frames"] = len(raw)*24
+            with self.assertRaises(ValueError):
+                ann.separate(meta, raw)
+
+    def test_music_leaves_scene_samples_and_source_unchanged(self):
+        for theme in ("polisiye", "romantik"):
+            bus = np.full((10*ann.SR, 2), .013, np.float32)
+            a, b = 4*ann.SR, 6*ann.SR
+            ann.bookend_music(bus, theme, "Gece", a, b)
+            self.assertTrue(np.all(bus[a:b] == np.float32(.013)))
+            self.assertGreater(bus[:a].std(), .005)
+            self.assertGreater(bus[b:].std(), .005)
+            self.assertAlmostEqual(bus[a-1, 0], .013)
+            self.assertAlmostEqual(bus[b, 0], .013)
+            other = np.full_like(bus, .013)
+            ann.bookend_music(other, theme, "Gece", a, b)
+            np.testing.assert_array_equal(bus, other)

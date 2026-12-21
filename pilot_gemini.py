@@ -52,6 +52,8 @@ _quota_models = set()
 _active_models = {}
 
 PHYSICAL_GUIDE = (
+    "\nİki kişi tartışırken veya ani tehlikede, gerçekten gerekiyorsa bir kez ilk sözü — ile yarım bırak, "
+    "yanıtın direction alanına 'sözünü kes' yaz. Ad, sayı ve olumsuzlukları asla yarıda kesme."
     "\nphysical_state konuşanın o anki hâlidir. Kaynak açıksa, durumun başladığı ilk replikte işaretle. "
     "Koşup gelmiş ve soluğu kesikse winded, uykudan yeni uyandıysa waking, ağlamasını tutuyorsa "
     "holding_tears seç. Toparlandığı açıkça belirtilmişse steady kullan. Diğer repliklerde null bırak. "

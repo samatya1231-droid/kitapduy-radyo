@@ -191,6 +191,7 @@ def _normalize_text(text):
 
 def _words(text):
     text = _normalize_text(text)
+    text = re.sub(r"\bkitapduy(?= radyo tiyatrosu\b)", "kitap duy", text)
     # Preserve numeric signs and percentages, which change the spoken text.
     text = re.sub(r"(?<!\w)[−-](?=\d)", " eksi ", text)
     text = re.sub(r"\+(?=\d)", " artı ", text).replace("%", " yüzde ")

@@ -67,13 +67,13 @@ def voice_intent(original, beat):
 
 _QUIET = re.compile(r"\b(?:fisild\w*|fisilti\w*|sesini (?:kis|alcalt)\w*|alcak ses\w*|"
                     r"sir (?:ver|paylas)\w*|kulagina|nefesli ses)\b")
-_CHANGE = re.compile(r"\b(?:kiliginda|taklit et|sesini degistir|sesini gizle|yasli (?:adam|kitapci)\w*|"
-                     r"haykir\w*|bagirarak|ciglik\w*|hickir\w*|aglayarak|soluklan\w*)\b")
+_DISGUISE = re.compile(r"\b(?:kiliginda|taklit et|sesini degistir|sesini gizle|yasli (?:adam|kitapci)\w*)\b")
+_CHANGE = re.compile(r"\b(?:haykir\w*|bagirarak|ciglik\w*|hickir\w*|aglayarak|soluklan\w*)\b")
 
 
-def intentional(direction):
+def intentional(direction, *, include_disguise=True):
     cue = plain(direction)
-    return bool(_QUIET.search(cue) or _CHANGE.search(cue))
+    return bool(_QUIET.search(cue) or _CHANGE.search(cue) or (include_disguise and _DISGUISE.search(cue)))
 
 
 def clauses(direction):

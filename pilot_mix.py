@@ -169,7 +169,7 @@ def _line_speakers(line):
     return speaker, speaker
 
 
-def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None):
+def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None, takeover=False):
     """Slide an intentional interruption back out if two strong syllables collide.
 
     Work on the original takes before summing them. Preserve every speech sample
@@ -204,8 +204,18 @@ def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None
         if word_edges is None:
             return min(maximum, quiet)
         # Both edges refer to verified words on these exact trimmed takes.
-        # Leave 40 ms between words even when a soft consonant fools the meter.
         trailing, leading = word_edges
+        # Only a verified, gently decaying vowel can meet the incoming attack.
+        # Never trim either actor or push through a second peak.
+        if takeover and min(trailing, leading) >= 0:
+            count = min(maximum // step, (trailing + leading + 3*step) // step)
+            release = a[-count:] if count else []
+            if (count and count*step > trailing + leading
+                    and max(release) < min(500**2, max(a)*.01)
+                    and max(a[-count-9:-count], default=0) > max(a)*.05
+                    and release[-1] <= release[0] and all(v < right for v in b[:leading//step])):
+                return count * step
+        # Otherwise leave 40 ms between words, including soft consonants.
         limit = min(maximum, max(0, trailing + leading - 4*step))
         if limit <= quiet:
             return limit
@@ -427,7 +437,7 @@ def _mix_pass(cmd, seconds, **options):
     return subprocess.run(retry, timeout=timeout * 2, **options)
 
 
-def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
+def render(scenes: list, audio_dir: Path, output_dir: Path, *, announcements=None) -> Path:
     """Anchor each cue to its line of dialogue, mix all scenes, and return the MP3."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -448,6 +458,10 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
         stems = [work / (name + ".pcm") for name in ("dialogue", "narrator", "effects", "ambience")]
         with (_Stem(stems[0]) as dialogue, _Stem(stems[1]) as narrator,
               _Stem(stems[2]) as effects, stems[3].open("wb", buffering=0) as bed):
+            if announcements:
+                from radio_announcer import lay
+                channels = dialogue, narrator, effects
+                intro = lay(announcements, "intro", channels, locations)
             for scene_num, scene in enumerate(scenes, 1):
                 lines = scene["lines"]
                 if not lines:
@@ -493,12 +507,16 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                         opening = turns[0]
                         if opening.get("_handoff") == "cut_in":
                             word_edges = None
+                            takeover = False
                             previous_marks = timeline[-1].get("word_frames")
                             if opening.get("_entrance") == "cut" and marks and previous_marks:
                                 word_edges = (prev_end - prev_start - previous_marks[-1][1], marks[0][0])
+                                takeover = (opening.get("_takeover", False)
+                                            and min(v-u for u, v in (previous_marks[-1], marks[0]))
+                                            >= round(.12*SAMPLE_RATE))
                             overlap = _clear_overlap(prev_tail, pcm_bytes, overlap,
                                                      protect_edge=opening.get("_protect_edge", False),
-                                                     word_edges=word_edges)
+                                                     word_edges=word_edges, takeover=takeover)
                             print(f"Araya giriş · {scene_num:02d}-{line_num:02d} · "
                                   f"{round(overlap * 1000 / SAMPLE_RATE)} ms", flush=True)
                         first_frame = prev_end - overlap
@@ -552,6 +570,8 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
                 narrator.pad_to(scene_end)
                 effects.pad_to(scene_end)
                 locations.append((scene["ambience"], scene_end - scene_start))
+            if announcements:
+                outro = lay(announcements, "outro", channels, locations)
             _room_track(ffmpeg, bed, locations)
         if len({stem.stat().st_size for stem in stems}) != 1:
             raise RuntimeError("Miks kanallarının süreleri uyuşmuyor.")
@@ -599,6 +619,8 @@ def render(scenes: list, audio_dir: Path, output_dir: Path) -> Path:
             "sha256": hashlib.sha256(staged.read_bytes()).hexdigest(),
             "dry_voices_sha256": hashlib.sha256(dry_staged.read_bytes()).hexdigest(),
         }
+        if announcements:
+            metadata["announcements"] = dict(announcements[0], intro_frames=intro, outro_frames=outro)
         script = output_dir / "senaryo.json"
         if script.is_file():
             metadata["script_sha256"] = hashlib.sha256(script.read_bytes()).hexdigest()

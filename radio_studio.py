@@ -968,11 +968,17 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
         env[j0:j1] *= 0.5 - 0.5 * np.cos(phase)
 
 
-def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None):
+def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
+          presenter=None, programme_title=None):
     if theme == "kapali" or voice_mono is None:
         moments = ()
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
+    if presenter:
+        opening, closing = presenter
+        lead_frames = len(opening)
+        tail_frames = len(closing)
+        lead, tail = lead_frames / SR, tail_frames / SR
     # Build all effects together before adding the voices, ambience or music.
     # Reuse the output buffer instead of allocating another episode-sized bus.
     mix = np.zeros((len(stereo) + lead_frames + tail_frames, 2), dtype=stereo.dtype)
@@ -1213,6 +1219,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         if final_check is not None:
             final_check.effects(mix[lead_frames:lead_frames+len(stereo)], rows)
     mix[lead_frames:lead_frames+len(stereo)] += stereo
+    if presenter:
+        close_at = lead_frames + len(stereo)
+        mix[:lead_frames] += opening[:, None]
+        mix[close_at:close_at+len(closing)] += closing[:, None]
+        events.extend([dict(when="announcement", kind=kind, start_ms=start//24, end_ms=end//24)
+                       for kind, start, end in (("intro", 0, lead_frames),
+                                                ("outro", close_at, close_at+len(closing)))])
     radio_door.expose(mix, ambience_bed, rows, events, lead_frames, _render_ambience_mono)
     radio_entry.mix_rooms(mix, rows, lead_frames, raw_voice, events)
     # A single-theme detective score owns its whole bus. Mixed scenes use the
@@ -1442,6 +1455,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
 
     if theme != "kapali":
         padded_voice = np.pad(raw_voice, (lead_frames, tail_frames))
+        if presenter:
+            padded_voice[:lead_frames] = opening
+            padded_voice[close_at:close_at+len(closing)] = closing
         if len(padded_voice) < len(mix):
             padded_voice = np.pad(padded_voice, (0, len(mix) - len(padded_voice)))
         else:
@@ -1471,6 +1487,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             shaped_music = shaped_bed + shaped_cues
         else:
             shaped_music = shaped_bed
+        if presenter:
+            from radio_announcer import bookend_music
+            bookend_music(shaped_music, theme, programme_title or series, lead_frames, close_at)
         scored = shaped_music * (duck_env[:, None] * ref_scale)
         if final_check is not None and voice_mono is not None:
             final_check.music(scored[lead_frames:lead_frames+len(stereo)])
@@ -1539,8 +1558,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if theme not in THEMES:
         raise ValueError("Geçersiz tema.")
 
+    presenter = None
+    if meta.get("announcements") and not use_dry:
+        raise ValueError("Anonslu yapımı yeniden mikslemek için dry_voices.flac gerekli.")
     if use_dry:
-        dry_mono = mono_audio(dry_path)
+        from radio_announcer import separate
+        meta, dry_mono, presenter = separate(meta, mono_audio(dry_path))
         rows = timeline(script, meta, dry_mono)
         base = np.stack([dry_mono, dry_mono], axis=1)
     else:
@@ -1566,6 +1589,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 row["_projected"] = True
             if radio_delivery.intentional(line.get("direction")):
                 row["_intentional"] = True
+                if not radio_delivery.intentional(line.get("direction"), include_disguise=False):
+                    row["_disguise"] = True
         radio_soundscape.mark(script, rows, lines, meta["takes"])
         radio_startle.mark(script, rows, lines)
     references = {**local_references(rows), **locked}
@@ -1662,6 +1687,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         ambience_bed=ambience_bed,
         moments=moments,
         final_check=final_check,
+        presenter=presenter,
+        programme_title=(meta.get("announcements") or {}).get("title"),
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))
@@ -1710,6 +1737,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["acting"] = {"marked": len(acting), "shaped": sum("gain_db" in e for e in acting)}
         print(f"Oyunculuk · {len(acting)} replikte duygu takibi, {report['acting']['shaped']} ses eğrisi.")
     report["duration_s"] = round(len(mix) / SR, 3)
+    if meta.get("announcements"):
+        report["announcements"] = meta["announcements"]
     del base
     report["master"], inspection = radio_repair.master(
         folder / "radyo.mp3", mix, final_check, rows, offset, clean_voice_mono, export, audio)
@@ -1725,6 +1754,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         if r.pop("_before", False):
             r["before_replaced"] = True
         r.pop("_after", None)
+        r.pop("_disguise", None)
         r.pop("_actions", None)
         r.pop("_details", None)
         r.pop("_gesture", None)
@@ -1745,12 +1775,18 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 key = edge + "_frame"
                 r[key] = r.pop("base_" + key)
                 r[edge + "_ms"] = round(r[key]*1000/SR)
-    write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset})
+    pilot_lead = len(presenter[0]) if presenter else 0
+    if pilot_lead:
+        for r in rows:
+            for edge in ("start", "end"):
+                r[edge+"_frame"] += pilot_lead
+                r[edge+"_ms"] = round(r[edge+"_frame"]*1000/SR)
+    write(folder / "zamanlama.json", {"lines": rows, "events": events, "offset_ms": offset-pilot_lead//24})
     pauses = listening_pauses(rows, clean_voice_mono, offset) if use_dry else {}
     radio_review.prepare(folder, inspection, rows, pauses)
     write(folder / "kontrol.json", report)
     radio_quality.page(folder / "ses-kontrol.html", rows, report, pauses, events=events)
-    player(folder, script, rows, report, offset)
+    player(folder, script, rows, report, offset-pilot_lead//24)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")
     return report
 

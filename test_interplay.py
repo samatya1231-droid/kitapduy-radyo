@@ -120,6 +120,60 @@ class LiveReplies(unittest.TestCase):
 
 
 class GuardedOverlap(unittest.TestCase):
+    def test_interruption_needs_addressed_open_vowel_not_a_name_or_negative(self):
+        for text in ("Ben sadece—", "Bir dakika—", "Ama gelmedi—", "Gelen Derya—", "Saat iki—",
+                     "Oraya gitme—", "Seni yarın—", "Hiç unutmuyordu—"):
+            data = project(turn("A", text=text), turn("B", "Sözünü kes.", "Dur!"),
+                           conversation_style=ip.CONVERSATION_STYLE, interruption_style=ip.INTERRUPTION_STYLE)
+            self.assertEqual(bool(record(data)[1].get("_takeover")), text == "Ben sadece—", text)
+            data.pop("interruption_style")
+            self.assertNotIn("_takeover", record(data)[1])
+
+    def test_fading_vowel_keeps_both_recordings_and_all_loud_syllables(self):
+        def overlap(left, edges, active=True):
+            return pilot_mix._clear_overlap(left, tone(900), 110*MS, protect_edge=True,
+                                             word_edges=edges, takeover=active)//MS
+        soft = tone(900) + tone(30, .012) + tone(20, .006) + tone(10, .003)
+        self.assertEqual(overlap(soft, (30*MS, 0)), 60)
+        self.assertEqual(overlap(soft, (30*MS, 0), False), 0)
+        self.assertEqual(overlap(soft, None), 0)
+        self.assertEqual(overlap(tone(900), (30*MS, 0)), 0)
+        self.assertEqual(overlap(soft + tone(10, .10), (30*MS, 0)), 0)
+
+    def test_only_verified_long_words_allow_the_overlap_in_the_render(self):
+        data = project(turn("A", text="Ben sadece—"), turn("B", "Sözünü kes.", "Dur!"),
+                       conversation_style=ip.CONVERSATION_STYLE, interruption_style=ip.INTERRUPTION_STYLE)
+        scenes = pilot.recording_scenes(data, "single")
+        soft = tone(900) + tone(30, .012) + tone(20, .006) + tone(10, .003)
+        for reason in ("verified", "stale", "short"):
+            with TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                for i, (pcm, words) in enumerate([(soft, [[0, 440], [500, 930]]),
+                                                  (tone(900), [[0, 95 if reason == "short" else 860]])]):
+                    path = folder/f"01-0{i+1}.pcm"
+                    path.write_bytes(pcm)
+                    text = scenes[0]["lines"][i]["text"]
+                    radio_wordmarks.store(path, pcm, "Eski" if i and reason == "stale" else text,
+                                          [[a*MS, b*MS] for a, b in words], pilot.save)
+                pilot_mix.render(scenes, folder, folder)
+                left, right = json.loads((folder/"kayitlar.json").read_bytes())["takes"]
+                self.assertEqual((left["end"]-right["start"])//MS, 60 if reason == "verified" else 0)
+                self.assertEqual(left["end"]-left["start"], len(soft)//2)
+                self.assertEqual(right["end"]-right["start"], 900*MS)
+
+    def test_distressed_warning_can_shorten_silence_even_in_disguise(self):
+        for cue, disguise, expected in (("Telaşla uyar.", True, True), ("Telaşla uyar.", False, False),
+                                       ("Sözü bitirmesini bekle, telaşla uyar.", True, False),
+                                       ("Sakince anlat.", True, False)):
+            base, rows, lines, meta = dialogue("Ben alayım.", "Sakın dokunmayın!")
+            lines[1]["direction"] = cue
+            rows[1].update(_intentional=True, _disguise=disguise)
+            script = project(*lines, conversation_style=ip.CONVERSATION_STYLE,
+                             interruption_style=ip.INTERRUPTION_STYLE)
+            out, _, gaps = arrange(base, rows, lines, meta, script=script)
+            self.assertEqual(any(g.response == "warning" for g in gaps), expected, cue)
+            np.testing.assert_array_equal(out[out[:, 0] != 0], base[base[:, 0] != 0])
+
     def test_soft_edges_are_bounded_by_the_word_gap_and_never_cross_a_syllable(self):
         quiet = tone(100, .004)
         left = tone(900) + quiet

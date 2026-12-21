@@ -812,6 +812,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["turn_style"] = radio_exchange.STYLE
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
+            script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
             script["impulse_style"] = radio_impulse.STYLE
             script["tension_style"] = radio_tension.STYLE
             script["voice_style"] = radio_delivery.STYLE
@@ -900,12 +901,16 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     prefix = []
     preview_frames = 0
     scenes = recording_scenes(script, voice_model)
+    announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"
     coach = None
     if not preview and script.get("take_policy") == TAKE_POLICY and script.get("recording"):
         from radio_voice import VoiceCoach
         coach = VoiceCoach(script, state)
     if not preview:
         total = sum(len(scene["lines"]) for scene in scenes)
+        if announce:
+            total += 2
+            print("Açılış ve kapanış anonsları tahmine dahildir.", flush=True)
         words = sum(len(line["text"].split()) for scene in scenes for line in scene["lines"])
         print(f"Plan: {words} sözcük, yaklaşık {words/125:.1f}–{words/95:.1f} dk. "
               f"İlk geçişte {total} ses ve {total if word_check else 0} döküm isteği öngörülüyor.", flush=True)
@@ -1019,7 +1024,13 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 break
     if preview:
         return render_preview(prefix, state, output, script if full_preview else None)
-    result = render(scenes, state, output)
+    extra = {}
+    if announce:
+        import radio_announcer
+        info = radio_announcer.programme(book, script, episode, continues, voices)
+        extra["announcements"] = radio_announcer.record(info, state, voice_model, text_model, word_check,
+                                                        save, verify_take)
+    result = render(scenes, state, output, **extra)
     if (output / "pilot.mp3").is_file():
         from radio_director import prepare as prepare_sound_plan
         prepare_sound_plan(script, output)

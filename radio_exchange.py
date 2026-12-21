@@ -123,6 +123,8 @@ def direct(lines, source, beats, script, *, space=None):
         elif entries[i] == "cut_in":
             out[i-1]["_interrupted"] = True
             out[i]["_protect_edge"] = True
+            if local[i].get("_takeover") and out[i].get("_handoff") == "cut_in":
+                out[i]["_takeover"] = True
         if local[i].get("_entrance"):
             out[i]["_entrance"] = local[i]["_entrance"]
         if local[i]["direction"] != source[i].get("direction"):
