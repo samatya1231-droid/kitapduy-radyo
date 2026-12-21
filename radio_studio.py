@@ -969,7 +969,7 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
 
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
-          presenter=None, programme_title=None):
+          presenter=None, programme_title=None, ident=None):
     if theme == "kapali" or voice_mono is None:
         moments = ()
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
@@ -1488,9 +1488,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         else:
             shaped_music = shaped_bed
         if presenter:
-            from radio_announcer import bookend_music
-            bookend_music(shaped_music, theme, programme_title or series, lead_frames, close_at)
+            from radio_announcer import bookend_music, IDENT
+            if ident != IDENT:
+                bookend_music(shaped_music, theme, programme_title or series, lead_frames, close_at)
         scored = shaped_music * (duck_env[:, None] * ref_scale)
+        if presenter and ident == IDENT:
+            bookend_music(scored, theme, programme_title or series, lead_frames, close_at,
+                          ident=ident, duck=duck_env, scale=ref_scale)
         if final_check is not None and voice_mono is not None:
             final_check.music(scored[lead_frames:lead_frames+len(stereo)])
         mix += scored
@@ -1689,6 +1693,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         final_check=final_check,
         presenter=presenter,
         programme_title=(meta.get("announcements") or {}).get("title"),
+        ident=(meta.get("announcements") or {}).get("ident"),
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))

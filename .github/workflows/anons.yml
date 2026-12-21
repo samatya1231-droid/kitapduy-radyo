@@ -15,6 +15,11 @@ on:
       sunus:
         description: Eser adından önce okunacak kısa ifade (isteğe bağlı)
         type: string
+      tema:
+        description: Anons müziği
+        type: choice
+        options: [dram, polisiye, macera, gerilim, tarih, romantik, korku, fantastik, komedi, bilimkurgu, kapali]
+        default: dram
       final:
         description: Son bölüm
         type: boolean
@@ -49,6 +54,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Miks araçlarını hazırla
+        run: |
+          bash scripts/audio-tools.sh
+          python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Önceki provanın kayıtlarını al
         if: inputs.kaynak != ''
         env:
@@ -68,6 +77,7 @@ jobs:
           GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
           GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
           ANNOUNCER_TITLE: ${{ inputs.eser }}
@@ -75,8 +85,12 @@ jobs:
           ANNOUNCER_PRELUDE: ${{ inputs.sunus }}
           ANNOUNCER_END: ${{ inputs.final }}
           ANNOUNCER_PART: ${{ inputs.kisim }}
+          ANNOUNCER_THEME: ${{ inputs.tema }}
           ANNOUNCER_SOURCE: ${{ inputs.kaynak }}
         run: python3 -B announcement_rehearsal.py --live
+      - name: Onaylı anonsları jenerikle birleştir
+        if: always() && hashFiles('anons/anons.json') != ''
+        run: python3 -B announcement_rehearsal.py --mix
       - name: Prova seslerini ve denetim sonucunu sakla
         if: always() && hashFiles('anons/*.wav') != ''
         uses: actions/upload-artifact@v4
@@ -84,6 +98,7 @@ jobs:
           name: anons-${{ github.run_id }}
           path: |
             anons/*.wav
+            anons/*.mp3
             anons/anons.json
           retention-days: 1
           if-no-files-found: error

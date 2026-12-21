@@ -16,6 +16,41 @@ from test_turns import MS, tone
 
 
 class Presenter(unittest.TestCase):
+    def test_signature_is_common_and_the_genre_can_change_beneath_the_host(self):
+        for kind in ("intro", "outro"):
+            stem = slice(0, 2*ann.SR) if kind == "intro" else slice(-3*ann.SR, None)
+            common = []
+            for genre, title in (("polisiye", "Sis"), ("romantik", "Bahar")):
+                info = ann.programme("", dict(title=title, theme=genre), 2, True, {})
+                voice, music = ann.programme_audio((info, {kind: tone(4700)}), kind)
+                self.assertEqual(len(voice), len(music))
+                self.assertFalse(voice[stem].any())
+                self.assertGreater(music[stem].std(), .014)
+                self.assertLess(abs(music).max(), .95)
+                common.append(music)
+            np.testing.assert_array_equal(common[0][stem], common[1][stem])
+            self.assertFalse(np.allclose(*common))
+
+    def test_theme_off_and_legacy_lengths_do_not_cut_or_double_an_ident(self):
+        pcm = tone(2600)
+        info = self.programme()
+        voice, bed = ann.programme_audio((info, {"intro": pcm}), "intro")
+        self.assertEqual(len(voice), len(pcm)//2 + 2*ann.SR)
+        self.assertFalse(bed.any())
+        info.pop("ident")
+        info.update(theme="polisiye")
+        old, _ = ann.programme_audio((info, {"intro": pcm}), "intro")
+        np.testing.assert_array_equal(old, voice)
+
+    def test_master_preserves_actor_positions_and_ident_never_overlaps_the_play(self):
+        lead, tail = 8*ann.SR, 11*ann.SR
+        programme = np.full((lead + 1000 + tail, 2), .004, np.float32)
+        ann.bookend_music(programme, "polisiye", "Göl", lead, lead+1000, ident=ann.IDENT,
+                          duck=np.full(len(programme), .14))
+        self.assertTrue((programme[lead:lead+1000] == np.float32(.004)).all())
+        self.assertGreater(programme[:2*ann.SR].std(), .014)
+        self.assertGreater(programme[-3*ann.SR:].std(), .014)
+
     def test_interpretation_and_title_are_independent_of_the_story(self):
         for kind in ("intro", "outro"):
             self.assertLessEqual(len(ann.direction(kind)), 250)
@@ -45,11 +80,15 @@ class Presenter(unittest.TestCase):
             self.assertEqual(pilot_qa._words(speak.call_args.args[0]), pilot_qa._words(text))
             self.assertEqual([p.name for p in folder.glob("*.wav")], ["outro-incele.wav"])
             self.assertEqual(json.loads((folder/"anons.json").read_bytes())["verified"], {"outro": False})
+            announcement_rehearsal.mix(folder)
+            self.assertFalse(list(folder.glob("*.mp3")))
             folder.rename(Path(tmp)/"previous")
             with patch.object(pilot_qa, "verify"):
                 announcement_rehearsal.rehearse(folder, dict(env, ANNOUNCER_SOURCE="1"), live=True)
             self.assertEqual(speak.call_count, 1)
             self.assertTrue((folder/"outro.wav").is_file())
+            announcement_rehearsal.mix(folder)
+            self.assertTrue((folder/"outro.mp3").is_file())
             with self.assertRaises(ValueError):
                 announcement_rehearsal.read_previous(folder, dict(title="Ada", episode=2), "outro")
 

@@ -34,4 +34,6 @@ Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesil
 
 `period/` içindeki üç kısa kayıt yukarıdaki CC0 hareket arşivinden işlendi. Geçen at arabasında nal, ahşap, taş ve üretilmiş tekerlek uğultusu, bekleyen arabacılarda metal ve koşum hareketleri kullanıldı. Sarkaç için kısa mekanik vuruşlar ahşap tınısıyla birleştirildi.
 
-`score/` içindeki dokuz kısa müzik parçası bu yapım için bestelendi. Piyano, yaylı ve pizzicato çalgı örnekleri Sam Gossner ve Simon Dalzell'in [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) kütüphanesinden alındı. [Örneklerin lisansı](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) CC0 1.0. Çalgılar ayrı ayrı perdelendi, zamanlandı ve oda yansımasıyla birleştirildi.
+`score/` içindeki kısa müzik parçaları bu yapım için bestelendi. Piyano, yaylı ve pizzicato çalgı örnekleri Sam Gossner ve Simon Dalzell'in [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) kütüphanesinden alındı. [Örneklerin lisansı](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) CC0 1.0. Çalgılar ayrı ayrı perdelendi, zamanlandı ve oda yansımasıyla birleştirildi.
+
+KitapDuy jeneriğinin açılışı `score/kitapduy-intro.flac` (3,75 sn) ve kapanışı `score/kitapduy-outro.flac` (4,10 sn) aynı piyano cümlesini paylaşır. Bu iki özgün düzenlemede yukarıdaki çalgı örnekleriyle birlikte `actions/page_turn.wav`, sentezlenmiş ince bir çan ve kısa oda yansımaları kullanıldı. Dosyalar 24 kHz stereo olup insan sesi içermez.
