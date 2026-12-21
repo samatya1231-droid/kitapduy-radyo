@@ -56,6 +56,7 @@ def prepare():
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
+                  movement_style=pilot.radio_distance.MOVEMENT_STYLE,
                   room_style=pilot.radio_distance.ROOM_STYLE,
                   declick_style=pilot.radio_declick.STYLE,
                   deesser_style=pilot.radio_deesser.STYLE,

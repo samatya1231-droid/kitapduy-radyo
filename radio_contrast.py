@@ -21,7 +21,7 @@ def _eligible(row):
             and row.get("boundary") in ("tek", "ayrı", "tahmini")
             and not any(row.get(k) for k in ("_overlap", "_intentional", "_projected",
                                              "physical_beat", "_directed_motion", "_attention"))
-            and (row.get("motion") or {}).get("kind") in (None, "still"))
+            and (row.get("motion") or {}).get("kind") in (None, "still", "turn_away", "bend"))
 
 
 def _quiet_cut(stereo, row):

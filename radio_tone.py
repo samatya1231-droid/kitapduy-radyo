@@ -379,6 +379,10 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
             shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
             dry_gain = 10 ** ((-4.05*depth - .65*off)/20)
             wet_gain = 1. + .48*depth + .12*off
+            if (row.get("motion") or {}).get("kind") in radio_motion.GESTURES:
+                # Angling the mouth away reduces direct sound more than room
+                # reflections. Keep this audible even on a mono phone speaker.
+                dry_gain *= 10**(-1.45*off/20.)
             if located and space in radio_space.ROOMS:
                 wet_gain += .32*np.maximum(depth, 0.) + .10*off
             if row.get("projection"):
@@ -394,7 +398,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
             dry_gain = dry_gain*facing
         if dry and row.get("sound_reply") and row["boundary"] in ("tek", "ayrı") and not row.get("_overlap"):
             dry_gain = dry_gain*radio_startle.reply_gain(row, t)
-        if contrast:
+        if contrast and (row.get("motion") or {}).get("kind") not in radio_motion.GESTURES:
             pan = contrast["pan"]
         placed = place_source(shaped * dry_gain, pan, directional=located)
         out[a:b] += env[:, None] * (placed - stereo[a:b])

@@ -250,6 +250,18 @@ Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma,
 
 Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.
 
+**Pencereye yürüyüş, bakış ve eğilme.** Yeni diyalog ve prova kayıtları `movement_style = movement-v1` kullanır. Ayrı konuşma kanalıyla yapılan stüdyo miksinde “Pencereye yürüyüp son soruda başını Can’a çevir” yönergesi iki aşamada işlenir. Konuşan pencereye gider, adımları durduğunda yüzünü Can’a çevirir. Pencerenin odanın sağında olduğu varsayılır. Yürüyüş süresi, zemin ve konuşan kişiye göre tekil adım kayıtları seçilir. Baş dönüşü tek başına adım sesi oluşturmaz.
+
+| Sahne yönergesi | Stüdyodaki karşılığı |
+| --- | --- |
+| Pencereye yürü. | `to_window` ile uzaklık ve yön birlikte değişir. |
+| Arkanı dönerek cevap ver. | `turn_away` ile ses hafifçe kısılır ve tizler yumuşar. |
+| Son sözde bakışı rafa yönelt. | Baş konuşmadaki uygun durakta döner. Oyuncunun yeri korunur. |
+| Yere eğilerek konuş. | `bend` ile ses alçalır, doğrulunca önceki konumuna döner. |
+| Ece’ye doğru yürüyüp yaklaş. | `approach` ile Ece’nin sahnedeki konumuna yaklaşılır. |
+
+Sistem bu hareketleri oyuncunun `direction` alanında arar. Bir karakterin diğerine söylediği “Pencereye yürü” emri konuşanı hareket ettirmez. Anlatım, iç ses, telefon ve aktarılan olaylar bu yorumun dışında kalır. Replik sınırları tahminiyse otomatik bakış ve eğilme uygulanmaz. Hareketleri `ses-kontrol.html` içinde dinleyebilir, zamanlarını `zamanlama.json` içindeki `movement` olaylarından kontrol edebilirsin.
+
 **Aynı odada ayrı kaydedilen oyuncular.** Yeni uyarlamalarda ve sahne provalarında stüdyo, aynı kapalı mekânda art arda konuşan oyuncular için ortak bir dinleme noktası kullanır. Odanın yankı seviyesini belirlerken her oyuncunun kayıtlarına eşit ağırlık verir. Böylece bir oyuncunun uzun bir konuşması odanın yankısını tek başına belirlemez. Karakterlerin yönleri, kapıya yürüyüşleri ve baş dönüşleri korunur. Elle belirlenen konumlar ve özellikle yakın ya da uzak konuşma talimatları önceliklidir.
 
 İki ayrı kayıt arasındaki sessizlik 80–720 ms sürüyorsa stüdyo, uygun geçişlerde arka planın birden yükselmesini sınırlar. Bu ayar duraklama süresini değiştirmez. Anlatıcı, iç ses, telefon, farklı odalar, üst üste binen konuşmalar ve sınırı belirsiz replikler ortak yankı hesabına katılmaz. Tek parça kaydedilmiş bir konuşma kendi ayarını korur. Yeni bir mekân başladığında ortak yankı sıfırlanır.

@@ -264,14 +264,46 @@ def performance(cue, variant, series, line_no):
     return output
 
 
-def actor_steps(row, series):
+def _footfalls(cue, frames, row, series):
+    """Place individual recorded steps along one walk, with room to come to rest."""
+    out = np.zeros(frames, np.float32)
+    if frames < .40*SR:
+        return out
+    step = seed(series, row.get("name", ""), "stride") % 86 + 510
+    rng = np.random.default_rng(seed(series, row["scene"], row["line"], cue, "route"))
+    samples = [read_sample(cue, i) for i in range(len(INDEX[cue]))]
+    # Keep the attacks out of the fades and let the last recording finish.
+    first = round(.115*SR)
+    last = frames-max(map(len, samples))-round(.09*SR)
+    if last < first:
+        return out
+    count = 1 + round((last-first)/(step*SR/1000))
+    times = np.linspace(first, last, count)
+    if count > 2:
+        times[1:-1] += rng.uniform(-.046, .046, count-2)*SR
+    previous = -1
+    for i, at in enumerate(times.round().astype(int)):
+        pick = int(rng.integers(len(samples)))
+        if pick == previous:
+            pick = (pick+1) % len(samples)
+        previous = pick
+        foot = samples[pick]
+        weight = (.82 if i % 2 else 1.)*rng.uniform(.87, 1.05)
+        if i == count-1:
+            weight *= .82
+        out[at:at+len(foot)] += foot*weight
+    return out
+
+
+def actor_steps(row, series, frames=None):
     """Choose an actual footfall recording for an inferred walk."""
     floor = row["_walk"]
     if floor == "auto":
         floor = row.get("_previous_floor") or radio_floor.ROOMS.get(row.get("space"))
     cue = radio_floor.STEPS.get(floor, "path")
     variant = seed(series, row["scene"], row["line"], cue) % len(INDEX[cue])
-    take = performance(cue, variant, series, row["line"])
+    take = (_footfalls(cue, frames, row, series) if frames is not None
+            else performance(cue, variant, series, row["line"]))
     return take * (.12/max(1e-6, float(np.max(np.abs(take))))), floor or "path"
 
 

@@ -10,6 +10,7 @@ from radio_reaction import plain
 
 STYLE = "distance-v1"
 FACING_STYLE = "facing-v1"
+MOVEMENT_STYLE = "movement-v1"
 ROOM_STYLE = "shared-room-v1"
 LABELS = {
     "near": "Yakın konuşma", "far": "Uzaktan sesleniş", "room": "Diğer odadan sesleniş",
@@ -40,6 +41,21 @@ _HEAD = re.compile(r"\b(?:(?:basini|yuzunu) (?:\w+ ){0,5}cevir(?:ip|erek|irken)?
 _HEAD_VERB = (r" (?:dogru )?(?:(?:basini|yuzunu) )?"
               r"(?:cevir(?:ip|erek|irken)?|don(?:up|erek|erken)?|bak|seslen|cevap ver|yanit ver)\b")
 _NO_TURN = re.compile(r"\b(?:donme\w*|cevirme\w*|kipirdama|fisilda\w*|kisik sesle|kiligin[ad]\w*)\b")
+_WINDOW = re.compile(r"\bpencere(?:ye|nin yanina) (?:dogru )?(?:yuru(?:rken|yerek|yup)?|"
+                     r"ilerle(?:yerek|rken)?|git|giderken|yaklas(?:arak|irken)?)\b")
+_BEHIND = re.compile(r"\b(?:(?:arkani|sirtini|arkasini) don(?:erek|up|erken)?|"
+                     r"(?:arkaya|geriye) don(?:erek|up|erken)?)\b")
+_TOWARD = r" (?:dogru )?(?:yuruyup|yuruyerek|adim adim|bir adim|biraz) yaklas(?:ip|irken|arak)?\b"
+_BEND = re.compile(r"\b(?:(?:yere|asagi|kitaplara|masaya) (?:dogru )?egil(?:erek|ip|irken)?|"
+                   r"egilerek (?:aceleyle )?(?:ozur dile|konus|soyle|sor|seslen))\b")
+_LOOK = re.compile(r"\b(?:(?:basini|yuzunu|bakisi(?:ni)?) )?"
+                   r"(pencereye|rafa|kitapliga|masaya|aynaya) (?:dogru )?"
+                   r"(?:cevir|yonelt|don|bak)(?:erek|ip|up|erken|arken|arak)?\b")
+_PLACES = {"pencereye": "pencere", "rafa": "raf", "kitapliga": "kitaplık",
+           "masaya": "masa", "aynaya": "ayna"}
+_STILL = re.compile(r"\b(?:yerinde kal|hareket etme|yurume\w*|adim atma\w*|egilme\w*|"
+                    r"bakma\w*|yoneltme\w*|gitme\w*|kalkmadan|yaklasma\w*|donmeden|"
+                    r"yurudugunu|anlat\w*|hatirla\w*|aktar\w*|diye|emret\w*|taklit\w*)\b")
 _UNNAMED_HEAD = re.compile(rf"\b(?:(?:basini|yuzunu) (?:{_ADDRESS})?cevir(?:ip|erek|irken)?|"
                            rf"omzunun (?:uzerinden|ustunden) (?:{_ADDRESS})?(?:bak|seslen|cevap ver|yanit ver)|"
                            rf"{_ADDRESS}(?:don|{_TURN_REPLY})|^{_TURN_REPLY})\b")
@@ -99,12 +115,48 @@ def _facing(line, cast, members, cue):
         return partner, turns[0]
 
 
+def _movement(line, row, cue, cast, members):
+    """Use the actor's local stage direction only, never words spoken to another person."""
+    if (line.get("movement") not in (None, "approach") or row.get("_directed_motion") or row.get("_attention")
+            or row.get("boundary") == "tahmini" or _VETO.search(cue) or _NO_TURN.search(cue)
+            or _STILL.search(cue) or radio_address._QUOTED.search(line["direction"])
+            or line.get("physical_beat") or line.get("sound_beat")):
+        return
+    if "yaklas" in cue:
+        targets = {cast[s]["name"] for s in members if s != line["speaker"] and (cast.get(s) or {}).get("name")
+                   for name in (cast[s]["name"], *(cast[s].get("aliases") or ()))
+                   if name and re.search(r"\b" + re.escape(plain(name)) + r" ?y?[ae]" + _TOWARD, cue)}
+        if not targets and re.search(r"\b(?:ona|yanina|karsindakine|muhatabina)" + _TOWARD, cue):
+            if len(members) != 2:
+                return
+            other = next(iter(members - {line["speaker"]}))
+            if (cast.get(other) or {}).get("name"):
+                targets.add(cast[other]["name"])
+        if len(targets) == 1:
+            line["movement"] = "approach"
+            line["_approach_to"] = targets.pop()
+            return
+    if line.get("movement"):
+        return
+    if _WINDOW.search(cue):
+        line["movement"] = "to_window"
+        return
+    targets = _LOOK.findall(cue)
+    back, bend = _BEHIND.search(cue), _BEND.search(cue)
+    if len(targets) + bool(back) + bool(bend) != 1:
+        return
+    line["movement"] = "bend" if bend else "turn_away"
+    if targets:
+        line["_look_at"] = _PLACES[targets[0]]
+
+
 def stage(script, rows, voice, pauses, continuous):
     # Keep audio dependencies out of the plan-only CLI.
     import radio_motion
 
     enabled = script.get("distance_style") == STYLE
     facing = enabled and script.get("facing_style") == FACING_STYLE
+    movement = enabled and script.get("movement_style") == MOVEMENT_STYLE
     cast = script.get("cast") or {}
     lines, listeners = [], {}
     for scene in script["scenes"]:
@@ -113,6 +165,8 @@ def stage(script, rows, voice, pauses, continuous):
         for original in scene["lines"]:
             line = dict(original, direction=radio_emotion._parts(original, script)[1])
             line.pop("_facing", None)
+            line.pop("_look_at", None)
+            line.pop("_approach_to", None)
             row = rows[len(lines)]
             lines.append(line)
             if (not enabled or row["mode"] != "scene" or row.get("space") in ("telephone", "none")
@@ -123,6 +177,10 @@ def stage(script, rows, voice, pauses, continuous):
                     line["movement"] = "still"
                 continue
             cue = plain(line["direction"])
+            if movement:
+                _movement(line, row, cue, cast, members)
+                if not original.get("movement") and line.get("movement"):
+                    line["_stage_direction"] = True
             if not line.get("movement") and not _VETO.search(cue):
                 matches = [kind for kind, pattern in _STATIC if pattern.search(cue)]
                 if len(matches) == 1:
@@ -134,6 +192,10 @@ def stage(script, rows, voice, pauses, continuous):
             else:
                 listeners[row["line"]] = _listener(line, cast, members, cue)
     radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners, facing=facing)
+    if movement and voice is not None:
+        for row in rows:
+            if row.get("_walk"):
+                row["_stride"] = True
 
 
 def aim(row, kind, start, end, partner, poses, outside, origin_room, *, facing=False):
@@ -148,7 +210,7 @@ def aim(row, kind, start, end, partner, poses, outside, origin_room, *, facing=F
         style = "room"
     elif separated and not origin_room and kind not in ("next_room", "behind_door"):
         style = "call"
-    elif (facing and kind == "to_door" and partner
+    elif (facing and kind in ("to_door", "to_window") and partner
           and abs(end[1]-other[1]) > abs(start[1]-other[1]) + .20):
         style = "away"
     elif kind in (None, "still", "near", "far", "turn", "face_door"):

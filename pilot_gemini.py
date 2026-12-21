@@ -57,14 +57,12 @@ PHYSICAL_GUIDE = (
     "holding_tears seç. Toparlandığı açıkça belirtilmişse steady kullan. Diğer repliklerde null bırak. "
     "Geçmişi anlatan, alıntı yapan veya başkasının durumundan söz eden kişiye o hâli verme. "
     "Bunu kalıcı sese, direction veya text alanına yazma. Nefes, esneme, hıçkırık sesi ya da yeni söz ekleme."
-    "\nMesafe kaynakta açıksa movement kullan. Yerinde duran konuşan hemen yakındaysa near, "
-    "aynı mekânda uzaktaysa far, yan odadaysa next_room. Konuşurken yaklaşırsa approach, "
-    "içeri girerse enter_room seç. Sıradan diyalogda null bırak. Seslenen kişinin yerini işaretle. "
-    "Karşısındaki uzaktaysa direction içinde adını ve kime seslendiğini belirt. "
-    "Anılarda ve mecazlarda mesafe verme. Yankı, kısık ses ve filtre isteme. "
-    "Kaynakta konuşarak kapıya yürüyorsa movement=to_door seç ve yürüyüşü direction içinde belirt. "
-    "Aynı replikte başını birine çeviriyorsa dönüş anını ve kişinin adını ayrı cümlede direction içine yaz. "
-    "Örnek ‘Kapıya doğru yürü. Son soruda başını muhatabına çevir.’ Hareket uydurma."
+    "\nmovement yalnız kaynaktaki konuşanın konumudur. Yakın near, uzak far, yan oda next_room, "
+    "yaklaşma approach, içeri giriş enter_room, kapıya yürüyüş to_door, pencereye to_window, "
+    "sırtını dönüş turn_away, yere eğilme bend. Anı, mecaz ve olağan konuşmada null bırak. "
+    "Yankı, kısık ses ve filtre isteme. Uzak muhatabın adını ve yürüyüşü direction içinde belirt. "
+    "Baş dönüşünü zaman ve hedefle ayrı yaz. ‘Kapıya yürü. Son soruda başını Can’a çevir.’ "
+    "Yalnız bakışta movement null. ‘Son sözde bakışı rafa yönelt.’ Hareket uydurma."
     "\nKarşısındakinin sözünü dinlerken belirgin bir tepki varsa yalnız cevap verenin direction alanına yaz. "
     "Kaynak gerektiriyorsa ‘soluğunu bir an tut’, ‘kaygıyla yutkun’ veya ‘cevabı tart’ gibi tek bir not seç. "
     "Sarsıcı bir kayıp haberinde ‘kötü haberi sindir’ yazabilirsin. "
@@ -811,20 +809,18 @@ Bir anı, ifade veya tutanak başka birinin sesiyle canlanıyorsa yeni konuşmac
 cümlesinde kaynaktaki adı veya göreviyle sezdir. Özellikle soruyu kimin sorduğu anlaşılsın.
 Adı zaten açıksa tekrarlama, gizli kimliği açığa çıkarma, kişi veya mekân uydurma.
 Bu geçişte pause_ms 850–1100 olsun. Normal karşılıklı konuşmaya anlatıcı ekleme.
-direction alanında ton, tempo, nefes veya vurguyu ikinci tekil emirle belirt.
-Üçüncü tekil fiil veya görsel sahne tasviri yazma. Ses talimatına ses efekti ekleme.
-Aynı mekânda ambience sabit kalsın.
-İşitilen eylemi anlattırma. Tını, yaş, aksan ve perdeyi her replikte tarif etme.
-Çıkan kişi dönene dek dışarıda kalsın. Açık kapıyı tekrar açma, kapalıyı tekrar kapatma.
-movement yalnız scene'de konuşanın eylemi. Emir ve anıda atla.
+direction için ton, tempo, nefes veya vurguyu ikinci tekil emirle yaz. Üçüncü tekil fiil veya görsel sahne tasviri yazma, ses efekti ekleme.
+Aynı mekânda ambience sabit. Duyulanı anlattırma. Tını, yaş, aksan ve perdeyi tekrarlama.
+Çıkan dönene dek dışarıda kalır. Açık kapıyı açma, kapalıyı kapatma.
+movement yalnız scene'de konuşan için. Emir ve anıda atla.
 Yaklaş approach, uzaklaş away, öne eğil lean_in, önünden geç pass_by, kapıya git to_door,
+pencereye yürü to_window, arkanı dön turn_away, yere eğil bend,
 kapıya dön face_door, kişiye dön turn, sol/sağ left/right, kapı ardı behind_door, yan oda next_room,
 gir/çık enter_room/leave_room. direction'a kime yaklaştığını ve yürüyüşü yaz.
 Kapı sesi during/after. Dışarıdan yağmur geliyorsa rain ve oda space seç.
-Tek kişilik öyküye konuşmacı ekleme. delivery kalıcı ses özelliğidir (en çok 65 karakter).
-delivery cümlesini direction alanına asla kopyalama. Her repliğe farklı bir direction yaz
-(en çok 175 karakter). Oyuncu önceki sesi duymayacak. Son söze tepkisini ve varsa bir
-duygu değişimini kısa, oynanabilir emirle belirt. Gerilimde ses dolgun kalsın.
+Tek kişilik öyküye konuşmacı ekleme. Kalıcı ses bilgisi delivery (en çok 65 karakter).
+Her direction farklı olsun (en çok 175 karakter). delivery cümlesini asla kopyalama.
+Oyuncu önceki sesi duymaz. Son söze tepkiyi ve duygu değişimini kısa emirle ver. Gerilimde ses dolgun kalsın.
 Düşünce değişirken nefes doğal gelsin. text yalnız söylenecek Türkçe sözleri içersin.
 Doğal hitap kullan. Peş peşe isimle başlama. Ortak bilgileri karakterlere tekrarlatma.
 Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi

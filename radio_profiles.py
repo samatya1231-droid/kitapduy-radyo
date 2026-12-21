@@ -82,6 +82,7 @@ MOVEMENTS = {
     "near": "Yakından konuş", "far": "Uzaktan seslen",
     "still": "Yerinde kal", "approach": "Yaklaş", "away": "Uzaklaş",
     "to_door": "Kapıya yürü", "face_door": "Kapıya dön", "turn": "Karşındakine dön",
+    "to_window": "Pencereye yürü", "turn_away": "Arkanı dön", "bend": "Aşağı eğil",
     "behind_door": "Kapının ardından konuş",
     "next_room": "Yan odadan seslen", "enter_room": "Koridordan içeri gir",
     "leave_room": "Odadan koridora çık",

@@ -315,6 +315,8 @@ def movement_clips(rows, events):
     labels = {"near": "Yakından konuşuyor", "far": "Uzaktan sesleniyor",
               "face_door": "Kapıya sesleniyor", "turn": "Başını çeviriyor",
               "to_door": "Kapının yanında", "approach": "Yaklaşıyor", "away": "Uzaklaşıyor",
+              "to_window": "Pencereye yürüyor", "turn_away": "Yönünü değiştiriyor",
+              "bend": "Aşağı eğiliyor",
               "enter_room": "İçeri giriyor", "leave_room": "Odadan çıkıyor",
               "left": "Sola ilerliyor", "right": "Sağa ilerliyor",
               "behind_door": "Kapının arkasında", "next_room": "Yan odada",
@@ -331,7 +333,7 @@ def movement_clips(rows, events):
             continue
         kind = move["movement"]
         facing = move.get("facing")
-        sample = kind, bool(facing)
+        sample = kind, facing["toward"] if facing and facing.get("object") else bool(facing)
         if sample in used:
             continue
         used.add(sample)
@@ -352,7 +354,7 @@ def movement_clips(rows, events):
         yield (f'<article><b>{escape(row["name"])} · {labels[kind]}{toward}</b>'
                f'<p>{row["line"]}. replik · {minute:02}:{second:02}</p>'
                f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
-        if len(used) == 5:
+        if len(used) == 8:
             break
 
 

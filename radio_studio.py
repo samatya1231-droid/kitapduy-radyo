@@ -1024,11 +1024,13 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                     start_frame = a + offset_frames
                     target_frames = max(1, stop_frame - start_frame)
                     surface = None
-                    if r.get("_walk"):
+                    if r.get("_stride"):
+                        sample, surface = radio_foley.actor_steps(r, series, target_frames)
+                    elif r.get("_walk"):
                         sample, surface = radio_foley.actor_steps(r, series)
                     else:
                         sample = load_sfx_sample(during_name)
-                    varied = vary_sfx(
+                    varied = sample if r.get("_stride") else vary_sfx(
                         sample,
                         series,
                         scene_no,
@@ -1042,7 +1044,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                     else:
                         stereo_sfx = apply_space_to_sfx(bed_mono, space=foley_space, pan=pan)
                     at_s = lead + start_frame / SR
-                    gain = 10.0 ** ((-11.5 if r.get("_walk") else -8.5) / 20.0)
+                    gain_db = -7.5 if r.get("_stride") else (-11.5 if r.get("_walk") else -8.5)
+                    gain = 10.0 ** (gain_db / 20.0)
                     lay(mix, at_s, stereo_sfx, gain)
                     events.append(
                         {
@@ -1724,7 +1727,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame",
-                    "_walk", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
+                    "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)
         r.pop("_mood", None)
