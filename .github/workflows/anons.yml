@@ -1,0 +1,72 @@
+name: KitapDuy · Anons provası
+run-name: Anons provası · ${{ inputs.eser }} · Bölüm ${{ inputs.bolum }}
+on:
+  workflow_dispatch:
+    inputs:
+      eser:
+        description: Eser adı
+        type: string
+        required: true
+      bolum:
+        description: Bölüm numarası
+        type: number
+        default: 1
+        required: true
+      sunus:
+        description: Eser adından önce okunacak kısa ifade (isteğe bağlı)
+        type: string
+      final:
+        description: Son bölüm
+        type: boolean
+        default: false
+      kisim:
+        description: Hangi anons seslendirilsin?
+        type: choice
+        options: [ikisi, intro, outro]
+        default: ikisi
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kitapduy-anons
+  cancel-in-progress: false
+
+jobs:
+  prova:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Yalnız seçilen anonsları seslendir ve kelimeleri doğrula
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
+          GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
+          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
+          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
+          ANNOUNCER_TITLE: ${{ inputs.eser }}
+          ANNOUNCER_EPISODE: ${{ inputs.bolum }}
+          ANNOUNCER_PRELUDE: ${{ inputs.sunus }}
+          ANNOUNCER_END: ${{ inputs.final }}
+          ANNOUNCER_PART: ${{ inputs.kisim }}
+        run: python3 -B announcement_rehearsal.py --live
+      - name: Prova seslerini ve denetim sonucunu sakla
+        if: always() && hashFiles('anons/*.wav') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: anons-${{ github.run_id }}
+          path: |
+            anons/*.wav
+            anons/anons.json
+          retention-days: 1
+          if-no-files-found: error

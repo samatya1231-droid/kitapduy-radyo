@@ -147,6 +147,9 @@ def validate_production_settings(data):
         raise ValueError("Yapım ayarlarında complete bir mantıksal değer olmalı.")
     if data.get("theme", "dram") not in THEMES:
         raise ValueError("Geçersiz müzik teması.")
+    if "announcement_prelude" in data:
+        from radio_announcer import checked_line
+        checked_line(data["announcement_prelude"])
     episodes = data.get("episodes")
     if episodes is not None:
         if not isinstance(episodes, dict):

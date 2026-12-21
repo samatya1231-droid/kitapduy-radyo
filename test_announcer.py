@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+import announcement_rehearsal
 import pilot
 import pilot_mix
 import pilot_qa
@@ -15,6 +16,34 @@ from test_turns import MS, tone
 
 
 class Presenter(unittest.TestCase):
+    def test_interpretation_and_title_are_independent_of_the_story(self):
+        for kind in ("intro", "outro"):
+            self.assertLessEqual(len(ann.direction(kind)), 250)
+        for invalid in ("a\nb", "a"*81, 123):
+            with self.assertRaises(ValueError):
+                ann.programme("", {"title": "Sis"}, 5, True, {}, prelude=invalid)
+        info = ann.programme("", {"title": "Kayıp Ada"}, 5, True, {}, prelude="Güney denizlerinden")
+        self.assertIn("Güney denizlerinden… Kayıp Ada. Beşinci bölüm.", info["intro"])
+        self.assertNotIn("Güney", info["outro"])
+        self.assertTrue(info["outro"].startswith("Kayıp Ada. Beşinci bölüm"))
+
+    def test_audition_requests_only_the_selected_audio_and_marks_unverified_takes(self):
+        with TemporaryDirectory() as tmp, patch.object(ann, "speak", return_value=tone(1900)) as speak, \
+                patch.object(pilot_qa, "verify", side_effect=[None, RuntimeError("quota")]):
+            folder = Path(tmp)/"prova"
+            env = dict(ANNOUNCER_TITLE="Vapur", ANNOUNCER_EPISODE="2", ANNOUNCER_PART="outro",
+                       ANNOUNCER_END="true")
+            text, = announcement_rehearsal.rehearse(folder, env)
+            self.assertIn("teşekkürler", text)
+            self.assertNotIn("sonraki", text)
+            speak.assert_not_called()
+            with self.assertRaises(RuntimeError):
+                announcement_rehearsal.rehearse(folder, env, live=True)
+            self.assertEqual(speak.call_count, 1)
+            self.assertEqual(speak.call_args.args[0], text)
+            self.assertEqual([p.name for p in folder.glob("*.wav")], ["outro-incele.wav"])
+            self.assertEqual(json.loads((folder/"anons.json").read_bytes())["verified"], {"outro": False})
+
     def test_full_production_reuses_actors_after_an_outro_pause_and_preview_stays_free(self):
         lines = [dict(speaker=who, text=text, direction="Sakin.", before="none", pause_ms=200)
                  for who, text in (("A", "Ne oldu?"), ("B", "Gitti."))]

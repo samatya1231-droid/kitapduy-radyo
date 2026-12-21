@@ -8,9 +8,21 @@ from pilot_gemini import speak
 
 SR = 24000
 VOICES = ("Alnilam", "Gacrux", "Sadaltager", "Achird", "Sulafat", "Iapetus", "Vindemiatrix", "Erinome")
-DIRECTION = ("Deneyimli bir Türkçe radyo sunucususun. Sıcak, tok ve doğal konuş. KitapDuy'u "
-             "Kitap Duy diye net oku. Eserin adı ve bölüm arasında kısa bir nefes bırak. "
-             "Fısıldama, reklam coşkusu veya karakter taklidi yapma.")
+DIRECTION = ("Usta bir Türk radyo tiyatrosu sunucusu. Doğal, sıcak, tok ve dolgun ses. "
+             "İstanbul Türkçesi. Dinleyiciye konuş. Kitap Duy'u net söyle. "
+             "Fısıldama, reklam tonu kullanma. ")
+
+
+def direction(kind):
+    if kind == "intro":
+        return DIRECTION + "Merak uyandır. Sunduğun eserin adından önce ve sonra bir vuruş dur."
+    return DIRECTION + "Oyunun duygusunu sürdür. Bölümün ardından biraz dur, içten vedalaş."
+
+
+def checked_line(value, limit=80):
+    if not isinstance(value, str) or not value.isprintable() or len(value) > limit:
+        raise ValueError(f"Anons bilgisi en çok {limit} karakterlik tek bir satır olmalı.")
+    return value.strip()
 
 
 def _heading(value):
@@ -20,7 +32,7 @@ def _heading(value):
     return re.sub(rf"(?:^|\s+|\s*[-–—:·|,(]\s*){suffix}[.)]*$", "", value.strip(), flags=re.I).strip()
 
 
-def programme(book, script, episode, continues, voices):
+def programme(book, script, episode, continues, voices, *, prelude=""):
     number = _INTEGER.sub(_spoken_integer, f"{episode}. bölüm").split(" bölüm")[0]
     first, sep, rest = book.lstrip("\ufeff \t\r\n").partition("\n")
     title = first.strip().lstrip("# ").strip()
@@ -32,11 +44,14 @@ def programme(book, script, episode, continues, voices):
     title = (_heading(title) or _heading(script["title"]) or script["title"].strip()).rstrip(".").strip()
     name = title if title.endswith(("!", "?")) else title + "."
     part = ("İ" if number.startswith("i") else number[0].upper()) + number[1:] + " bölüm"
-    farewell = "Bir sonraki bölümde buluşmak üzere." if continues else "Dinlediğiniz için teşekkürler."
+    lead = checked_line(prelude).rstrip(".…")
+    invitation = f" {lead}…" if lead else ""
+    farewell = ("Bir sonraki bölümde, yine KitapDuy Radyo Tiyatrosu’nda buluşmak üzere."
+                if continues else "KitapDuy Radyo Tiyatrosu’nu dinlediğiniz için teşekkürler.")
     voice = next(v for v in VOICES if v not in voices.values())
     return dict(title=title, episode=episode, voice=voice, continues=bool(continues), theme=script.get("theme", "dram"),
-                intro=f"KitapDuy Radyo Tiyatrosu sunar. {name} {part}.",
-                outro=f"KitapDuy Radyo Tiyatrosu. {name} {part} sona erdi. {farewell}")
+                intro=f"KitapDuy Radyo Tiyatrosu sunar.{invitation} {name} {part}.",
+                outro=f"{name} {part} sona erdi. {farewell}")
 
 
 def record(info, state, voice_model, text_model, word_check, save, verify_take):
@@ -44,7 +59,7 @@ def record(info, state, voice_model, text_model, word_check, save, verify_take):
     audio = {}
     for kind, label in (("intro", "Açılış"), ("outro", "Kapanış")):
         text = info[kind]
-        style = DIRECTION + (" Sakin bir davetle aç." if kind == "intro" else "İçten, yumuşak bir vedayla bitir.")
+        style = direction(kind)
         signature = hashlib.sha256(json.dumps([text, style, info["voice"], voice_model]).encode()).hexdigest()
         path = state / f"anons-{kind}.pcm"
         receipt = path.with_suffix(".ok")

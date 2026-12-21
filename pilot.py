@@ -1027,7 +1027,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     extra = {}
     if announce:
         import radio_announcer
-        info = radio_announcer.programme(book, script, episode, continues, voices)
+        info = radio_announcer.programme(book, script, episode, continues, voices,
+                                         prelude=config.get("announcement_prelude", ""))
         extra["announcements"] = radio_announcer.record(info, state, voice_model, text_model, word_check,
                                                         save, verify_take)
     result = render(scenes, state, output, **extra)
