@@ -43,6 +43,13 @@ class Presenter(unittest.TestCase):
             self.assertEqual(speak.call_args.args[0], text)
             self.assertEqual([p.name for p in folder.glob("*.wav")], ["outro-incele.wav"])
             self.assertEqual(json.loads((folder/"anons.json").read_bytes())["verified"], {"outro": False})
+            folder.rename(Path(tmp)/"previous")
+            with patch.object(pilot_qa, "verify"):
+                announcement_rehearsal.rehearse(folder, dict(env, ANNOUNCER_SOURCE="1"), live=True)
+            self.assertEqual(speak.call_count, 1)
+            self.assertTrue((folder/"outro.wav").is_file())
+            with self.assertRaises(ValueError):
+                announcement_rehearsal.read_previous(folder, dict(title="Ada", episode=2), "outro")
 
     def test_full_production_reuses_actors_after_an_outro_pause_and_preview_stays_free(self):
         lines = [dict(speaker=who, text=text, direction="Sakin.", before="none", pause_ms=200)

@@ -24,9 +24,14 @@ on:
         type: choice
         options: [ikisi, intro, outro]
         default: ikisi
+      kaynak:
+        description: Mevcut anonsu yeniden denetlemek için çalışma numarası (boşsa yeni ses üretir)
+        type: string
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: kitapduy-anons
@@ -44,6 +49,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Önceki provanın kayıtlarını al
+        if: inputs.kaynak != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.kaynak }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[0-9]{1,20}$ ]]
+          origin=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE" --jq '[.head_branch,.path,.event]|join("|")')
+          [[ "$origin" == 'main|.github/workflows/anons.yml|workflow_dispatch' ]]
+          gh run download "$SOURCE" -n "anons-$SOURCE" -D previous
       - name: Yalnız seçilen anonsları seslendir ve kelimeleri doğrula
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -59,6 +75,7 @@ jobs:
           ANNOUNCER_PRELUDE: ${{ inputs.sunus }}
           ANNOUNCER_END: ${{ inputs.final }}
           ANNOUNCER_PART: ${{ inputs.kisim }}
+          ANNOUNCER_SOURCE: ${{ inputs.kaynak }}
         run: python3 -B announcement_rehearsal.py --live
       - name: Prova seslerini ve denetim sonucunu sakla
         if: always() && hashFiles('anons/*.wav') != ''

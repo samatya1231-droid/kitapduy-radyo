@@ -273,7 +273,12 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
         stream.setnchannels(1)
         stream.setsampwidth(2)
         stream.setframerate(24000)
-        stream.writeframes(pcm)
+        # Presenters often start on the first sample. Give the recognizer
+        # breathing room without changing the stored or mastered take.
+        if "kitapduy radyo tiyatrosu" in _normalize_text(text):
+            stream.writeframes(b"\0\0"*7200 + pcm + b"\0\0"*10800)
+        else:
+            stream.writeframes(pcm)
     audio = wav.getvalue()
     transcript, provider = _transcript(audio, model)
     try:

@@ -10,6 +10,18 @@ import pilot_qa
 import radio_announcer as ann
 
 
+def read_previous(folder, info, kind):
+    data = json.loads((folder/"anons.json").read_text(encoding="utf8"))
+    if any(info[k] != data.get(k) for k in ("episode", "title", "voice", kind)):
+        raise ValueError("Önceki anons, istenen eser veya bölümle eşleşmiyor.")
+    info["model"] = data["model"]
+    name = kind if data["verified"][kind] else kind + "-incele"
+    with wave.open(str(folder/(name+".wav")), "rb") as wav:
+        if (wav.getparams()[:3] != (1, 2, ann.SR) or wav.getnframes() > 45*ann.SR):
+            raise ValueError("Prova ses biçimi veya süresi geçersiz.")
+        return wav.readframes(wav.getnframes())
+
+
 def rehearse(folder, env, *, live=False):
     title = ann.checked_line(env["ANNOUNCER_TITLE"], 100)
     episode = int(env["ANNOUNCER_EPISODE"])
@@ -27,14 +39,18 @@ def rehearse(folder, env, *, live=False):
     folder.mkdir(parents=True, exist_ok=False)
     results = info["verified"] = {}
     for kind in kinds:
-        pcm = ann.speak(info[kind], ann.direction(kind), info["voice"], info["model"])
+        if env.get("ANNOUNCER_SOURCE"):
+            pcm = read_previous(folder.parent/"previous", info, kind)
+        else:
+            pcm = ann.speak(info[kind], ann.direction(kind), info["voice"], info["model"])
         pilot_qa.verify(pcm, info[kind], model, transcribe=False)
         try:
             pilot_qa.verify(pcm, info[kind], model, second_opinion=True)
             results[kind] = True
         except RuntimeError as error:
             results[kind] = False
-            print(f"{kind} kelime denetimi tamamlanamadı ({type(error).__name__}). Elle dinleyin.")
+            detail = str(error) if isinstance(error, pilot_qa.QualityMismatch) else type(error).__name__
+            print(f"{kind} kelime denetimi tamamlanamadı ({detail}). Elle dinleyin.")
         suffix = "" if results[kind] else "-incele"
         with wave.open(str(folder / (kind + suffix + ".wav")), "wb") as stream:
             stream.setparams((1, 2, ann.SR, 0, "NONE", "not compressed"))
