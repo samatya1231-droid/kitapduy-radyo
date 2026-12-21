@@ -4,7 +4,7 @@
 
 **Pilot üret** ve günlük üretim, tamamlanan oyunun iki ucuna otomatik olarak **KitapDuy Radyo Tiyatrosu** anonsu ekler. Eser adının bütün bölümlerde aynı okunması için TXT'nin ilk satırına yalnız eserin adını yazın ve altına boş satır bırakın. Sistem kısa bir başlık bulamazsa senaryonun başlığını kullanır. Bölüm numarasını seçiminizden alır ve Türkçe okunuşuyla söyler.
 
-> KitapDuy Radyo Tiyatrosu sunar. Sherlock Holmes’un maceralarından… Boş Ev. Birinci bölüm.
+> KitapDuy Radyo Tiyatrosu sunar. Sherlock Holmes maceralarından… Boş Ev. Birinci bölüm.
 >
 > Boş Ev. Birinci bölüm sona erdi. Bir sonraki bölümde, yine KitapDuy Radyo Tiyatrosu’nda buluşmak üzere.
 
