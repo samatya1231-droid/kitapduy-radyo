@@ -40,7 +40,9 @@ class Presenter(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 announcement_rehearsal.rehearse(folder, env, live=True)
             self.assertEqual(speak.call_count, 1)
-            self.assertEqual(speak.call_args.args[0], text)
+            self.assertEqual(speak.call_args.args[0], ann.speech_text(text))
+            self.assertIn("Kitap, Duy…", speak.call_args.args[0])
+            self.assertEqual(pilot_qa._words(speak.call_args.args[0]), pilot_qa._words(text))
             self.assertEqual([p.name for p in folder.glob("*.wav")], ["outro-incele.wav"])
             self.assertEqual(json.loads((folder/"anons.json").read_bytes())["verified"], {"outro": False})
             folder.rename(Path(tmp)/"previous")

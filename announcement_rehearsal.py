@@ -42,7 +42,7 @@ def rehearse(folder, env, *, live=False):
         if env.get("ANNOUNCER_SOURCE"):
             pcm = read_previous(folder.parent/"previous", info, kind)
         else:
-            pcm = ann.speak(info[kind], ann.direction(kind), info["voice"], info["model"])
+            pcm = ann.speak(ann.speech_text(info[kind]), ann.direction(kind), info["voice"], info["model"])
         pilot_qa.verify(pcm, info[kind], model, transcribe=False)
         try:
             pilot_qa.verify(pcm, info[kind], model, second_opinion=True)

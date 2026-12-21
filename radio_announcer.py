@@ -8,15 +8,19 @@ from pilot_gemini import speak
 
 SR = 24000
 VOICES = ("Alnilam", "Gacrux", "Sadaltager", "Achird", "Sulafat", "Iapetus", "Vindemiatrix", "Erinome")
-DIRECTION = ("Usta bir Türk radyo tiyatrosu sunucusu. Doğal, sıcak, tok ve dolgun ses. "
-             "İstanbul Türkçesi. Dinleyiciye konuş. Kitap Duy'u net söyle. "
-             "Fısıldama, reklam tonu kullanma. ")
+DIRECTION = ("Usta Türk radyo sunucusu. İstanbul Türkçesi, sıcak ve tok ses. "
+             "Kitap ile Duy arasında minicik dur. Duy sözcüğünü tek hecede, D harfi net, sonuna ses eklemeden söyle. ")
 
 
 def direction(kind):
     if kind == "intro":
         return DIRECTION + "Merak uyandır. Sunduğun eserin adından önce ve sonra bir vuruş dur."
     return DIRECTION + "Oyunun duygusunu sürdür. Bölümün ardından biraz dur, içten vedalaş."
+
+
+def speech_text(text):
+    # Separate the two words for performance while keeping the written brand in metadata.
+    return text.replace("KitapDuy Radyo Tiyatrosu", "Kitap, Duy… Radyo Tiyatrosu")
 
 
 def checked_line(value, limit=80):
@@ -77,7 +81,7 @@ def record(info, state, voice_model, text_model, word_check, save, verify_take):
                 pcm = pending.read_bytes()
             else:
                 print(f"{label} anonsu seslendiriliyor (deneme {attempt}).", flush=True)
-                pcm = speak(text, style, info["voice"], voice_model)
+                pcm = speak(speech_text(text), style, info["voice"], voice_model)
             try:
                 verify_take(pcm, text, text_model, word_check, pending)
             except QualityMismatch:
