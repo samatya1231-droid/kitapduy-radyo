@@ -56,6 +56,7 @@ import radio_reply_mix
 import radio_shared_room
 import radio_soundscape
 import radio_window
+import radio_gesture
 import radio_startle
 import radio_delivery
 import radio_space
@@ -1649,6 +1650,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             moments = radio_cinema.plan(rows, lines, clean_voice_mono, find_speech_valleys)
         final_check.dialogue(base)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
+        radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 
     mix, offset, events = score(
         base,
@@ -1725,6 +1727,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_after", None)
         r.pop("_actions", None)
         r.pop("_details", None)
+        r.pop("_gesture", None)
         r.pop("_pre_fx", None)
         r.pop("_attention", None)
         r.pop("_knock_at", None)

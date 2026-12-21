@@ -10,6 +10,7 @@ import radio_turns
 from radio_reaction import plain
 
 STYLE = "physical-v1"
+GESTURE_STYLE = "gesture-v1"
 
 
 class Reading(NamedTuple):

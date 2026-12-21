@@ -68,6 +68,9 @@ PHYSICAL_GUIDE = (
     "Sarsıcı bir kayıp haberinde ‘kötü haberi sindir’ yazabilirsin. "
     "Son sözü inanamayarak soruyorsa ‘duyduğunu anlamaya çalış’ de. Teyit sorusuna şaşkınlık ekleme. "
     "Bunları text içine koyma. Olağan konuşmaya tepki ekleme."
+    "\nYalnız kaynakta gerçekten o an yapılan küçük hareketi oyuncunun direction alanına bir kez yaz. "
+    "Örneğin ‘Koltuğa otur.’, ‘Koltuktan kalk.’, ‘Ceketini düzelt.’ Anlatıcı hareketi zaten "
+    "söylüyorsa tekrarlama. Oturma daveti, anı veya niyet için hareket yazma. Aynı eyleme chair efekti ekleme."
 )
 
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]

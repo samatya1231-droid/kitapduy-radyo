@@ -362,6 +362,7 @@ def mix_details(mix, voice, row, space, lead, events):
             side = radio_door.SIDE
         motion = np.linspace(0, 1, n, dtype=np.float32)
         prop = row.get("_props", {}).get(frame) if source == "prop" else None
+        gesture = row.get("_gesture") if source == "gesture" else None
         envelope = {"near": (1, 1), "far": (.58, .58), "approach": (.36, 1.03),
                     "away": (1, .31), "pass": (.49, .49)}[distance]
         gain = np.linspace(*envelope, n, dtype=np.float32)
@@ -382,8 +383,8 @@ def mix_details(mix, voice, row, space, lead, events):
             sound = radio_motion.walking_sound(mono * gain, row, space, frame-row["start_frame"])[:n]
         else:
             pan = side * 2 * (motion * 2 - 1) if distance == "pass" and cue not in radio_door.FIXED else side
-            if prop:
-                left, right = prop["pan"]
+            if prop or gesture:
+                left, right = (prop or gesture)["pan"]
                 pan = left + (right-left)*motion*motion*(3-2*motion)
             sound = apply_space_to_sfx(mono * gain, space, pan=pan)[:n]
         at = (lead + frame) / SR
@@ -391,6 +392,8 @@ def mix_details(mix, voice, row, space, lead, events):
         events.append(dict(line=row["line"], cue=cue, variant=variant+1, when="during", aligned="action",
                            distance=distance, source=source, start_ms=round(at*1000), end_ms=round((at+n/SR)*1000)))
         radio_alignment.mark(events[-1], row, frame, lead)
+        if gesture:
+            events[-1].update(gesture)
         if cue in STEPS:
             events[-1]["surface"] = {"board": "wood", "pavement": "stone"}.get(cue, cue)
         if prop:

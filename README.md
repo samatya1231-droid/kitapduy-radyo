@@ -246,6 +246,22 @@ Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Pl
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
+### Küçük hareketler
+
+Yeni uyarlamalarda ve provalarda ayrı konuşma kanalıyla çalışan stüdyo, bir oyuncunun oturmasını, koltuktan kalkmasını veya giysisini düzeltmesini kısa seslerle destekler. `gesture_style = gesture-v1` yeni senaryolarda otomatik seçilir. Eski senaryolar aynı şekilde mikslenmeye devam eder. Bu işlem için ek model çağrısı gerekmez.
+
+| Sahnedeki hareket | Stüdyoda duyulan ses |
+| --- | --- |
+| Koltuğa oturmak | Kumaş, yumuşak bir temas ve kısa bir gıcırtı |
+| Sandalyeden kalkmak | Ahşabın hafifçe esnemesi ve giysi hareketi |
+| Ceketi düzeltmek veya yakayı kaldırmak | Kısa bir hışırtı |
+
+Anlatıcının “Karşıma oturdu” gibi eylem cümlelerinde stüdyo fiilin sonunu ve yakındaki kısa duraklamayı izler. “Otursana” gibi bir davet tek başına ses oluşturmaz. Hareket yalnızca oyuncunun yönergesindeyse stüdyo konuşma içinde uygun bir boşluk arar. Yeterli boşluk yoksa efekti atlar. Bir repliğe en fazla bir küçük hareket ekler. Elle belirlenmiş efektler, nesne hareketleri ve yürüyüşler önceliklidir.
+
+Stüdyo aynı oyuncunun peş peşe iki kez oturmasını veya kalkmasını seslendirmez. Sahnede iki kişi konuşuyorsa ve anlatıcı bu kişilerden biriyse “Karşıma oturdu” cümlesindeki hareketi diğer kişiye yerleştirir. Kişi belirsizse ses ortadan gelir. Aktarılan olaylar, iç sesler, telefon konuşmaları, çakışan veya sınırları belirsiz replikler bu işlemin dışında kalır.
+
+`ses-kontrol.html` içindeki **Küçük hareketler** bölümünde her türden bir örneği dinleyebilirsin. `zamanlama.json` içindeki `source = gesture` kayıtları, hareketin türünü, eşleşen kişiyi ve son MP3 üzerindeki zamanı verir.
+
 ### Pencereden gelen sesler
 
 Yeni diyalog ve prova kayıtlarında stüdyo, pencerenin hareketine göre dış sesin yüksekliğini ve netliğini birlikte değiştirir. Pencere aralandığında sokak hafifçe duyulur, tamamen açıldığında ses belirginleşir. Kapanınca dışarıdaki sesler yumuşar. Konuşma ve müzik kanalları bu filtreden geçmez. Ayrı konuşma kanalı ve `window_style = window-v1` gerekir. Eski kayıtların miksi kendiliğinden değişmez.

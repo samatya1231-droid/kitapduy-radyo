@@ -247,7 +247,7 @@ def timed_clips(events):
     seen = set()
     for e in events:
         cue = e.get("cue")
-        if e.get("prop") or not cue or cue in seen or not _timing(e):
+        if e.get("prop") or e.get("gesture") or not cue or cue in seen or not _timing(e):
             continue
         seen.add(cue)
         start = max(0, min(e["start_ms"],e["word_start_ms"])-1450)
@@ -525,6 +525,22 @@ def startle_clips(rows, pauses):
                f'<div><button data-start="{max(0, at-1800)}" data-end="{end}">'
                f'{detail} <time>{at//60000:02}:{at//1000%60:02}</time>'
                f'</button></div></article>')
+
+
+def gesture_clips(events):
+    labels = {"sit": "Oturma", "rise": "Oturduğu yerden doğrulma", "adjust": "Giysi hareketi"}
+    seen = set()
+    for event in sorted(events, key=lambda e: e.get("start_ms", 0)):
+        kind = event.get("gesture")
+        if kind not in labels or kind in seen:
+            continue
+        seen.add(kind)
+        minute, second = divmod(event["start_ms"]//1000, 60)
+        actor = " · " + escape(event["actor"]) if event.get("actor") else ""
+        start, end = max(0, event["start_ms"]-1900), event["end_ms"]+1700
+        yield (f'<article><b>{labels[kind]}{actor}</b>'
+               f'<p>{event["line"]}. replik · {minute:02}:{second:02}</p>{_timing(event)}'
+               f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
 
 
 def window_clips(events):
@@ -999,6 +1015,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     distances = "".join(distance_clips(rows, pauses or {}))
     environments = "".join(ambient_clips(rows, pauses or {}))
     windows = "".join(window_clips(events))
+    gestures = "".join(gesture_clips(events))
     surprises = "".join(startle_clips(rows, pauses or {}))
     cinema = "".join(cinema_clips(rows, events, pauses or {}))
     phrasing = []
@@ -1164,6 +1181,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "aynı sesi duyan diğer karakterin cevabı da kesitte yer alır.</p>" + surprises if surprises else "")
         + ("<h2>Ortama göre konuşma</h2><p>Ortam değişince aynı karakteri tanıyabiliyor musun? "
            "Arka planda ses varken sözcük sonları anlaşılıyor mu?</p>" + environments if environments else "")
+        + ("<h2>Küçük hareketler</h2><p>Kumaş ve oturma sesi doğru kişiden, doğru anda mı geliyor? "
+           "Sözcükleri rahat duyabiliyor musun?</p>" + gestures if gestures else "")
         + ("<h2>Pencereden gelen sesler</h2><p>Hareket öncesi ve sonrasında dış sesi karşılaştır. "
            "Konuşma net kalıyor mu?</p>" + windows if windows else "")
         + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "
