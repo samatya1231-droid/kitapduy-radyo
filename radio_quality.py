@@ -995,7 +995,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     explanations = {
         "pair": "Arka arkaya gelen cevaplarda iki ses birbirine yaklaşıyor. Konuşmacılar ayırt ediliyor mu?",
         "role": "Bu replik başka bir oyuncuya daha yakın duyulabilir. Aynı karakterin iki kaydını dinle.",
-        "color": "Ardışık kayıtlarda sesin parlaklığı değişiyor. Mikrofon değiştirilmiş gibi geliyor mu?",
+        "color": "Aynı oyuncunun iki kaydında sesin parlaklığı değişiyor. Mikrofon değiştirilmiş gibi geliyor mu?",
         "mask": "Kılık değiştiren karakter aynı sesi sürdürüyor mu? Oyunculuğu dinle.",
     }
     check = report.get("identity", {})
@@ -1003,6 +1003,12 @@ def page(path, rows, report, pauses=None, *, events=()):
         a, b = hit["anchor"], hit["line"]
         title = " · ".join(dict.fromkeys(escape(str(rows[i-1]["name"])) for i in (a,b)))
         note = explanations[hit["kind"]]
+        if "mic_balance" in hit:
+            balance = hit["mic_balance"]
+            before = f"{balance['before_db']:.1f}".replace(".", ",")
+            after = f"{balance['after_db']:.1f}".replace(".", ",")
+            note = (f"Mikrofon dengesi uygulandı. Konuşma kaydındaki parlaklık farkı {before} dB iken "
+                    f"düzeltmeden sonra {after} dB oldu. İki kayıt aynı ortamda yapılmış gibi duyuluyor mu?")
         if hit["estimated"]:
             note += " Ortak kayıttaki sınırlar yaklaşık."
         identity.append(f"<article><b>{title}</b><p>{note}</p><div>"

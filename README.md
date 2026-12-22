@@ -71,6 +71,14 @@ Stüdyo çıktısındaki `ses-kontrol.html` sayfasında **Karakter sesleri** bö
 
 GitHub makinesinde [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html) ile [WeSpeaker ResNet34 LM](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) çalışır. Kurulum dosya özetlerini doğrular. Ses analizi için kayıtlar harici bir servise gönderilmez. Karşılaştırma vektörleri yalnız bellekte tutulur. Devam ederken doğrulanmış prova ve repliklerden yeniden çıkarılır. Bölümler arasında mevcut kadro, perde ve tını profilleri korunur. Model yüklenemezse temel denetimle üretim devam eder. `kontrol.json` içindeki `identity` alanı model durumunu ve dinleme önerilerini gösterir.
 
+### Mikrofon ve kayıt dengesi
+
+Stüdyo, aynı sahnede ve aynı ortamda bir karakterin sesinin aniden boğuklaşmasını veya keskinleşmesini denetler. Anlatım ve diyalog ayrı değerlendirilir. Diyalogda araya iki replik girebilir. Sistem en az dört saniye süren, sınırları belli konuşmaları karşılaştırır. Üst frekansların konuşmanın geri kalanına oranı en az 6 dB değişirse geçiş dinleme için işaretlenir.
+
+Otomatik düzeltme için farkın olağan ses ayarlarından sonra da sürmesi, iki frekans aralığına yayılması ve kaydın en az üçte ikisinde görülmesi gerekir. Stüdyo keskin kaydın üst frekanslarını en fazla 3 dB azaltır, boğuk kaydınkileri en fazla 2,45 dB artırır. Ses perdesine ve replik süresine dokunmaz. Parlaklık farkı en az 1,5 dB azalmıyorsa veya konuşma düzeyi 0,45 dB’den fazla değişiyorsa iki kayıt da önceki haliyle kalır.
+
+Telefon, belirgin duygu, kılık değiştirme, üst üste konuşma ve mikrofon mesafesini değiştiren hareketler bu işlemin dışında kalır. `ses-kontrol.html` içindeki **Karakter sesleri** bölümünde önceki ve sonraki parlaklık farkını görebilir, iki repliği son miksten dinleyebilirsin. Ölçümler müzik ve oda yansımaları eklenmeden önce yapılır. İşlem ek seslendirme gerektirmez.
+
 ## Kitaba özel ayarlar
 
 İsteğe bağlı olarak `stories/roman.txt` yanına `stories/roman.yapim.json` eklenebilir. Örneğin devamı daha sonra yüklenecek bir kitapta otomatik kapanış için şu ayarlar kullanılabilir.

@@ -1665,7 +1665,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             report["shared_rooms"] = radio_shared_room.plan(base, rows, resolve_space, continuous)
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
-    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser)
+    checks = report.get("identity", {}).get("findings", ())
+    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser, identity_checks=checks)
+    matches = [item["mic_balance"] for item in checks if "mic_balance" in item]
+    if matches:
+        print(f"Mikrofon dengesi · {len(matches)} geçişte parlaklık farkı azaltıldı.")
     contrast = [r["line"] for r in rows if r.get("dialogue_contrast")]
     if contrast:
         report["dialogue_contrast"] = contrast

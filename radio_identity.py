@@ -243,19 +243,26 @@ class Evidence:
         return True
 
 
-def brightness(x):
-    """Relative 2–8 kHz energy. Long adjacent readings only, never a retake trigger."""
-    if len(x) < 6 * SR:
+def speech_bands(x, minimum=4 * SR):
+    """Relative presence and treble energy, excluding pauses and isolated breaths."""
+    if len(x) < minimum or not np.isfinite(x).all():
         return None
     frames = x[: len(x) // 960 * 960].reshape(-1, 960)
     rms = np.sqrt(np.mean(frames**2, axis=1))
     voiced = frames[rms > max(0.005, np.quantile(rms, 0.84) * 0.23)]
-    if len(voiced) < 75:
+    if len(voiced) < min(75, len(frames) // 2):
         return None
     power = (abs(np.fft.rfft(voiced * np.hanning(960))) ** 2).sum(0)
-    return float(
-        10 * np.log10((power[80:320].sum() + 1e-9) / (power[4:80].sum() + 1e-9))
-    )
+    low = power[4:80].sum()
+    if low < 1e-6:
+        return None
+    return np.array([power[80:160].sum(), power[160:320].sum()]) / low
+
+
+def brightness(x):
+    """Relative 2–8 kHz energy. Never a retake trigger."""
+    bands = speech_bands(x)
+    return None if bands is None else float(10 * np.log10(bands.sum() + 1e-12))
 
 
 def audit(signal, rows, lines):
@@ -266,6 +273,7 @@ def audit(signal, rows, lines):
     hits, vectors, keys, levels = [], [], [], []
     banks = defaultdict(list)
     roles = {}
+    previous = {}
     for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
         key = row["name"], row["mode"]
         keys.append(key)
@@ -300,15 +308,19 @@ def audit(signal, rows, lines):
             roles[key] = (i, v)
         elif not masked:
             roles.pop(key, None)
+        # Follow this voice through a brief answer, never through a scene change.
+        j = previous.get(key)
         if (
-            i
-            and key == keys[i - 1]
-            and row["scene"] == rows[i - 1]["scene"]
-            and levels[i - 1] is not None
+            j is not None
+            and i - j <= (3 if key[1] == "scene" else 1)
+            and row["scene"] == rows[j]["scene"]
+            and row.get("space") == rows[j].get("space")
+            and levels[j] is not None
             and levels[i] is not None
-            and abs(levels[i] - levels[i - 1]) >= 6
+            and abs(levels[i] - levels[j]) >= 6
         ):
-            hits.append(("color", i - 1, i))
+            hits.append(("color", j, i))
+        previous[key] = i
 
     refs = {
         key: ref

@@ -10,6 +10,7 @@ import radio_shared_room
 import radio_soundscape
 import radio_startle
 import radio_timbre
+import radio_mic_balance
 from radio_listen import analyze, distance
 from radio_score import SR, place_source
 from radio_voice import profile, difference
@@ -269,7 +270,7 @@ def share_overlap(env, spans, index, *, suffix=""):
             env[-n:] *= .5 + .5*np.cos(np.linspace(0, np.pi, n))
 
 
-def direct(stereo, rows, locked, *, dry=False, deesser=None):
+def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=()):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     levels = radio_timbre.levels(stereo, rows) if dry else {}
@@ -284,6 +285,26 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
             casts.setdefault(item["group"], set()).add((item["name"], item["mode"]))
     out = stereo.astype(np.float64, copy=True)
 
+    def prepare(index):
+        row = rows[index]
+        key = row["name"], row["mode"]
+        a, b = max(0, row["start_frame"]), min(len(stereo), row["end_frame"])
+        mono = stereo[a:b].mean(axis=1, dtype=np.float64)
+        targets = refs
+        if row["boundary"] == "tahmini":
+            cast = casts[row["group"]]
+            targets = {k: refs[k] for k in cast} if cast <= refs.keys() else {}
+        guide = guides.get(row.get("line"))
+        spoken, changes = radio_timbre.align(mono, row, targets, shift_pitch, guide=guide)
+        spoken, changes = radio_timbre.follow(spoken, row, targets.get(key), levels.get(key), changes, shift_pitch)
+        if changes:
+            row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
+            if guide is not None:
+                row["correction"].update(reference="sahne", anchor_line=guide["line"])
+        return spoken
+
+    # Prepare only flagged neighbours ahead of time. Keep the rest of the episode streaming.
+    prepared = radio_mic_balance.match(rows, identity_checks, prepare, _fft_eq) if dry else {}
     for index, row in enumerate(rows):
         mode = row.get("mode", "scene")
         name = row["name"]
@@ -297,21 +318,12 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
             continue
 
         # Always read from the untouched input stereo so earlier reflections never feed PSOLA or EQ.
-        mono = stereo[a:b].mean(axis=1, dtype=np.float64)
-        spoken = mono
         m = row.get("measure")
         if dry:
-            targets = refs
-            if row["boundary"] == "tahmini":
-                cast = casts[row["group"]]
-                targets = {k: refs[k] for k in cast} if cast <= refs.keys() else {}
-            guide = guides.get(row.get("line"))
-            spoken, changes = radio_timbre.align(mono, row, targets, shift_pitch, guide=guide)
-            spoken, changes = radio_timbre.follow(spoken, row, targets.get(key), levels.get(key), changes, shift_pitch)
-            if changes:
-                row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
-                if guide is not None:
-                    row["correction"].update(reference="sahne", anchor_line=guide["line"])
+            spoken = prepared.pop(index) if index in prepared else prepare(index)
+        else:
+            spoken = stereo[a:b].mean(axis=1, dtype=np.float64)
+        if dry:
             # Compare consecutive performances of this actor after treatment, before
             # a room, a change of distance or music can colour the measurement.
             if (row["boundary"] in ("tek", "ayrı") and not row.get("_overlap")
@@ -329,7 +341,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
                 and key in refs and m and "pitch" in m and m["level"] > -39):
             expressive = (bool(row.get("physical_beat"))
                           or (row.get("acting") or {}).get("stage") in ("peak", "rise", "release"))
-            spoken, changes = match(mono, m, refs[key], protect_delivery=expressive)
+            spoken, changes = match(spoken, m, refs[key], protect_delivery=expressive)
             row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
 
         space = resolve_space(row)
@@ -343,9 +355,9 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None):
         if dry and row.get("ambient_voice"):
             shaped = shaped * radio_soundscape.voice_gain(row)
 
-        t = np.arange(len(mono), dtype=np.float64)
-        ramp = max(1.0, min(0.035 * SR, len(mono) / 4.0))
-        env = np.sin(np.clip(np.minimum(t, (len(mono) - 1) - t) / ramp, 0.0, 1.0) * (np.pi / 2.0)) ** 2
+        t = np.arange(len(spoken), dtype=np.float64)
+        ramp = max(1.0, min(0.035 * SR, len(spoken) / 4.0))
+        env = np.sin(np.clip(np.minimum(t, (len(spoken) - 1) - t) / ramp, 0.0, 1.0) * (np.pi / 2.0)) ** 2
         if row.get("_overlap"):
             share_overlap(env, rows, index, suffix="_frame")
 
