@@ -112,6 +112,9 @@ jobs:
           if ! bash scripts/director-model.sh; then
             echo "::warning::Qwen kurulamadı. Efektler yerel kurallarla yerleştirilecek."
           fi
+      - name: Karakter sesi denetimini hazırla
+        if: steps.plan.outputs.run == 'yes'
+        run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Yalnızca sıradaki bölümü seslendir ve doğrula
         id: record
         if: steps.plan.outputs.run == 'yes'

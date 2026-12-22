@@ -30,7 +30,8 @@ DELIVERY = {
 
 
 def candidate(line):
-    return (not emotional_take(line) and 4 <= len(line["text"].split()) <= 21
+    from radio_identity import protected
+    return (not emotional_take(line) and not protected(line) and 4 <= len(line["text"].split()) <= 21
             and len(line["text"]) <= 160 and not re.search(r"[!?…]", line["text"])
             and not re.search(r"\b(?:fisilda\w*|bagir\w*|haykir\w*|aglay\w*|soluklan\w*|panik\w*)\b",
                               plain(line.get("direction"))))
@@ -59,9 +60,7 @@ def plan(takes, refs):
     return roles, selected, rest
 
 
-def _probe(folder, number, line, direction, voice, model, text_model, speak, verify, save):
-    # Fixed slots per character, not per perspective or retry. Even a rejected
-    # spoken sample consumes its slot. A service outage may resume verification.
+def _probe_key(folder, number, line, direction, voice, model):
     name, mode = role(line)
     key = hashlib.sha256(name.encode()).hexdigest()
     path = folder / f"{key}-{number}.pcm"
@@ -69,6 +68,13 @@ def _probe(folder, number, line, direction, voice, model, text_model, speak, ver
     signature = hashlib.sha256(json.dumps(
         [VERSION, name, mode, voice, model, direction, line["text"]], ensure_ascii=False
     ).encode()).hexdigest()
+    return path, receipt, signature
+
+
+def _probe(folder, number, line, direction, voice, model, text_model, speak, verify, save):
+    # Fixed slots per character, not per perspective or retry. Even a rejected
+    # spoken sample consumes its slot. A service outage may resume verification.
+    path, receipt, signature = _probe_key(folder, number, line, direction, voice, model)
     if path.is_file():
         data = path.read_bytes()
         if data[:64] != signature.encode():
@@ -94,6 +100,31 @@ def _probe(folder, number, line, direction, voice, model, text_model, speak, ver
         return None
     save(receipt, ("ok:"+digest).encode())
     return pcm
+
+
+def _probe_direction(script, slot, mode):
+    actor = script["cast"].get(slot, {})
+    return compose_direction(actor.get("delivery", NARRATOR_DELIVERY), DELIVERY[mode],
+                             actor.get("vocal_persona", ""))
+
+
+def restore_cast(script, coach, folder):
+    """Rebuild the in-memory comparison bank after a quota pause. Never request new audio."""
+    if not coach.cast_check or not folder.is_dir():
+        return
+    slots = {role(t): t["speaker"] for scene in script["scenes"] for t in scene["lines"]}
+    for (name, mode), slot in slots.items():
+        voice = coach.recording["voices"][slot]
+        direction = _probe_direction(script, slot, mode)
+        for number, text in enumerate(PROBES):
+            line = dict(character=name, speaker=slot, perspective=mode, text=text)
+            path, receipt, signature = _probe_key(folder, number, line, direction, voice, coach.recording["model"])
+            if not path.is_file() or not receipt.is_file():
+                continue
+            data = path.read_bytes()
+            if (data[:64] == signature.encode() and len(data) > 64 and len(data)%2 == 0
+                    and receipt.read_bytes() == b"ok:" + hashlib.sha256(data).hexdigest().encode()):
+                coach.cast_check.learn((name, mode), data[64:])
 
 
 def _card(key, status, pcm):
@@ -125,9 +156,7 @@ def rehearse(script, coach, roles, folder, text_model, speak, verify, save):
             continue
         slot = part["speaker"]
         voice = coach.recording["voices"][slot]
-        actor = script["cast"].get(slot, {})
-        direction = compose_direction(actor.get("delivery", NARRATOR_DELIVERY), DELIVERY[mode],
-                                      actor.get("vocal_persona", ""))
+        direction = _probe_direction(script, slot, mode)
         sample = None
         if part["samples"]:
             sample = (coach.state / (part["samples"][0][0]+".pcm")).read_bytes()

@@ -195,6 +195,9 @@ jobs:
             output/ses-plani.json
           retention-days: 7
           if-no-files-found: error
+      - name: Karakter sesi denetimini hazırla
+        if: inputs.islem == 'Pilot üret'
+        run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Oyunu uyarla, seslendir ve miksle
         if: inputs.islem == 'Pilot üret'
         env:

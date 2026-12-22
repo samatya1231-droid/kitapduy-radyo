@@ -1603,6 +1603,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_startle.mark(script, rows, lines)
     references = {**local_references(rows), **locked}
     report = review(rows, references)
+    if use_dry:
+        import radio_identity
+        check = radio_identity.audit(dry_mono, rows, lines)
+        report["identity"] = check
+        print(f"Karakter sesi · {check['measured']} replik, {check['references']} referans, "
+              f"{len(check['findings'])} dinleme önerisi.")
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
     report["solo_levels"] = balance(base, meta["takes"], rows)
     gaps = []

@@ -991,6 +991,23 @@ def page(path, rows, report, pauses=None, *, events=()):
             f"<time>{minute:02}:{second:02}</time></button>"
         )
 
+    identity = []
+    explanations = {
+        "pair": "Arka arkaya gelen cevaplarda iki ses birbirine yaklaşıyor. Konuşmacılar ayırt ediliyor mu?",
+        "role": "Bu replik başka bir oyuncuya daha yakın duyulabilir. Aynı karakterin iki kaydını dinle.",
+        "color": "Ardışık kayıtlarda sesin parlaklığı değişiyor. Mikrofon değiştirilmiş gibi geliyor mu?",
+        "mask": "Kılık değiştiren karakter aynı sesi sürdürüyor mu? Oyunculuğu dinle.",
+    }
+    check = report.get("identity", {})
+    for hit in check.get("findings", ()):
+        a, b = hit["anchor"], hit["line"]
+        title = " · ".join(dict.fromkeys(escape(str(rows[i-1]["name"])) for i in (a,b)))
+        note = explanations[hit["kind"]]
+        if hit["estimated"]:
+            note += " Ortak kayıttaki sınırlar yaklaşık."
+        identity.append(f"<article><b>{title}</b><p>{note}</p><div>"
+                        + jump(a, f"{a}. replik") + jump(b, f"{b}. replik")
+                        + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>')
     exchanges = "".join(conversations(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
@@ -1175,6 +1192,9 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
 <small id="playing" role="status">Bir işaret seçince kısa bir kesit çalar.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + ("<h2>Karakter sesleri</h2><p>Ham kayıtta işaretlenen geçişleri son miks üzerinde dinle. "
+           "Bunlar olası farklardır. Oyunculuk ve konuşma biçimi de sesi etkiler.</p>"
+           + "".join(identity) if identity else "")
         + ('<details><summary>Diğer stüdyo kontrolleri ve oyunculuk örnekleri</summary>'
            if report.get("final_check") else "")
         + ("<h2>Ani seslere tepki</h2><p>Oyuncunun söze nasıl döndüğünü dinle. İki isim varsa "

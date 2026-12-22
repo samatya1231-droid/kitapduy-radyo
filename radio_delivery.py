@@ -71,6 +71,13 @@ _DISGUISE = re.compile(r"\b(?:kiliginda|taklit et|sesini degistir|sesini gizle|y
 _CHANGE = re.compile(r"\b(?:haykir\w*|bagirarak|ciglik\w*|hickir\w*|aglayarak|soluklan\w*)\b")
 
 
+def disguised(direction):
+    cue = plain(direction)
+    return bool(_DISGUISE.search(cue) or re.search(
+        r"\b(?:kiligin[ad]\w*|ihtiyarin ses\w*|yasli (?:catalli )?ses\w*|"
+        r"sesini (?:taklit|sakla)\w*|baska (?:bir )?sesle)\b", cue))
+
+
 def intentional(direction, *, include_disguise=True):
     cue = plain(direction)
     return bool(_QUIET.search(cue) or _CHANGE.search(cue) or (include_disguise and _DISGUISE.search(cue)))
@@ -337,6 +344,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         if habit and habit not in base and len(" ".join(base+[habit])) <= 250:
             base.append(habit)
     directed = dict(line, direction=_direction(base, voice))
+    if disguised(original.get("direction")) or intentional(original.get("direction")):
+        directed["_identity_protected"] = True
     if any(intentional(p) for p in local):
         directed["_expressive"] = True
     return directed

@@ -62,6 +62,8 @@ jobs:
         run: |
           bash scripts/audio-tools.sh
           python -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
+      - name: Karakter sesi denetimini hazırla
+        run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Müzik, efekt, konuşmacı kontrolü ve zaman çizelgesi
         run: python -B radio_studio.py --archive "$SOURCE" --theme "$THEME" --gain "$GAIN"
       - uses: actions/upload-artifact@v4

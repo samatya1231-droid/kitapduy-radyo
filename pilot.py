@@ -523,7 +523,7 @@ def choose_take(coach, slot, pcm, lines, voices, voice_model, text_model, word_c
             timing[hashlib.sha256(candidate).digest()] = frames
         return candidate
 
-    return coach.select(slot, pcm, lines, record_verified)
+    return coach.select(slot, pcm, lines, record_verified, timing=timing)
 
 
 def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_000, marks=None) -> bytes:
@@ -906,6 +906,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     if not preview and script.get("take_policy") == TAKE_POLICY and script.get("recording"):
         from radio_voice import VoiceCoach
         coach = VoiceCoach(script, state)
+        if not word_check:
+            coach.cast_check = None
     if not preview:
         total = sum(len(scene["lines"]) for scene in scenes)
         if announce:
@@ -925,6 +927,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             raise ValueError("Karakter provası olan kayıt için kelime denetimiyle devam edin.")
         folder = state / ("prova-" + script_path.stem)
         if script.get("rehearsed"):
+            rehearsal.restore_cast(script, coach, folder)
             if (folder / rehearsal.PAGE).is_file():
                 save(output / rehearsal.PAGE, (folder / rehearsal.PAGE).read_bytes())
         else:

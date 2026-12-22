@@ -84,11 +84,13 @@ def read_profiles(script, data):
     return refs
 
 
-def measurements(pcm, lines):
+def measurements(pcm, lines, timing=None):
+    from radio_identity import approved_spans
     signal = np.frombuffer(pcm, "<i2").astype(float) / 32768
     if len(signal) < SR * 1.35:
         return []
-    spans = split_turns(signal, {"start": 0, "end": len(signal), "bounds": []}, lines)
+    spans = split_turns(signal, {"start": 0, "end": len(signal),
+                                 "bounds": approved_spans(pcm, lines, timing) or []}, lines)
     found = []
     for line, (a, b, _) in zip(lines, spans):
         count = len(line["text"].split())
@@ -102,6 +104,8 @@ def measurements(pcm, lines):
 
 class VoiceCoach:
     def __init__(self, script, state):
+        import radio_identity
+        self.cast_check = radio_identity.CastCheck() if radio_identity.encoder() is not None else None
         self.state = state
         self.refs = read_profiles(script, script.get("voice_profiles"))
         self.samples = defaultdict(list)
@@ -114,11 +118,16 @@ class VoiceCoach:
 
     def learn(self, pcm, lines):
         # A joint take has no reliable speaker timestamps. Never train from guessed cuts.
-        if len(lines) != 1 or emotional_take(lines[0]):
+        from radio_identity import protected
+        if len(lines) != 1 or emotional_take(lines[0]) or protected(lines[0]):
             return
         for key, m in measurements(pcm, lines):
             ref = self.reference(key)
-            if key in self.refs or (ref and drift(ref, m)):
+            if ref and drift(ref, m):
+                continue
+            if self.cast_check and len(lines[0]["text"].split()) >= 4:
+                self.cast_check.learn(key, pcm)
+            if key in self.refs:
                 continue
             if len(self.samples[key]) >= 9:
                 if ref:
@@ -137,24 +146,25 @@ class VoiceCoach:
             for line, (a, b) in zip(lines, data["frames"]):
                 self.learn(pcm[2*a:2*b], [line])
 
-    def compare(self, pcm, lines):
+    def compare(self, pcm, lines, timing=None):
         scores = defaultdict(list)
-        for key, m in measurements(pcm, lines):
+        for key, m in measurements(pcm, lines, timing):
             ref = self.reference(key)
             if ref:
                 p, c = difference(ref, m)
                 scores[key].append((p, c, drift(ref, m)))
         return scores
 
-    def select(self, slot, pcm, lines, record_verified):
+    def select(self, slot, pcm, lines, record_verified, *, timing=None):
         """Only retry a verified take once. On a joint take require corroboration."""
-        from radio_delivery import intentional
+        from radio_delivery import disguised, intentional
 
-        scores = self.compare(pcm, lines)
+        scores = self.compare(pcm, lines, timing)
         suspect = set()
         for key, values in scores.items():
             actor = [t for t in lines if role(t) == key]
-            if any(intentional(t.get("direction", "")) for t in actor):
+            if any(intentional(t.get("direction")) or disguised(t.get("direction"))
+                   or t.get("_identity_protected") for t in actor):
                 continue
             # A single emotional question can rise naturally. Two turns drifting
             # in both register and colour on the same side merit a comparison.
@@ -166,6 +176,10 @@ class VoiceCoach:
             signed = [np.sign(p) for p, _, off in values if off]
             if abs(sum(signed)) >= (1 if len(lines) == 1 else 2):
                 suspect.add(key)
+        acoustic = suspect.copy()
+        evidence = self.cast_check.evaluate(pcm, lines, timing) if self.cast_check else None
+        if evidence:
+            suspect.update(evidence.suspect)
         if not suspect:
             return pcm
         # This recording session includes resumptions after quota or service errors.
@@ -174,13 +188,17 @@ class VoiceCoach:
             print(f"{slot} tını kontrolü için dinleme öneriliyor. Ek deneme sınırı korundu.")
             return pcm
         marker.touch()
-        print(f"{slot} perde ve tını birlikte değişti. Aynı oyuncularla tek ek deneme.", flush=True)
+        reason = "sesler birbirine yaklaştı" if evidence and evidence.suspect else "perde ve tını birlikte değişti"
+        print(f"{slot} {reason}. Aynı oyuncularla tek ek deneme.", flush=True)
         try:
             candidate = record_verified(suspect)
         except RuntimeError:
             print(f"{slot} ek deneme doğrulanamadı. Onaylı ilk kayıt korunuyor.", flush=True)
             return pcm
-        new = self.compare(candidate, lines)
+        if evidence and not evidence.accepts(self.cast_check.evaluate(candidate, lines, timing)):
+            print(f"{slot} rol ayrımı iyileşmedi. Onaylı ilk kayıt korunuyor.", flush=True)
+            return pcm
+        new = self.compare(candidate, lines, timing)
 
         def cost(data):
             return float(np.mean([abs(p) * .5 + c for p, c, _ in data]))
@@ -188,7 +206,7 @@ class VoiceCoach:
         for key, previous in scores.items():
             if len(new[key]) < len(previous) or any(bad for _, _, bad in new[key]):
                 return pcm
-            if cost(new[key]) > cost(previous) + (-.55 if key in suspect else .5):
+            if cost(new[key]) > cost(previous) + (-.55 if key in acoustic else .5):
                 return pcm
         print(f"{slot} karaktere daha yakın olan doğrulanmış kayıt seçildi.", flush=True)
         return candidate

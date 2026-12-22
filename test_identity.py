@@ -1,0 +1,270 @@
+"""No network, paid voices or model download needed for the cast checks."""
+
+import hashlib
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+import pilot
+import radio_identity as rid
+import radio_rehearsal
+from radio_score import SR
+from radio_voice import VoiceCoach, role
+from test_voice import episode, voice
+
+X, Y, Z = np.eye(3)
+NEAR = 0.65 * X + np.sqrt(1 - 0.65**2) * Y
+
+
+def turn(actor):
+    return {
+        "character": actor,
+        "speaker": actor,
+        "text": "Hadi artık eve dönelim.",
+        "direction": "Doğal konuş.",
+    }
+
+
+def marks(pcm, n=12):
+    step = len(pcm) // (2 * n)
+    return [[i * step, (i + 1) * step] for i in range(n)]
+
+
+def stamp(pcm):
+    return hashlib.sha256(pcm).digest()
+
+
+class IdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.state = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(rid, "encoder", return_value=object()))
+        self.coach = VoiceCoach(episode(2), self.state)
+        self.extract = self.enterContext(patch.object(self.coach.cast_check, "extract"))
+        self.a, self.b = turn("A"), turn("B")
+        self.lines = [self.a, self.b, self.a]
+        self.good, self.first = voice(125), voice(126)
+
+    def test_references_are_local_deduplicated_and_need_a_majority(self):
+        self.extract.return_value = X
+        for _ in range(3):
+            self.coach.learn(self.first, [self.a])
+        bank = self.coach.cast_check.samples[role(self.a)]
+        self.assertEqual(len(bank), 1)
+        self.assertIsNone(rid.anchor(list(bank.values())))
+        self.coach.learn(self.good, [dict(self.a, direction="İhtiyarın sesini koru.")])
+        self.coach.learn(self.good, [dict(self.a, emotion="fear")])
+        self.coach.learn(self.good, self.lines)
+        self.assertEqual(len(bank), 1)
+        self.assertIsNone(rid.anchor([X, Y]))
+        np.testing.assert_allclose(rid.anchor([X, X, Y]), X)
+        self.assertFalse(VoiceCoach(episode(2), self.state).cast_check.samples)
+
+    def test_rival_needs_matching_mode_and_both_references(self):
+        key = role(self.a)
+        self.assertIsNone(rid.clash(key, Y, {key: X, ("B", "narration"): Y}))
+        self.assertIsNone(rid.clash(key, Y, {role(self.b): Y}))
+        self.assertIsNone(rid.clash(key, NEAR, {key: X, role(self.b): Y}))
+        self.assertEqual(rid.clash(key, Y, {key: X, role(self.b): Y}), role(self.b))
+
+    def test_one_switched_voice_can_be_replaced_without_pitch_drift(self):
+        check = self.coach.cast_check
+        for line, v in ((self.a, X), (self.b, Y)):
+            for pcm in (self.first, self.good):
+                self.extract.return_value = v
+                self.coach.learn(pcm, [line])
+        self.assertEqual(len(check.samples), 2)
+        self.extract.side_effect = [Y, X]
+        retry = Mock(return_value=self.good)
+        result = self.coach.select("take", voice(127), [self.a], retry)
+        retry.assert_called_once_with({role(self.a)})
+        self.assertEqual(result, self.good)
+        self.extract.side_effect = [Y, Z]
+        self.assertEqual(
+            self.coach.select("other", self.first, [self.a], retry), self.first
+        )
+
+    def test_uncertain_or_malformed_and_disguised_joint_never_trigger(self):
+        pcm = self.first * 3
+        retry = Mock()
+        for frames in (None, [[10, 4]], marks(pcm)[:-1]):
+            self.coach.select(
+                "take", pcm, self.lines, retry, timing={stamp(pcm): frames}
+            )
+        self.extract.assert_not_called()
+        self.extract.return_value = X
+        for key in (
+            {"direction": "Yaşlı kitapçı kılığında."},
+            {"emotion": "surprise"},
+            {"_expressive": True},
+        ):
+            lines = [self.a, dict(self.b, **key), self.a]
+            self.coach.select(
+                "take", pcm, lines, retry, timing={stamp(pcm): marks(pcm)}
+            )
+        retry.assert_not_called()
+
+    def test_joint_retake_uses_its_own_word_clock_and_checks_both_roles(self):
+        first, good = self.first * 3, self.good * 3
+        voices = {"A": "Charon", "B": "Orus"}
+        with (
+            patch.object(pilot, "speak_dialogue", return_value=good) as speak,
+            patch.object(pilot, "verify", side_effect=[None, marks(good)]) as verify,
+        ):
+            for idx, expected in enumerate((first, good)):
+                self.extract.side_effect = [X, NEAR, X, X, Y, X]
+                timing = {stamp(first): marks(first)}
+                chosen = pilot.choose_take(
+                    self.coach,
+                    str(idx),
+                    first,
+                    self.lines,
+                    voices,
+                    "m",
+                    "qa",
+                    True,
+                    timing=timing,
+                )
+                self.assertEqual(chosen, expected)
+                self.assertTrue(verify.call_args.kwargs["second_opinion"])
+                self.assertEqual(speak.call_args.args[1], voices)
+                self.assertTrue(
+                    all(
+                        "Karşındakinin" in u["direction"]
+                        for u in speak.call_args.args[0]
+                    )
+                )
+            self.extract.side_effect = [X, NEAR, X]
+            self.assertEqual(
+                self.coach.select(
+                    "last",
+                    first,
+                    self.lines,
+                    speak,
+                    timing={stamp(first): marks(first)},
+                ),
+                first,
+            )
+            self.assertEqual(speak.call_count, 2)
+
+    def test_no_retry_on_one_similar_response_and_no_worse_partner(self):
+        keys = [role(t) for t in self.lines]
+        refs = {role(self.b): NEAR}
+        self.assertFalse(rid.pair_risks(keys, [X, NEAR, Z]))
+        original = rid.Evidence(keys, [X, NEAR, X], refs)
+        self.assertFalse(original.accepts(rid.Evidence(keys, [X, Z, X], refs)))
+        self.assertFalse(original.accepts(rid.Evidence(keys, [X, None, X], refs)))
+
+    def test_dry_audit_marks_estimates_without_exporting_vectors(self):
+        rows = [
+            {
+                "group": 1,
+                "name": u["character"],
+                "mode": "scene",
+                "words": 4,
+                "scene": 1,
+                "boundary": "tahmini",
+                "start_frame": i * 3 * SR,
+                "end_frame": (i + 1) * 3 * SR,
+            }
+            for i, u in enumerate(self.lines)
+        ]
+        x = np.frombuffer(self.good * 3, "<i2") / 32768
+        with patch.object(rid, "vector", side_effect=[X, NEAR, X]):
+            report = rid.audit(x, rows, self.lines)
+        self.assertEqual(report["references"], 0)
+        self.assertEqual(
+            report["findings"],
+            [{"kind": "pair", "anchor": 1, "line": 2, "estimated": True}],
+        )
+        self.assertNotIn("vector", json.dumps(report))
+        rows[1]["_overlap"] = True
+        with patch.object(rid, "vector", return_value=X):
+            self.assertFalse(rid.audit(x, rows, self.lines)["findings"])
+
+    def test_long_color_change_even_without_model_and_no_cross_scene_warning(self):
+        rows = [
+            {
+                "name": "A",
+                "mode": "narration",
+                "words": 14,
+                "scene": 1,
+                "boundary": "tek",
+                "start_frame": i * 9 * SR,
+                "end_frame": (i + 1) * 9 * SR,
+            }
+            for i in range(2)
+        ]
+        x = np.frombuffer(voice(200, True) * 3 + voice(200) * 3, "<i2") / 32768
+        with patch.object(rid, "encoder", return_value=None):
+            result = rid.audit(x, rows, [self.a] * 2)
+            self.assertFalse(result["enabled"])
+            self.assertEqual(result["findings"][0]["kind"], "color")
+            rows[1]["scene"] = 2
+            self.assertFalse(rid.audit(x, rows, [self.a] * 2)["findings"])
+
+    def test_encoder_clock_and_short_silence(self):
+        self.assertIsNone(rid.vector(np.zeros(SR * 5)))
+        t = np.arange(3 * SR) / SR
+        result = rid.resample(np.sin(2 * np.pi * 220 * t))
+        self.assertEqual(len(result), 48000)
+        self.assertEqual(np.argmax(np.abs(np.fft.rfft(result))), 660)
+        self.assertLess(np.std(rid.resample(np.sin(2 * np.pi * 10000 * t))), 0.01)
+
+    def test_only_matching_passed_rehearsals_restore_without_api_calls(self):
+        script = episode(1)
+        script["cast"] = {"A": {"delivery": "Sıcak bir sesle konuş."}}
+        line = dict(script["scenes"][0]["lines"][0], text=radio_rehearsal.PROBES[0])
+        name, mode = role(line)
+        cue = radio_rehearsal._probe_direction(script, "A", mode)
+        pcm = radio_rehearsal._probe(
+            self.state,
+            0,
+            line,
+            cue,
+            "Orus",
+            "test",
+            "qa",
+            Mock(return_value=self.good),
+            Mock(),
+            pilot.save,
+        )
+        self.extract.return_value = X
+        radio_rehearsal.restore_cast(script, self.coach, self.state)
+        self.assertIn(stamp(pcm), self.coach.cast_check.samples[name, mode])
+        self.coach.cast_check.samples.clear()
+        self.coach.recording["model"] = "other"
+        radio_rehearsal.restore_cast(script, self.coach, self.state)
+        self.assertFalse(self.coach.cast_check.samples)
+        self.coach.recording["model"] = "test"
+        next(self.state.glob("*.status")).write_text("reject:old")
+        radio_rehearsal.restore_cast(script, self.coach, self.state)
+        self.assertFalse(self.coach.cast_check.samples)
+
+    def test_studio_disguise_comparison_does_not_create_a_normal_voice_profile(self):
+        rows = [
+            {
+                "group": i,
+                "name": "Ece",
+                "mode": "scene",
+                "words": 5,
+                "scene": 1,
+                "boundary": "tek",
+                "measure": {"pitch": p},
+                "start_frame": i * 3 * SR,
+                "end_frame": (i + 1) * 3 * SR,
+            }
+            for i, p in enumerate([160, 215])
+        ]
+        lines = [dict(self.a, direction="Bir başkasının sesini taklit et.")] * 2
+        x = np.frombuffer(self.good * 2, "<i2") / 32768
+        with patch.object(rid, "vector", side_effect=[X, Y]):
+            report = rid.audit(x, rows, lines)
+        self.assertEqual(report["references"], 0)
+        self.assertEqual(
+            report["findings"],
+            [{"kind": "mask", "anchor": 1, "line": 2, "estimated": False}],
+        )
