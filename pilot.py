@@ -900,6 +900,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE
             script["disclosure_style"] = radio_disclosure.STYLE
+            script["admission_pause_style"] = radio_disclosure.PAUSE_STYLE
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE

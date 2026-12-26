@@ -1500,6 +1500,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
         shaped_bed *= bed_gate[:, None]
         radio_space.quieten(shaped_bed, rows, lead_frames)
+        radio_dynamics.after_admission(shaped_bed, rows, lead_frames, duck_env, events, moments)
         if cue_bus is not None and np.any(cue_bus):
             shaped_cues = _apply_voice_pocket(cue_bus, pocket_weight, dip_db=-3.5)
             shaped_cues *= cue_post_gate[:, None]
@@ -1767,7 +1768,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if gaps:
         events.extend(radio_rhythm.events(gaps, offset))
         short = [g for g in gaps if g.trim > 0]
-        rests = sum("rest" in r for r in rows)
+        rests = sum("rest" in r for r in rows) + sum(g.response == "pace_grave_admission" for g in gaps)
         spaces = sum(g.response == "breath_space" for g in gaps)
         bridges = len(gaps)-len(short)-rests-spaces
         report["replies"] = {"count": len(short), "trimmed_ms": round(sum(g.trim for g in short)*1000/SR),
@@ -1827,7 +1828,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
-                    "_phrasing", "_keep_air", "_onset_db", "_cadence"):
+                    "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

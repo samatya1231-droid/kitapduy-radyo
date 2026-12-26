@@ -134,6 +134,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Diğer yerlerde null bırak. Sezgiyi kesin bilgiye çevirme, açıklama veya yeni söz ekleme. "
          "Yalnız önemli bilgilerde knowledge kullan, diğer repliklerde null bırak. "
          "Beklenmedik gerçek bir itirafta söyleyenin direction alanına 'İtiraf et.' yaz. "
+         "Yalnız itiraf dinleyenin hayatını veya ilişkisini sarsıyorsa bunun yerine "
+         "direction alanına yalnız 'Ağır bir gerçeği itiraf et.' yaz. Cevabı hemen verme talimatı ekleme. "
          "Aynı konuyu söyleyende reveal, bunu ilk kez öğrenen dinleyenin cevabında learn olarak işaretle. "
          "Sıradan açıklamayı, yalanı veya zaten bilinen bilgiyi itiraf gibi oynatma. "
          "topic cevabı vermeyen sabit kısa konu adı olsun (ör. mektubun yazarı). Aynı konu adını koru. "

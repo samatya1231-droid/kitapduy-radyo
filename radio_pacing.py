@@ -117,6 +117,10 @@ def prepare(script):
                 if (not pressure and radio_disclosure.admission(prev, line, source, cue)
                         and _discovery(prev, line, source, cue, admission=True)):
                     line["pace_turn"] = {"kind": "admission", "from_line": number+1-len(run)}
+                    # Read only the local acting note, never text or a cast trait.
+                    if (script.get("admission_pause_style") == radio_disclosure.PAUSE_STYLE
+                            and source == "agir bir gercegi itiraf et"):
+                        line["pace_turn"]["grave"] = True
                     # Keep just the listener. A scene cut, a new interlocutor or
                     # a protected turn will clear this before the next reply.
                     run, level = run[-1:], 0

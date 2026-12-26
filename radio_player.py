@@ -171,6 +171,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += f" · Söz kesme ({item['overlap_ms']} ms)"
         elif (r.get("turn_return") or {}).get("kind") in radio_rejoin.RETURNS:
             label += " · " + radio_rejoin.RETURNS[r["turn_return"]["kind"]].label
+        elif (r.get("pace_turn") or {}).get("grave") and "recorded_ms" in r["pace_turn"]:
+            label += f' · İtiraf sonrası sessizlik {r["pace_turn"]["final_ms"]} ms'
         elif (r.get("pace_turn") or {}).get("status") == "changed":
             label += " · " + radio_pacing.LABELS[r["pace_turn"]["kind"]]
         elif r.get("entrance") in radio_interplay.LABELS:

@@ -486,6 +486,7 @@ def _pace_exchange(base, rows, lines, script, gaps):
         before = lines[i-1]
         info = curr["pace_turn"] = dict(answer["pace_turn"], status="directed")
         disclosure = kind in radio_disclosure.LABELS
+        grave = radio_disclosure.grave(script, answer)
         if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
                 or prev.get("space") != curr.get("space") or prev["end_frame"] > curr["start_frame"]
                 or radio_turns.protected(prev, curr) or radio_turns.protected(before, answer)
@@ -510,7 +511,7 @@ def _pace_exchange(base, rows, lines, script, gaps):
                 gaps.remove(old)
             continue
         left, right = span
-        if (not 110*MS <= right-left <= 900*MS or min(mid-left, right-mid) < 35*MS
+        if (not 110*MS <= right-left <= (1500 if grave else 900)*MS or min(mid-left, right-mid) < 35*MS
                 or (old and (old.left, old.right) != span)
                 or any(g is not old and left < g.right and right > g.left for g in gaps)):
             continue
@@ -531,7 +532,8 @@ def _pace_exchange(base, rows, lines, script, gaps):
         if kind == "reveal" or disclosure:
             if radio_reply_mix._early_rest(base[curr["start_frame"]:curr["end_frame"]]):
                 goal = max(recorded, ordinary)/MS
-            limit = 90 if kind == "reflection" else 180
+                grave = False
+            limit = 350 if grave else (90 if kind == "reflection" else 180)
             final = max(ordinary, min(round(goal*MS), recorded+limit*MS))
         else:
             # Never speed through a long, expressive pause, or undo a deliberate extension.
@@ -550,10 +552,16 @@ def _pace_exchange(base, rows, lines, script, gaps):
             if old:
                 gaps.remove(old)
             if trim:
-                gaps.append(Gap(curr["line"], "pace_"+kind, left, right, trim,
+                response = "pace_grave_admission" if grave else "pace_"+kind
+                gaps.append(Gap(curr["line"], response, left, right, trim,
                                 rhythm=old.rhythm if old else ""))
         info.update(status="changed" if final != ordinary else "kept",
                     ordinary_ms=round(ordinary/MS), final_ms=round(final/MS))
+        if grave and final >= 350*MS:
+            # Keep the exact quiet boundaries even if the performance already
+            # has enough space. Other edits can precede this one in the scene.
+            curr["_admission_window"] = (left, right)
+            info["recorded_ms"] = round(recorded/MS)
 
 
 def arrange(base, rows, lines, meta, *, script=None):
@@ -641,6 +649,8 @@ def arrange(base, rows, lines, meta, *, script=None):
         return frame-sums[i]
 
     for row in rows:
+        if window := row.get("_admission_window"):
+            row["_admission_window"] = tuple(remap(frame) for frame in window)
         if row.get("_word_frames"):
             origin = row["start_frame"]
             row["_word_frames"] = [[remap(origin+start)-remap(origin), remap(origin+end)-remap(origin)]
@@ -707,7 +717,8 @@ def events(gaps, offset):
             change["cadence"] = True
         if g.rhythm:
             change["character_rhythm"] = g.rhythm
-        when = "dramatic_pause" if g.response in radio_pause.TARGET else ("bridge" if g.trim < 0 else "reply")
+        dramatic = g.response in radio_pause.TARGET or g.response == "pace_grave_admission"
+        when = "dramatic_pause" if dramatic else ("bridge" if g.trim < 0 else "reply")
         if g.response in ("anger_tempo", "hidden_pause", "hesitate", "breath_space"):
             when = "clause_gap"
         yield dict(line=g.line, when=when, response=g.response,

@@ -113,6 +113,7 @@ def prepare(scene="kapidaki"):
                   return_style=pilot.radio_rejoin.STYLE,
                   pace_style=pilot.radio_pacing.STYLE,
                   disclosure_style=pilot.radio_disclosure.STYLE,
+                  admission_pause_style=pilot.radio_disclosure.PAUSE_STYLE,
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)

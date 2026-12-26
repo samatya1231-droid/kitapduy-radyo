@@ -177,6 +177,8 @@ def pace_clips(rows):
         for row in marked:
             info = row["pace_turn"]
             title = radio_pacing.LABELS[info["kind"]]
+            if info.get("grave"):
+                title = "Ağır itirafın ardından"
             if info["status"] == "changed":
                 detail = f'{info["ordinary_ms"]} ms → {info["final_ms"]} ms'
             elif info["status"] == "kept":
@@ -185,6 +187,8 @@ def pace_clips(rows):
                 detail = "Güvenli bir aralık doğrulanamadı"
             else:
                 detail = "Mevcut sahne zamanlaması korundu"
+            if info.get("music_dip_db"):
+                detail += " · Fon müziği geri çekildi"
             notes.append(f'<li>{row["line"]}. replik · {title} · {detail}</li>')
         a, b = rows[start-1]["radio_start_ms"], last["radio_end_ms"]
         yield (f'<article><b>{" ve ".join(names)}</b><ul>{"".join(notes)}</ul>'
@@ -272,6 +276,7 @@ def transitions(rows):
 def music_clips(rows, changes):
     """Keep the listening list short and use the rendered track's clock."""
     titles = {"admission": "Sorudan itirafa", "suspicion": "Şüphenin artışı",
+              "after_admission": "İtirafın ardından müziğin geri çekilmesi",
               "hesitation": "Cevaptan önceki tereddüt", "distance": "Uzaklaşan ses"}
     latest = rows[-1]["radio_end_ms"] if rows else 0
     used = set()

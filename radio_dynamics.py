@@ -25,6 +25,45 @@ def _event(events, row, cue, a, b, **info):
                        start_ms=round(a/MS), end_ms=round(b/MS), **info))
 
 
+def after_admission(bed, rows, lead, duck, events, moments=()):
+    """Let a verified first reaction land without the usual music swell in a pause."""
+    for previous, row in zip(rows, rows[1:]):
+        window = row.get("_admission_window")
+        if not window:
+            continue
+        left, right = window
+        start = max(previous["start_frame"], left-320*MS)
+        end = min(row["end_frame"], right+660*MS)
+        if (left-start < 120*MS or end-right < 200*MS
+                or previous["scene"] != row["scene"]
+                or any(r.get("music_mode") == "none" or r.get("music_cue", "none") != "none"
+                       or r.get("_holds") or r.get("_overlap") for r in (previous, row))
+                or any("music" in m.layers and m.start < end and m.end > start for m in moments)):
+            continue
+        a, b = lead+start, lead+end
+        # Other dynamics, a sting or a deliberate stop own their interval.
+        if (not 0 <= a < b <= len(bed)
+                or any(e.get("when") == "music" and not (e.get("music") and e.get("cue") == e.get("piece"))
+                       and e.get("start_ms", 0)*MS < b
+                       and e.get("end_ms", 0)*MS > a for e in events)
+                or not np.any(np.abs(bed[lead+left:lead+right]) > 1e-6)):
+            continue
+        attack = left-start
+        release = min(540*MS, end-right)
+        weight = np.ones(b-a, dtype=np.float32)
+        weight[:attack] = _ramp(attack)
+        weight[-release:] = _ramp(release)[::-1]
+        # The normal scene bed runs at -18 dB under speech. The common duck
+        # envelope will be applied later, also to explicit cues. Compensate
+        # for its pause lift on this bed alone, keeping rests at zero.
+        baseline = 10**(-18/20)
+        gain = 10**(-4.5/20)*baseline/np.maximum(duck[a:b], baseline)
+        bed[a:b] *= (1. + weight*(gain-1.))[:, None]
+        row["pace_turn"]["music_dip_db"] = -4.5
+        _event(events, row, "after_admission", a, b, dip_db=-4.5,
+               quiet_ms=round((lead+left)/MS), reply_ms=round((lead+right)/MS))
+
+
 def _question(bus, a, b):
     """Use a single complete musical gesture only if space is actually free."""
     try:

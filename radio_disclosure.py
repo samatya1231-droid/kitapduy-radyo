@@ -12,6 +12,13 @@ from radio_profiles import DISCLOSURE_STYLE as STYLE
 from radio_reaction import plain
 
 LABELS = {"admission": "İtirafı ilk kez duyuyor", "reflection": "İtirafın ardından toparlanıyor"}
+PAUSE_STYLE = "admission-pause-v1"
+
+
+def grave(script, line):
+    """A marked first answer, never a later reflection or an old saved take."""
+    return (script.get("admission_pause_style") == PAUSE_STYLE and reading(script, line) == "admission"
+            and line["pace_turn"].get("grave") is True)
 
 # The voice itself stays fixed. The first response and the next thought have
 # different objectives, even if the recording splits the dialogue across takes.
@@ -49,6 +56,8 @@ def performance(script, line):
     first, later, wait = _READINGS[radio_habits.surprise(actor)]
     if reading(script, line) == "reflection":
         return later, 365 + (wait - 500)//3
+    if grave(script, line):
+        return "Sözün ağırlığını hisset. " + first, wait + 200
     return first, wait
 
 
