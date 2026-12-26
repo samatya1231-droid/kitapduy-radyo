@@ -22,6 +22,7 @@ from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, sett
 import radio_address
 import radio_disclosure
 import radio_focus
+import radio_line_arc
 import radio_dialogue
 import radio_delivery
 import radio_articulation
@@ -898,6 +899,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["pace_style"] = radio_pacing.STYLE
             script["disclosure_style"] = radio_disclosure.STYLE
             script["focus_style"] = radio_focus.STYLE
+            script["arc_style"] = radio_line_arc.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["reaction_style"] = radio_startle.STYLE
@@ -965,6 +967,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     scenes = recording_scenes(script, voice_model)
     if not preview:
         radio_focus.freeze(script, scenes)
+        radio_line_arc.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

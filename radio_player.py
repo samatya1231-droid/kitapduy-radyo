@@ -5,6 +5,7 @@ import html
 import json
 
 import radio_habits
+import radio_line_arc
 import radio_interplay
 import radio_rejoin
 import radio_pacing
@@ -187,6 +188,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += f' → {r["address"]["name"]} · {radio_habits.address_label(r["address"])}'
         if r.get("word_focus"):
             label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'
+        arc = (r.get("emotion_arc") or {}).get("kind")
+        if arc in radio_line_arc.ARCS:
+            label += " · " + radio_line_arc.ARCS[arc].label
         if r.get("trust_change"):
             change = r["trust_change"]
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'

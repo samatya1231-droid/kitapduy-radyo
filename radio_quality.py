@@ -14,6 +14,7 @@ from radio_turns import LABELS
 import radio_interplay
 import radio_habits
 import radio_focus
+import radio_line_arc
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
@@ -754,6 +755,26 @@ def perception_clips(rows, pauses):
             return
 
 
+def line_arc_clips(rows):
+    """Keep the full performance together, including the quiet ending."""
+    seen = set()
+    for row in rows:
+        mark = row.get("emotion_arc") or {}
+        kind = mark.get("kind")
+        if kind not in radio_line_arc.ARCS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
+        detail = {"shaped": "Vurgu, ölçülen duraklara göre düzenlendi.",
+                  "kept": "Kayıttaki ses düzeyi farkları korundu."}.get(
+                      mark.get("status"), "Oyuncuya yönerge verildi. Ek vurgu uygulanmadı.")
+        yield (f'<article><b>{escape(row["name"])} · {radio_line_arc.ARCS[kind].label}</b>'
+               f'<p>{row["line"]}. replik · {detail}</p>'
+               f'<button data-start="{start}" data-end="{end}">Repliği baştan sona dinle</button></article>')
+        if len(seen) >= 10:
+            break
+
+
 def focus_clips(rows):
     """Hear the question and answer, with a second short replay for verified word times."""
     seen = set()
@@ -1269,6 +1290,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     trust = "".join(trust_clips(rows, pauses or {}))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     focus = "".join(focus_clips(rows))
+    line_arcs = "".join(line_arc_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
     genres = "".join(genre_clips(rows, pauses or {}))
@@ -1484,6 +1506,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + trust if trust else "")
         + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
            + knowledge if knowledge else "")
+        + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "
+           "ve duygu geçişini dinle.</p>" + line_arcs if line_arcs else "")
         + ("<h2>Sözcük vurgusu</h2><p>Oyuncuya verilen vurgu hedefini konuşmanın içinde dinle. "
            "Sözcük zamanı doğrulandıysa kısa kesiti de dinleyebilirsin.</p>" + focus if focus else "")
         + ("<h2>Sözün altındaki duygu</h2><p>Oyunculuk notunu dinlediğin cevapla karşılaştır. "

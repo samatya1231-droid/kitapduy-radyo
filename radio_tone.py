@@ -190,6 +190,8 @@ def phrase_dynamics(shaped, row):
     """Follow the actor across a phrase, without time or pitch processing."""
     if row.get("_phrasing") and row.get("mode") == "scene" and not row.get("_overlap"):
         return radio_phrasing.shape(shaped, row, SR)
+    if row.get("emotion_arc"):
+        return shaped
     beat = row.get("acting")
     if not beat or beat.get("source") == "exchange" or row.get("mode") != "scene" or row.get("_overlap"):
         return shaped

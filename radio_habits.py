@@ -2,6 +2,7 @@
 
 import re
 
+import radio_line_arc
 from radio_profiles import actor_index, plain
 from radio_reaction import plain as fold
 
@@ -112,7 +113,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Yalnız konuşan o anda doğrudan muhatabından kuşkulanıyorsa direction içine ayrı cümle olarak "
          "“Karşındakinden kuşkulan.” yaz. Habere veya üçüncü kişiye dair kuşkuda kullanma. "
          "Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
-         "direction ile oynat. Bir kişi diğerine çıkışırsa öfkelenene emotion=anger ver. "
+         "direction ile oynat. Çıkışan kişi repliğin sonunda hâlâ öfkeliyse emotion=anger ver. "
          "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
          "Tartışmanın izi sonraki birkaç cevapta azalsın. Özrü ve barışmayı ayır. "
          "Yalnız konuşanın muhatabına güveni o anda açıkça sarsılırsa trust_change=lost, "
@@ -138,7 +139,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "doğrulanmış bilgiyi muhatabına söylüyorsa reveal, o anda öğreniyorsa learn. "
          "Duyum veya blöfü gerçek sayma. İlk öğrenişi, bilinen bir şeyi sınamaktan ayır. "
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
-         "Kaynağın anlamını koru, kalıp söz veya şive uydurma.")
+         "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "

@@ -185,6 +185,16 @@ Anlatım, iç ses, söz kesme ve özel olarak yazılmış bekleyişler öncelikl
 
 Oyunculuk notunda kılık değiştirme veya ses taklidi varsa o replikte ve karşılığında otomatik yakınlık ve karakter temposu uygulanmaz. Böylece kimliğini saklayan birine diğer oyuncu önceden tanıyormuş gibi seslenmez.
 
+### Replik içinde duygu değişimi
+
+Yeni uyarlamalarda senarist, kaynak metin destekliyorsa aynı kişinin tek repliğine bir duygu geçişi seçebilir. Örneğin “Sana her şeyi anlattım, ama sen beni suçladın, yeter artık, çok kırıldım.” sözünü oyuncu sakin açar, öfkesini belli eder, kendini tutar ve son sözde kırgınlığını duyurur. Aynı oyuncunun sonraki cevabı için duygu belleğine son his girer.
+
+Beş seçenek vardır. Sakinlikten öfke üzerinden kırgınlığa, kaygıdan rahatlamaya, tereddütten karara, korkudan cesarete veya sevinçten kırgınlığa geçilebilir. Bu özellik kısa ve uzun uyarlamalarda kendiliğinden çalışır. Replik tek parça kalır ve geçiş için ek ses isteği açılmaz.
+
+Sistem en az ikişer sözcüklük üç veya dört doğal bölümü olan, toplam en fazla 42 sözcüklük sahne konuşmalarını değerlendirir. Alıntıları, aktarılan olayları, iç sesi ve anlatıcıyı atlar. Öncelikli başka bir oyunculuk talimatı varsa onu korur. Eski kayıtlar kaldığı yerden sürdürülürken yeni talimat eklenmez.
+
+`dinle.html` geçişin hedefini gösterir. `ses-kontrol.html` içinde **Replik içinde duygu değişimi** bölümünden örnek replikleri bütünüyle dinleyebilirsin. Stüdyo, yalnızca doğrulanmış sözcük zamanları doğal duraklarla örtüştüğünde ve ses düzeyleri birbirine yakınsa en fazla 0,65 dB ek düzenleme yapar. Dinleme kartı bu düzenlemenin uygulanıp uygulanmadığını gösterir. Duygunun nasıl duyulduğunu dinleyerek değerlendirmek gerekir.
+
 ### Sözcük vurgusu
 
 Yeni uyarlamalarda ve sahne provalarında bir önceki soru, cevapta hangi sözcüğün öne çıkacağını değiştirebilir. Örneğin aynı replik üç farklı biçimde oynanabilir.

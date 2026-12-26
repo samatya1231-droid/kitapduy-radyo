@@ -14,6 +14,7 @@ import radio_habits
 import radio_genre
 import radio_impulse
 import radio_listener
+import radio_line_arc
 import radio_rejoin
 import radio_pacing
 import radio_disclosure
@@ -247,6 +248,20 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in parts and len(" ".join(parts+[part])) <= 250:
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
+    if (mode == "scene" and original.get("emotion_arc")
+            and not (body or impulse or insight or undertone or listening or address)
+            and not any(intentional(p) for p in local)
+            and not radio_habits.in_disguise(script, previous, original)):
+        key = radio_line_arc.reading(script, original, line, beat, " ".join(local))
+        if key:
+            # Keep diction, identity and the scene objective. One trajectory
+            # replaces a whole-line instruction to play only the end feeling.
+            parts = [_VOICE if p == voice else p for p in base]
+            parts += [p for p in local if p not in parts]
+            parts.append(radio_line_arc.cue(key, actor))
+            direction = " ".join(parts)
+            if len(direction) <= 250:
+                return dict(line, direction=direction, _expressive=True, _played_arc=key)
     change = radio_pacing.reading(script, original)
     if (change in radio_disclosure.LABELS and previous and mode == "scene"
             and not (body or carry or impulse or undertone or listening or beat)

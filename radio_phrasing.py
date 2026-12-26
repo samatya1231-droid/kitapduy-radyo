@@ -3,6 +3,7 @@ import re
 
 from radio_address import performance
 from radio_knowledge import READINGS
+import radio_line_arc
 import radio_perception
 from radio_reaction import plain
 import radio_subtext
@@ -118,6 +119,13 @@ def mark(rows, lines, voice, sr):
         if row["mode"] != "scene" or row.get("_overlap"):
             continue
         direction = line.get("direction", "")
+        if row.get("emotion_arc"):
+            # Keep the take intact unless the pauses and verified words agree.
+            row["_keep_air"] = True
+            spans = _spans(voice[row["start_frame"]:row["end_frame"]], sr)
+            if radio_line_arc.aligned(row, line, spans, sr):
+                row["_phrasing"] = "emotion_arc", spans
+            continue
         response = row.get("response")
         if (_AIR.search(plain(direction)) or response in ("admit", "absorb", "search", "decide")
                 or (row.get("acting") or {}).get("emotion") in ("shame", "doubt")):
@@ -179,7 +187,15 @@ def shape(samples, row, sr):
         form = row["subtext"]
     elif profile == "perception":
         form = row["perception"]["kind"]
-    levels = _profile(profile, len(spans), form)
+    if profile == "emotion_arc":
+        mark = row["emotion_arc"]
+        levels = radio_line_arc.levels(mark["kind"], spans, samples)
+        if levels is None:
+            mark["status"] = "kept"
+            return samples
+        mark["status"] = "shaped"
+    else:
+        levels = _profile(profile, len(spans), form)
     if row.get("listening"):
         # Leave a caught breath or an already emphatic first thought alone.
         levels[0] = tuple(min(0., db) for db in levels[0])

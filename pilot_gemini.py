@@ -15,6 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import radio_habits
+import radio_line_arc
 import radio_genre
 import radio_soundscape
 import radio_startle
@@ -87,6 +88,7 @@ _LINE_FIELDS = {
     "music_cue": {"type": "string", "enum": list(MUSIC_CUES)},
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
+    "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
@@ -719,6 +721,9 @@ def _prepare_performances(script):
                 raise ValueError("Repliğin direction alanı temel söyleyişi tekrar edemez; yalnız o ana özgü ton yaz.")
             line["character"] = canonical[char_key]
             line["speaker"] = role_id
+            if scene.get("space") == "telephone":
+                line.pop("emotion_arc", None)
+            radio_line_arc.normalize(line, direction)
             line["direction"] = compose_direction(voice, direction, personas.get(role_id, ""))
     script["recording_format"] = "dialogue-v2"
     return script

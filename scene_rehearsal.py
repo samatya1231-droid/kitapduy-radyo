@@ -113,6 +113,7 @@ def prepare(scene="kapidaki"):
                   pace_style=pilot.radio_pacing.STYLE,
                   disclosure_style=pilot.radio_disclosure.STYLE,
                   focus_style=pilot.radio_focus.STYLE,
+                  arc_style=pilot.radio_line_arc.STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
     pilot.radio_subtext.prepare(script)
     pilot.radio_trust.prepare(script)
@@ -130,6 +131,7 @@ def prepare(scene="kapidaki"):
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
     pilot.radio_focus.freeze(script, scenes)
+    pilot.radio_line_arc.freeze(script, scenes)
     return script, scenes
 
 
