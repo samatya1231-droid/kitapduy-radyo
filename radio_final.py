@@ -7,6 +7,7 @@ import numpy as np
 import radio_endings
 import radio_joint
 import radio_onset
+import radio_speech_check
 from radio_listen import distance
 from radio_score import SR
 from radio_timbre import expressive
@@ -261,6 +262,11 @@ class FinalCheck:
             note("silence", offset+(p+q)*10, row, start_ms=offset+p*20,
                  end_ms=offset+q*20, length_ms=(q-p)*20)
         checked = [r | self.joint[r["line"]] if r["line"] in self.joint else r for r in rows]
+        if self.lines:
+            result["speech"], speech_hits = radio_speech_check.audit(checked, self.lines, dry, offset)
+            for hit in speech_hits:
+                hit["at_ms"] = max(0, min(duration, hit["at_ms"]))
+            hits.extend(speech_hits)
         for index, r in enumerate(checked):
             # Keep continuous coverage of the original recording for dropouts,
             # truncation and effects even between the measured speech windows.

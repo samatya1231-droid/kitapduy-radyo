@@ -106,7 +106,8 @@ def review(rows, profiles=None):
         else:
             if m["silence_s"] > 1.9:
                 notes.append("Replik içinde uzun duraklama.")
-            if m["wpm"] > 210 and r["words"] >= 8:
+            if (m["wpm"] > 210 and r["words"] >= 8 and r["boundary"] != "tahmini"
+                    and not r.get("_overlap") and not r.get("_intentional")):
                 notes.append("Hızlı konuşma. Sözcük sonlarını dinle.")
             if m["level"] < -39:
                 notes.append("Konuşma düzeyi düşük.")

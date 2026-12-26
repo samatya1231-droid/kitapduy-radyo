@@ -10,6 +10,7 @@ import pilot
 import pilot_gemini
 import pilot_mix
 import pilot_qa
+import radio_speech_check
 import radio_studio
 import radio_wordmarks
 
@@ -154,6 +155,10 @@ def rehearse(output, *, live=False, scene="kapidaki"):
                 stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
                 stream.writeframes(pcm)
             pilot_mix.render(scenes, work, work).replace(output / "kontrol-bekleyen-prova.mp3")
+            rate = radio_speech_check.rehearsal_rate(pcm, take["text"])
+            if rate is not None:
+                print(f"Ortak prova · taslak metne göre yaklaşık {rate:.1f} hece/sn. "
+                      "Döküm doğrulanmadığı için oyuncu bazında değerlendirme yapılmadı.", flush=True)
             raise
         radio_wordmarks.store(path, pcm, take["text"], marks, pilot.save)
         radio_studio.write(output / "senaryo.json", script)

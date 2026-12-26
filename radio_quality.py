@@ -969,6 +969,42 @@ def final_clips(rows, report, pauses):
         return (f'<button data-start="{start}" data-end="{stop}">{label}'
                 f'<time>{minute:02}:{second:02}</time></button>')
 
+    speech = check.get("speech")
+    if speech:
+        measures = speech["measurements"]
+        grouped = sum(item["method"] == "group" for item in measures)
+        out.append("<h3>Konuşma hızı ve hece netliği</h3>")
+        if measures:
+            out.append(f'<p>{len(measures)-grouped} replik ve {grouped} ortak kayıt ölçüldü. '
+                       f'{speech["flagged"]} kesit dinleme için işaretlendi.</p>'
+                       '<small>Hız, metindeki tahmini hece sayısı ve duraklamalar çıkarıldıktan sonra '
+                       'kalan konuşma süresinden hesaplanır. Ses vurguları ve kelime süreleri '
+                       'dinlenecek yerleri bulmaya yardım eder. Ölçüm tek başına hece kaybını kanıtlamaz.</small>')
+            by_line = {r["line"]: r for r in rows}
+            out.append('<details><summary>Replik hızlarını karşılaştır</summary>'
+                       '<small>Bir satıra dokunarak dinle. Oyuncu ortancası aynı karakterin aynı anlatım '
+                       'biçimindeki en az üç başka kaydından hesaplanır.</small><div class="handoffs">')
+            for item in measures:
+                first, last = item["first_line"], item["last_line"]
+                if first == last:
+                    actor = escape(str(by_line[first].get("name", "")))
+                    label = f"{first}. replik · {actor}"
+                    if item["method"] == "speech":
+                        label += " (yaklaşık sınır)"
+                else:
+                    label = f"Ortak kayıt · {first}–{last}"
+                label += f' · {item["syllables_per_second"]:.1f} hece/sn'.replace(".", ",")
+                if "reference_rate" in item:
+                    label += f' · Oyuncu ortancası {item["reference_rate"]:.1f}'.replace(".", ",")
+                if "flag" in item:
+                    label += " · Dinle"
+                start = max(0, item["start_ms"]-120)
+                stop = min(total, item["end_ms"]+160)
+                if start < stop:
+                    out.append(button(item["start_ms"], label, {"start_ms": start, "end_ms": stop}))
+            out.append('</div></details>')
+        else:
+            out.append("<p>Güvenilir hız ölçümü için yeterli konuşma bulunamadı.</p>")
     joint = check.get("joint_turns")
     if joint:
         out.append('<h3>Ortak kayıtlardaki konuşmacı geçişleri</h3>'
@@ -1095,6 +1131,10 @@ def final_clips(rows, report, pauses):
                   "end_competition": ("Son hece", "Başka bir ses son sözcüğü örtüyor olabilir."),
                   "early_reply": ("Erken cevap", "Karşı oyuncu son sözcüğe çok yakın giriyor."),
                   "rushed_word": ("Son sözcüğün hızı", "Son sözcük aynı repliğin diğer sözcüklerinden çok daha hızlı."),
+                  "speech_rate": ("Konuşma hızı", "Tempo yüksek. Kısa sözcükler ve ekler duyuluyor mu?"),
+                  "syllable_clarity": ("Hece netliği", "Hızlı konuşmada vurgular birbirine karışıyor olabilir."),
+                  "rapid_cluster": ("Kısa hızlanma", "Bu noktada art arda gelen sesleri ayırt edebiliyor musun?"),
+                  "weak_word": ("Zayıf sözcük", "Çok heceli bir sözcük çevresindekilere göre kısa ve zayıf duyuluyor."),
                   "voice": ("Oyuncu sesi", "Perde ve tını birlikte değişti. İki repliği karşılaştır."),
                   "voice_level": ("Oyuncunun ses düzeyi", "Aynı roldeki diğer kayıtlarla karşılaştır."),
                   "music": ("Müzik ve konuşma", "Müzik sözcükleri bastırıyor mu?"),
@@ -1114,6 +1154,11 @@ def final_clips(rows, report, pauses):
                     title, note = labels[hit["kind"]]
                     if hit["line"]:
                         title += f' · {hit["line"]}. replik'
+                    elif "first_line" in hit:
+                        title += f' · Ortak kayıt ({hit["first_line"]}–{hit["last_line"]})'
+                    if "syllables_per_second" in hit:
+                        speed = f'{hit["syllables_per_second"]:.1f}'.replace(".", ",")
+                        note += f' Ölçülen ortalama yaklaşık {speed} hece/sn.'
                     if "length_ms" in hit:
                         note += f' ({hit["length_ms"]/1000:.2f} sn)'.replace(".", ",")
                     for field in ("rise_db", "delta_db"):

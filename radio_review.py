@@ -57,7 +57,8 @@ def plan(check, rows, pauses):
                 add(i, b, b-750, stop, "gap_end")
             else:
                 add(i, at, start, stop, "issue")
-        elif hit["kind"] in ("music", "mask") and hit["line"] in by_line:
+        elif hit["kind"] in ("music", "mask", "speech_rate", "syllable_clarity",
+                             "weak_word", "rapid_cluster") and hit["line"] in by_line:
             row = by_line[hit["line"]]
             # Play the whole short utterance once instead of fragments of its neighbours.
             start, stop = row["radio_start_ms"], row["radio_end_ms"]

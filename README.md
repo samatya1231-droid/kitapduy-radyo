@@ -419,6 +419,16 @@ Anlatıcıya geçerken sistem ayrı kayıtlardaki sessizliği gerektiğinde uzat
 
 Yeni kayıtlarda benzer seslerin karışabileceği sözcükler için oyuncuya kısa bir söyleyiş notu verilir. Onaylı seslerde kendiliğinden hece değiştirilmez. mixes/diction.json içindeki elle incelenmiş düzeltmeler yalnızca aynı anlatıcının eşleşen tekli kayıtlarında ve ses denetimi geçerse stüdyo kopyasına uygulanır. Kaynak sesler ve onaylı kayıtlar korunur.
 
+### Konuşma hızı ve hece netliği
+
+Stüdyo, müzik ve efektlerden ayrı konuşma kanalını otomatik inceler. **`ses-kontrol.html` → Son dinleme → Konuşma hızı ve hece netliği** bölümünde hızları karşılaştırabilir ve ilgili repliği dinleyebilirsin. Şüpheli kesitler `son-dinleme.mp3` içine de girer. Ölçümler ve son MP3 üzerindeki zamanlar `kontrol.json` içindeki `final_check.speech` ve `final_check.findings` alanlarındadır.
+
+- Metindeki ünlülerden yaklaşık hece sayısı çıkarılır. Hız hesabında uzun duraklamalar dışarıda bırakılır. En az üç uygun başka replik olduğunda aynı karakterin diyalog, iç ses ve anlatım hızları ayrı ayrı karşılaştırılır.
+- Sistem kısa süreli hızlanmaları ve hızlı konuşmada birbirinden zor ayrılan ses vurgularını işaretler. Doğrulanmış kelime zamanları varsa çevresine göre hem kısa hem zayıf kalan çok heceli sözcükleri de arar. Telaşlı oyunculukta hız uyarısı için daha yüksek eşik kullanır.
+- Konuşmacı geçişleri güvenilir biçimde ayrılamazsa ortak kayda tek ölçüm verilir. Üst üste konuşmalar, rakam içeren metinler ve sekiz heceden kısa kayıtlar hız karşılaştırmasına girmez. Kelime kontrolü başarısız olan kısa provada yalnızca taslağa göre tahmini ortak hız günlüğe yazılır.
+
+Bu işaretler dinlemeye yardımcı olur. Tek başlarına bir hecenin yutulduğunu kesinleştirmez. Hız denetimi sesi değiştirmez, üretimi durdurmaz ve yeni API isteği göndermez.
+
 **Kısa sözcüklerin duyulması.** Yeni senaryolarda anlatıcı veya oyuncu “bunu da”, “seni de”, “onu mu” gibi bir ifade kullanıyorsa, yönergede yer olduğu sürece replik başına bir kısa söyleyiş notu alır. Örneğin “bunu da” sözünde “nu” hecesini tamamlaması istenir. Repliğin metni, noktalaması ve oyuncu seçimi değişmez. Daha önce kaydedilmiş senaryoların ilk okuma yönergeleri korunur.
 
 Üretimde **`kelime`** denetimini seçin. Döküm metinle uyuşmazsa sistem önce aynı sesi senaryoyu göstermeden tekrar denetler. “Bunu da” yerine “bunda” duyulması veya olumsuzluk ekinin kaybolması kabul edilmez. Uyuşmazlık sürerse sistem en fazla üç sözcüklük hedefi saklar. Ortak kayıtta hangi repliğin etkilendiği belirlenebilirse yeni söyleyiş notunu yalnız o oyuncuya verir. İki oyuncu birlikte bir kez daha dener. Bu da başarısız olursa replikler ayrı kaydedilip doğrulanır. **`teknik`** mod kelimeleri karşılaştırmaz. Tek kayıtlık sahne provası hatayı bildirir ve otomatik olarak yeni ses üretmez.
