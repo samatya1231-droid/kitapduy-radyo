@@ -10,6 +10,36 @@ import scene_rehearsal as scene
 
 
 class SceneRehearsal(unittest.TestCase):
+    def test_family_drama_has_one_take_a_protest_and_a_discovery(self):
+        script, scenes = scene.prepare("bos-sandalye")
+        self.assertEqual(script["title"], "Boş Sandalye")
+        self.assertEqual(script["theme"], "dram")
+        self.assertEqual(scenes[0]["scene_tone"], "dram")
+        lines = script["scenes"][0]["lines"]
+        take, = scenes[0]["lines"]
+        self.assertLessEqual(len(take["text"]), 450)
+        self.assertEqual(take["before"], "paper")
+        self.assertEqual([t["speaker"] for t in take["turns"]], list("ABABAB"))
+        self.assertEqual([t["text"] for t in take["turns"]], [l["text"] for l in lines])
+        self.assertEqual(lines[3]["pace_turn"], {"kind": "build", "from_line": 1})
+        self.assertEqual(lines[4]["insight"]["listener"], "Emre")
+        self.assertEqual(lines[5]["insight"]["kind"], "discover")
+        self.assertEqual(lines[5]["pace_turn"]["kind"], "reveal")
+        directions = [t["direction"] for t in take["turns"]]
+        self.assertTrue(all(len(d) <= 250 for d in directions))
+        self.assertTrue(all("Son vurguyu sıcak bırak" not in d for d in directions[1:4]))
+        self.assertIn("sesini yükseltmeden", directions[3])
+        self.assertIn("şaşkınlıktan sonra", directions[5])
+        self.assertIn("Bileti isterken", directions[5])
+        self.assertEqual(scene.prepare()[0]["title"], "Kapıdaki")
+
+    def test_family_plan_is_offline_and_creates_no_files(self):
+        with TemporaryDirectory() as tmp, patch("socket.create_connection", side_effect=AssertionError), \
+                contextlib.redirect_stdout(io.StringIO()):
+            output = Path(tmp) / "family"
+            scene.rehearse(output, scene="bos-sandalye")
+            self.assertFalse(output.exists())
+
     def test_same_event_two_reactions_mask_and_probe(self):
         script, takes = scene.prepare()
         lines = script["scenes"][0]["lines"]

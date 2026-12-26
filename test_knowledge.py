@@ -50,6 +50,21 @@ def history(state):
 
 
 class KnowledgeTests(unittest.TestCase):
+    def test_new_fact_before_a_separate_question(self):
+        for text, event, topic, expected in (
+            ("Bunu bilmiyordum. Bana verir misin?", "learn", TOPIC, "discover"),
+            ("İlk kez duyuyorum! Mektup nerede?", None, TOPIC, "discover"),
+            ("Bunu bilmiyordum. Anahtar sende mi?", "learn", "anahtar", None),
+            ("Bunu bilmiyordum diye mi düşündün?", "learn", TOPIC, None),
+            ("Bunu bilmiyordum... Öyle mi?", None, TOPIC, None),
+            ("“Bunu bilmiyordum.” diye mi yazdı?", None, TOPIC, None),
+        ):
+            with self.subTest(text=text):
+                story = play([line("A", "Mektubu Selin yazdı.", "reveal"),
+                              line("B", text, event, topic=topic)])
+                info.prepare(story)
+                self.assertEqual(kinds(story), ["tell", expected])
+
     def test_question_disclosure_and_repeat_without_tags_or_future_leakage(self):
         sequence = [line("B", "Mektubu kim yazdı?"), line("A", "Mektubu Selin yazdı."), line("B", "Demek o yazdı.")]
         script = play(sequence, deepcopy(sequence))

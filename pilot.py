@@ -826,6 +826,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["speech_style"] = radio_habits.STYLE
             script["rhythm_style"] = radio_habits.RHYTHM_STYLE
             script["address_style"] = radio_address.STYLE
+            script["address_priority"] = radio_address.PRIORITY
             script["trust_style"] = radio_address.TRUST_STYLE
             script["trust_start"] = trust_start
             script["knowledge_style"] = radio_knowledge.STYLE

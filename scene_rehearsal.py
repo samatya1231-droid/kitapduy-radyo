@@ -1,4 +1,4 @@
-"""A fixed original two-actor audition. No story selection, series writes or publishing."""
+"""Original two-actor auditions. No series writes or publishing."""
 import argparse
 import json
 import os
@@ -14,7 +14,43 @@ import radio_studio
 import radio_wordmarks
 
 
-def prepare():
+def turn(actor, text, cue, **notes):
+    return {"character": actor, "text": text, "direction": cue, "before": "none",
+            "after": "none", "perspective": "scene", "pause_ms": 260, **notes}
+
+
+def _empty_chair():
+    cast = {
+        "A": {"name": "Duru", "voice_type": "female",
+              "delivery": "Yirmilerinin sonunda, açık ve sıcak bir sesle ağabeyinle konuş.",
+              "speech": {"pace": "akıcı", "address": [{"name": "Emre", "form": "samimi"}]}},
+        "B": {"name": "Emre", "voice_type": "male",
+              "delivery": "Otuzlarında, tok ve yumuşak bir sesle kız kardeşinle konuş.",
+              "speech": {"pace": "ölçülü", "address": [{"name": "Duru", "form": "samimi"}]}},
+    }
+    topic = "annemin konserdeki yeri"
+    lines = [
+        turn("Duru", "Annemin cüzdanından çıktı, abi. İlk konserinin bileti. Bunu da atayım mı?",
+             "Eşyaları ayırırken bileti fark et. Sonunda gözünü ağabeyine kaldır.", before="paper"),
+        turn("Emre", "At gitsin. Gelmedi ki zaten.",
+             "Bilete bakmadan cevap ver. Son sözde kırgınlığın duyulsun.", pause_ms=190),
+        turn("Duru", "Geldi, abi. Ben yanındaydım.",
+             "Israr et. Ağabeyini incitmekten çekin.", pause_ms=190),
+        turn("Emre", "Peki niye boştu o sandalye? Bütün gece oraya baktım ben.",
+             "Üstele. Son cümlede kırgınlığını duyur.", pause_ms=350),
+        turn("Duru", "En arkada oturduk. Ağladığını görürsen şarkıyı yarım bırakırsın sandı.",
+             "Gerçeği açıkla. Anneni anlayarak, yalın söyle.", pause_ms=395,
+             knowledge={"event": "reveal", "topic": topic}, action_frame="present"),
+        turn("Emre", "Bunu bilmiyordum. Şu bileti bana verir misin?",
+             "İlk sözü güçlükle bul. Bileti isterken sesin çözülsün.", pause_ms=1050,
+             knowledge={"event": "learn", "topic": topic}),
+    ]
+    scene = {"id": "salon", "ambience": "room", "space": "wood_room", "soundscape": "normal",
+             "scene_tone": "dram", "music_mode": "theme", "lines": lines}
+    return {"title": "Boş Sandalye", "theme": "dram", "cast": cast, "scenes": [scene]}
+
+
+def _at_the_door():
     cast = {
         "A": {"name": "Ece", "voice_type": "female",
               "delivery": "Genç yetişkin, açık ve canlı bir tınıyla doğal konuş.",
@@ -23,10 +59,6 @@ def prepare():
               "delivery": "Otuzlarında, tok ve sıcak bir sesle doğal konuş.",
               "speech": {"surprise": "kolay irkilir", "fear": "tutuk"}},
     }
-
-    def turn(actor, text, cue, **notes):
-        return {"character": actor, "text": text, "direction": cue, "before": "none",
-                "after": "none", "perspective": "scene", "pause_ms": 260, **notes}
 
     lines = [
         turn("Ece", "Açayım mı?", "Kapıyı dinle, açayım sözcüğünün üç hecesini de net söyle.",
@@ -42,8 +74,14 @@ def prepare():
     ]
     scene = {"id": "ev", "ambience": "rain", "space": "wood_room", "soundscape": "normal",
              "scene_tone": "gerilim", "music_mode": "drone", "lines": lines}
-    script = pilot_gemini._prepare_performances(
-        {"title": "Kapıdaki", "theme": "gerilim", "cast": cast, "scenes": [scene]})
+    return {"title": "Kapıdaki", "theme": "gerilim", "cast": cast, "scenes": [scene]}
+
+
+SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair}
+
+
+def prepare(scene="kapidaki"):
+    script = pilot_gemini._prepare_performances(SCENES[scene]())
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
@@ -52,6 +90,7 @@ def prepare():
                   tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
                   identity_style=pilot.radio_delivery.IDENTITY_STYLE,
                   speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,
+                  address_priority=pilot.radio_address.PRIORITY,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
@@ -86,8 +125,8 @@ def prepare():
     return script, scenes
 
 
-def rehearse(output, *, live=False):
-    script, scenes = prepare()
+def rehearse(output, *, live=False, scene="kapidaki"):
+    script, scenes = prepare(scene)
     take, = scenes[0]["lines"]
     turns = take["turns"]
     if len(turns) != 6 or len(take["text"]) > 450:
@@ -125,5 +164,6 @@ def rehearse(output, *, live=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--scene", choices=SCENES, default="kapidaki")
     args = parser.parse_args()
-    rehearse(Path("prova"), live=args.live)
+    rehearse(Path("prova"), live=args.live, scene=args.scene)

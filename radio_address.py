@@ -11,6 +11,7 @@ from radio_profiles import plain as name_key
 from radio_reaction import classify, plain
 
 STYLE = "address-v1"
+PRIORITY = "local-intent-v1"
 
 
 class Manner(NamedTuple):
@@ -45,6 +46,8 @@ _DIRECTED = re.compile(
 _QUOTED = re.compile(r"""[“”"«»‘]|(?<!\w)'|['’](?!\w)""")
 _REPORT = re.compile(r"\b(?:dedi|diyordu|demisti|diye bagirdi|anlatti|soylemisti)\b")
 _GROUP = re.compile(r"\b(?:hepiniz\w*|ikiniz\w*|arkadaslar|herkes\w*|beyler|hanimlar)\b")
+_SPECIFIC = re.compile(r"\b(?:kirgin\w*|sitem\w*|incin\w*|gucen\w*|israr\w*|ustele\w*|"
+                       r"itiraz\w*|hesap sor|karsi cik|hayal kirikligi\w*|ofke\w*|kizgin\w*)\b")
 _TITLE = re.compile(r"\s+(?:bey|hanım|efendi|paşa)$")
 
 
@@ -92,6 +95,9 @@ def choose(before, line, beat, script, members, *, heard=None):
         return None
     local = radio_emotion._parts(line, script)[1]
     cue = plain(local)
+    # A familiar relationship does not make a reproach or a discovery cheerful.
+    if script.get("address_priority") == PRIORITY and (line.get("pace_turn") or _SPECIFIC.search(cue)):
+        return None
     if (_DIRECTED.search(cue) or radio_turns.WAIT.search(cue) or radio_turns.CUT.search(cue)
             or radio_turns.FAST.search(cue)
             or classify(before, dict(line, direction=local)) not in ("reply", "answer", "certain", "follow_up")):

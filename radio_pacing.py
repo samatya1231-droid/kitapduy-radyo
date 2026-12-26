@@ -89,7 +89,7 @@ def prepare(script):
                    and t.get("perspective", "scene") == "scene"}
         run = []
         level = 0
-        for line in scene["lines"]:
+        for index, line in enumerate(scene["lines"]):
             number += 1
             line.pop("pace_turn", None)
             frame = next(frames)
@@ -98,7 +98,7 @@ def prepare(script):
             partner = radio_address.listener(line, cast, members)
             if (not partner or scene.get("space") == "telephone" or _reset(line, frame, script, cue)
                     or type(line.get("pause_ms")) is not int or line["pause_ms"] < 0
-                    or line.get("during", "none") != "none" or line.get("before", "none") != "none"):
+                    or line.get("during", "none") != "none" or (index and line.get("before", "none") != "none")):
                 run, level = [], 0
                 continue
             if run:

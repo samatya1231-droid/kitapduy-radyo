@@ -1,8 +1,17 @@
-name: Kapıdaki · Kısa oyunculuk provası
-run-name: Kapıdaki · İki oyuncu ve altı replik
+name: Kısa oyunculuk provası
+run-name: ${{ inputs.sahne }} · İki oyuncu ve altı replik
 
 on:
   workflow_dispatch:
+    inputs:
+      sahne:
+        description: Prova sahnesi
+        type: choice
+        required: true
+        default: Kapıdaki
+        options:
+          - Kapıdaki
+          - Boş Sandalye
 
 permissions:
   contents: read
@@ -16,6 +25,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SCENE: ${{ inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +39,7 @@ jobs:
           bash scripts/audio-tools.sh
           python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Oyunculuk planını çevrimdışı doğrula
-        run: python3 -B -m unittest -v test_scene_rehearsal test_hidden_pause test_sound_habits
+        run: python3 -B -m unittest -v test_scene_rehearsal test_hidden_pause test_sound_habits test_pacing test_knowledge test_address
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -39,12 +50,12 @@ jobs:
           GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
-        run: python3 -B scene_rehearsal.py --live
+        run: python3 -B scene_rehearsal.py --scene "$SCENE" --live
       - name: Sadece prova dosyalarını sakla
         if: always() && hashFiles('prova/*.mp3', 'prova/kontrol-bekleyen-ses.wav') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: kapidaki-${{ github.run_id }}
+          name: ${{ env.SCENE }}-${{ github.run_id }}
           path: |
             prova/radyo.mp3
             prova/son-dinleme.mp3

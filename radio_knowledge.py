@@ -47,6 +47,7 @@ _WITHHELD = re.compile(r"\b(?:soyleyemem|soylemem|soylemeyecegim|anlatamam|anlat
 _REACTION = re.compile(r"^(?:demek|simdi anladim|anliyorum|anladim|o halde|oyle mi|nasil yani|"
                        r"inanamiyorum|hic aklima gelmezdi|zaten biliyordum|biliyordum|tahmin etmistim)\b")
 _ALREADY = re.compile(r"\b(?:(?:zaten |bunu )?biliyordum|sasirmadim|bunu biliyorum|yeni degil)\b")
+_NEW_TO_ME = re.compile(r"^(?:(?:ben )?bunu (?:hic )?bilmiyordum|(?:bunu )?ilk kez duyuyorum)$")
 _QUESTION = re.compile(r"([\wçğıöşü]+(?: [\wçğıöşü]+){0,2}) kim (yazdı|açtı|aldı|gönderdi|buldu|getirdi)\?")
 
 
@@ -112,6 +113,17 @@ def _event(line, previous):
     return None
 
 
+def _acknowledges(line, topic):
+    """An explicit reaction can precede a follow-up request about a different thing."""
+    marker = line.get("knowledge")
+    if marker and (not isinstance(marker, dict) or marker.get("event") != "learn"
+                   or _topic(marker.get("topic")) != topic):
+        return False
+    text = line["text"]
+    first = re.match(r"^([^.!?…]+)[.!](?:\s|$)", text)
+    return _REACTION.search(plain(text)) or (first and _NEW_TO_ME.fullmatch(plain(first[1])))
+
+
 def track(script, initial):
     """Resolve a disclosure only to a listener who is present. Inner speech stays private."""
     cast = script["cast"]
@@ -153,7 +165,7 @@ def track(script, initial):
             if heard and heard[0] == actor and mode == "scene":
                 _, topic, earlier = heard
                 # A different subject, a new participant or a scene boundary ends the reaction.
-                if (event == (topic, "learn") or (not event and _REACTION.search(plain(line["text"])))):
+                if event == (topic, "learn") or (not event and _acknowledges(line, topic)):
                     if earlier == "known" or _ALREADY.search(plain(line["text"])):
                         kind = "recognize"
                     else:

@@ -51,6 +51,18 @@ def mix(script, gap=600, breath=False):
 
 
 class AddressTests(unittest.TestCase):
+    def test_new_local_reproach_overrides_familiarity_but_resume_is_unchanged(self):
+        js = {"cast": {"A": {"name": "Deniz", "speech": {"address": [{"name": "Can", "form": "samimi"}]}},
+                       "B": {"name": "Can"}}}
+        a = {"speaker": "A", "character": "Deniz", "text": "Biz buna karar vermiştik.",
+             "direction": "Kırgınlığını duyur.", "pause_ms": 210}
+        b = {"speaker": "B", "character": "Can", "text": "Kim karar verdi?", "pause_ms": 210}
+        self.assertEqual(address.choose(b, a, None, js, {"A", "B"})["form"], "samimi")
+        js["address_priority"] = address.PRIORITY
+        self.assertIsNone(address.choose(b, a, None, js, {"A", "B"}))
+        a["direction"] = "Anlat."
+        self.assertEqual(address.choose(b, a, None, js, {"A", "B"})["form"], "samimi")
+
     def test_one_actor_four_listeners_same_text_identity_and_diction(self):
         self.assertEqual(set(address.MANNERS), set(radio_habits.ADDRESS))
         for form, manner in address.MANNERS.items():
