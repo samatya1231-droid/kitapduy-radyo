@@ -495,6 +495,10 @@ Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna in
 
 **Haberi verenin tonu ve dinleyenin cevabı** yeni uyarlamalarda birlikte değerlendirilir. Örneğin biri “Ben o trene binmedim.” dediğinde karşısındaki “Binmedin mi?” diye şaşkınlıkla soracaksa, sakin ve kesin bir açıklamanın ardından kısa bir soluk alabilir. Aynı sözü telaş içinde duyduğunda daha hızlı karşılık verebilir. Temkinli ve kolay irkilen karakterler kendi konuşma alışkanlıklarına göre tepki verir. Yorum, senaryodaki söyleyiş notlarına dayanır. Sistem ilk oyuncunun kaydını dinleyip duygusunu tahmin etmez.
 
+**Sözü geri alma** yeni uyarlamalarda aynı sahnedeki üç repliği birlikte ele alır. Örneğin “Bunu kendim yaptım.” → “Yaptın mı?” → “Evet, tek başıma.” konuşmasında oyuncu şaşkınlığın anlaşılması için kısa bir an tanır. İtiraza daha çevik karşılık verir. Samimi bir sohbet için kitabın oyuncu kartında yakınlık bilgisi de gerekir. Reji notu kayıttan önce belirlenir. Stüdyo daha sonra karakterin temposunu, ilk arayı ve konuşmadaki vurguları ölçerek son cevabın önündeki sessizliği ayarlar.
+
+İki kanalda da güvenli bir sessizlik bulunmazsa bu ayar kaydı kesmez. Belirsiz muhataplar, alıntılar, özel duraklamalar ve efekt geçişleri korunur. Uygun örnekleri `ses-kontrol.html` içindeki **Sözü geri alma** bölümünden dinleyebilir, ölçümleri `zamanlama.json` içindeki `turn_return` alanında görebilirsin. Önceden kaydedilmiş senaryolar aynı yönergelerle sürer. Bu özellik ek ses isteği göndermez.
+
 Senarist rahatlamayı açıkça işaretlediyse “Tehlike geçti.” gibi bir haberin ardından gerginliğin çözülmesi oynanabilir. Korkan birine “Yanındayım.” diyen oyuncuya da teselli niyeti varsa yumuşak bir başlangıç önerilir. Oyunculuk notu konuşma metninden ayrı gönderilir. Ek ses isteği gerekmez. Daha önce kaydedilmiş senaryolar kendi yönergeleriyle devam eder.
 
 `ses-kontrol.html` içindeki **Dinleyenin tepkisi ve cevap seviyesi** bölümünde iki oyuncuyu birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening.target_ms` hedef arayı gösterir. Kayıttaki nefes, mevcut tereddüt ve kapanış müziği önceliklidir. Hedefe ulaşmak için uzun bir duraklama kesilmez.

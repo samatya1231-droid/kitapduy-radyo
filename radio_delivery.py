@@ -12,6 +12,7 @@ import radio_habits
 import radio_genre
 import radio_impulse
 import radio_listener
+import radio_rejoin
 import radio_interplay
 import radio_knowledge
 import radio_perception
@@ -238,6 +239,18 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in parts and len(" ".join(parts+[part])) <= 250:
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
+    returning = radio_rejoin.reading(script, original)
+    if (returning and previous and mode == "scene"
+            and not (body or carry or impulse or insight or undertone or listening)
+            and not any(line.get(key) for key in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
+            and not any(intentional(p) for p in local)
+            and (not address or (address["form"] == "samimi" and address["reply"]))
+            and (beat or {}).get("source") != "exchange"):
+        # Replace generic timing advice only. Do not drop an authored ending
+        # or change the actor card just to fit this optional cue.
+        parts = base + [p for p in local if p not in base] + [radio_rejoin.RETURNS[returning].cue]
+        if len(" ".join(parts)) <= 250:
+            return dict(line, direction=_direction(parts, voice))
     if (mode == "scene" and not (body or carry or impulse or insight or undertone)
             and not any(intentional(p) for p in local) and (beat or {}).get("source") != "exchange"):
         kind = radio_soundscape.voice(line, original, script)

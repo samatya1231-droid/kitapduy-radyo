@@ -6,6 +6,7 @@ import json
 
 import radio_habits
 import radio_interplay
+import radio_rejoin
 
 from radio_emotion import FEELING, STAGE, label as acting_label
 from radio_turns import LABELS as HANDOFFS
@@ -165,6 +166,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         label = r["name"] + (" · anlatım" if r.get("mode") == "narration" else "")
         if is_overlap:
             label += f" · Söz kesme ({item['overlap_ms']} ms)"
+        elif (r.get("turn_return") or {}).get("kind") in radio_rejoin.RETURNS:
+            label += " · " + radio_rejoin.RETURNS[r["turn_return"]["kind"]].label
         elif r.get("entrance") in radio_interplay.LABELS:
             label += " · " + radio_interplay.LABELS[r["entrance"]]
         elif r.get("handoff") in HANDOFFS:

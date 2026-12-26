@@ -20,6 +20,7 @@ import radio_genre
 import radio_physical
 import radio_distance
 import radio_listener
+import radio_rejoin
 import radio_review
 import radio_soundscape
 import radio_startle
@@ -153,6 +154,27 @@ def acting_context(chain):
     return (f'<button class="pair" data-start="{start}" data-end="{end}">'
             f'Sahne içinde dinle <time>{start//60000:02}:{start//1000%60:02} · '
             f'{round((end-start)/1000)} sn</time></button>')
+
+
+def returns(rows):
+    """Include the lead-in and the short answer before the first speaker picks up again."""
+    for i, row in enumerate(rows):
+        timing = row.get("turn_return")
+        if i < 2 or not timing or timing["kind"] not in radio_rejoin.RETURNS:
+            continue
+        first, partner = rows[i-2:i]
+        a, b = first["radio_start_ms"], row["radio_end_ms"]
+        duration = timing["final_ms"]
+        earlier = timing["previous_ms"]
+        names = " → ".join(escape(r["name"]) for r in (first, partner, row))
+        detail = f"İlk ara {earlier} ms. " if earlier is not None else ""
+        if duration == timing["recorded_ms"]:
+            detail += f"Yanıttan sonraki {duration} ms ara korundu."
+        else:
+            detail += f'Yanıttan sonraki ara {timing["recorded_ms"]} ms → {duration} ms.'
+        title = radio_rejoin.RETURNS[timing["kind"]].label
+        yield (f'<article><b>{names}</b><p>{title} · {detail}</p>'
+               f'<button data-start="{a}" data-end="{b}">Üç repliği birlikte dinle</button></article>')
 
 
 def conversations(rows):
@@ -1125,6 +1147,7 @@ def page(path, rows, report, pauses=None, *, events=()):
                         + jump(a, f"{a}. replik") + jump(b, f"{b}. replik")
                         + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>')
     exchanges = "".join(conversations(rows))
+    reentries = "".join(returns(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
     listening = "".join(listening_clips(rows, pauses))
@@ -1357,6 +1380,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "Duraklama ve iki yanındaki kelimeler doğal duyuluyor mu?</p>" + cleaned if cleaned else "")
         + ("<h2>Dinleyenin tepkisi ve cevap seviyesi</h2><p>Oyunculuk notu hedeflenen tepkiyi gösterir. "
            "İki sesi birlikte dinle. Konuşmacı değiştiğinde mekânın hissi korunuyor mu?</p>" + listening if listening else "")
+        + ("<h2>Sözü geri alma</h2><p>Aralar, konuşma kanalında ölçülen sessizliklerdir. "
+           "Ortak kayıtlarda replik sınırları yaklaşık olabilir.</p>" + reentries if reentries else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "
            "Konuşmanın hızına uyuyor mu?</p>" + reactions if reactions else "")
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "

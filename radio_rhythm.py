@@ -14,6 +14,7 @@ import radio_subtext
 import radio_cadence
 import radio_listener
 import radio_reply_mix
+import radio_rejoin
 import radio_dialogue
 import radio_exchange
 import radio_impulse
@@ -373,6 +374,88 @@ def shorten(base, gaps):
     return out
 
 
+def _shared_quiet(base, prev, curr, mid):
+    """Only count the part of the pause that is quiet in both channels."""
+    if (prev["group"] == curr["group"] and any(r["boundary"] == "tahmini" and not r.get("_word_frames")
+                                               for r in (prev, curr))):
+        return None
+    spans = [quiet_at(channel, prev["start_frame"], curr["end_frame"], mid) for channel in base.T]
+    if not all(spans):
+        return None
+    left, right = max(s[0] for s in spans), min(s[1] for s in spans)
+    if ((prev.get("_word_frames") and prev["start_frame"]+prev["_word_frames"][-1][1] > left)
+            or (curr.get("_word_frames") and curr["start_frame"]+curr["_word_frames"][0][0] < right)):
+        return None
+    return left, right
+
+
+def _rejoin(base, rows, lines, script, gaps):
+    """Refine only the ordinary B → A gap in an A → B → A conversation."""
+    for i in range(2, len(rows)):
+        kind = radio_rejoin.reading(script, lines[i])
+        if not kind:
+            continue
+        first, prev, row = chain = rows[i-2:i+1]
+        if (len({r["scene"] for r in chain}) != 1 or first["name"] != row["name"]
+                or prev["name"] == row["name"] or len({r.get("space") for r in chain}) != 1
+                or first["end_frame"] > prev["start_frame"] or prev["end_frame"] > row["start_frame"]
+                or any(r["mode"] != "scene" or r.get("_overlap") or r.get("_intentional")
+                       or r.get("action_frame") == "reported" or r.get("space") == "telephone"
+                       or r.get("_projected") or r.get("physical_beat") for r in chain)
+                or any(row.get(k) for k in ("response", "handoff", "entrance", "impulse", "listening",
+                                             "subtext", "perception", "insight", "_keep_air"))
+                or (row.get("acting") or {}).get("source") == "exchange"
+                or (row.get("address") and row["address"]["form"] != "samimi")):
+            continue
+        mid = (prev["end_frame"]+row["start_frame"])//2
+        edit = next((g for g in gaps if g.left <= mid <= g.right), None)
+        if edit and (edit.line != row["line"] or edit.response not in ("reply", "answer", "certain", "follow_up")):
+            continue
+        # A measured return replaces a generic pause. If we cannot safely
+        # change it, leave the performance as recorded, including its breath.
+        if edit:
+            gaps.remove(edit)
+        row["_keep_air"] = True
+        span = _shared_quiet(base, prev, row, mid)
+        if not span:
+            continue
+        left, right = span
+        if (not 105*MS <= right-left <= 800*MS or min(mid-left, right-mid) < 35*MS
+                or any(left < g.right and right > g.left for g in gaps)):
+            continue
+        voice = base[:, 0]
+        last, _ = radio_cadence._accents(voice[max(prev["start_frame"], left-2*SR):left][::-1])
+        first_notes, firm = radio_cadence._accents(voice[right:min(row["end_frame"], right+SR)])
+        if not last or not (first_notes or firm) or len(last)+len(first_notes) < 2:
+            continue
+        # The previous response may already have been tightened or given
+        # extra thinking time. Use the interval the listener will hear.
+        prior = (first["end_frame"]+prev["start_frame"])//2
+        earlier = _shared_quiet(base, first, prev, prior)
+        previous_ms = None
+        if earlier:
+            prior_edit = next((g for g in gaps if g.left <= prior <= g.right), None)
+            if not prior_edit or (earlier[0] <= prior_edit.left and prior_edit.right <= earlier[1]):
+                change = prior_edit.trim if prior_edit else 0
+                previous_ms = round((earlier[1]-earlier[0]-change)/MS)
+        actor = (script.get("cast") or {}).get(lines[i]["speaker"]) or {}
+        pace = (actor.get("speech") or {}).get("pace")
+        target = radio_rejoin.target(kind, last[:4]+first_notes[:2], previous_ms, pace)
+        target = max(target, lines[i-1]["pause_ms"])
+        trim = max(-110*MS, min(300*MS, right-left-target*MS))
+        # Leave real pauses after a short opening and avoid tiny adjustments.
+        if (abs(trim) < 60*MS or (trim < 0 and radio_reply_mix._early_rest(base[row["start_frame"]:row["end_frame"]]))):
+            trim = 0
+        center = (left+right)//2
+        radius = max(35*MS, trim//2+6*MS)
+        if trim and np.max(abs(base[center-radius:center+radius])) >= .0001:
+            trim = 0
+        if trim:
+            gaps.append(Gap(row["line"], "return_"+kind, left, right, trim))
+        row["turn_return"] = {"kind": kind, "from_line": first["line"], "previous_ms": previous_ms,
+                              "recorded_ms": round((right-left)/MS), "final_ms": round((right-left-trim)/MS)}
+
+
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     gaps = identify(rows, lines, base[:, 0], script=script)
@@ -414,6 +497,8 @@ def arrange(base, rows, lines, meta, *, script=None):
         gaps.append(Gap(n, "hidden_pause", left, right, -extra))
     if (script or {}).get("listening_style") in radio_listener.STYLES:
         radio_reply_mix.rests(script, rows, lines, base, gaps, quiet_at, Gap)
+    if active and script.get("return_style") == radio_rejoin.STYLE:
+        _rejoin(base, rows, lines, script, gaps)
     for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at):
         gaps.append(Gap(line, "word_space", left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
