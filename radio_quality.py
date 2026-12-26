@@ -21,6 +21,7 @@ import radio_physical
 import radio_distance
 import radio_listener
 import radio_rejoin
+import radio_pacing
 import radio_review
 import radio_soundscape
 import radio_startle
@@ -154,6 +155,36 @@ def acting_context(chain):
     return (f'<button class="pair" data-start="{start}" data-end="{end}">'
             f'Sahne içinde dinle <time>{start//60000:02}:{start//1000%60:02} · '
             f'{round((end-start)/1000)} sn</time></button>')
+
+
+def pace_clips(rows):
+    """One continuous clip per conversation. Report the new pass separately from earlier timing."""
+    runs = {}
+    for row in rows:
+        info = row.get("pace_turn")
+        if info and info["kind"] in radio_pacing.LABELS:
+            runs.setdefault(info["from_line"], []).append(row)
+    for start, marked in runs.items():
+        last = marked[-1]
+        if not 1 <= start < last["line"] <= len(rows) or rows[start-1]["scene"] != last["scene"]:
+            continue
+        names = dict.fromkeys(escape(r["name"]) for r in rows[start-1:last["line"]])
+        notes = []
+        for row in marked:
+            info = row["pace_turn"]
+            title = radio_pacing.LABELS[info["kind"]]
+            if info["status"] == "changed":
+                detail = f'{info["ordinary_ms"]} ms → {info["final_ms"]} ms'
+            elif info["status"] == "kept":
+                detail = f'{info["final_ms"]} ms korundu'
+            elif info["status"] == "uncertain":
+                detail = "Güvenli bir aralık doğrulanamadı"
+            else:
+                detail = "Mevcut sahne zamanlaması korundu"
+            notes.append(f'<li>{row["line"]}. replik · {title} · {detail}</li>')
+        a, b = rows[start-1]["radio_start_ms"], last["radio_end_ms"]
+        yield (f'<article><b>{" ve ".join(names)}</b><ul>{"".join(notes)}</ul>'
+               f'<button data-start="{a}" data-end="{b}">Konuşmayı baştan dinle</button></article>')
 
 
 def returns(rows):
@@ -1148,6 +1179,7 @@ def page(path, rows, report, pauses=None, *, events=()):
                         + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>')
     exchanges = "".join(conversations(rows))
     reentries = "".join(returns(rows))
+    tempo = "".join(pace_clips(rows))
     music = "".join(music_clips(rows, report.get("music_dynamics", ())))
     movements = "".join(movement_clips(rows, events))
     listening = "".join(listening_clips(rows, pauses))
@@ -1380,6 +1412,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "Duraklama ve iki yanındaki kelimeler doğal duyuluyor mu?</p>" + cleaned if cleaned else "")
         + ("<h2>Dinleyenin tepkisi ve cevap seviyesi</h2><p>Oyunculuk notu hedeflenen tepkiyi gösterir. "
            "İki sesi birlikte dinle. Konuşmacı değiştiğinde mekânın hissi korunuyor mu?</p>" + listening if listening else "")
+        + ("<h2>Uzun diyaloglarda tempo</h2><p>Oklar, her repliğin önündeki sessizliğin standart kurgudan "
+           "son kurguya nasıl değiştiğini gösterir. Sesin çalma hızı sabittir.</p>" + tempo if tempo else "")
         + ("<h2>Sözü geri alma</h2><p>Aralar, konuşma kanalında ölçülen sessizliklerdir. "
            "Ortak kayıtlarda replik sınırları yaklaşık olabilir.</p>" + reentries if reentries else "")
         + ("<h2>Tepki zamanlaması</h2><p>Birinin son sözünden diğerinin cevabına kadar geçen arayı dinle. "

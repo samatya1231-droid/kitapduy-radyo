@@ -15,6 +15,7 @@ import radio_cadence
 import radio_listener
 import radio_reply_mix
 import radio_rejoin
+import radio_pacing
 import radio_dialogue
 import radio_exchange
 import radio_impulse
@@ -456,6 +457,80 @@ def _rejoin(base, rows, lines, script, gaps):
                               "recorded_ms": round((right-left)/MS), "final_ms": round((right-left-trim)/MS)}
 
 
+def _pace_exchange(base, rows, lines, script, gaps):
+    """Replace a generic gap once, never compound an interruption or an acting pause."""
+    for i in range(1, len(rows)):
+        answer = lines[i]
+        kind = radio_pacing.reading(script, answer)
+        if not kind:
+            continue
+        prev, curr = rows[i-1:i+1]
+        before = lines[i-1]
+        info = curr["pace_turn"] = dict(answer["pace_turn"], status="directed")
+        if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
+                or prev.get("space") != curr.get("space") or prev["end_frame"] > curr["start_frame"]
+                or radio_turns.protected(prev, curr) or radio_turns.protected(before, answer)
+                or any(r["mode"] != "scene" or r.get("_overlap") or r.get("_intentional")
+                       or r.get("space") == "telephone" or r.get("action_frame") == "reported"
+                       or r.get("_projected") or r.get("physical_beat") for r in (prev, curr))
+                or any(curr.get(k) for k in ("response", "handoff", "entrance", "impulse", "listening",
+                                             "turn_return", "subtext", "perception", "_keep_air"))
+                or (curr.get("acting") or {}).get("source") == "exchange"
+                or (kind != "reveal" and curr.get("insight"))):
+            continue
+        mid = (prev["end_frame"]+curr["start_frame"])//2
+        old = next((g for g in gaps if g.left <= mid <= g.right), None)
+        if old and (old.line != curr["line"] or old.response not in ("answer", "reply", "certain", "follow_up")):
+            continue
+        info["status"] = "uncertain"
+        span = _shared_quiet(base, prev, curr, mid)
+        if not span:
+            # No generic trim through a marked word, breath or uncertain take boundary.
+            if old:
+                gaps.remove(old)
+            continue
+        left, right = span
+        if (not 110*MS <= right-left <= 900*MS or min(mid-left, right-mid) < 35*MS
+                or (old and (old.left, old.right) != span)
+                or any(g is not old and left < g.right and right > g.left for g in gaps)):
+            continue
+        # Respect the existing mix and the character's pace. Do not accelerate
+        # an actor by resampling the voice or take time out of the previous word.
+        recorded = right-left
+        ordinary = recorded-(old.trim if old else 0)
+        actor = (script.get("cast") or {}).get(answer["speaker"]) or {}
+        pace = (actor.get("speech") or {}).get("pace")
+        measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, curr)
+        if not measured:
+            continue
+        goal = radio_pacing.target(kind, ordinary/MS, recorded/MS, before["pause_ms"], pace, measured[0])
+        if kind == "reveal":
+            if radio_reply_mix._early_rest(base[curr["start_frame"]:curr["end_frame"]]):
+                goal = max(recorded, ordinary)/MS
+            final = max(ordinary, min(round(goal*MS), recorded+180*MS))
+        else:
+            # Never speed through a long, expressive pause, or undo a deliberate extension.
+            if recorded > 780*MS or (old and old.trim < 0):
+                continue
+            final = min(ordinary, max(round(goal*MS), recorded-440*MS))
+        trim = recorded-final
+        if abs(final-ordinary) < 35*MS:
+            final = ordinary
+        elif trim:
+            center = (left+right)//2
+            radius = max(35*MS, trim//2+6*MS)
+            if np.max(abs(base[center-radius:center+radius])) >= .0001:
+                continue
+        if final != ordinary:
+            if old:
+                gaps.remove(old)
+            if trim:
+                gaps.append(Gap(curr["line"], "pace_"+kind, left, right, trim,
+                                rhythm=old.rhythm if old else ""))
+        info.update(status="changed" if final != ordinary else "kept",
+                    ordinary_ms=round(ordinary/MS), final_ms=round(final/MS))
+
+
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     gaps = identify(rows, lines, base[:, 0], script=script)
@@ -499,6 +574,8 @@ def arrange(base, rows, lines, meta, *, script=None):
         radio_reply_mix.rests(script, rows, lines, base, gaps, quiet_at, Gap)
     if active and script.get("return_style") == radio_rejoin.STYLE:
         _rejoin(base, rows, lines, script, gaps)
+    if active and script.get("pace_style") == radio_pacing.STYLE:
+        _pace_exchange(base, rows, lines, script, gaps)
     for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at):
         gaps.append(Gap(line, "word_space", left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)

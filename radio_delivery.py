@@ -13,6 +13,7 @@ import radio_genre
 import radio_impulse
 import radio_listener
 import radio_rejoin
+import radio_pacing
 import radio_interplay
 import radio_knowledge
 import radio_perception
@@ -20,7 +21,7 @@ import radio_physical
 import radio_phrasing
 import radio_subtext
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
-from radio_turns import NOTES
+from radio_turns import NOTES, protected
 
 LEGACY_STYLE = "actor-v1"
 STYLE = "actor-v2"
@@ -328,6 +329,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 note = actor_cue
             else:
                 rhythm = None
+    change = radio_pacing.reading(script, original)
+    if (change and previous and mode == "scene" and not (masked or carry or body or listening or impulse)
+            and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
+            and not any(intentional(p) for p in local)
+            and not protected(previous, original)
+            and (beat or {}).get("source") != "exchange"):
+        # Keep the actor card and local direction complete. Only replace a generic reply note.
+        parts = base + [p for p in local if p not in base] + [radio_pacing.CUES[change]]
+        if len(" ".join(parts)) <= 250:
+            return dict(line, direction=_direction(parts, voice))
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat and beat.get("source") != "exchange" else []

@@ -24,6 +24,7 @@ import radio_dialogue
 import radio_delivery
 import radio_listener
 import radio_rejoin
+import radio_pacing
 import radio_declick
 import radio_deesser
 import radio_deplosive
@@ -536,6 +537,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     # Let the studio measure the original silence when an actor needs thinking time.
     if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
+            or turns[1].get("pace_turn")
             or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
@@ -842,6 +844,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["deplosive_style"] = radio_deplosive.STYLE
             script["listening_style"] = radio_listener.STYLE
             script["return_style"] = radio_rejoin.STYLE
+            script["pace_style"] = radio_pacing.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["reaction_style"] = radio_startle.STYLE
@@ -888,6 +891,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_subtext.prepare_hesitations(script)
             radio_listener.prepare(script)
             radio_rejoin.prepare(script)
+            radio_pacing.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     if not preview:

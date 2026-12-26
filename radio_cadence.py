@@ -52,14 +52,8 @@ def _accents(samples):
     return intervals, bool(np.max(env[:8]) > .82)
 
 
-def target(kind, voice, left, right, prev, curr, before, answer):
-    """Adapt the handoff only if there is acoustic evidence on both sides."""
-    # A witness can be recounting an action and still answering in person.
-    # Reporting it must not initiate a physical interruption.
-    if (kind not in _TIMING or answer.get("emotion") == "neutral"
-            or any((kind == "cut_in" and r.get("action_frame") == "reported") or r.get("space") == "telephone"
-                   or r.get("_intentional") for r in (prev, curr))):
-        return None
+def pulse_at(voice, left, right, prev, curr):
+    """Measure local accent spacing only when both sides of the gap contain speech."""
     outgoing = voice[max(prev["start_frame"], left-2*SR):left]
     incoming = voice[right:min(curr["end_frame"], right+SR)]
     last, firm_end = _accents(outgoing[::-1])
@@ -69,6 +63,21 @@ def target(kind, voice, left, right, prev, curr, before, answer):
     if (len(last)+len(first) < 2 or not last or not (first or firm_start)):
         return None
     pulse = float(np.clip(np.median(last[:4]+first[:2]), 140, 260))
+    return pulse, firm_end, firm_start
+
+
+def target(kind, voice, left, right, prev, curr, before, answer):
+    """Adapt the handoff only if there is acoustic evidence on both sides."""
+    # A witness can be recounting an action and still answering in person.
+    # Reporting it must not initiate a physical interruption.
+    if (kind not in _TIMING or answer.get("emotion") == "neutral"
+            or any((kind == "cut_in" and r.get("action_frame") == "reported") or r.get("space") == "telephone"
+                   or r.get("_intentional") for r in (prev, curr))):
+        return None
+    measured = pulse_at(voice, left, right, prev, curr)
+    if not measured:
+        return None
+    pulse, firm_end, firm_start = measured
     if kind == "echo" and ((curr.get("acting") or {}).get("emotion") == "surprise"
                            or answer.get("emotion") == "surprise"
                            or _SURPRISE.search(plain(answer.get("direction")))):
