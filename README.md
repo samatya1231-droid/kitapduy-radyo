@@ -185,6 +185,22 @@ Anlatım, iç ses, söz kesme ve özel olarak yazılmış bekleyişler öncelikl
 
 Oyunculuk notunda kılık değiştirme veya ses taklidi varsa o replikte ve karşılığında otomatik yakınlık ve karakter temposu uygulanmaz. Böylece kimliğini saklayan birine diğer oyuncu önceden tanıyormuş gibi seslenmez.
 
+### Sözcük vurgusu
+
+Yeni uyarlamalarda ve sahne provalarında bir önceki soru, cevapta hangi sözcüğün öne çıkacağını değiştirebilir. Örneğin aynı replik üç farklı biçimde oynanabilir.
+
+| Önceki soru | Cevapta amaçlanan vurgu |
+| --- | --- |
+| Dün beni kim görmedi? | **Ben** seni dün görmedim. |
+| Sen dün kimi görmedin? | Ben **seni** dün görmedim. |
+| Sen beni ne zaman görmedin? | Ben seni **dün** görmedim. |
+
+Senarist, anlamı belirleyen tek sözcüğü aynı senaryo isteğindeki `focus_word` alanında önerebilir. Sistem belirgin bir düzeltmeye (“Bugün değil, **dün** geldim.”) ve doğrudan soruya öncelik verir. Otomatik eşleştirme kısa Türkçe cümlelerdeki sınırlı kalıpları tanır. Önerilen sözcük replikte aynen bir kez geçmelidir. Özel bir oyunculuk talimatı, söz kesme veya anlatım varsa yeni vurgu eklenmez.
+
+Vurgu, ses modeline oyunculuk yönergesiyle iletilir. Replik metni, oyuncu sesi ve kayıt grupları korunur. Karar `senaryo.json` içinde saklanır ve ara verilen kayıtta yeniden kullanılır. Önceden başlatılan yapımlar kendi ayarlarıyla sürer.
+
+`ses-kontrol.html` içindeki **Sözcük vurgusu** bölümünden konuşmayı bağlamıyla dinleyebilirsin. Ses kaydında sözcüğün zamanı doğrulandıysa **Sözcüğü çevresiyle dinle** düğmesi de görünür. `zamanlama.json` içindeki `word_focus` kaydı, hedef sözcüğü ve varsa son miksteki zamanını gösterir. Oyuncunun vurguyu ne kadar doğal gerçekleştirdiğini dinleyerek değerlendirebilirsin.
+
 ### Muhataba göre hitap
 
 Yeni bir eserde senarist kaynakta dayanak bulursa kişinin kime nasıl hitap ettiğini `speech.address` alanına kaydeder. Örneğin Deniz aynı “Sabah gelirim” sözünü arkadaşına rahat, amirine ölçülü söyleyebilir. Can’ın Deniz’e nasıl seslendiği ayrıca değerlendirilir. Bir kitaptaki ilişkiler diğerine taşınmaz.

@@ -95,6 +95,7 @@ _LINE_FIELDS = {
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
+    "focus_word": {"type": "string", "maxLength": 30},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
         "topic": {"type": "string", "maxLength": 48},
         "event": {"type": "string", "enum": list(KNOWLEDGE_EVENTS)},
@@ -690,6 +691,10 @@ def _prepare_performances(script):
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("subtext", None)
             marker = line.get("knowledge")
+            line.pop("word_focus", None)
+            if (not isinstance(line.get("focus_word"), str) or not 2 <= len(line["focus_word"]) <= 30
+                    or line.get("perspective") != "scene" or role_id == "N"):
+                line.pop("focus_word", None)
             if (not isinstance(marker, dict) or marker.get("event") not in KNOWLEDGE_EVENTS
                     or not isinstance(marker.get("topic"), str) or not 1 <= len(marker["topic"].strip()) <= 48
                     or line.get("perspective") not in ("scene", "inner") or line.get("action_frame") == "reported"):

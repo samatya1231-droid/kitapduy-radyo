@@ -21,6 +21,7 @@ from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persi
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 import radio_address
 import radio_disclosure
+import radio_focus
 import radio_dialogue
 import radio_delivery
 import radio_articulation
@@ -362,6 +363,7 @@ def recording_scenes(script, model):
                                            originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                            heard=beats[i-1] if i else None, tone=tone)
                      for i, line in enumerate(lines)]
+            lines = radio_focus.direct(script, scene, lines, beats, members)
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
         takes = []
@@ -895,6 +897,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE
             script["disclosure_style"] = radio_disclosure.STYLE
+            script["focus_style"] = radio_focus.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["reaction_style"] = radio_startle.STYLE
@@ -947,8 +950,6 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_pacing.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
-    if not preview:
-        save(script_path, json.dumps(script, ensure_ascii=False).encode())
     voices = VOICES
     if script.get("recording_format") == "dialogue-v2":
         recording = script.get("recording", {})
@@ -959,11 +960,13 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 or set(voices) != slots or not all(isinstance(v, str) and v.strip() for v in voices.values())
                 or len(set(voices.values())) != len(slots)):
             raise ValueError("Senaryoda kayıtlı oyuncu sesleri veya ses modeli eksik.")
-    if not preview:
-        save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     prefix = []
     preview_frames = 0
     scenes = recording_scenes(script, voice_model)
+    if not preview:
+        radio_focus.freeze(script, scenes)
+        save(script_path, json.dumps(script, ensure_ascii=False).encode())
+        save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"
     coach = None
     if not preview and script.get("take_policy") == TAKE_POLICY and script.get("recording"):

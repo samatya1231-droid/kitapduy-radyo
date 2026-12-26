@@ -46,6 +46,7 @@ import radio_deplosive
 import radio_phrasing
 import radio_timbre
 import radio_foley
+import radio_focus
 import radio_props
 import radio_motion
 import radio_pronunciation
@@ -1806,6 +1807,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
           f"{inspection['compared_lines']} replikte ses karşılaştırması.")
     report["music"] = theme
     report["music_gain_db"] = level
+    radio_focus.timeline(script, rows, lines, offset)
     for r in rows:
         if r.pop("_before", False):
             r["before_replaced"] = True

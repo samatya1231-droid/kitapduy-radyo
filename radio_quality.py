@@ -13,6 +13,7 @@ from radio_reaction import PLAYS
 from radio_turns import LABELS
 import radio_interplay
 import radio_habits
+import radio_focus
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
@@ -753,6 +754,31 @@ def perception_clips(rows, pauses):
             return
 
 
+def focus_clips(rows):
+    """Hear the question and answer, with a second short replay for verified word times."""
+    seen = set()
+    for i, row in enumerate(rows):
+        mark = row.get("word_focus") or {}
+        kind = mark.get("kind")
+        if kind not in radio_focus.LABELS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        a, b = row["radio_start_ms"], row["radio_end_ms"]
+        if (i and rows[i-1]["scene"] == row["scene"] and rows[i-1]["mode"] == "scene"
+                and rows[i-1]["name"] != row["name"] and a - rows[i-1]["radio_start_ms"] <= 9500):
+            a = rows[i-1]["radio_start_ms"]
+        short = ""
+        if "radio_start_ms" in mark and "radio_end_ms" in mark:
+            start = max(row["radio_start_ms"], mark["radio_start_ms"]-550)
+            end = min(b, mark["radio_end_ms"]+550)
+            short = f'<button data-start="{start}" data-end="{end}">Sözcüğü çevresiyle dinle</button>'
+        yield (f'<article><b>{escape(row["name"])} · {escape(mark["word"])}</b>'
+               f'<p>{row["line"]}. replik · {radio_focus.LABELS[kind]}</p>'
+               f'<button data-start="{max(0,a-80)}" data-end="{b}">Bağlamıyla dinle</button>{short}</article>')
+        if len(seen) >= 10:
+            return
+
+
 def knowledge_clips(rows, pauses):
     """Group the same clue in story order. Listen to an answer with its disclosure."""
     groups = defaultdict(list)
@@ -1242,6 +1268,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     addresses = "".join(address_clips(rows, pauses or {}))
     trust = "".join(trust_clips(rows, pauses or {}))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
+    focus = "".join(focus_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
     genres = "".join(genre_clips(rows, pauses or {}))
@@ -1457,6 +1484,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + trust if trust else "")
         + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
            + knowledge if knowledge else "")
+        + ("<h2>Sözcük vurgusu</h2><p>Oyuncuya verilen vurgu hedefini konuşmanın içinde dinle. "
+           "Sözcük zamanı doğrulandıysa kısa kesiti de dinleyebilirsin.</p>" + focus if focus else "")
         + ("<h2>Sözün altındaki duygu</h2><p>Oyunculuk notunu dinlediğin cevapla karşılaştır. "
            "Karakterin sakladığı duygu, ses kimliği değişmeden seziliyor mu?</p>"
            + subtext if subtext else "")

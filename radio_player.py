@@ -185,6 +185,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + acting_label(acting)
         if r.get("address"):
             label += f' → {r["address"]["name"]} · {radio_habits.address_label(r["address"])}'
+        if r.get("word_focus"):
+            label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'
         if r.get("trust_change"):
             change = r["trust_change"]
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'
