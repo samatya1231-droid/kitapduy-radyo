@@ -16,6 +16,7 @@ import radio_listener
 import radio_reply_mix
 import radio_rejoin
 import radio_pacing
+import radio_disclosure
 import radio_dialogue
 import radio_exchange
 import radio_impulse
@@ -27,7 +28,7 @@ import radio_breath_plan
 import radio_startle
 import radio_turns
 
-from radio_reaction import PLAYS, RESPONSES, SHORT_REPLIES, classify, plain, play
+from radio_reaction import PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_score import SR
 
 MS = SR // 1000
@@ -179,7 +180,8 @@ def identify(rows, lines, voice, *, script=None):
             # A failed check must not fall through to the generic gap editor.
             continue
         entry = entries[i] if active else (None if reply else radio_dialogue.entry(before, answer))
-        intent = reply.kind if reply else play(before, answer, prev.get("acting"), curr.get("acting"))
+        intent = reply.kind if reply else radio_exchange.reaction(
+            script or {}, before, answer, prev.get("acting"), curr.get("acting"))
         if entry in ("cut_in", "pickup"):
             intent = None
         direct = script and not any(r.get("_intentional") or r.get("action_frame") == "reported"
@@ -218,13 +220,18 @@ def identify(rows, lines, voice, *, script=None):
             reading = radio_knowledge.reading(answer, script, beats[i])
             if reading and curr.get("insight"):
                 curr["insight"]["active"] = True
-                if reading.wait_ms > 0:
+                if reading.wait_ms > 0 and not radio_disclosure.reading(script, answer):
                     curr["_keep_air"] = True
             elif direct:
                 address = radio_address.choose(before, answer, beats[i], script, members[curr["scene"]],
                                                heard=beats[i-1])
                 if address:
                     curr["address"] = address
+        # Let the stereo pass decide this pause once. Never pre-trim a breath
+        # or apply the generic discovery offset before the actor-specific one.
+        if (active and not entry and not intent and not beats[i]
+                and radio_disclosure.reading(script, answer)):
+            continue
         if entry and not intent:
             curr["handoff"] = "pickup" if entry == "cut_in" else entry
         boundary = (prev["end_frame"]+curr["start_frame"])//2
@@ -468,6 +475,7 @@ def _pace_exchange(base, rows, lines, script, gaps):
         prev, curr = rows[i-1:i+1]
         before = lines[i-1]
         info = curr["pace_turn"] = dict(answer["pace_turn"], status="directed")
+        disclosure = kind in radio_disclosure.LABELS
         if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
                 or prev.get("space") != curr.get("space") or prev["end_frame"] > curr["start_frame"]
                 or radio_turns.protected(prev, curr) or radio_turns.protected(before, answer)
@@ -477,7 +485,8 @@ def _pace_exchange(base, rows, lines, script, gaps):
                 or any(curr.get(k) for k in ("response", "handoff", "entrance", "impulse", "listening",
                                              "turn_return", "subtext", "perception", "_keep_air"))
                 or (curr.get("acting") or {}).get("source") == "exchange"
-                or (kind != "reveal" and curr.get("insight"))):
+                or (disclosure and curr.get("acting"))
+                or (kind not in ("reveal", "admission") and curr.get("insight"))):
             continue
         mid = (prev["end_frame"]+curr["start_frame"])//2
         old = next((g for g in gaps if g.left <= mid <= g.right), None)
@@ -504,11 +513,16 @@ def _pace_exchange(base, rows, lines, script, gaps):
         measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, curr)
         if not measured:
             continue
-        goal = radio_pacing.target(kind, ordinary/MS, recorded/MS, before["pause_ms"], pace, measured[0])
-        if kind == "reveal":
+        if disclosure:
+            _, wait = radio_disclosure.performance(script, answer)
+            goal = max(wait, before["pause_ms"], recorded/MS)
+        else:
+            goal = radio_pacing.target(kind, ordinary/MS, recorded/MS, before["pause_ms"], pace, measured[0])
+        if kind == "reveal" or disclosure:
             if radio_reply_mix._early_rest(base[curr["start_frame"]:curr["end_frame"]]):
                 goal = max(recorded, ordinary)/MS
-            final = max(ordinary, min(round(goal*MS), recorded+180*MS))
+            limit = 90 if kind == "reflection" else 180
+            final = max(ordinary, min(round(goal*MS), recorded+limit*MS))
         else:
             # Never speed through a long, expressive pause, or undo a deliberate extension.
             if recorded > 780*MS or (old and old.trim < 0):

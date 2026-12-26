@@ -5,6 +5,7 @@ import re
 import radio_address
 import radio_context
 import radio_dialogue
+import radio_disclosure
 import radio_emotion
 import radio_exchange
 import radio_habits
@@ -16,7 +17,7 @@ from radio_reaction import classify, plain
 
 STYLE = "dialogue-pace-v1"
 LABELS = {"build": "Tartışma başlıyor", "push": "Israr artıyor",
-          "peak": "Karşılıklar hızlanıyor", "reveal": "Gerçeği öğrenme"}
+          "peak": "Karşılıklar hızlanıyor", "reveal": "Gerçeği öğrenme", **radio_disclosure.LABELS}
 CUES = {
     "build": "Son sözüne takıl, itirazını sesini yükseltmeden duyur.",
     "push": "Öncekinden daha çabuk karşılık ver, son heceyi açık söyle.",
@@ -43,7 +44,7 @@ _ACCEPT = re.compile(r"^(?:bunu bilmiyordum|inanamiyorum|hic aklima gelmezdi|sim
                      r"demek oyle|nasil yani|gercekten mi|hic beklemiyordum)\b")
 
 
-def _discovery(before, line, source, cue):
+def _discovery(before, line, source, cue, *, admission=False):
     """A fact needs a surprised recipient. Never expose a private or already known fact."""
     said, heard = before.get("insight") or {}, line.get("insight") or {}
     text = plain(line["text"])
@@ -57,7 +58,7 @@ def _discovery(before, line, source, cue):
                 and said.get("listener") == line.get("character"))
     if line.get("listening") in radio_listener.ECHOES:
         return True
-    return bool((_DISCLOSE.search(source) or said.get("kind") == "tell")
+    return bool((admission or _DISCLOSE.search(source) or said.get("kind") == "tell")
                 and (_ACCEPT.search(text) or line.get("emotion") == "surprise"
                      or radio_emotion._hint(cue) == "surprise"))
 
@@ -83,6 +84,7 @@ def prepare(script):
         return
     frames = radio_context.frames(script)
     cast = script.get("cast") or {}
+    responsive = script.get("disclosure_style") == radio_disclosure.STYLE
     number = 0
     for scene in script["scenes"]:
         members = {t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
@@ -111,6 +113,20 @@ def prepare(script):
             pressure = bool(_PRESSURE.search(cue) or _CONFLICT.search(plain(line["text"]))
                             or line.get("emotion") == "anger" or radio_emotion._hint(cue) == "anger")
             run.append((line, partner, pressure, cue))
+            if responsive and len(run) >= 2:
+                if (not pressure and radio_disclosure.admission(prev, line, source, cue)
+                        and _discovery(prev, line, source, cue, admission=True)):
+                    line["pace_turn"] = {"kind": "admission", "from_line": number+1-len(run)}
+                    # Keep just the listener. A scene cut, a new interlocutor or
+                    # a protected turn will clear this before the next reply.
+                    run, level = run[-1:], 0
+                    continue
+                first = run[0][0]
+                if (len(run) == 3 and not pressure and radio_disclosure.reading(script, first) == "admission"
+                        and radio_disclosure.reflection(first, prev, line, source, cue)):
+                    line["pace_turn"] = {"kind": "reflection", "from_line": first["pace_turn"]["from_line"]}
+                    run, level = [], 0
+                    continue
             if len(run) < 4:
                 continue
             start = number+1-len(run)
@@ -135,6 +151,8 @@ def prepare(script):
 def reading(script, line):
     mark = line.get("pace_turn")
     if script.get("pace_style") == STYLE and isinstance(mark, dict) and mark.get("kind") in LABELS:
+        if mark["kind"] in radio_disclosure.LABELS:
+            return radio_disclosure.reading(script, line)
         return mark["kind"]
 
 

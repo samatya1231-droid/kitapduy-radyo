@@ -20,6 +20,7 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 import radio_address
+import radio_disclosure
 import radio_dialogue
 import radio_delivery
 import radio_articulation
@@ -340,7 +341,7 @@ def recording_scenes(script, model):
                         and source[i].get("_handoff") not in ("cut_in", "pickup")):
                     if "_local_cue" in source[i]:
                         answer = dict(answer, direction=source[i]["_local_cue"])
-                    intent = radio_reaction.play(before, answer, beats[i-1], beats[i])
+                    intent = radio_exchange.reaction(script, before, answer, beats[i-1], beats[i])
                     if intent:
                         source[i]["_response"] = intent
         lines = (directed_lines(source, responsive=policy != "scene-v1",
@@ -893,6 +894,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["listening_style"] = radio_listener.STYLE
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE
+            script["disclosure_style"] = radio_disclosure.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["reaction_style"] = radio_startle.STYLE

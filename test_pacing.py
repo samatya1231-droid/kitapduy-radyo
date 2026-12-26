@@ -30,12 +30,18 @@ def debate(*, gap=470, reveal=True, period=200):
         script.extend([("O sayfayı ben kopardım.", "Gerçeği açıkla."),
                        ("Bunu bilmiyordum.", "Yüzüne bak.")])
     lines = [turn("AB"[i % 2], cue, text, pause_ms=140) for i, (text, cue) in enumerate(script)]
+    return recording(lines, gap, period)
+
+
+def recording(lines, gap, period=200, **styles):
     js = play(*lines)
     js["cast"]["A"] = {"name": "A", "delivery": "Tok konuş."}
     js.update(pace_style=pacing.STYLE, interplay_style=pilot.radio_interplay.STYLE,
               conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,
               rhythm_style=pilot.radio_habits.RHYTHM_STYLE, listening_style=pilot.radio_listener.STYLE,
-              return_style=pilot.radio_rejoin.STYLE, knowledge_style=radio_knowledge.STYLE)
+              return_style=pilot.radio_rejoin.STYLE, knowledge_style=radio_knowledge.STYLE, **styles)
+    if js.get("disclosure_style"):
+        radio_knowledge.prepare(js)
     pilot.radio_listener.prepare(js)
     pilot.radio_rejoin.prepare(js)
     pacing.prepare(js)

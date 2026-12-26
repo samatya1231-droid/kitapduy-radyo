@@ -16,6 +16,7 @@ import radio_impulse
 import radio_listener
 import radio_rejoin
 import radio_pacing
+import radio_disclosure
 import radio_interplay
 import radio_knowledge
 import radio_perception
@@ -246,6 +247,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in parts and len(" ".join(parts+[part])) <= 250:
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
+    change = radio_pacing.reading(script, original)
+    if (change in radio_disclosure.LABELS and previous and mode == "scene"
+            and not (body or carry or impulse or undertone or listening or beat)
+            and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
+            and not any(intentional(p) for p in local) and not protected(previous, original)):
+        # Replace the generic discovery note. Keep the voice card and local diction intact.
+        cue, _ = radio_disclosure.performance(script, original)
+        parts = base + [p for p in local if p not in base] + [cue]
+        if len(" ".join(parts)) <= 250:
+            return dict(line, direction=_direction(parts, voice), _expressive=True)
     returning = radio_rejoin.reading(script, original)
     if (returning and previous and mode == "scene"
             and not (body or carry or impulse or insight or undertone or listening)
@@ -335,8 +346,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 note = actor_cue
             else:
                 rhythm = None
-    change = radio_pacing.reading(script, original)
-    if (change and previous and mode == "scene" and not (masked or carry or body or listening or impulse)
+    if (change in radio_pacing.CUES and previous and mode == "scene"
+            and not (masked or carry or body or listening or impulse)
             and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
             and not any(intentional(p) for p in local)
             and not protected(previous, original)

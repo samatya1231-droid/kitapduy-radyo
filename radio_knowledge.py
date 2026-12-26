@@ -8,7 +8,7 @@ import radio_context
 import radio_emotion
 import radio_subtext
 import radio_turns
-from radio_profiles import KNOWLEDGE_EVENTS, name_key
+from radio_profiles import DISCLOSURE_STYLE, KNOWLEDGE_EVENTS, name_key
 from radio_reaction import plain
 
 STYLE = "knowledge-v1"
@@ -113,13 +113,17 @@ def _event(line, previous):
     return None
 
 
-def _acknowledges(line, topic):
+def _acknowledges(line, topic, *, responsive=False):
     """An explicit reaction can precede a follow-up request about a different thing."""
     marker = line.get("knowledge")
     if marker and (not isinstance(marker, dict) or marker.get("event") != "learn"
                    or _topic(marker.get("topic")) != topic):
         return False
     text = line["text"]
+    # A question alone proves nothing. Only accept the writer's explicit
+    # same-topic "learn" immediately after a verified, addressed disclosure.
+    if responsive and marker and text.strip().endswith("?") and plain(text) in ("gercekten mi", "sahi mi"):
+        return True
     first = re.match(r"^([^.!?…]+)[.!](?:\s|$)", text)
     return _REACTION.search(plain(text)) or (first and _NEW_TO_ME.fullmatch(plain(first[1])))
 
@@ -165,7 +169,8 @@ def track(script, initial):
             if heard and heard[0] == actor and mode == "scene":
                 _, topic, earlier = heard
                 # A different subject, a new participant or a scene boundary ends the reaction.
-                if event == (topic, "learn") or (not event and _acknowledges(line, topic)):
+                responsive = script.get("disclosure_style") == DISCLOSURE_STYLE
+                if event == (topic, "learn") or (not event and _acknowledges(line, topic, responsive=responsive)):
                     if earlier == "known" or _ALREADY.search(plain(line["text"])):
                         kind = "recognize"
                     else:

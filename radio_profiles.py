@@ -10,6 +10,7 @@ THEMES = (*GENRES, "kapali")
 KNOWLEDGE_EVENTS = ("ask", "suspect", "know", "reveal", "learn")
 SUBTEXTS = ("fear", "sorrow", "jealousy", "deception")
 PERCEPTION_STYLE = "perception-v1"
+DISCLOSURE_STYLE = "disclosure-v1"
 NOTICES = ("probe", "comfort", "tact", "miss")
 PHYSICAL_STATES = ("winded", "waking", "holding_tears", "steady")
 EMOTIONS = ("worry", "fear", "anger", "sorrow", "shame", "joy", "surprise",

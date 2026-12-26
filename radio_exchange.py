@@ -2,6 +2,7 @@
 import re
 
 import radio_dialogue as dialogue
+import radio_disclosure
 import radio_emotion
 import radio_interplay
 import radio_turns
@@ -31,6 +32,14 @@ def correction(text):
             or (left in ("ben", "biz", "bunu", "o", "sey", "ama") and right.startswith(left+" "))):
         return left, right
     return None
+
+
+def reaction(script, before, line, heard, beat):
+    """A question about a newly admitted fact need not be a routine challenge."""
+    intent = play(before, line, heard, beat)
+    if intent == "check" and not beat and radio_disclosure.reading(script, line) == "admission":
+        return None
+    return intent
 
 
 def score(lines, beats, script, rows=None, *, space=None):
@@ -70,10 +79,14 @@ def score(lines, beats, script, rows=None, *, space=None):
             cue = NO_DOUBT.sub("hemen", _FAST.sub("hemen", cue))
             b = local[i] = dict(b, direction=cue)
         entry = radio_interplay.cut_choice(a, b, cue) if conversation else dialogue.entry(a, b)
-        if entry == "press" and b.get("perception") and script.get("perception_style") == PERCEPTION_STYLE:
+        if entry == "press" and ((b.get("perception") and script.get("perception_style") == PERCEPTION_STYLE)
+                                 or radio_disclosure.reading(script, b)):
             # A short question can be tentative. Keep the writer's original pause for the studio.
             entry = None
-        intent = play(a, b, beats[i-1], beats[i])
+        if (replies[i] and replies[i].kind in ("probe", "pivot", "rally")
+                and radio_disclosure.reading(script, b) and not beats[i]):
+            replies[i] = None
+        intent = reaction(script, a, b, beats[i-1], beats[i])
         broken = dialogue._ends(a, "—", "–", "…", "...")
         # A supplied ending and a hostile interruption sound very different.
         if (broken and not radio_turns.CUT.search(cue)

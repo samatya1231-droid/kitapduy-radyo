@@ -540,6 +540,12 @@ Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna in
 
 Bir karakter önemli bir gerçeği ilk kez öğrendiğinde sistem açıklamanın duyulması için cevaptan önce biraz zaman tanıyabilir. Stüdyo, sesin çalma hızını değiştirmeden iki kanaldaki sessizliği, konuşmanın vurgularını ve oyuncunun temposunu değerlendirir. Kayıtta zaten bulunan duraklamayı, müzik geçişlerini ve özel oyunculuk notlarını gözetir. Önceki senaryolar kayıtlı ayarlarıyla sürer. Ek seslendirme isteği gerekmez.
 
+**Beklenmedik bir itirafın etkisi** yeni uyarlamalarda ve sahne provalarında iki repliklik konuşmalarda bile başlayabilir. Örneğin “O sayfayı ben kopardım.” sözünü ilk kez duyan oyuncu “Bunu bilmiyordum.” derken duyduğunu bir an tartar. Karşısındaki “Evet, bendim.” diye doğrularsa “Bunu bana neden söylemedin?” sorusuna önceki sözün ağırlığıyla girip kendi ritmine döner. Soğukkanlı, temkinli ve kolay irkilen kişilerin ilk tepkileri farklıdır.
+
+Senarist itirafı ve dinleyenin ne bildiğini aynı senaryo isteğinde işaretler. Sistem önceden bilinen veya tahmin edilmiş bir gerçeğe bu tepkiyi eklemez. İtirafın etkisini en fazla aynı dinleyenin bir sonraki bağlantılı cevabına taşır. Bunun için açık bir doğrulama ve önceki söze dönüş gerekir. Konu, muhatap veya sahne değişirse etki biter. Mevcut özel oyunculuk ve efekt talimatları önceliklidir.
+
+Stüdyo, iki kanalda da güvenli bir sessizlik ölçebilirse ilk cevaptan önce en fazla 180 ms, ikinci cevaptan önce en fazla 90 ms ekleyebilir. Doğal bir tereddüt zaten duyuluyorsa ikinci bir bekleme eklemez. Aynı konuşmayı `ses-kontrol.html` içinde **Uzun diyaloglarda tempo** bölümünden dinleyebilirsin. `zamanlama.json` içinde ilk karşılık `admission`, devamı `reflection` olarak işaretlenir.
+
 `ses-kontrol.html` içinde **Uzun diyaloglarda tempo** başlığından konuşmayı baştan dinleyebilirsin. Okun solundaki süre standart kurgudaki arayı, sağındaki süre tempo ayarından sonraki arayı gösterir. Ölçüm güvenilir değilse sayısal karşılaştırma yapılmaz. Kararlar `zamanlama.json` dosyasında ilgili repliğin `pace_turn` alanındadır.
 
 **Sözü geri alma** yeni uyarlamalarda aynı sahnedeki üç repliği birlikte ele alır. Örneğin “Bunu kendim yaptım.” → “Yaptın mı?” → “Evet, tek başıma.” konuşmasında oyuncu şaşkınlığın anlaşılması için kısa bir an tanır. İtiraza daha çevik karşılık verir. Samimi bir sohbet için kitabın oyuncu kartında yakınlık bilgisi de gerekir. Reji notu kayıttan önce belirlenir. Stüdyo daha sonra karakterin temposunu, ilk arayı ve konuşmadaki vurguları ölçerek son cevabın önündeki sessizliği ayarlar.
