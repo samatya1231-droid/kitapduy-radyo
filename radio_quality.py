@@ -912,6 +912,33 @@ def final_clips(rows, report, pauses):
         return (f'<button data-start="{start}" data-end="{stop}">{label}'
                 f'<time>{minute:02}:{second:02}</time></button>')
 
+    openings = check.get("onsets", ())
+    if openings:
+        present = sum(o["status"] == "present" for o in openings)
+        unsure = sum(o["status"] == "uncertain" for o in openings)
+        skipped = len(rows) - len(openings)
+        out.append(f'<h3>İlk hece kontrolü</h3><p>{len(openings)} replik başlangıcı incelendi. '
+                   f'{present} başlangıç MP3 ile eşleşti. {unsure} sonuç belirsiz. '
+                   f'{skipped} replikte güvenilir ölçüm yapılamadı.</p>'
+                   '<small>Eşleşme, kayıttaki sesin mikste korunduğunu gösterir. '
+                   'Kaynakta eksik bir harfi veya heceyi doğrulamaz.</small>')
+        changes = {}
+        for change in check.get("onset_protection", ()):
+            layer = "Müzik" if change["layer"] == "music" else "Efekt"
+            gain = f'{change["cut_db"]:.1f}'.replace(".", ",")
+            changes.setdefault(change["line"], []).append(f"{layer} −{gain} dB")
+        clips = [o for o in openings if o["immediate"] or o["line"] in changes or o["status"] != "present"]
+        if clips:
+            out.append("<details><summary>İlk sözcükleri dinle</summary><div>")
+            labels = {"present": "MP3 ile eşleşti", "uncertain": "Ölçüm belirsiz",
+                      "mix_loss": "Son mikste zayıf", "studio_loss": "Konuşma kanalında zayıf",
+                      "competition": "Karışan ses olabilir"}
+            for item in clips:
+                line = item["line"]
+                label = " · ".join([f"{int(line)}. replik", labels[item["status"]], *changes.get(line, ())])
+                at = item["at_ms"]
+                out.append(button(at, label, {"start_ms": max(0, at-450), "end_ms": min(total, at+1800)}))
+            out.append("</div></details>")
     if check.get("repair_status") == "verified":
         edits = check["adjustments"]
         out.append(f'<details><summary>Otomatik düzeltme · {len(edits)} ayar doğrulandı</summary>'
@@ -937,7 +964,10 @@ def final_clips(rows, report, pauses):
         if review.get("file"):
             out.append('<a class="reel" href="son-dinleme.mp3" target="_blank" rel="noopener">'
                        'Kısa MP3’ü ayrı sekmede aç ↗</a>')
-        labels = {"head": ("Replik başlangıcı", "İlk hece tam duyuluyor mu?"),
+        labels = {"head": ("Replik başlangıcı", "Kaynak kayıt doğrudan konuşmayla başlıyor. İlk sözcük tam mı?"),
+                  "studio_loss": ("İlk hece", "Konuşma işlenirken başlangıç zayıflamış olabilir."),
+                  "mix_loss": ("İlk hece", "Son MP3’te başlangıç konuşma kanalına göre zayıf."),
+                  "competition": ("İlk hece", "Başlangıçtaki ses başka bir sesle karışıyor olabilir."),
                   "tail": ("Replik sonu", "Son sözcük yarıda kesiliyor mu?"),
                   "voice": ("Oyuncu sesi", "Perde ve tını birlikte değişti. İki repliği karşılaştır."),
                   "voice_level": ("Oyuncunun ses düzeyi", "Aynı roldeki diğer kayıtlarla karşılaştır."),

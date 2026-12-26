@@ -3,6 +3,7 @@ from collections import defaultdict
 
 import numpy as np
 
+import radio_onset
 from radio_listen import distance
 from radio_score import SR
 from radio_timbre import expressive
@@ -100,8 +101,7 @@ def _silences(source, delivered, rows, lines):
 
 
 def _edge_is_hot(x):
-    # Test the unshaped take: the studio fades its outer 35 ms. A quiet
-    # pad, an isolated click or a decaying breath is not a clipped word.
+    # An immediate start deserves a listen, but cannot prove a word was cut.
     near = x[:60*MS].reshape(6, -1)
     db = _db(np.mean(near**2, axis=1))
     return min(db[:2]) > -32 and min(db[:2]) > np.max(db)-10 and sum(db > -35) >= 5
@@ -149,9 +149,13 @@ class FinalCheck:
         self.fx = None
         self.score_bands = None
         self.excerpts = {}
+        self.openings = {}
+        self.opening_changes = []
 
-    def dialogue(self, directed):
+    def dialogue(self, directed, rows=(), dry=None, edits=()):
         self.voice = _bands(directed)
+        self.openings = radio_onset.collect(rows, dry, directed, edits) if dry is not None else {}
+        self.opening_changes = []
 
     def music(self, scored):
         self.score_bands = _bands(scored)
@@ -213,6 +217,9 @@ class FinalCheck:
             return result
 
         start = offset*MS
+        onsets = []
+        result["onsets"] = onsets
+        result["onset_protection"] = self.opening_changes
         delivered = _db(_power(mp3[start:start+len(dry)]))
         source = _db(_power(dry))
         for row, p, q in _silences(source, delivered, rows, self.lines):
@@ -225,7 +232,21 @@ class FinalCheck:
                 continue
             if not r.get("_overlap") and r["boundary"] in ("tek", "ayrı"):
                 result["edges_checked"] += 1
-                if _edge_is_hot(dry[a:b]):
+                opening = self.openings.get(r["line"])
+                hot = _edge_is_hot(dry[a:b])
+                if opening is not None:
+                    at = min(duration, offset+round(opening.start/MS))
+                    state = radio_onset.compare(opening, mp3[start:])
+                    onsets.append({"line": r["line"], "at_ms": at, "status": state,
+                                   "immediate": bool(hot), "preroll_ms": opening.preroll})
+                    if state in ("studio_loss", "mix_loss", "competition"):
+                        note(state, at, r)
+                        hot = False
+                    elif opening.preroll and state == "present":
+                        # The line marker sits inside an approved pronunciation
+                        # edit. Its earlier onset was checked on the MP3 itself.
+                        hot = False
+                if hot:
                     note("head", offset+round(a/MS), r)
                 if _edge_is_hot(dry[a:b][::-1]):
                     note("tail", offset+round(b/MS), r)

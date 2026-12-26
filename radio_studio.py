@@ -24,6 +24,7 @@ import radio_alignment
 import radio_chamber
 import radio_cinema
 from radio_final import FinalCheck
+import radio_onset
 import radio_repair
 import radio_review
 import radio_clarity
@@ -1231,7 +1232,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
-            final_check.effects(mix[lead_frames:lead_frames+len(stereo)], rows)
+            effects = mix[lead_frames:lead_frames+len(stereo)]
+            final_check.opening_changes.extend(radio_onset.protect(final_check.openings, effects, "effects"))
+            final_check.effects(effects, rows)
     mix[lead_frames:lead_frames+len(stereo)] += stereo
     if presenter:
         close_at = lead_frames + len(stereo)
@@ -1508,7 +1511,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             bookend_music(scored, theme, programme_title or series, lead_frames, close_at,
                           ident=ident, duck=duck_env, scale=ref_scale, continues=continues)
         if final_check is not None and voice_mono is not None:
-            final_check.music(scored[lead_frames:lead_frames+len(stereo)])
+            music = scored[lead_frames:lead_frames+len(stereo)]
+            final_check.opening_changes.extend(radio_onset.protect(final_check.openings, music, "music"))
+            final_check.music(music)
         mix += scored
 
     events.extend(radio_cinema.markers(moments, lead_frames))
@@ -1700,7 +1705,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_space.holds(rows, gaps)
         if theme != "kapali":
             moments = radio_cinema.plan(rows, lines, clean_voice_mono, find_speech_valleys)
-        final_check.dialogue(base)
+        final_check.dialogue(base, rows, clean_voice_mono, edits)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 
@@ -1778,6 +1783,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         folder / "radyo.mp3", mix, final_check, rows, offset, clean_voice_mono, export, audio)
     del mix, final_check
     report["final_check"] = inspection
+    onsets = inspection.get("onsets", [])
+    if onsets:
+        matched = sum(item["status"] == "present" for item in onsets)
+        print(f"İlk hece · {len(onsets)} başlangıç incelendi, {matched} başlangıç MP3 ile eşleşti.")
     print(f"Otomatik düzeltme · {len(inspection['adjustments'])} doğrulanmış ayar.")
     print(f"Son dinleme · {len(inspection['findings'])} işaret, "
           f"{inspection['edges_checked']} replikte uç kontrolü, "
