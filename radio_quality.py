@@ -15,6 +15,7 @@ import radio_interplay
 import radio_habits
 import radio_focus
 import radio_line_arc
+import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
@@ -968,9 +969,13 @@ def impulse_clips(rows, pauses):
     heard = set()
     for prev, row in pairwise(rows):
         key = row.get("impulse")
-        if key not in IMPULSES or key in heard:
+        reply = radio_outburst.REPLIES.get(row.get("outburst_reply"))
+        if reply:
+            key = reply.impulse
+        sample = (reply.label, row["name"]) if reply else key
+        if key not in IMPULSES or sample in heard:
             continue
-        heard.add(key)
+        heard.add(sample)
         start = prev["radio_start_ms"]
         stop = row["radio_end_ms"]
         if stop-start > 15500:
@@ -983,7 +988,8 @@ def impulse_clips(rows, pauses):
         who = escape(row["name"])
         if key in ("flinch", "defend", "soothe"):
             who = escape(prev["name"]) + " → " + who
-        yield (f'<article><b>{who} · {IMPULSES[key]}</b>'
+        label = reply.label if reply else IMPULSES[key]
+        yield (f'<article><b>{who} · {label}</b>'
                f'<p>{info}</p><button data-start="{max(0,start-80)}" data-end="{stop}">'
                f'Sözü ve tepkiyi dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
@@ -1495,6 +1501,7 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Sinematik atmosfer</h2><p>Müziğin geri çekildiği anları ve mekân değişimlerini dinle.</p>"
            + cinema if cinema else "")
         + ("<h2>Duygusal tepkiler</h2><p>Karakter duyduğuna nasıl karşılık veriyor? "
+           "Tepki adları oyunculuk hedefini gösterir. "
            "Süreler, kurgu sırasında aralara eklenen veya aralardan çıkarılan zamanı gösterir.</p>"
            + impulses if impulses else "")
         + ("<h2>Tartışmanın ardından</h2><p>İki oyuncunun sonraki cevaplarında gerilimin nasıl değiştiğini dinle.</p>"

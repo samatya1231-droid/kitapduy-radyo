@@ -6,6 +6,7 @@ import json
 
 import radio_habits
 import radio_line_arc
+import radio_outburst
 import radio_interplay
 import radio_rejoin
 import radio_pacing
@@ -191,6 +192,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         arc = (r.get("emotion_arc") or {}).get("kind")
         if arc in radio_line_arc.ARCS:
             label += " · " + radio_line_arc.ARCS[arc].label
+        if reply := radio_outburst.REPLIES.get(r.get("outburst_reply")):
+            label += " · " + reply.label
         if r.get("trust_change"):
             change = r["trust_change"]
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'

@@ -20,6 +20,7 @@ import radio_disclosure
 import radio_dialogue
 import radio_exchange
 import radio_impulse
+import radio_outburst
 import radio_interplay
 import radio_entry
 import radio_endings
@@ -265,6 +266,15 @@ def identify(rows, lines, voice, *, script=None):
                 gaps.append(Gap(curr["line"], entrance, left, right, trim, bool(observed)))
             continue
         if curr.get("impulse"):
+            reply_style = radio_outburst.REPLIES.get(curr.get("outburst_reply"))
+            if reply_style and reply_style.impulse == curr["impulse"]:
+                # Retain the performed gap if the two voices cannot be separated
+                # confidently or a timed consonant reaches into the quiet span.
+                if (any(r.get("boundary") == "tahmini" for r in (prev, curr))
+                        or (prev.get("_word_frames") and prev["start_frame"] + prev["_word_frames"][-1][1] > left)
+                        or (curr.get("_word_frames") and curr["start_frame"] + curr["_word_frames"][0][0] < right)):
+                    continue
+                target = max(150, target + reply_style.offset_ms)
             # Preserve an actor's real hesitation. Don't stack dead air on
             # an existing pause or rush a considered reply to fit the grid.
             target += {"surprise": 75, "halting": 90, "sharp": -20, "rush": -25}.get(curr["impulse"], 0)

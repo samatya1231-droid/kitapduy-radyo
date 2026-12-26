@@ -13,6 +13,7 @@ import radio_emotion
 import radio_habits
 import radio_genre
 import radio_impulse
+import radio_outburst
 import radio_listener
 import radio_line_arc
 import radio_rejoin
@@ -105,7 +106,7 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None):
+def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -308,6 +309,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                  and not any(intentional(p) for p in local))
     if impulse or aftermath or address or insight or undertone:
         # One intention instead of stacking generic answer, feeling and habit cues.
+        reply = radio_outburst.reading(script, previous, original, impulse, space=space)
+        if reply:
+            parts = base + [radio_outburst.REPLIES[reply].cue]
+            parts += [p for p in local if p not in parts]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True, _outburst_reply=reply)
         if undertone:
             cue = undertone.cue
         elif insight:

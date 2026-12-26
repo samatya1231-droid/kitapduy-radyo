@@ -505,7 +505,19 @@ Yeni yapımlarda repliğin başında önceki duygunun izi korunabilir. Örneğin
 
 O andaki yönerge ve repliğin anlamı önceliklidir. Örneğin normalde çekinen biri “Ben yapmadım” diyorsa bu kez kendini savunabilir. Sistem, sahnede yeni veya artan bir öfke ve doğrudan hitap arar. Üç veya daha fazla konuşmacı varsa tepkiyi kime yönelteceğini belirlemek için isimle hitap bekler. Geçmişteki bir konuşmanın aktarımında, belirsiz bir hitapta veya oyuncunun tepkisini gizlediği yerde bu çıkarımı yapmaz. Sözcük eklemez. Ek ses isteği yapmaz.
 
-**Duygusal tepkiler** bölümündeki ok, kimin kime cevap verdiğini gösterir. Örneğin “Mert → Ada” satırında önce Mert’in çıkışını, sonra Ada’nın karşılığını dinleyebilirsin. Kayıttan devam ederken eski oyunculuk talimatları korunur.
+**Sesini yükseltme ve öfkeyi dizginleme** ilk karşılığın oynanışını değiştirir. Senarist kaynakta açık bir işaret varsa ilk oyuncuya “Sesini yükselt.” veya “Öfkeni dizginle.” yönergesi verir. Sistem bu notu dinleyenin o kitaptaki alışkanlıklarıyla birlikte değerlendirir. Ünlem tek başına yeterli değildir.
+
+Örneğin “Bunu neden yaptın?” sorusuna verilen “Bir dakika, anlatayım.” cevabında şu farklar hedeflenir.
+
+| Dinleyen kişi | Karşısındaki sesini yükselttiğinde | Karşısındaki öfkesini tuttuğunda |
+| --- | --- | --- |
+| Çekiniyor | Kolay irkiliyorsa bir an irkilip toparlanır. Soğukkanlıysa nefesini sabit tutar. Diğer durumlarda sesini biraz alçaltır. | Gerilimi sezerek ilk sözü tartar. |
+| Kendini savunuyor | Sözün sonunu bekler ve ilk vurguyu sert verir. | Kısa bir an düşünür ve ölçülü itiraz eder. |
+| Yatıştırıyor | Kısa bir duraklamayla gerilimi düşürür. | İlk sözcükten itibaren güven vermeye çalışır. |
+
+Kalabalık sahnede kayıtlı lakap da tek bir kişiyi belirtebilir. Birden fazla kişiye sesleniliyorsa bu tepki seçilmez. Stüdyo ölçülebilen sessizlikte cevabın girişini ayarlayabilir. Konuşmacı sınırı tahminiyse, sözcük aralığa taşıyorsa veya arada nefes varsa bu ayarı atlar.
+
+`ses-kontrol.html` içindeki **Duygusal tepkiler** bölümünde “Mert → Ada” satırından önce Mert’in çıkışını, sonra Ada’nın karşılığını dinleyebilirsin. Buradaki ve `dinle.html` içindeki tepki adları senaryodaki oyunculuk hedefidir. Sistem ses kaydından duygu teşhisi yapmaz. Kayıttan devam ederken eski oyunculuk talimatları korunur.
 
 ### Tartışmanın ardından
 

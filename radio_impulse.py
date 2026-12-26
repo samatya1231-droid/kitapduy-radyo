@@ -1,9 +1,11 @@
 """The first answer to a change in the scene, shared by the booth and the edit."""
 import re
 
+import radio_address
 import radio_dialogue
 import radio_emotion
 import radio_habits
+import radio_outburst
 import radio_phrasing
 import radio_turns
 from radio_reaction import NO_DOUBT, PLAYS, plain
@@ -55,6 +57,14 @@ def addressed(before, line, script, pair):
     text = before["text"].strip()
     if any(_QUOTE.search(t) or _REPORTED.search(plain(t)) for t in (text, line["text"])):
         return False
+    if script.get("outburst_style") == radio_outburst.STYLE:
+        cast = script.get("cast") or {}
+        members = {before.get("speaker"), line.get("speaker")}
+        if radio_address.listener(before, cast, members) != line.get("speaker"):
+            return False
+        if radio_address._vocatives(text, cast):
+            return True
+        return bool(pair and (_ADDRESS.search(plain(text)) or _OMISSION.search(plain(text))))
     name = plain(line.get("character"))
     parts = text.split(",")
     addresses = {plain(parts[0]), plain(parts[-1])} if len(parts) > 1 else set()
@@ -79,6 +89,9 @@ def _listener(before, line, heard, beat, script, pair, cue):
             or not addressed(before, line, script, pair)):
         return None
     actor = (script.get("cast") or {}).get(line["speaker"]) or {}
+    modern = script.get("outburst_style") == radio_outburst.STYLE
+    if modern and re.search(r"\b(?:irkilme\w*|urkme\w*|tepki verme|geri cekilme|sesini yukseltme)\b", cue):
+        return None
     # The actor's current intention takes precedence over their general habit.
     answer = plain(line["text"])
     mood = (beat or {}).get("emotion") or line.get("emotion")
@@ -97,6 +110,9 @@ def _listener(before, line, heard, beat, script, pair, cue):
     else:
         speech = radio_habits.clean(actor.get("speech"))
         kind = radio_habits.CONFLICT.get(speech.get("conflict"))
+        if (modern and not kind and radio_habits.surprise(actor) == "kolay irkilir"
+                and radio_outburst.mode(script, before) == "raised"):
+            kind = "flinch"
     if mood and not ((kind == "flinch" and mood in ("fear", "worry", "doubt"))
                      or (kind == "defend" and mood == "resolve")):
         return None
@@ -134,6 +150,9 @@ def choose(before, line, beat, script, *, pair, response=None, entry=None, heard
     if emotion == "surprise":
         return "surprise"
     if emotion == "anger":
+        # A generic retort can say "bağırma" over an explicit "bağır".
+        if script.get("outburst_style") == radio_outburst.STYLE and radio_outburst.mode(script, line):
+            return None
         actor = (script.get("cast") or {}).get(line["speaker"]) or {}
         style = (actor.get("speech") or {}).get("anger")
         return {"keskin": "sharp", "telaşlı": "rush", "kontrollü": "restrained",

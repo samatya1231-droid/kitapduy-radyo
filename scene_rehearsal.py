@@ -89,6 +89,7 @@ def prepare(scene="kapidaki"):
                   memory_style=pilot.radio_memory.STYLE,
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
+                  outburst_style=pilot.radio_outburst.STYLE,
                   conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,
                   interruption_style=pilot.radio_interplay.INTERRUPTION_STYLE,
                   tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
@@ -132,6 +133,7 @@ def prepare(scene="kapidaki"):
     scenes = pilot.recording_scenes(script, model)
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
+    pilot.radio_outburst.freeze(script, scenes)
     return script, scenes
 
 

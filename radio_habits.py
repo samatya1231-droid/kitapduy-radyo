@@ -114,6 +114,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "“Karşındakinden kuşkulan.” yaz. Habere veya üçüncü kişiye dair kuşkuda kullanma. "
          "Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
          "direction ile oynat. Çıkışan kişi repliğin sonunda hâlâ öfkeliyse emotion=anger ver. "
+         "Kaynakta açıkça sesini yükseltiyorsa direction içine ayrı cümle olarak “Sesini yükselt.”, "
+         "öfkesini kontrol ediyorsa “Öfkeni dizginle.” yaz. Ünlemden ses şiddeti çıkarma. "
          "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
          "Tartışmanın izi sonraki birkaç cevapta azalsın. Özrü ve barışmayı ayır. "
          "Yalnız konuşanın muhatabına güveni o anda açıkça sarsılırsa trust_change=lost, "

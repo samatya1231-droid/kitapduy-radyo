@@ -39,6 +39,7 @@ import radio_wordmarks
 import radio_exchange
 import radio_interplay
 import radio_impulse
+import radio_outburst
 import radio_tension
 import radio_trust
 import radio_knowledge
@@ -362,7 +363,7 @@ def recording_scenes(script, model):
             tone = radio_genre.tone(script, scene)
             lines = [radio_delivery.stable(line, originals[i], script, beats[i],
                                            originals[i-1] if i else None, pair=len(members) == 2, members=members,
-                                           heard=beats[i-1] if i else None, tone=tone)
+                                           heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"))
                      for i, line in enumerate(lines)]
             lines = radio_focus.direct(script, scene, lines, beats, members)
         elif script.get("diction_style") == "tr-v1":
@@ -870,6 +871,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
             script["impulse_style"] = radio_impulse.STYLE
+            script["outburst_style"] = radio_outburst.STYLE
             script["tension_style"] = radio_tension.STYLE
             script["voice_style"] = radio_delivery.STYLE
             script["identity_style"] = radio_delivery.IDENTITY_STYLE
@@ -968,6 +970,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     if not preview:
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
+        radio_outburst.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"
