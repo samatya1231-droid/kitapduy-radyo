@@ -106,6 +106,77 @@ class Timing(unittest.TestCase):
             _,events,_ = play(cue="drawer",frames=frames)
             self.assertEqual(events[0]["timing"], "speech")
 
+    def test_after_cue_moves_once_into_the_breath_while_the_story_continues(self):
+        rows, lines, voice = self.late_cue()
+        radio_foley.retime_after(rows, lines, voice, studio.find_speech_valleys)
+        self.assertEqual((rows[0]["during"], rows[0]["after"]), ("door_creak_open", "none"))
+        self.assertEqual(lines[0]["after"], "door_creak_open")
+        # Extra room at the end ensures an accidental second cue would be audible.
+        mix, _, events = studio.score(np.zeros((11*SR,2),np.float32),rows,"kapali","Test",0,voice)
+        event, = events
+        self.assertEqual((event["timing"], event["word_index"]), ("speech", 5))
+        self.assertLess(abs(event["start_ms"]-5750), 40)
+        self.assertEqual(event["retimed_from_ms"], 9080)
+        self.assertTrue(mix[5750*MS:6050*MS].any())
+        self.assertFalse(mix[9*SR:].any())
+        self.assertIn("öne alındı", "".join(radio_quality.timed_clips(events)))
+
+    @staticmethod
+    def late_cue(phrase="Kapı açıldı.", cue="door_creak_open", marks=None):
+        rows, lines, _ = setup([TEXT.replace("Çekmeceyi açtım.", phrase)], seconds=9, mode="narration",
+                               name="Deniz", after=cue, space="wood_room", boundary="tek")
+        lines[0]["after"] = cue
+        voice = recording()
+        if marks:
+            rows[0]["_word_frames"] = marks
+        align.prepare(rows,lines,voice)
+        radio_foley.apply(rows,lines,{},voice,studio.find_speech_valleys,"Test")
+        return rows, lines, voice
+
+    def test_different_actions_use_exact_marks_even_without_a_breath(self):
+        for phrase, cue in (("Kapıyı kapattı.", "door_close"), ("Cekmeceyi acti.", "drawer_wood"),
+                            ("Fincanı bıraktı.", "glass_set"), ("Anahtarları çıkardı.", "keys_jingle"),
+                            ("Işığı söndürdü.", "light_switch"), ("Kapıya vurdu.", "knock"),
+                            ("Sayfayı çevirdi.", "page_single")):
+            with self.subTest(cue=cue):
+                rows, lines, voice = self.late_cue(phrase, cue, FRAMES)
+                radio_foley.retime_after(rows, lines, voice, lambda *args, **kwargs: [])
+                row = rows[0]
+                self.assertEqual(row["during"], cue)
+                self.assertTrue(4700*MS < row["_during_frame"] < 5750*MS)
+                event = {}
+                align.mark(event, row, row["_during_frame"], 2*SR)
+                self.assertEqual((event["timing"], event["word_end_ms"]), ("word",7750))
+
+    def test_leave_uncertain_actions_and_directed_or_busy_slots_alone(self):
+        for opts in ({"_directed_cues": ["after"]}, {"mode":"scene"}, {"action_frame":"reported"},
+                     {"_overlap": True}, {"space":"telephone"}, {"motion":{"kind":"away"}},
+                     {"_after":True}, {"during":"paper"}, {"_clock":[]},
+                     {"_details":[("paper_slide",5700*MS,np.zeros(200*MS),0,"near","prop")]}):
+            rows, lines, voice = self.late_cue()
+            rows[0].update(opts)
+            radio_foley.retime_after(rows, lines, voice, studio.find_speech_valleys)
+            self.assertEqual(rows[0]["after"], "door_creak_open")
+        for phrase in ("Kapı açılmadı.", "Kapı açıldı mı?", "Sanki kapı açıldı.",
+                       "Kapı açıldı. Kapı açıldı.", "“Kapı açıldı” dedi.", "Kapıyı açsaydı."):
+            rows, lines, voice = self.late_cue(phrase)
+            radio_foley.retime_after(rows, lines, voice, studio.find_speech_valleys)
+            self.assertEqual(rows[0]["after"], "door_creak_open")
+
+    def test_no_jump_to_unrelated_pause_or_away_from_next_actors_reaction(self):
+        rows, lines, voice = self.late_cue()
+        radio_foley.retime_after(rows, lines, voice, lambda *a, **kw: [(1200*MS,4300*MS)])
+        self.assertNotIn("_during_frame", rows[0])
+        rows.append({"reaction":{"slot":"after"}})
+        lines.append({"text":"Ne oldu?"})
+        radio_foley.retime_after(rows, lines, voice, studio.find_speech_valleys)
+        self.assertNotIn("_during_frame", rows[0])
+        rows, lines, voice = self.late_cue("Kapı açıldı.", marks=FRAMES)
+        lines[0]["text"] = "Burada kimse yoktu. Zarf oradaydı. Kapı açıldı."
+        align.prepare(rows,lines,voice)
+        radio_foley.retime_after(rows, lines, voice, studio.find_speech_valleys)
+        self.assertNotIn("_during_frame", rows[0])
+
     def test_editing_a_pause_remaps_each_turn_relative_to_its_new_start(self):
         base,rows,lines,meta = dialogue("Çağırayım mı?", "Çabuk! Duydun mu?", "Evet.")
         rows[-1]["_word_frames"] = [[400*MS,650*MS]]

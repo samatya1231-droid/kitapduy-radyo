@@ -5,8 +5,9 @@ import wave
 
 import numpy as np
 
-import radio_door
+import radio_actions
 import radio_alignment
+import radio_door
 import radio_floor
 import radio_motion
 from radio_actions import ACTIONS, _anchor, visible, words
@@ -30,8 +31,8 @@ FAMILIES = (
 RULES = (
     ("drawer_open", r"cekmece(?:yi|sini)? (?:cektim|cekti|actim|acti|acip|acildi)", "near"),
     ("drawer_shut", r"cekmece(?:yi|sini)? (?:ittim|itti|kapatti|kapattim|kapandi)", "near"),
-    ("open", r"kapi(?:yi|sini)? (?:actim|acti|acildi|acip|acarken)", "near"),
-    ("shut", r"kapi(?:yi|sini)? (?:kapattim|kapadi|kapatip|kapatti|kapandi)", "near"),
+    ("open", r"kapi(?:yi|sini|si)? (?:(?:yavasca|aniden|birden|usulca) )?(?:actim|acti|acildi|acip|acarken)", "near"),
+    ("shut", r"kapi(?:yi|sini|si)? (?:(?:yavasca|aniden|birden|usulca) )?(?:kapattim|kapadi|kapatip|kapatti|kapandi)", "near"),
     ("keyring", r"anahtar(?:lari|larini|i|ligini) (?:aldim|aldi|cikardim|cikardi|salladi)", "near"),
     ("glass_put", r"(?:bardagi|fincani|kadehi) (?:masaya |sehpaya )?(?:koydu|koydum|birakti|biraktim)", "near"),
     ("book_open", r"(?:kitabi|defteri) (?:actim|acti|acip|acarken)", "near"),
@@ -103,17 +104,63 @@ _SPOKEN = {
 }
 
 
+def _spoken_matches(line, wanted):
+    text = words(line["text"])
+    return [m for cue, pattern, _ in (*RULES, *ACTIONS) if cue in wanted
+            for m in re.finditer(r"\b(?:" + pattern + r")\b", text)
+            if visible(line["text"], *m.span())]
+
+
 def scripted_anchor(row, line):
     """Only override a generic intra-line pause when exactly one action matches the cue."""
     wanted = _SPOKEN.get(row.get("during"))
     if not wanted or not row.get("_clock") or "_during_frame" in row:
         return
-    text = words(line["text"])
-    matches = [m for cue, pattern, _ in (*RULES, *ACTIONS) if cue in wanted
-               for m in re.finditer(r"\b(?:" + pattern + r")\b", text)
-               if visible(line["text"], *m.span())]
+    matches = _spoken_matches(line, wanted)
     if len(matches) == 1:
         row["_during_frame"] = radio_alignment.locate(row, matches[0].end()-1, progress=.12)
+
+
+def retime_after(rows, lines, voice, find_pauses):
+    """Move a late scripted sound only after props, door continuity and reactions are resolved."""
+    for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
+        cue = row.get("after")
+        wanted = _SPOKEN.get(cue)
+        if (not wanted or not row.get("_clock") or row["mode"] != "narration" or row.get("_after")
+                or row.get("during") != "none" or row.get("_directed_cues")
+                or row.get("motion") or row.get("reaction") or row.get("_overlap")
+                or row.get("action_frame") == "reported" or row.get("space") == "telephone"
+                or row.get("before") in family(cue) or "_during_frame" in row):
+            continue
+        if i+1 < len(rows):
+            beat = lines[i+1].get("sound_beat")
+            if (rows[i+1].get("reaction", {}).get("slot") == "after"
+                    or (isinstance(beat, dict) and beat.get("slot") == "after")):
+                continue
+        text = line["text"]
+        if (any(c in text for c in '«»“”"') or
+                re.search(r"\b(?:guya|neredeyse|az kalsin|diye|hatirliyorum|dedi|demisti|"
+                          r"sandim|anlatti|anlatmisti|ruyamda|eskiden)\b", words(text))):
+            continue
+        matches = _spoken_matches(line, wanted)
+        if len(matches) != 1 or matches[0][0].split()[-1] in ("vur", "cal"):
+            continue
+        a, b = row["start_frame"], row["end_frame"]
+        pauses = find_pauses(voice[a:b], min_ms=160, thresh_db=-44)
+        hit = radio_alignment.action_break(row, matches[0].end()-1, pauses)
+        if hit is None:
+            continue
+        index, at = hit
+        taken = [(name, start, len(sample)) for name, start, sample, *_ in row.get("_details", ())
+                 if name not in BEDS]
+        taken.extend((name, start, len(radio_actions._sample(name)))
+                     for name, start, _ in row.get("_actions", ()))
+        if any(name in family(cue) or start-.45*SR < at < start+size+.10*SR
+               for name, start, size in taken):
+            continue
+        row["_during_frame"] = radio_alignment.register(row, index, at)
+        row["during"], row["after"] = cue, "none"
+        row["_retimed"] = True
 
 
 def apply(rows, lines, plan, voice, find_pauses, series):

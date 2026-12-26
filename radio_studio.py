@@ -968,6 +968,14 @@ def _apply_cosine_gate(env, start_s, end_s, fade_out_s=0.12, fade_in_s=0.20):
         env[j0:j1] *= 0.5 - 0.5 * np.cos(phase)
 
 
+def _after_position(rows, idx, lead):
+    end = rows[idx]["end_ms"] / 1000.0 + lead
+    next_onset = (rows[idx + 1]["start_ms"] / 1000.0 + lead) if idx + 1 < len(rows) else None
+    gap = next_onset - end if next_onset is not None else 9.0
+    pad_s = 0.08 if gap >= 0.24 else max(0.02, 0.33 * max(0.0, gap))
+    return end + pad_s, next_onset
+
+
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
           presenter=None, programme_title=None, ident=None, continues=False):
     if theme == "kapali" or voice_mono is None:
@@ -1128,6 +1136,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         )
                         if spoken is not None:
                             radio_alignment.mark(events[-1], r, hit_frame, lead_frames)
+                            if r.get("_retimed"):
+                                original, _ = _after_position(rows, idx, lead)
+                                events[-1]["retimed_from_ms"] = round(original * 1000)
                     else:
                         rng_fb = np.random.default_rng(seed(series, scene_no, line_no, during_name, "fallback"))
                         cue_mono = vary_sfx(
@@ -1171,10 +1182,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             continue
         if name not in EVENTS:
             raise ValueError("Bilinmeyen efekt.")
-        next_onset = (rows[idx + 1]["start_ms"] / 1000.0 + lead) if idx + 1 < len(rows) else None
-        gap = (next_onset - (r["end_ms"] / 1000.0 + lead)) if next_onset is not None else 9.0
-        pad_s = 0.08 if gap >= 0.24 else max(0.02, 0.33 * max(0.0, gap))
-        at = r["end_ms"] / 1000.0 + lead + pad_s
+        at, next_onset = _after_position(rows, idx, lead)
         available = n - at - 0.05
         if available < 0.12:
             continue
@@ -1645,6 +1653,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_distance.stage(script, rows, clean_voice_mono, find_speech_valleys, continuous)
         report["props"] = radio_props.plan(rows, lines, clean_voice_mono, find_speech_valleys,
                                           script.get("series_cast", script["title"]), plan, continuous=continuous)
+        radio_foley.retime_after(rows, lines, clean_voice_mono, find_speech_valleys)
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
                                       for r in rows for item in r.get("stage_notes", ())]
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)
@@ -1719,6 +1728,11 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["music_dynamics"] = [e for e in events if e.get("dynamic")]
     report["effect_timing"] = {method: sum(e.get("timing") == method for e in events)
                                for method in ("word","speech")}
+    report["retimed_effects"] = [
+        {"line": e["line"], "cue": e["cue"], "from_ms": e["retimed_from_ms"],
+         "to_ms": e["start_ms"], "timing": e["timing"]}
+        for e in events if "retimed_from_ms" in e
+    ]
     if use_dry:
         phrases = [dict(when="phrasing", line=r["line"], kind=r["phrasing"]["kind"],
                         parts=len(r["phrasing"]["parts"]), start_ms=r["start_ms"]+offset,
@@ -1783,7 +1797,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_hits", "_word_frames", "_during_frame", "_window", "_window_bed",
+                    "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence"):
             r.pop(key, None)

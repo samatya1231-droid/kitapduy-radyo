@@ -235,7 +235,11 @@ def _timing(e):
     source = {"word": "Döküm zamanı", "speech": "Konuşma ritminden tahmin"}.get(e.get("timing"))
     if not source:
         return ""
-    return f'<small>{source} · {int(e["word_index"])}. kelime</small>'
+    moved = ""
+    if "retimed_from_ms" in e:
+        seconds = (e["retimed_from_ms"] - e["start_ms"]) / 1000
+        moved = f" · {seconds:.2f} sn öne alındı".replace(".", ",")
+    return f'<small>{source} · {int(e["word_index"])}. kelime{moved}</small>'
 
 
 def timed_clips(events):
@@ -243,9 +247,12 @@ def timed_clips(events):
               "drawer_shut": "Çekmece kapanışı", "open": "Kapı açılışı", "shut": "Kapı kapanışı",
               "door_open": "Kapı açılışı", "door_creak_open": "Kapı gıcırtısı", "door_close": "Kapı kapanışı",
               "door_soft": "Kapı vuruşu", "knock": "Kapı vuruşu", "bump": "Çarpışma",
-              "volumes": "Düşen kitaplar", "keyring": "Anahtar", "pencil": "Kalem"}
+              "volumes": "Düşen kitaplar", "keyring": "Anahtar", "pencil": "Kalem",
+              "keys": "Anahtar", "keys_jingle": "Anahtar", "light_switch": "Işık düğmesi",
+              "glass_set": "Bardak", "glass": "Bardak", "handle_rattle": "Kapı kolu",
+              "paper": "Gazete veya sayfa", "page_single": "Sayfa", "pages": "Sayfalar", "pages_rapid": "Sayfalar"}
     seen = set()
-    for e in events:
+    for e in sorted(events, key=lambda e: "retimed_from_ms" not in e):
         cue = e.get("cue")
         if e.get("prop") or e.get("gesture") or not cue or cue in seen or not _timing(e):
             continue

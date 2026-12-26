@@ -579,6 +579,10 @@ Bu kontrol ayrı ses kanalı olan stüdyo miksinde yerel olarak çalışır. `ko
 
 **Efekt zamanlaması** bölümünde hareketin sesini ilgili sözcükle birlikte dinleyebilirsin. Örneğin “Çekmeceyi açtım” cümlesinde stüdyo çekmece sesini “açtım” sözüne yerleştirir. Kâğıt hışırtısı gibi zamanla belirginleşen sesler fiilden biraz önce başlayabilir. Birden fazla olası karşılığı olan `during` efekti için stüdyo mevcut duraklama kuralını korur.
 
+Anlatıcı “Kapı açıldı. Bir de baktım, bizim ihtiyar!” dediğinde, replik sonuna yazılan kapı sesi artık “açıldı” sözünün hemen ardından duyulabilir. Stüdyo kapı, çekmece, anahtar, ışık düğmesi, bardak ve sayfa gibi tanıdığı hareketlerde tek bir eşleşme arar. Anlatım en az 650 ms daha sürüyorsa fiilin yanındaki kısa duraklamayı kullanır. Duraklama yoksa yalnızca doğrulanmış kelime zamanıyla sesi konuşmanın altına yerleştirebilir. Elle ayarlanmış efektler, sonraki oyuncunun tepki vereceği sesler ve belirsiz eşleşmeler korunur.
+
+Dinleme paneli öne alınan seslere öncelik verir ve kaç saniye taşındıklarını gösterir. `kontrol.json` içindeki `retimed_effects` listesinde eski ve yeni zamanları `from_ms` ve `to_ms` alanlarında görebilirsin. Bu işlem ayrı konuşma kanalı bulunan stüdyo kurgusunda çalışır. Ek API isteği göndermez ve kaynak senaryoyu değiştirmez.
+
 - **Döküm zamanı** gösteriliyorsa Groq kelime denetiminden dönen zamanlar kullanılmıştır. Ses kontrolü ile zamanlar aynı istekte alınır. Dökümün kelimeleri, sırası veya zamanları uyuşmazsa bu bilgi kullanılmaz. Onaylı kayda bağlı `.words` dosyası yalnızca kayıt ve metin özetiyle sayısal aralıkları içerir.
 - **Konuşma ritminden tahmin** gösteriliyorsa stüdyo sesli kısımları, cümle sınırlarını ve Türkçe hece uzunluklarını kullanmıştır. Bu yöntem eski kayıtlarla ve kelime zamanı olmayan yeni kayıtlarla çalışır. Hızlı konuşmalarda sapma olabilir. Üst üste konuşmalarda ve güvenilir biçimde ayrılamayan repliklerde önceki zamanlama korunur.
 

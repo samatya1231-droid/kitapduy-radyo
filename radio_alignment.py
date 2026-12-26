@@ -132,13 +132,39 @@ def prepare(rows, lines, voice):
                              for m,(start,end) in zip(matches,frames,strict=True)]
 
 
+def register(row, index, at):
+    """Remember the supporting word only for a placement we actually use."""
+    _, _, start, end, source = row["_clock"][index]
+    row.setdefault("_hits", {})[at] = (index+1,start,end,source)
+    return at
+
+
+def action_break(row, char, valleys):
+    """Find an internal breath at the verb. Only verified words can support a hit under speech."""
+    clock = row["_clock"]
+    for index, (left, right, start, end, source) in enumerate(clock[:-1]):
+        if not left <= char < right:
+            continue
+        # Trailing silence on its own is not a reason to move an effect.
+        if clock[-1][3] - end < .65 * SR:
+            return None
+        for u, v in valleys:
+            pause = row["start_frame"] + u
+            if abs(pause - end) <= .09 * SR and row["start_frame"] + v < clock[-1][3]:
+                return index, pause + round(.015 * SR)
+        if source == "word":
+            return index, start + round(.72 * (end-start))
+        return None
+    return None
+
+
 def locate(row, char, *, progress=None, lead_ms=0, tail_ms=110):
     """Translate a normalized character position to an onset on this line's own clock."""
     clock = row.get("_clock")
     if not clock:
         return None
     index = next((i for i,t in enumerate(clock) if t[1] > char), len(clock)-1)
-    left,right,start,end,source = clock[index]
+    left,right,start,end,_ = clock[index]
     if progress is None:
         progress = max(0., min(1., (char-left)/(right-left)))
     at = start + round((end-start)*progress) - round(lead_ms*SR/1000)
@@ -146,8 +172,7 @@ def locate(row, char, *, progress=None, lead_ms=0, tail_ms=110):
     # Never pull an effect across a long pause just to fit its entire tail.
     if at < start - round(.22*SR):
         at = start
-    row.setdefault("_hits", {})[at] = (index+1,start,end,source)
-    return at
+    return register(row, index, at)
 
 
 def mark(event, row, frame, lead):
