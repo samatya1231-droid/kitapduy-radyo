@@ -8,7 +8,8 @@ GENRES = ("polisiye", "dram", "macera", "gerilim", "tarih",
           "romantik", "korku", "fantastik", "komedi", "bilimkurgu")
 THEMES = (*GENRES, "kapali")
 KNOWLEDGE_EVENTS = ("ask", "suspect", "know", "reveal", "learn")
-SUBTEXTS = ("fear", "sorrow", "jealousy", "deception")
+SUBTEXTS = ("fear", "sorrow", "jealousy", "deception", "worry", "anger", "shame")
+MASK_STYLE = "composure-v1"
 PERCEPTION_STYLE = "perception-v1"
 DISCLOSURE_STYLE = "disclosure-v1"
 NOTICES = ("probe", "comfort", "tact", "miss")

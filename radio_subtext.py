@@ -7,6 +7,7 @@ import radio_address
 import radio_context
 import radio_emotion
 import radio_turns
+from radio_profiles import MASK_STYLE
 from radio_reaction import plain
 
 STYLE = "subtext-v1"
@@ -23,6 +24,9 @@ class Reading(NamedTuple):
 READINGS = {
     "fear": Reading("Korkuyu gizleme", "Rahat görün. İlk sözde hafifçe duraksayıp toparlan.", 110, (-.7, .25)),
     "sorrow": Reading("Üzüntüyü gizleme", "Dik dur. Son sözü hafifçe yumuşat, heceleri net tut.", 135, (.15, -.65)),
+    "worry": Reading("Kaygıyı gizleme", "Güven ver. Son vurgudaki tereddüdü hemen toparla.", 80, (.15, -.50)),
+    "anger": Reading("Öfkeyi tutma", "Sakin gir. Bir vurgun sertleşsin, hemen yumuşat.", 75, (.50, -.20)),
+    "shame": Reading("Mahcubiyeti gizleme", "Rahat görün. İlk söze hafif çekinerek gir, net bitir.", 95, (-.55, .15)),
     "jealousy": Reading("Kıskançlığı gizleme", "Nazik başla. Son sözde gülümsemen bir an donsun.", 65, (.45, -.4)),
     "deception": Reading("İnandırmaya çalışma", "Gündelik konuş. Son sözü biraz fazla özenle bitir.", 80, (-.15, .55)),
 }
@@ -34,14 +38,35 @@ _FEAR = {
     "keskin": ("İlk vurgun biraz sert kaçsın. Hemen yumuşat.", 65),
     "telaşlı": ("Rahat görün. İlk iki sözdeki aceleyi dizginle.", 75),
 }
+_ANGER = {
+    "kontrollü": ("Ölçülü konuş. Bir sözü fazla özenle söyleyip gevşe.", 85),
+    "tutuk": ("İlk sözü zor çıkar, sesini yükseltmeden devam et.", 105),
+    "keskin": ("İlk vurgun sert kaçsın, hemen nazik tonuna dön.", 55),
+    "telaşlı": ("İlk sözü aceleyle al. Heceleri koruyarak yavaşla.", 65),
+}
 
 # The actor gets a playable direction, never an instruction to say a filler.
 # The editor shares the same boundary. Imitating a tremor would change timbre.
 _INSIDE = {
     "fear": "Sakin başla. İlk düşünceden sonra kısacık dur, doğal sürdür.",
     "sorrow": "Güçlü görün. Son düşünceden önce bir an dur, sonunu net söyle.",
+    "worry": "Güvenle başla. Arada bir an tereddüt et, güven vererek bitir.",
+    "anger": "Sakin görün. İlk düşüncenin sonu sertleşsin, devamını yumuşat.",
+    "shame": "Rahat görün. İlk düşünceden sonra bir an çekin, net devam et.",
     "jealousy": "Nazik konuş. Son düşünceden önce gülümsemen bir an donsun.",
     "deception": "Rahat konuş. Son ayrıntıdan önce bir an tart, sonra net bitir.",
+}
+_HIDDEN_ANGER = {
+    "kontrollü": "Ölçülü başla. Arada öfkeni yut, sakin tonuna dön.",
+    "tutuk": "İlk düşünceyi zor bitir. Bir an durup sesini toparla.",
+    "keskin": "İlk düşüncenin sonunu keskin vur, devamını nazikçe getir.",
+    "telaşlı": "İlk düşünceyi biraz hızlı söyle, sonra aceleyi dizginle.",
+}
+_REASSURE = {
+    "sorrow": ("Güven ver. İlk sözde sesin bir an kırılsın, hemen toparla.",
+               "İyi görün. İlk sözün sonu biraz kırılsın, ardından güven ver."),
+    "fear": ("Güven ver. Nefesindeki bir anlık çekinmeyi toparla.",
+             "Rahat görün. İlk sözden sonra nefesini toplayıp güven ver."),
 }
 _HIDDEN_FEAR = {
     "kontrollü": "Sakin kal. İlk düşünceden sonra çok kısa durup akıcı sürdür.",
@@ -69,6 +94,26 @@ _VETO = re.compile(r"\b(?:icten(?:likle)?|samimi(?:yetle)?|durustce|gercekten|ac
 _DENIAL = re.compile(r"(?:(?:hayir|merak etme|merak etmeyin) )?(?:ben )?"
                      r"(?:(?:gayet |cok )?iyiyim|bir seyim yok|bana bir sey olmadi|her sey yolunda)")
 _FEELINGS = {"fear": "fear", "worry": "fear", "sorrow": "sorrow"}
+_WITHHELD = {
+    "fear": r"korkunu",
+    "worry": r"kaygini|telasini|tedirginligini|endiseni",
+    "anger": r"ofkeni|sinirini|kizginligini|hiddetini",
+    "shame": r"utancini|mahcubiyetini|mahcuplugunu",
+}
+_MASK_DIRECTIONS = {
+    **_DIRECTIONS,
+    **{kind: re.compile(r"\b(?:" + words + ")" + _HIDE + r"\b") for kind, words in _WITHHELD.items()},
+}
+_DISAVOW = {
+    "fear": {"korkmuyorum", "hic korkmuyorum", "korkmadim"},
+    "worry": {"endise etmiyorum", "merak etmiyorum", "kaygilanmiyorum"},
+    "anger": {"kizmadim", "hic kizmadim", "kizgin degilim", "sinirli degilim"},
+    "shame": {"utanmadim", "utanmiyorum", "mahcup olmadim"},
+    "sorrow": {"uzulmedim", "hic uzulmedim", "kirilmadim", "kirgin degilim"},
+}
+_REASSURANCE = re.compile(r" (?:sen |siz )?(?:merak etme|merak etmeyin|endise etme|endise etmeyin)$")
+_PLAIN = re.compile(r"\b(?:rahatlamis|artik iyi|hic belli etmeden|itiraf et|itiraf ederken|"
+                    r"belli olmasin|sezdirmeden|duygunu ac|saklamadan|gizlemeden)\b")
 
 
 def deceptive(line, script):
@@ -79,22 +124,40 @@ def deceptive(line, script):
     return bool(_DIRECTIONS["deception"].search(cue) and not _VETO.search(cue))
 
 
-def _choose(line, cue, beat, recent):
+def _choose(line, cue, beat, recent, *, subtle=False):
     if (line.get("emotion") in ("neutral", "relief") or beat.get("stage") in ("release", "peak")
             or beat.get("source") in ("news", "warning") or _VETO.search(cue)
             or radio_emotion.RELEASE.search(cue) or radio_turns.CUT.search(cue)
             or radio_turns.WAIT.search(cue) or radio_turns.FAST.search(cue)):
         return None
-    kinds = {k for k, pattern in _DIRECTIONS.items() if pattern.search(cue)}
+    if subtle and (_PLAIN.search(cue)
+                   or re.match(r"(?:itiraf ediyorum|benim sucum|bendim)\b", plain(line["text"]))):
+        return None
+    if subtle and beat.get("source") == "exchange":
+        # Only the person who just lost their temper can cover it up here.
+        # A guarded listener or a reconciliation isn't evidence of anger.
+        if not (beat.get("role") == "anger" and beat.get("phase") == "carry"
+                and beat.get("replies") == 1 and recent):
+            return None
+        beat = dict(beat, source="memory", emotion="anger")
+    directions = _MASK_DIRECTIONS if subtle else _DIRECTIONS
+    kinds = {k for k, pattern in directions.items() if pattern.search(cue)}
     tag = line.get("subtext")
     if isinstance(tag, str) and tag in READINGS:
         kinds.add(tag)
     if kinds:
-        return next(iter(kinds)) if len(kinds) == 1 else None
+        if len(kinds) != 1:
+            return None
+        kind = next(iter(kinds))
+        if (subtle and kind in _DISAVOW and beat.get("source") == "script"
+                and beat["emotion"] != kind and {kind, beat["emotion"]} != {"fear", "worry"}):
+            return None
+        return kind
 
     # Only the speaker's own fresh, unrelieved distress can qualify a reassurance.
     # Never infer a lie or jealousy from the spoken words.
-    kind = _FEELINGS.get(beat.get("emotion"))
+    mood = beat.get("emotion")
+    kind = mood if subtle and mood in _DISAVOW else _FEELINGS.get(mood)
     if not kind or "?" in line["text"]:
         return None
     if (beat.get("stage") == "held" and (recent or beat.get("source") == "script")
@@ -103,25 +166,39 @@ def _choose(line, cue, beat, recent):
     words = plain(line["text"])
     carry = recent and beat.get("source") in ("memory", "comfort") and beat.get("replies", 0) <= 1
     explicit = beat.get("source") == "script" and beat.get("unresolved")
-    denial = _DENIAL.fullmatch(words) or (kind == "fear" and words in ("korkmuyorum", "hic korkmuyorum"))
+    if subtle:
+        # A scene link must already have been established by the actor's own
+        # arc. A repeated denial or a fresh time cut cannot revive a feeling.
+        carry = carry or (recent and beat.get("source") == "previous_scene" and beat.get("replies") == 1)
+        statement = _REASSURANCE.sub("", words)
+        denial = _DENIAL.fullmatch(statement) or statement in _DISAVOW[kind]
+    else:
+        denial = _DENIAL.fullmatch(words) or (kind == "fear" and words in ("korkmuyorum", "hic korkmuyorum"))
     if denial and (carry or explicit) and not beat.get("from_emotion"):
         return kind
     return None
 
 
-def prepare(script):
-    """Freeze only per-line decisions. A new scene, report or aside ends implicit inference."""
+def prepare(script, *, planner=radio_emotion.arc):
+    """Freeze per-line decisions. Only a linked, recent reply can cross a scene cut."""
     if script.get("subtext_style") != STYLE:
         return
     frames = radio_context.frames(script)
     number = 0
-    for scene, beats in zip(script["scenes"], radio_emotion.arc(script), strict=True):
-        recent = set()
+    subtle = script.get("mask_style") == MASK_STYLE
+    recent = set()
+    # Don't let the previous pass's staging influence a new reading.
+    for scene in script["scenes"]:
+        for line in scene["lines"]:
+            line.pop("undertone", None)
+            line.pop("undertone_manner", None)
+    arc = planner if subtle else radio_emotion.arc
+    for scene, beats in zip(script["scenes"], arc(script), strict=True):
+        if not subtle:
+            recent.clear()
         for line, beat in zip(scene["lines"], beats, strict=True):
             number += 1
             frame = next(frames)
-            line.pop("undertone", None)
-            line.pop("undertone_manner", None)
             if (line.get("speaker") in (None, "N") or line.get("perspective", "scene") != "scene"
                     or frame == "reported" or scene.get("space") == "telephone"
                     or line.get("space") == "telephone" or (line.get("pause_ms") or 0) < 0
@@ -131,15 +208,18 @@ def prepare(script):
                 continue
             cue = plain(radio_emotion._parts(line, script)[1])
             prior = (beat or {}).get("from_line")
-            kind = _choose(line, cue, beat or {}, prior in recent and number-prior <= 3)
+            kind = _choose(line, cue, beat or {}, prior in recent and number-prior <= 3, subtle=subtle)
             if script.get("hesitation_style") == HESITATION_STYLE and _UNBROKEN.search(cue):
                 kind = None
             if kind:
                 line["undertone"] = kind
                 actor = (script.get("cast") or {}).get(line["speaker"]) or {}
-                manner = (actor.get("speech") or {}).get("fear")
-                if kind == "fear" and isinstance(manner, str) and manner in _FEAR:
+                manner = (actor.get("speech") or {}).get(kind)
+                choices = _FEAR if kind == "fear" else _ANGER if subtle and kind == "anger" else {}
+                if isinstance(manner, str) and manner in choices:
                     line["undertone_manner"] = manner
+                elif subtle and kind in _REASSURE and _REASSURANCE.search(plain(line["text"])):
+                    line["undertone_manner"] = "teselli"
             if beat and beat["source"] in ("script", "direction", "news", "warning"):
                 recent.add(number)
 
@@ -148,6 +228,11 @@ def performance(kind, manner):
     if kind == "fear" and manner in _FEAR:
         cue, wait = _FEAR[manner]
         return READINGS[kind]._replace(cue=cue, wait_ms=wait)
+    if kind == "anger" and manner in _ANGER:
+        cue, wait = _ANGER[manner]
+        return READINGS[kind]._replace(cue=cue, wait_ms=wait)
+    if kind in _REASSURE and manner == "teselli":
+        return READINGS[kind]._replace(cue=_REASSURE[kind][0], wait_ms=75)
     return READINGS.get(kind)
 
 
@@ -197,11 +282,24 @@ def prepare_hesitations(script):
 def inner_cue(kind, manner):
     if kind == "fear" and manner in _HIDDEN_FEAR:
         return _HIDDEN_FEAR[manner]
+    if kind == "anger" and manner in _HIDDEN_ANGER:
+        return _HIDDEN_ANGER[manner]
+    if kind in _REASSURE and manner == "teselli":
+        return _REASSURE[kind][1]
     return _INSIDE[kind]
 
 
 def inflection(kind, manner):
     """Approach and release in dB, inside the existing performance limits."""
+    if manner == "teselli":
+        return (-.60, .12) if kind == "sorrow" else (-.38, .10)
+    if kind == "anger":
+        return {"tutuk": (-.35, .2), "kontrollü": (.28, -.15),
+                "keskin": (.60, -.3), "telaşlı": (.4, -.25)}.get(manner, (.45, -.2))
+    if kind == "worry":
+        return -.35, .15
+    if kind == "shame":
+        return -.45, -.20
     if kind == "fear":
         return {"tutuk": (-.55, -.4), "kontrollü": (-.25, .15),
                 "keskin": (.3, -.25), "telaşlı": (.25, -.45)}.get(manner, (-.4, -.15))

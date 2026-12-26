@@ -129,6 +129,12 @@ def plan(script):
                 exchange = None
             memory = (beat and beat["source"] in _MEMORY and not beat.get("unresolved")
                       and not beat.get("emotional_memory"))
+            if (exchange and memory and line.get("undertone") == "anger" and beat["stage"] == "held"
+                    and exchange.roles[key] == "anger" and not exchange.apology):
+                # Advance the quarrel once, but play the actor's attempt to hide it.
+                exchange.reply(key, number)
+                previous = line, beat
+                continue
             if not memory:
                 managed.discard(key)
                 settled.discard(key)

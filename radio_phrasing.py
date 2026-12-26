@@ -212,6 +212,10 @@ def shape(samples, row, sr):
             left, right = radio_subtext.inflection(form, row.get("subtext_manner"))
             levels[i] = levels[i][0], left
             levels[i+1] = right, levels[i+1][1]
+            if row.get("subtext_manner") == "teselli":
+                # Let the first thought falter, then finish the reassurance
+                # at the actor's natural level instead of fading a second time.
+                levels[-1] = levels[-1][0], 0.
             break
     for (a,b),(first,last) in zip(spans, levels, strict=True):
         # Ramps stay inside the speech span. No gain is applied to breaths in the valleys.

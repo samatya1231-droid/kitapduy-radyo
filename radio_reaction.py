@@ -123,7 +123,8 @@ def play(before, line, previous=None, current=None):
         return "steady"
     if not question or classify(before, line) == "urgent":
         return None
-    if (mood == "shame" or re.search(r"\b(?:itiraf et|itiraf ederken|mahcup bir)\b", cue)
+    if ((mood == "shame" and line.get("undertone") != "shame")
+            or re.search(r"\b(?:itiraf et|itiraf ederken|mahcup bir)\b", cue)
             or re.match(r"(?:itiraf ediyorum|benim sucum|bendim)\b", words)):
         return "admit"
     if mood == "doubt" or re.search(r"\b(?:karar veremeyip|tereddut ederek|cekinerek)\b", cue):

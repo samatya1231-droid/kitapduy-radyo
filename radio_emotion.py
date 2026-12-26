@@ -5,7 +5,7 @@ import re
 import radio_context
 import radio_memory
 from pilot_gemini import extract_local_direction
-from radio_profiles import EMOTIONS
+from radio_profiles import EMOTIONS, MASK_STYLE
 from radio_reaction import EXCHANGE_STYLE, NO_DOUBT, plain
 
 LEGACY_STYLE = "dialogue-v3"
@@ -389,6 +389,12 @@ def arc(script, *, follow=True):
                 beat = _progress(line, memory.get(key), key not in memory, script, news)
             if not follow or line.get("action_frame") != "reported":
                 memory[key] = dict(beat, _line=number) if beat and beat["stage"] != "release" else None
+            # Only this performance is masked. Don't turn private anger into an
+            # audible outburst or require every subsequent reply to hide it.
+            if (beat and script.get("mask_style") == MASK_STYLE and line.get("undertone") == beat["emotion"]
+                    and beat["stage"] not in ("peak", "release")):
+                beat = dict(beat, stage="held")
+                beat.pop("scene_feeling", None)
             beats.append(beat)
             before = line
         yield beats

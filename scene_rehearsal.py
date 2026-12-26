@@ -101,6 +101,7 @@ def prepare(scene="kapidaki"):
                   relationship_style=pilot.radio_habits.RELATION_STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
+                  mask_style=pilot.radio_subtext.MASK_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
@@ -121,7 +122,7 @@ def prepare(scene="kapidaki"):
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
-    pilot.radio_subtext.prepare(script)
+    pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     pilot.radio_trust.prepare(script)
     pilot.radio_knowledge.prepare(script)
     pilot.radio_perception.prepare(script, planner=pilot.radio_tension.plan)

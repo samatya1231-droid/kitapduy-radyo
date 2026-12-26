@@ -132,6 +132,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             # Keep identity protection, but do not reassert full anger or fear
             # when the actor is already easing out of that feeling.
             if (mode == "scene" and not body and not original.get("projection")
+                    and not (script.get("mask_style") == radio_subtext.MASK_STYLE
+                             and original.get("undertone") and original["undertone"] != "fear")
                     and not (intent in ("anger", "fear") and (beat or {}).get("scene_feeling"))
                     and not line.get("_wait") and not line.get("_interrupted")
                     and line.get("_handoff") not in ("pickup", "cut_in")

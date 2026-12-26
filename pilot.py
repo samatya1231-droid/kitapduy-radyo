@@ -886,6 +886,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["trust_start"] = trust_start
             script["knowledge_style"] = radio_knowledge.STYLE
             script["subtext_style"] = radio_subtext.STYLE
+            script["mask_style"] = radio_subtext.MASK_STYLE
             script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
             script["genre_style"] = radio_genre.STYLE
@@ -942,7 +943,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if pending and script.get("take_policy") in ("scene-v3", "scene-v4", TAKE_POLICY):
             apply_studio_notes(script, source, episode)
         if pending and script.get("subtext_style") == radio_subtext.STYLE:
-            radio_subtext.prepare(script)
+            radio_subtext.prepare(script, planner=radio_tension.plan)
         if pending and script.get("trust_style") == radio_address.TRUST_STYLE:
             radio_trust.prepare(script)
         if pending and script.get("knowledge_style") == radio_knowledge.STYLE:

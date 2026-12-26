@@ -259,9 +259,14 @@ Senarist kaynağa dayanarak yalnız ilgili replikte `subtext` işareti kullanabi
 | İşaret | Oyunculuk örneği |
 | --- | --- |
 | `fear` | Korkusunu gizler. Tutuk biri ilk sözde çekinir, keskin konuşan biri ilk vurguyu yumuşatır. |
+| `worry` | Karşısındakine güven vermeye çalışırken kısa bir tereddüt duyulur. |
 | `sorrow` | Kırgınlığını veya üzüntüsünü saklarken son sözde sesi yumuşar. |
+| `anger` | Öfkesini tutarken bir vurgusu sertleşip hemen yumuşayabilir. Oyuncunun öfkelendiğindeki konuşma alışkanlığı korunur. |
+| `shame` | Mahcubiyetini örterken kısa bir çekingenlikten sonra kendini toparlar. |
 | `jealousy` | Nezaketini korur, son sözde gülümsemesi bir an donar. |
 | `deception` | Karşısındakini inandırmak için son sözü özenle bitirir. Bu söz bilgi ve güven kayıtlarını değiştirmez. |
+
+Örneğin Deniz az önce üzülmüşse “İyiyim, merak etme” derken ilk sözün sonunda sesi hafifçe kırılabilir. Devamında karşısındakine güven vermek için toparlanır. Kayıtta iki söz arasında uygun bir sessizlik varsa stüdyo o araya en fazla 75 ms ekleyebilir. Bir önceki sahneden hemen geçilmişse aynı karakterin ilk cevabında da bu yorum yapılabilir. Deniz rahatladıysa veya senaryo içten konuşmasını istiyorsa bu yorum eklenmez.
 
 Sistem yalnızca kısa bir aralıktaki aynı karakterin duygusundan ve sınırlı sayıdaki Türkçe ifadeden çıkarım yapar. Kıskançlık ve yanıltma için senaryo işareti veya açık oyunculuk talimatı aranır. Anlatım, iç ses, alıntı ve aktarılan olaylar bu yorumun dışında kalır. Senarist gizli niyeti kaçırabilir veya yanlış yorumlayabilir.
 

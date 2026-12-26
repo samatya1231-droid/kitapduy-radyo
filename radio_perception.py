@@ -61,7 +61,7 @@ def _intent(line, speaker, hidden):
             requested = "tact"
     if requested == "probe" and question:
         return "verify" if hidden == "deception" else "probe"
-    if requested == "comfort" and hidden in ("fear", "sorrow"):
+    if requested == "comfort" and hidden in ("fear", "sorrow", "shame", "worry"):
         return "comfort"
     if requested == "tact" and not question:
         return "tact"
