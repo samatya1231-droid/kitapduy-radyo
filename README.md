@@ -419,6 +419,16 @@ Anlatıcıya geçerken sistem ayrı kayıtlardaki sessizliği gerektiğinde uzat
 
 Yeni kayıtlarda benzer seslerin karışabileceği sözcükler için oyuncuya kısa bir söyleyiş notu verilir. Onaylı seslerde kendiliğinden hece değiştirilmez. mixes/diction.json içindeki elle incelenmiş düzeltmeler yalnızca aynı anlatıcının eşleşen tekli kayıtlarında ve ses denetimi geçerse stüdyo kopyasına uygulanır. Kaynak sesler ve onaylı kayıtlar korunur.
 
+### Uzun cümlelerde nefes ve duraklama
+
+Yeni bir kitap için `stories` içine farklı isimli bir TXT yükle. **Radyo tiyatrosu → Pilot üret** adımında dosyayı seç. Tek dosyada **Seri adı** alanını boş bırakırsan kitap kendi dosya adına göre bir kadro alır. Aynı serinin ayrı dosyalardaki bölümlerinde aynı seri adını kullan. Anlatan karakteri elle seçersen o eserde geçen bir ad gir.
+
+Yeni uyarlamalarda replik metni korunur. Anlatıcı veya oyuncu uzun bir cümlede iki düşünceyi birbirine bağlıyorsa, yönergede yer olduğunda bir kez kısa bir nefes payı önerilir. Kısa cevaplar, telaşlı söz kesmeler ve özel nefes yönergeleri korunur. Yarım kalmış işlerin kayıtlı söyleyiş ayarları değişmez.
+
+Stüdyo, cümle içinde doğru yerde zaten bir sessizlik varsa ve iki kanal da uygunsa bu araya 45–105 ms ekleyebilir. Aynı replikte en fazla bir kez uygular. Belirsiz bir ortak kayıtta doğrulanmış kelime zamanları yoksa veya aralıkta bir ses varsa düzenlemeyi atlar. Konuşmanın hızı ve ses perdesi korunur. Yeni nefes örneği veya seslendirme isteği eklenmez.
+
+Bir düzenleme yapılırsa **`ses-kontrol.html` → Diğer stüdyo kontrolleri ve oyunculuk örnekleri → Cümle içinde nefes** bölümünde önceki ve sonraki durak sürelerini karşılaştırıp son miksi dinleyebilirsin. `zamanlama.json` içindeki `breath_space` kayıtları aynı aralığı gösterir.
+
 ### Konuşma hızı ve hece netliği
 
 Stüdyo, müzik ve efektlerden ayrı konuşma kanalını otomatik inceler. **`ses-kontrol.html` → Son dinleme → Konuşma hızı ve hece netliği** bölümünde hızları karşılaştırabilir ve ilgili repliği dinleyebilirsin. Şüpheli kesitler `son-dinleme.mp3` içine de girer. Ölçümler ve son MP3 üzerindeki zamanlar `kontrol.json` içindeki `final_check.speech` ve `final_check.findings` alanlarındadır.

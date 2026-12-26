@@ -85,6 +85,7 @@ def prepare(scene="kapidaki"):
     script = pilot_gemini._prepare_performances(SCENES[scene]())
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
                   articulation_style=pilot.radio_articulation.STYLE,
+                  breath_style=pilot.radio_breath_plan.STYLE,
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
                   conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,

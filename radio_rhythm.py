@@ -23,6 +23,7 @@ import radio_interplay
 import radio_entry
 import radio_endings
 import radio_pause
+import radio_breath_plan
 import radio_startle
 import radio_turns
 
@@ -356,7 +357,7 @@ def shorten(base, gaps):
             out[dest:dest+count] = base[cursor:pos]
             dest += count
             out[dest:dest-gap.trim] = 0
-            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause", "hesitate"):
+            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause", "hesitate", "breath_space"):
                 # Blend only residual noise well inside the measured silence.
                 out[dest-fade:dest] *= 1-weight
                 fade_in.append(dest-gap.trim)
@@ -578,10 +579,13 @@ def arrange(base, rows, lines, meta, *, script=None):
         _pace_exchange(base, rows, lines, script, gaps)
     for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at):
         gaps.append(Gap(line, "word_space", left, right, -extra))
+    if (script or {}).get("breath_style") == radio_breath_plan.STYLE:
+        for line, left, right, extra in radio_breath_plan.plan(rows, lines, base, gaps):
+            gaps.append(Gap(line, "breath_space", left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
-        if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate"):
+        if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate", "breath_space"):
             return True  # These planners already check both channels.
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")
@@ -630,6 +634,11 @@ def arrange(base, rows, lines, meta, *, script=None):
             rows[g.line-1]["_cadence"] = g.response
         if g.response == "word_space":
             row["reply_space_ms"] = round(-g.trim/MS)
+        if g.response == "breath_space":
+            row["breath_space"] = {
+                "added_ms": round(-g.trim/MS), "start_ms": round((remap(g.left)-row["start_frame"])/MS),
+                "duration_ms": round((g.right-g.left-g.trim)/MS),
+            }
         if g.response == "settle":
             rows[g.line-1]["acting"]["pause_added_ms"] = round(-g.trim/MS)
         if g.response == "anger_tempo":
@@ -675,7 +684,7 @@ def events(gaps, offset):
         if g.rhythm:
             change["character_rhythm"] = g.rhythm
         when = "dramatic_pause" if g.response in radio_pause.TARGET else ("bridge" if g.trim < 0 else "reply")
-        if g.response in ("anger_tempo", "hidden_pause", "hesitate"):
+        if g.response in ("anger_tempo", "hidden_pause", "hesitate", "breath_space"):
             when = "clause_gap"
         yield dict(line=g.line, when=when, response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),

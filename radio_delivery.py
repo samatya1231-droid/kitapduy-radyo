@@ -5,6 +5,7 @@ import re
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
 import radio_articulation
+import radio_breath_plan
 import radio_distance
 import radio_soundscape
 import radio_startle
@@ -366,8 +367,17 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             if len(" ".join(base+timing+[cue])) <= 250:
                 # One playable direction replaces competing emotion and reply instructions.
                 priority, feeling, note = timing+[cue], [], ""
+    breath = []
+    if (script.get("breath_style") == radio_breath_plan.STYLE and not (carry or body or impulse or masked)
+            and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
+            and not any(intentional(p) for p in local)
+            and not re.search(r"\b(?:tek nefeste|soluksuz|hizlan\w*|duraksamadan)\b", plain(note))
+            and (beat or {}).get("emotion") not in ("anger", "fear", "urgency")):
+        cue = radio_breath_plan.direction(original, mode)
+        if cue:
+            breath.append(cue)
     # Keep a full instruction or omit it. Cutting the last word can reverse a negation.
-    for part in priority + local[:1] + feeling + local[1:] + clauses(note)[1:]:
+    for part in priority + local[:1] + feeling + breath + local[1:] + clauses(note)[1:]:
         if part not in base and len(" ".join(base+[part])) <= 250:
             base.append(part)
     if (not rhythm and not masked and script.get("speech_style") == radio_habits.STYLE

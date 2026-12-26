@@ -1763,10 +1763,14 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         events.extend(radio_rhythm.events(gaps, offset))
         short = [g for g in gaps if g.trim > 0]
         rests = sum("rest" in r for r in rows)
-        bridges = len(gaps)-len(short)-rests
+        spaces = sum(g.response == "breath_space" for g in gaps)
+        bridges = len(gaps)-len(short)-rests-spaces
         report["replies"] = {"count": len(short), "trimmed_ms": round(sum(g.trim for g in short)*1000/SR),
                              "bridges": bridges, "rests": rests}
         print(f"Diyalog ritmi · {len(short)} cevap arası, {bridges} geçiş ve {rests} dramatik durak düzenlendi.")
+        if spaces:
+            report["replies"]["breath_spaces"] = spaces
+            print(f"Uzun cümleler · {spaces} doğal duraklamaya nefes payı eklendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
     radio_startle.stamp(rows, offset)
     acting = list(radio_emotion.events(rows, offset))

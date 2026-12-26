@@ -1301,7 +1301,18 @@ def page(path, rows, report, pauses=None, *, events=()):
                       + '</div><button class="pair">Arka arkaya dinle</button>')
         continuity.append(f'<article><b>{title}</b><p>{first}. ve {last}. replikler</p>{button}</article>')
     rests = []
+    breaths = []
     for row in rows:
+        if space := row.get("breath_space"):
+            at = row["radio_start_ms"] + space["start_ms"]
+            start = max(row["radio_start_ms"], at-3500)
+            end = min(row["radio_end_ms"], at+space["duration_ms"]+3500)
+            minute, second = divmod(at//1000, 60)
+            breaths.append(
+                f'<article><b>{escape(row["name"])} · {row["line"]}. replik</b>'
+                f'<p>Duraklama {space["duration_ms"]-space["added_ms"]} ms → {space["duration_ms"]} ms</p>'
+                f'<button data-start="{start}" data-end="{end}">Cümle içinde dinle '
+                f'<time>{minute:02}:{second:02}</time></button></article>')
         rest = row.get("rest")
         if rest:
             at = row["radio_start_ms"] + rest["start_ms"]
@@ -1486,6 +1497,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
            + exchanges if exchanges else "")
+        + ("<h2>Cümle içinde nefes</h2><p>Oyuncunun kendi duraklamasına kısa bir pay eklendi. "
+           "Cümlenin iki kısmı doğal bağlanıyor mu?</p>" + "".join(breaths) if breaths else "")
         + ("<h2>Dramatik duraklamalar</h2>" + "".join(rests) if rests else "")
         + (
             "<h2>Dinleme notları</h2><p>Bu işaretler otomatik ölçümlerden gelir. "
