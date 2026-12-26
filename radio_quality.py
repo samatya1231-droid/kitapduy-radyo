@@ -939,6 +939,46 @@ def final_clips(rows, report, pauses):
                 at = item["at_ms"]
                 out.append(button(at, label, {"start_ms": max(0, at-450), "end_ms": min(total, at+1800)}))
             out.append("</div></details>")
+    endings = check.get("endings", ())
+    if endings:
+        present = sum(o["status"] == "present" for o in endings)
+        timed = sum(bool(o.get("word_timing")) for o in endings)
+        replies = sorted((o for o in endings if "reply_gap_ms" in o), key=lambda o: o["reply_gap_ms"])
+        out.append(f'<h3>Son sözcük ve cevap arası</h3><p>{len(endings)} bitiş incelendi. '
+                   f'{present} bitiş MP3 ile eşleşti. {len(replies)} konuşmacı geçişinde ara ölçüldü.</p>'
+                   '<small>Replik sınırı belirsizse veya oyuncular birlikte konuşuyorsa bu kontrolü atlıyoruz. ')
+        if timed:
+            out.append(f'{timed} replikte doğrulanmış kelime zamanı var. Hız kontrolü için aynı replikte '
+                       'karşılaştırmaya uygun en az üç sözcük daha gerekiyor.</small>')
+        else:
+            out.append('Doğrulanmış kelime zamanı bulunmadığı için son sözcüklerin hızı ölçülmedi.</small>')
+        changes = {}
+        for change in check.get("ending_protection", ()):
+            layer = "Müzik" if change["layer"] == "music" else "Efekt"
+            gain = f'{change["cut_db"]:.1f}'.replace(".", ",")
+            changes.setdefault(change["line"], []).append(f"{layer} −{gain} dB")
+        highlights = [o for o in endings if o["abrupt"] or o["status"] != "present" or o.get("rushed_ms")
+                      or o.get("added_ms") or o["line"] in changes or o.get("reply_gap_ms", 120) < 120]
+        highlights.extend(o for o in replies[:3] if o not in highlights)
+        if highlights:
+            out.append("<details><summary>Son sözü ve karşılığını dinle</summary><div>")
+            statuses = {"present": "MP3 ile eşleşti", "uncertain": "Ölçüm belirsiz",
+                        "mix_loss": "Son mikste zayıf", "studio_loss": "Konuşma kanalında zayıf",
+                        "competition": "Karışan ses olabilir"}
+            for item in highlights:
+                line = item["line"]
+                tips = [f"{int(line)}. replik", statuses[item["status"]], *changes.get(line, ())]
+                if "reply_gap_ms" in item:
+                    tips.append(f'Cevap arası {int(item["reply_gap_ms"])} ms')
+                if item.get("directed"):
+                    tips.append("Zamanlama korundu")
+                if "added_ms" in item:
+                    tips.append(f'{int(item["added_ms"])} ms eklendi')
+                if "rushed_ms" in item:
+                    tips.append(f'Son sözcük {int(item["rushed_ms"])} ms')
+                at = item["at_ms"]
+                out.append(button(at, " · ".join(tips), {"start_ms": max(0, at-2150), "end_ms": min(total, at+1900)}))
+            out.append("</div></details>")
     if check.get("repair_status") == "verified":
         edits = check["adjustments"]
         out.append(f'<details><summary>Otomatik düzeltme · {len(edits)} ayar doğrulandı</summary>'
@@ -969,6 +1009,11 @@ def final_clips(rows, report, pauses):
                   "mix_loss": ("İlk hece", "Son MP3’te başlangıç konuşma kanalına göre zayıf."),
                   "competition": ("İlk hece", "Başlangıçtaki ses başka bir sesle karışıyor olabilir."),
                   "tail": ("Replik sonu", "Son sözcük yarıda kesiliyor mu?"),
+                  "end_studio_loss": ("Son hece", "Konuşma işlenirken bitiş zayıflamış olabilir."),
+                  "end_mix_loss": ("Son hece", "Son MP3’te bitiş konuşma kanalına göre zayıf."),
+                  "end_competition": ("Son hece", "Başka bir ses son sözcüğü örtüyor olabilir."),
+                  "early_reply": ("Erken cevap", "Karşı oyuncu son sözcüğe çok yakın giriyor."),
+                  "rushed_word": ("Son sözcüğün hızı", "Son sözcük aynı repliğin diğer sözcüklerinden çok daha hızlı."),
                   "voice": ("Oyuncu sesi", "Perde ve tını birlikte değişti. İki repliği karşılaştır."),
                   "voice_level": ("Oyuncunun ses düzeyi", "Aynı roldeki diğer kayıtlarla karşılaştır."),
                   "music": ("Müzik ve konuşma", "Müzik sözcükleri bastırıyor mu?"),

@@ -1,4 +1,4 @@
-"""Check the first sound against the dialogue stem, without guessing a missing phoneme."""
+"""Check either edge against the dialogue stem, without guessing a missing phoneme."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -17,6 +17,15 @@ class Opening:
     dry_db: np.ndarray
     preroll: int
     protect: bool
+    ending: bool = False
+
+    def read(self, signal, length):
+        """Always analyse from the outside inward, but keep the actual edit clock."""
+        if self.ending:
+            if self.start > len(signal):
+                return signal[:0]
+            return signal[self.start-length:self.start][::-1]
+        return signal[self.start:self.start+length]
 
 
 def _db(power):
@@ -27,7 +36,7 @@ def _levels(samples):
     return _db(np.mean(samples.reshape(len(samples)//HOP, -1)**2, axis=1))
 
 
-def collect(rows, dry, directed, edits=()):
+def collect(rows, dry, directed, edits=(), *, ending=False):
     """Keep only short, time-matched dialogue excerpts before adding any background."""
     leads = {e["target"]["line"]: e["preroll_ms"] for e in edits if e["target"]["start_ms"] == 0}
     openings = {}
@@ -35,7 +44,7 @@ def collect(rows, dry, directed, edits=()):
         if row.get("_overlap") or row["boundary"] not in ("tek", "ayrı"):
             continue
         line = row["line"]
-        lead = leads.get(line, 0)
+        lead = 0 if ending else leads.get(line, 0)
         start = row["start_frame"] - lead * MS
         end = min(row["end_frame"], len(dry), len(directed))
         if start < 0 or end-start < 300*MS:
@@ -43,21 +52,30 @@ def collect(rows, dry, directed, edits=()):
         # A reviewed splice may start just before the original take. A click
         # must not steal the opening from the actual word after it.
         n = min(48, (end-start)//(10*MS))
-        probe = dry[start:start+n*10*MS].reshape(n, -1)
+        samples = dry[start:end]
+        if ending:
+            samples = samples[::-1]
+        probe = samples[:n*10*MS].reshape(n, -1)
         levels = _db(np.var(probe, axis=1))
         active = levels > -45
         onset = next((i for i in range(n-2) if active[i:i+3].all()
                       and np.count_nonzero(levels[i:i+16] > -38) >= 5), None)
         if onset is None:
             continue
-        start += onset * 10*MS
-        count = min(32, (end-start)//HOP)
+        pad = onset * 10*MS
+        count = min(32, (end-start-pad)//HOP)
         if count < 14:
             continue
-        stop = start + count*HOP
+        edge = end-pad if ending else start+pad
+        if ending and row.get("_clock") and row["_clock"][-1][4] == "word":
+            # Do not treat a breath long after the last verified word as its ending.
+            _, _, first, last, _ = row["_clock"][-1]
+            if not first <= edge <= last+140*MS:
+                continue
         safe = (not row.get("_intentional") and row.get("mode") != "inner"
                 and row.get("space") != "telephone" and not row.get("_keep_air"))
-        openings[line] = Opening(start, directed[start:stop].copy(), _levels(dry[start:stop]), lead, safe)
+        clip = directed[edge-count*HOP:edge][::-1] if ending else directed[edge:edge+count*HOP]
+        openings[line] = Opening(edge, clip.copy(), _levels(samples[pad:pad+count*HOP]), lead, safe, ending)
     return openings
 
 
@@ -72,24 +90,33 @@ def _bands(stereo):
 
 
 def protect(openings, bus, layer):
-    """Give a masked opening room on the isolated effects or music bus only."""
+    """Give a masked speech edge room on the isolated effects or music bus only."""
     changes = []
     for line, ref in openings.items():
-        start, stop = ref.start, ref.start + HEAD*HOP
+        start = ref.start - HEAD*HOP if ref.ending else ref.start
+        stop = start + HEAD*HOP
         if not ref.protect or stop > len(bus) or not np.any(bus[start:stop]):
             continue
         speech = _bands(ref.voice)
         strongest = speech.argmax(axis=1)
         voice = speech[np.arange(HEAD), strongest]
-        bed = _bands(bus[start:stop])[np.arange(HEAD), strongest]
+        bed = _bands(ref.read(bus, HEAD*HOP))[np.arange(HEAD), strongest]
         # Ignore the dying tail of a clear vowel, but keep a quiet initial
         # fricative ahead of the first loud vowel eligible for protection.
-        risk = (voice > -42) & (voice >= np.maximum.accumulate(voice)-24) & (bed >= voice-3)
+        # A suffix may already be much softer than the preceding vowel. Only
+        # consider its quieter bands when the dry track still has speech and
+        # the competing layer itself is clearly audible.
+        audible = voice > -42
+        if ref.ending:
+            audible |= (voice > -48) & (ref.dry_db[:HEAD] > -45) & (bed > -44)
+        risk = audible & (voice >= np.maximum.accumulate(voice)-24) & (bed >= voice-3)
         # Require consecutive frames. A single attack is often the cue itself.
         if not _pair(risk):
             continue
-        cut = round(float(np.clip(np.max(bed[risk]-voice[risk])+4, 1.5, 3.)), 1)
-        a, b = max(0, start-25*MS), min(len(bus), stop+75*MS)
+        limit = 4.5 if ref.ending and _pair(risk & (bed > voice+3)) else 3.
+        cut = round(float(np.clip(np.max(bed[risk]-voice[risk])+4, 1.5, limit)), 1)
+        attack, release = (75, 75) if ref.ending else (25, 75)
+        a, b = max(0, start-attack*MS), min(len(bus), stop+release*MS)
         env = np.ones(b-a)
         for side, length in ((env, start-a), (env[::-1], b-stop)):
             if length:
@@ -105,7 +132,7 @@ def _pair(mask):
 
 def compare(ref, programme):
     """A loud unrelated sound does not prove the original speech survived encoding."""
-    delivered = programme[ref.start:ref.start+len(ref.voice)]
+    delivered = ref.read(programme, len(ref.voice))
     if len(delivered) < len(ref.voice):
         return "uncertain"
     # Estimate the local mastering gain on later, well-matched speech.

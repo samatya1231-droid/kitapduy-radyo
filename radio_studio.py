@@ -24,7 +24,6 @@ import radio_alignment
 import radio_chamber
 import radio_cinema
 from radio_final import FinalCheck
-import radio_onset
 import radio_repair
 import radio_review
 import radio_clarity
@@ -1233,7 +1232,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
             effects = mix[lead_frames:lead_frames+len(stereo)]
-            final_check.opening_changes.extend(radio_onset.protect(final_check.openings, effects, "effects"))
+            final_check.protect_edges(effects, "effects")
             final_check.effects(effects, rows)
     mix[lead_frames:lead_frames+len(stereo)] += stereo
     if presenter:
@@ -1512,7 +1511,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                           ident=ident, duck=duck_env, scale=ref_scale, continues=continues)
         if final_check is not None and voice_mono is not None:
             music = scored[lead_frames:lead_frames+len(stereo)]
-            final_check.opening_changes.extend(radio_onset.protect(final_check.openings, music, "music"))
+            final_check.protect_edges(music, "music")
             final_check.music(music)
         mix += scored
 
@@ -1787,6 +1786,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if onsets:
         matched = sum(item["status"] == "present" for item in onsets)
         print(f"İlk hece · {len(onsets)} başlangıç incelendi, {matched} başlangıç MP3 ile eşleşti.")
+    endings = inspection.get("endings", [])
+    if endings:
+        matched = sum(item["status"] == "present" for item in endings)
+        print(f"Son hece · {len(endings)} bitiş incelendi, {matched} bitiş MP3 ile eşleşti.")
     print(f"Otomatik düzeltme · {len(inspection['adjustments'])} doğrulanmış ayar.")
     print(f"Son dinleme · {len(inspection['findings'])} işaret, "
           f"{inspection['edges_checked']} replikte uç kontrolü, "

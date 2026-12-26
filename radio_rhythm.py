@@ -19,6 +19,7 @@ import radio_exchange
 import radio_impulse
 import radio_interplay
 import radio_entry
+import radio_endings
 import radio_pause
 import radio_startle
 import radio_turns
@@ -413,6 +414,8 @@ def arrange(base, rows, lines, meta, *, script=None):
         gaps.append(Gap(n, "hidden_pause", left, right, -extra))
     if (script or {}).get("listening_style") in radio_listener.STYLES:
         radio_reply_mix.rests(script, rows, lines, base, gaps, quiet_at, Gap)
+    for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at):
+        gaps.append(Gap(line, "word_space", left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
@@ -463,6 +466,8 @@ def arrange(base, rows, lines, meta, *, script=None):
             row["address"]["gap_change_ms"] = round(-g.trim/MS)
         if g.measured:
             rows[g.line-1]["_cadence"] = g.response
+        if g.response == "word_space":
+            row["reply_space_ms"] = round(-g.trim/MS)
         if g.response == "settle":
             rows[g.line-1]["acting"]["pause_added_ms"] = round(-g.trim/MS)
         if g.response == "anger_tempo":

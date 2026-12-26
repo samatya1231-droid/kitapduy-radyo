@@ -1,8 +1,10 @@
 """Read-only listening checks. All public markers use the delivered MP3 clock."""
 from collections import defaultdict
+from itertools import pairwise
 
 import numpy as np
 
+import radio_endings
 import radio_onset
 from radio_listen import distance
 from radio_score import SR
@@ -151,11 +153,27 @@ class FinalCheck:
         self.excerpts = {}
         self.openings = {}
         self.opening_changes = []
+        self.endings = {}
+        self.ending_changes = []
 
     def dialogue(self, directed, rows=(), dry=None, edits=()):
         self.voice = _bands(directed)
         self.openings = radio_onset.collect(rows, dry, directed, edits) if dry is not None else {}
         self.opening_changes = []
+        self.endings = radio_onset.collect(rows, dry, directed, ending=True) if dry is not None else {}
+        self.ending_changes = []
+        for line in self.openings.keys() & self.endings.keys():
+            # A short word may occupy both windows. Never duck its backing twice.
+            if self.endings[line].start - self.openings[line].start < 390*MS:
+                self.endings[line].protect = False
+        for prev, curr in pairwise(rows):
+            ending, opening = self.endings.get(prev["line"]), self.openings.get(curr["line"])
+            if ending and opening and opening.start - ending.start < 100*MS:
+                ending.protect = False
+
+    def protect_edges(self, bus, layer):
+        self.opening_changes.extend(radio_onset.protect(self.openings, bus, layer))
+        self.ending_changes.extend(radio_onset.protect(self.endings, bus, layer))
 
     def music(self, scored):
         self.score_bands = _bands(scored)
@@ -220,12 +238,14 @@ class FinalCheck:
         onsets = []
         result["onsets"] = onsets
         result["onset_protection"] = self.opening_changes
+        result["endings"] = []
+        result["ending_protection"] = self.ending_changes
         delivered = _db(_power(mp3[start:start+len(dry)]))
         source = _db(_power(dry))
         for row, p, q in _silences(source, delivered, rows, self.lines):
             note("silence", offset+(p+q)*10, row, start_ms=offset+p*20,
                  end_ms=offset+q*20, length_ms=(q-p)*20)
-        for r in rows:
+        for index, r in enumerate(rows):
             a, b = r["start_frame"], r["end_frame"]
             lo, hi = (a+HOP-1)//HOP, b//HOP
             if hi-lo < 5:
@@ -248,7 +268,36 @@ class FinalCheck:
                         hot = False
                 if hot:
                     note("head", offset+round(a/MS), r)
-                if _edge_is_hot(dry[a:b][::-1]):
+                hot_tail = _edge_is_hot(dry[a:b][::-1])
+                ending = self.endings.get(r["line"])
+                if ending is not None:
+                    at = min(duration, offset+round(ending.start/MS))
+                    state = radio_onset.compare(ending, mp3[start:start+len(dry)])
+                    record = {"line": r["line"], "at_ms": at, "status": state, "abrupt": bool(hot_tail)}
+                    if r.get("_clock") and r["_clock"][-1][4] == "word":
+                        record["word_timing"] = True
+                    result["endings"].append(record)
+                    if state in ("studio_loss", "mix_loss", "competition"):
+                        note("end_" + state, at, r)
+                        hot_tail = False
+                    if index < len(self.lines):
+                        short = radio_endings.rushed_word(r, self.lines[index], ending.start)
+                        if short is not None:
+                            record["rushed_ms"] = short
+                            note("rushed_word", at, r, word_ms=short)
+                    if index+1 < min(len(rows), len(self.lines)):
+                        nxt = rows[index+1]
+                        reply = self.openings.get(nxt["line"])
+                        if reply and radio_endings.exchange(r, nxt):
+                            gap = round((reply.start-ending.start)/MS)
+                            record["reply_gap_ms"] = gap
+                            if nxt.get("reply_space_ms"):
+                                record["added_ms"] = nxt["reply_space_ms"]
+                            if not radio_endings.ordinary(r, nxt, self.lines[index], self.lines[index+1]):
+                                record["directed"] = True
+                            elif gap < 120:
+                                note("early_reply", at, r, gap_ms=gap)
+                if hot_tail:
                     note("tail", offset+round(b/MS), r)
             # Compare the final file with the same retimed, unpadded voice.
             # Ignore the fade zone on either side of the line.
