@@ -1826,7 +1826,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed",
+                    "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window"):
             r.pop(key, None)

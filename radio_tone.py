@@ -277,6 +277,19 @@ def share_overlap(env, spans, index, *, suffix=""):
             env[-n:] *= .5 + .5*np.cos(np.linspace(0, np.pi, n))
 
 
+def _room_sends(source, space, motion, frames):
+    """Split only the reflection send, so the old room can decay over the new one."""
+    adjacent = motion.get("adjoining_space")
+    if not adjacent:
+        yield space, source
+    elif motion["kind"] == "next_room":
+        yield adjacent, source
+    else:
+        share = radio_motion.room_fraction(motion, frames)
+        yield space, source * (1.-share)
+        yield adjacent, source * share
+
+
 def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=()):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
@@ -425,7 +438,6 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
         if mode != "scene" or space == "none":
             continue
 
-        wet_source = _damp_reflections(shaped * env * wet_gain, SPACE_LPF_HZ.get(space, 4200.0))
         limit = b + round(.45*SR)
         for following in rows[index+1:]:
             if following["start_frame"] >= limit:
@@ -439,21 +451,24 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                     or resolve_space(following) != space):
                 limit = min(limit, max(b, following["start_frame"]) + round(.08*SR))
                 break
-        radio_space.reflect(out, a, wet_source, space, stop=limit, shared_scale=room and room["return_scale"])
-        for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(space, SPACE_TAPS["wood_room"])):
-            at = a + round(delay_s * SR)
-            if at >= len(out):
-                continue
-            n = min(len(out) - at, limit - at, len(wet_source))
-            if n > 0:
-                out[at : at + n] += wet_source[:n, None] * np.array([left_g, right_g], dtype=np.float64)
-                if located and space in radio_space.ROOMS and index_tap < 2:
-                    # Near wall first, opposite wall second. Use the position
-                    # when the sound was emitted, even while crossing centre.
-                    bias = (.032 if index_tap == 0 else -.024)
-                    side = (wet_source * pan)[:n] * bias
-                    out[at:at+n, 0] -= side
-                    out[at:at+n, 1] += side
+        motion = (row.get("motion") or {}) if dry and located else {}
+        for acoustic, send in _room_sends(shaped * env * wet_gain, space, motion, t):
+            wet_source = _damp_reflections(send, SPACE_LPF_HZ.get(acoustic, 4200.0))
+            radio_space.reflect(out, a, wet_source, acoustic, stop=limit, shared_scale=room and room["return_scale"])
+            for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(acoustic, SPACE_TAPS["wood_room"])):
+                at = a + round(delay_s * SR)
+                if at >= len(out):
+                    continue
+                n = min(len(out) - at, limit - at, len(wet_source))
+                if n > 0:
+                    out[at : at + n] += wet_source[:n, None] * np.array([left_g, right_g], dtype=np.float64)
+                    if located and acoustic in radio_space.ROOMS and index_tap < 2:
+                        # Near wall first, opposite wall second. Use the position
+                        # when the sound was emitted, even while crossing centre.
+                        bias = (.032 if index_tap == 0 else -.024)
+                        side = (wet_source * pan)[:n] * bias
+                        out[at:at+n, 0] -= side
+                        out[at:at+n, 1] += side
 
     stereo[:] = out.astype(stereo.dtype, copy=False)
     return [

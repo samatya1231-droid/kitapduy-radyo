@@ -111,6 +111,7 @@ _SCENE_FIELDS = {
     "scene_tone": {"type": "string", "enum": list(radio_genre.GENRES)},
     "soundscape": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "outside": {"type": "string", "enum": list(radio_soundscape.OUTSIDE)},
+    "adjoining_space": {"type": "string", "enum": list(radio_soundscape.INTERIORS)},
     "continues": {"type": "boolean"},
     "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
     "space": {"type": "string", "enum": list(SPACES)},
@@ -631,6 +632,8 @@ def _prepare_performances(script):
             scene.pop("soundscape", None)
         if scene.get("outside") not in radio_soundscape.OUTSIDE:
             scene.pop("outside", None)
+        if scene.get("adjoining_space") not in radio_soundscape.INTERIORS:
+            scene.pop("adjoining_space", None)
         if "space" in scene and scene["space"] is None:
             scene.pop("space", None)
         if "space" in scene and scene["space"] not in SPACES:

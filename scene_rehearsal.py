@@ -105,6 +105,7 @@ def prepare(scene="kapidaki"):
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,
                   gesture_style=pilot.radio_physical.GESTURE_STYLE,
                   window_style=pilot.radio_soundscape.WINDOW_STYLE,
+                  environment_style=pilot.radio_soundscape.ENVIRONMENT_STYLE,
                   room_style=pilot.radio_distance.ROOM_STYLE,
                   declick_style=pilot.radio_declick.STYLE,
                   deesser_style=pilot.radio_deesser.STYLE,

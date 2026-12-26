@@ -905,6 +905,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["arc_style"] = radio_line_arc.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
+            script["environment_style"] = radio_soundscape.ENVIRONMENT_STYLE
             script["reaction_style"] = radio_startle.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"

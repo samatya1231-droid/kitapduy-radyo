@@ -362,6 +362,16 @@ Stüdyo açık bir hareket yönergesini veya anlatıcının “Pencereyi açtı�
 
 `ses-kontrol.html` içindeki **Pencereden gelen sesler** bölümünde hareket öncesi ve sonrasını birlikte dinleyebilirsin. `zamanlama.json` içindeki `when = window` işaretleri, dış sesin değişmeye başladığı ve geçişi tamamladığı zamanı son MP3 üzerinde milisaniye cinsinden gösterir.
 
+### Oyuncunun konumuna göre değişen ortam
+
+Yeni diyalog ve prova kayıtlarında `environment_style = environment-motion-v1` otomatik açılır. Stüdyo ayrı konuşma kanalındaki hareket zamanlarını kullanır. Mevcut MP3'ler değişmez. Yeni bir seslendirme isteği gerekmez.
+
+- **Pencereye yaklaşma.** İç mekânda bir oyuncu pencereye yürürken (`to_window`) yağmur veya sokak sesi adımlarla birlikte belirginleşir. Oyuncu konuşmayı başka birine bıraktığında dış ses aynı kalır. Pencere yanındaki son oyuncu da uzaklaşınca (`away`) ses eski düzeyine iner. Camı açma ve kapatma hareketleri ayrıca işlenir. Yürümek tek başına mandal sesi üretmez.
+- **Odadan çıkma ve dönüş.** Kaynakta bitişik mekân belli olduğunda senarist sahnenin `adjoining_space` alanını doldurur. Ahşap oda için `wood_room`, taş koridor için `stone_corridor`, dar kabin için `small_cabin` kullanılır. Oyuncu çıkarken (`leave_room`) sesi yavaşça yeni mekânda yankılanmaya başlar. Bitişik mekândan konuştuğu sürece (`next_room`) bu akustik korunur. İçeri girince (`enter_room`) eski akustiğe döner. Diğer oyuncuların konumu ve ses perdesi değişmez.
+- **Belirsiz durumlar.** Bakış, iç ses, aktarılan olay ve tahmini replik sınırları bu geçişleri başlatmaz. Senaryoda bir hareket gerçekten o anda gerçekleşiyorsa `action_frame = present` işareti bunu netleştirir. Dış ses veya bitişik mekân bilinmiyorsa ilgili efekt atlanır.
+
+`ses-kontrol.html` içinde pencere hareketlerini ve bitişik mekân etiketli yürüyüşleri dinleyebilirsin. `zamanlama.json` dosyasında `when = window_distance` dış sesin değiştiği aralığı, `when = movement` içindeki `adjoining_space` ise oyuncunun geçtiği veya seslendiği bitişik mekânı gösterir.
+
 ### Konuşma mesafesi
 
 Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.

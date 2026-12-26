@@ -6,6 +6,7 @@ from itertools import pairwise
 import radio_address
 import radio_context
 import radio_emotion
+import radio_soundscape
 from radio_reaction import plain
 
 STYLE = "distance-v1"
@@ -157,9 +158,15 @@ def stage(script, rows, voice, pauses, continuous):
     enabled = script.get("distance_style") == STYLE
     facing = enabled and script.get("facing_style") == FACING_STYLE
     movement = enabled and script.get("movement_style") == MOVEMENT_STYLE
+    environment = voice is not None and script.get("environment_style") == radio_soundscape.ENVIRONMENT_STYLE
     cast = script.get("cast") or {}
     lines, listeners = [], {}
-    for scene in script["scenes"]:
+    adjoining = None
+    for number, scene in enumerate(script["scenes"], 1):
+        if number not in continuous or scene.get("continues") is not True:
+            adjoining = None
+        if scene.get("adjoining_space") in radio_soundscape.INTERIORS:
+            adjoining = scene["adjoining_space"]
         members = {t.get("speaker") for t in scene["lines"] if t.get("speaker") not in (None, "N")
                    and t.get("perspective", "scene") == "scene"}
         for original in scene["lines"]:
@@ -167,8 +174,11 @@ def stage(script, rows, voice, pauses, continuous):
             line.pop("_facing", None)
             line.pop("_look_at", None)
             line.pop("_approach_to", None)
+            line.pop("_adjoining", None)
             row = rows[len(lines)]
             lines.append(line)
+            if environment and radio_motion.continuity.time_cut(row, line):
+                adjoining = None
             if (not enabled or row["mode"] != "scene" or row.get("space") in ("telephone", "none")
                     or row.get("_overlap") or row.get("action_frame") == "reported"):
                 continue
@@ -177,6 +187,12 @@ def stage(script, rows, voice, pauses, continuous):
                     line["movement"] = "still"
                 continue
             cue = plain(line["direction"])
+            if environment:
+                if adjoining:
+                    line["_adjoining"] = adjoining
+                if (line.get("movement") == "to_window" and not row.get("_directed_motion")
+                        and (_STILL.search(cue) or _VETO.search(cue) or _LOOK.search(cue) and not _WINDOW.search(cue))):
+                    line["movement"] = "still"
             if movement:
                 _movement(line, row, cue, cast, members)
                 if not original.get("movement") and line.get("movement"):

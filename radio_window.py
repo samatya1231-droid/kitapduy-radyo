@@ -6,6 +6,7 @@ import numpy as np
 
 import radio_actions
 import radio_alignment
+import radio_continuity
 import radio_distance
 import radio_emotion
 import radio_motion
@@ -77,6 +78,39 @@ def _action(script, line, row, pause):
     return at, state, row
 
 
+def _track_distance(room, line, row):
+    """A single exterior follows the first arrival and the last departure."""
+    if (not radio_continuity.present(row) or row.get("boundary") == "tahmini"
+            or line.get("action_frame") == "reported"):
+        return
+    near = room["near"]
+    was_near = bool(near)
+    start, end = row["start_frame"], row["end_frame"]
+    if row["mode"] == "narration":
+        if radio_continuity.time_cut(row, line):
+            near.clear()
+        for note in row.get("stage_notes", ()):
+            if note["kind"] in ("narrated_exit", "narrated_entry"):
+                near.discard(note["actor"])
+        end = min(end, start + round(.6*SR))
+    else:
+        move = row.get("motion") or {}
+        actor = row.get("name")
+        kind = move.get("kind")
+        if not actor or kind not in radio_motion.TRAVEL | {"next_room", "behind_door"}:
+            return
+        end = min(end, start + move["end"])
+        start += move["start"]
+        if end-start < .18*SR:
+            return
+        if kind == "to_window" or (kind == "approach" and move.get("toward") in near):
+            near.add(actor)
+        else:
+            near.discard(actor)
+    if was_near != bool(near) and end > start:
+        room["moves"].append((row, start, end, bool(near)))
+
+
 def _rooms(script, rows, locations, pause):
     """Group explicitly continuous interiors on the same cuts as the ambience renderer."""
     linked = radio_distance.links(script)
@@ -91,7 +125,7 @@ def _rooms(script, rows, locations, pause):
                 or (outside and room["outside"] and outside != room["outside"])):
             if room:
                 yield room
-            room = dict(start=start, bed=bed, outside=None, actions=[], rows=[])
+            room = dict(start=start, bed=bed, outside=None, actions=[], rows=[], moves=[], near=set())
         room["end"] = cursor
         space = scene.get("space") or ("wood_room" if bed == "room" else None)
         if space not in radio_motion.INDOORS or bed not in ("room", "rain"):
@@ -100,16 +134,28 @@ def _rooms(script, rows, locations, pause):
             room["outside"] = outside
         room["rows"].extend(group)
         for line, row in zip(scene["lines"], group, strict=True):
+            if script.get("environment_style") == sound.ENVIRONMENT_STYLE:
+                _track_distance(room, line, row)
             if change := _action(script, line, row, pause):
                 room["actions"].append(change)
     if room:
         yield room
 
 
+def _ramp(points, at, stop, target):
+    # Short raised cosines without a switch click at either end of the walk.
+    initial = points[-1][1]
+    for i in range(17):
+        t = (1-np.cos(np.pi*i/16))/2
+        points.append((at+round(i*(stop-at)/16), (1-t)*initial+t*target))
+
+
 def _transitions(room):
     """An initial closing implies that we first heard an open window."""
     start, end = room["start"], room["end"]
     actions = sorted(room["actions"], key=lambda item: item[0])
+    if not actions:
+        return [(start, 0.)], []
     state = "open" if actions[0][1] == "close" else "close"
     points = [(start, _LEVEL[state])]
     changes = []
@@ -118,10 +164,7 @@ def _transitions(room):
             continue
         stop = min(end, at + round((.48 if target == "close" else .72)*SR))
         changes.append((row, at, stop, target, state == "close" or target == "close"))
-        # A short raised cosine avoids both a switch click and an abrupt gain ramp.
-        for i in range(17):
-            t = (1-np.cos(np.pi*i/16))/2
-            points.append((at+round(i*(stop-at)/16), (1-t)*_LEVEL[state]+t*_LEVEL[target]))
+        _ramp(points, at, stop, _LEVEL[target])
         state = target
     return points, changes
 
@@ -165,10 +208,8 @@ def shape(bed, script, rows, locations, render, voice, find_pauses):
     kernel = np.hanning(25).astype(np.float32)
     kernel /= kernel.sum()
     for room in _rooms(script, rows, locations, pause):
-        if not room["actions"]:
-            continue
         points, changes = _transitions(room)
-        if not changes:
+        if not changes and not room["moves"]:
             continue
         exterior, outside = _surface(bed, room, render)
         if outside is None:
@@ -178,6 +219,16 @@ def shape(bed, script, rows, locations, render, voice, find_pauses):
             row["_window_bed"] = True
         for row, at, stop, target, latch in changes:
             row["_window"] = (at, stop, target, outside, latch)
+        distance = [(start, 0.)]
+        for row, at, stop, near in room["moves"]:
+            _ramp(distance, at, stop, float(near))
+            state = "near" if near else "away"
+            if row["mode"] == "narration":
+                state = "reset"
+            row["_window_distance"] = (at, stop, state, outside)
+        dist_times, dist_levels = zip(*distance)
+        if not changes and outside == "rain_street":
+            exterior -= bed[start:end]
         # Preserve the phase of the same street/rain take through every change.
         # Overlapping filter margins keep one-second block boundaries inaudible.
         times, levels = zip(*points)
@@ -192,21 +243,35 @@ def shape(bed, script, rows, locations, render, voice, find_pauses):
                 fade = np.minimum(fade, (frames-start)/(.42*SR))
             if end < len(bed) or room["bed"] != "rain":
                 fade = np.minimum(fade, (end-1-frames)/(.42*SR))
+            near = np.interp(frames, dist_times, dist_levels) if room["moves"] else 0.
+            if not changes and room["bed"] == "rain":
+                # Leave existing rain intact. Only the added street is behind glass.
+                bed[a:b] += fade * (.36*near*bed[a:b])
+                if outside == "rain":
+                    continue
             source = exterior[a-start:b-start]
             left, right = max(start, a-12), min(end, b+12)
             soft = np.convolve(exterior[left-start:right-start], kernel, "same")[a-left:b-left]
             heard = .38*soft*(1-alpha) + 1.35*source*alpha
+            if room["moves"]:
+                # A little more detail through the glass, less gain if already open.
+                heard += near * ((.11*soft + .07*source)*(1-alpha) + .26*source*alpha)
             if room["bed"] == "rain":
                 # Fade a second exterior layer at file edges after the filter tail.
                 if outside == "rain_street":
                     heard *= np.minimum(1., np.minimum(frames, len(bed)-1-frames)/(.42*SR))
-                heard -= bed[a:b]
+                if changes:
+                    heard -= bed[a:b]
             bed[a:b] += fade * heard
 
 
 def mix(mix, rows, events, lead):
     """Stamp the final MP3 clock. Use a quiet handle on the window side of the room."""
     for row in rows:
+        if row.get("_window_distance"):
+            at, stop, state, outside = row["_window_distance"]
+            events.append(dict(line=row["line"], when="window_distance", state=state, outside=outside,
+                               start_ms=round((lead+at)*1000/SR), end_ms=round((lead+stop)*1000/SR)))
         if not row.get("_window"):
             continue
         at, stop, state, outside, latch = row["_window"]

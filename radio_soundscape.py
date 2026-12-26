@@ -8,6 +8,8 @@ from radio_reaction import plain
 
 STYLE = "soundscape-v1"
 WINDOW_STYLE = "window-v1"
+ENVIRONMENT_STYLE = "environment-motion-v1"
+INTERIORS = ("wood_room", "stone_corridor", "small_cabin")
 OUTSIDE = ("rain", "street")
 WINDOW = ("open", "ajar", "close")
 STATES = ("normal", "quiet", "crowd", "downpour")
@@ -18,10 +20,14 @@ GUIDE = (
     "Koşul bitince normal seç. Belirsizse null bırak. Anı, benzetme ve iç ses ortamı değiştirmez."
 )
 WINDOW_GUIDE = (
-    "\nKapalı mekânda pencere gerçekten hareket ediyorsa sahnede outside alanına kaynağa göre "
-    "rain (yağmur) veya street (sokak uğultusu), hareketin olduğu repliğe window alanında "
-    "open (aç), ajar (arala) ya da close (kapat) yaz. Emir, anı, düşünce ve bakış için işaret koyma. "
-    "Dış ses belirsizse bu alanları atla. Pencere için kapı efekti kullanma."
+    "\nİçeride oyuncu pencereye yürürse movement=to_window, oradan uzaklaşırsa away yaz. "
+    "Pencereye yürüyüşte veya pencere hareketinde sahnenin outside alanına kaynakta duyulan "
+    "rain (yağmur) veya street (sokak uğultusu) yaz. Yalnız pencere gerçekten hareket ederse "
+    "repliğe window=open (aç), ajar (arala) ya da close (kapat) yaz. Kapı efekti ekleme. "
+    "Oyuncu bitişik mekândan konuşur veya oraya geçerse sahnede adjoining_space ile o yerin "
+    "akustiğini belirt (wood_room ahşap oda, stone_corridor taş koridor, small_cabin dar kabin). "
+    "Hareket şimdi sahnede oluyorsa action_frame=present yaz. Emir, anı, düşünce ve bakış için "
+    "hareket ekleme. Belirsiz alanları atla."
 )
 LABELS = {"quiet": "Sessiz ortam", "crowd": "Kalabalık", "downpour": "Sağanak"}
 CUES = {

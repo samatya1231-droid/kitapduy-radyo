@@ -390,6 +390,7 @@ def movement_clips(rows, events):
               "left": "Sola ilerliyor", "right": "Sağa ilerliyor",
               "behind_door": "Kapının arkasında", "next_room": "Yan odada",
               "lean_in": "Öne eğilip doğruluyor", "pass_by": "Önünden geçiyor"}
+    rooms = {"stone_corridor": "Taş koridor", "wood_room": "Ahşap oda", "small_cabin": "Dar kabin"}
     by_line = defaultdict(list)
     for event in events:
         if event.get("when") == "movement" or event.get("cue") in ("hurry", "door_soft", "door_urgent", "latch"):
@@ -402,7 +403,8 @@ def movement_clips(rows, events):
             continue
         kind = move["movement"]
         facing = move.get("facing")
-        sample = kind, facing["toward"] if facing and facing.get("object") else bool(facing)
+        adjacent = move.get("adjoining_space")
+        sample = kind, facing["toward"] if facing and facing.get("object") else bool(facing), adjacent
         if sample in used:
             continue
         used.add(sample)
@@ -416,6 +418,8 @@ def movement_clips(rows, events):
                 end = max(end, step["end_ms"]+120)
         minute, second = divmod(move["start_ms"]//1000, 60)
         toward = f' · Hedef kişi {escape(move["toward"])}' if move.get("toward") else ""
+        if adjacent in rooms:
+            toward += f' · Bitişik mekân · {rooms[adjacent]}'
         if facing:
             end = max(end, min(row["radio_end_ms"]+180, facing.get("return_end_ms", facing["end_ms"])+1400))
             turn_minute, turn_second = divmod(facing["start_ms"]//1000, 60)
@@ -613,11 +617,13 @@ def gesture_clips(events):
 
 
 def window_clips(events):
-    labels = {"open": "Pencere açılıyor", "ajar": "Pencere aralanıyor", "close": "Pencere kapanıyor"}
+    labels = {"open": "Pencere açılıyor", "ajar": "Pencere aralanıyor", "close": "Pencere kapanıyor",
+              "near": "Pencereye yaklaşırken", "away": "Pencereden uzaklaşırken",
+              "reset": "Dış ses eski düzeyine dönüyor"}
     sounds = {"rain": "Yağmur", "street": "Sokak", "rain_street": "Yağmur ve sokak"}
     seen = set()
     for event in events:
-        if event.get("when") != "window":
+        if event.get("when") not in ("window", "window_distance"):
             continue
         kind = event["state"], event["outside"]
         if kind in seen:

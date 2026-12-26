@@ -6,6 +6,7 @@ import numpy as np
 import radio_continuity as continuity
 import radio_distance
 import radio_floor
+import radio_soundscape
 from radio_actions import words
 from radio_profiles import valid_cue
 from radio_score import SR, apply_space_to_sfx
@@ -15,7 +16,7 @@ WALK = {"footsteps", "steps", "steps_wood", "steps_gravel", "steps_corridor", "o
 ROOM_MOVES = {"next_room", "behind_door", "enter_room", "leave_room"}
 TRAVEL = {"to_door", "to_window", "approach", "away", "left", "right", "enter_room", "leave_room", "pass_by"}
 GESTURES = {"turn_away", "bend"}
-INDOORS = {"stone_corridor", "wood_room", "small_cabin"}
+INDOORS = frozenset(radio_soundscape.INTERIORS)
 # Only interpret staging imperatives in actor directions. A spoken instruction
 # to somebody else should not move the current speaker.
 DIRECTIONS = (
@@ -425,6 +426,13 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
             motion["from_room"] = origin_room
         if kind in ROOM_MOVES or "from_room" in motion:
             _doorway(motion, row, voice[a:b], pauses, open_at_start, hinge)
+            adjacent = line.get("_adjoining")
+            space = row.get("space", "wood_room")
+            if (adjacent in INDOORS and space in INDOORS and adjacent != space
+                    and not row.get("_hearing") and row.get("boundary") != "tahmini"
+                    and continuity.present(row) and line.get("action_frame") != "reported"
+                    and (kind in ("next_room", "enter_room", "leave_room") or motion.get("from_room") == "next_room")):
+                motion["adjoining_space"] = adjacent
         # Require a concrete walk, not a head turn, a single step or a metaphor.
         if (kind in TRAVEL
                 and moving and last-first > .72*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
@@ -489,26 +497,36 @@ def voice_curve(row, frames):
     return x, depth, off + (axis-off)*amount
 
 
-def obstruction(row, frames):
-    """A doorway clears sooner than the walk ends. Keep the actor's pitch unchanged."""
-    m = row["motion"]
-    kind = m["kind"]
-    strength = .6 if row.get("boundary") == "tahmini" else 1.
+def _opening(m, frames):
     opening = float(m.get("open", False))
     if "door_frame" in m:
         progress = np.clip((frames-m["door_frame"])/(.22*SR), 0., 1.)
         opening += (float(m["opens"])-opening)*progress**2*(3-2*progress)
-    strength *= 1-.76*opening
+    return opening
+
+
+def room_fraction(m, frames):
+    """Share the threshold timing between wall attenuation and the two room responses."""
+    kind = m["kind"]
     if kind in ("behind_door", "next_room"):
-        return strength * (1. if kind == "behind_door" else .77)
+        return 1.
     if kind not in ("enter_room", "leave_room") and not m.get("from_room"):
         return 0.
     t = np.clip((frames - m["start"]) / max(1, m["end"] - m["start"]), 0., 1.)
     distance = t if kind == "leave_room" else 1-t
     u = np.clip((distance - .39)/.52, 0., 1.)
     if m.get("opens") and kind != "leave_room":
-        u = np.maximum(u, 1-opening)
-    return strength * (1. if m.get("from_room") == "behind_door" else .77) * u*u*(3-2*u)
+        u = np.maximum(u, 1-_opening(m, frames))
+    return u*u*(3-2*u)
+
+
+def obstruction(row, frames):
+    """A doorway clears sooner than the walk ends. Keep the actor's pitch unchanged."""
+    m = row["motion"]
+    strength = .6 if row.get("boundary") == "tahmini" else 1.
+    strength *= 1-.76*_opening(m, frames)
+    behind = m["kind"] == "behind_door" or (m["kind"] != "next_room" and m.get("from_room") == "behind_door")
+    return strength * (1. if behind else .77) * room_fraction(m, frames)
 
 
 def walking_sound(mono, row, space, offset=0):
@@ -536,6 +554,8 @@ def event(row, lead):
     m = row["motion"]
     pan, depth, _ = curve(row, np.array([m["start"], m["end"]]))
     detail = {}
+    if "adjoining_space" in m:
+        detail["adjoining_space"] = m["adjoining_space"]
     if "toward" in m:
         detail["toward"] = m["toward"]
     if "facing" in m:
