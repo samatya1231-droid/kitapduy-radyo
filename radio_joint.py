@@ -1,0 +1,134 @@
+"""Read-only edge windows for multi-actor takes on the retimed dialogue clock."""
+from itertools import groupby, pairwise
+
+import numpy as np
+
+from radio_alignment import HOP, _runs, _speech, speech_weight
+from radio_wordmarks import words
+
+MS = HOP // 10
+
+
+def _pauses(signal, speech, timed):
+    """Keep both sides of a break, ignoring short stops and noisy valleys."""
+    frames = signal[:len(signal)//HOP*HOP].reshape(-1, HOP)
+    quiet = (np.std(frames, axis=1) < .002) & (np.max(np.abs(frames), axis=1) < .007)
+    minimum = 10 if timed else 18
+    for p in np.flatnonzero(np.diff(speech) > minimum) + 1:
+        a, b = int(speech[p-1])+1, int(speech[p])
+        if any(j-i >= 10 for i, j in _runs(quiet[a:b])):
+            yield a*HOP, b*HOP, int(p)
+
+
+def _resolve(group, script, dry):
+    origin, stop = group[0]["start_frame"], group[-1]["end_frame"]
+    if not 0 <= origin < stop <= len(dry):
+        return
+    for row, line in zip(group, script):
+        if (row["boundary"] != "tahmini" or row.get("_overlap") or row.get("mode") != "scene"
+                or not row.get("name") or row["start_frame"] >= row["end_frame"]
+                or (line.get("character") and row["name"] != line["character"])):
+            return
+    for i, (left, right) in enumerate(pairwise(group)):
+        if (left["scene"] != right["scene"] or left["name"] == right["name"]
+                or left["end_frame"] != right["start_frame"] or script[i].get("pause_ms", 0) < 0):
+            return
+
+    signal = dry[origin:stop]
+    speech = _speech(signal)
+    if speech is None or len(speech) < 28*len(group):
+        return
+    tokens = [words(line["text"]).split() for line in script]
+    if not all(tokens):
+        return
+    # Never mix partial word evidence with a conflicting estimate. _clock
+    # comes from alignment.prepare after word count, bounds and speech checks.
+    timed = any(row.get("_clock") for row in group)
+    if timed:
+        for row, text in zip(group, tokens):
+            marks = row.get("_clock", ())
+            if len(marks) != len(text):
+                return
+            last = row["start_frame"]
+            for _, _, a, b, source in marks:
+                if source != "word" or not last <= a < b <= row["end_frame"]:
+                    return
+                last = b
+    elif any(c.isdigit() for line in script for c in line["text"]):
+        return
+
+    # Compare elapsed voiced time for the full script, not the length of
+    # the nearest silence. A speaker can pause mid-sentence for longer.
+    weights = [sum(map(speech_weight, text)) for text in tokens]
+    expected = np.asarray(weights) * (len(speech)/sum(weights))
+    pauses = list(_pauses(signal, speech, timed))
+    starts, ends, positions = [origin], [], [0]
+    for i, (left, right) in enumerate(pairwise(group)):
+        seam = left["end_frame"] - origin
+        candidates = []
+        for a, b, pos in pauses:
+            mid = (a+b)//2
+            if timed:
+                if not left["_clock"][-1][3] <= origin+mid <= right["_clock"][0][2]:
+                    continue
+            else:
+                tolerance = min(80, 18 + .18*min(expected[i:i+2]))
+                # A second plausible break close to the edit marker can
+                # be a hesitation. Do not silently give it to either actor.
+                if abs(pos-sum(expected[:i+1])) > tolerance or not a-200*MS <= seam <= b+200*MS:
+                    continue
+            candidates.append((a, b, pos))
+        if len(candidates) != 1:
+            return
+        a, b, pos = candidates[0]
+        if pos <= positions[-1] or (not timed and not a-20*MS <= seam <= b+20*MS):
+            return
+        # Preserve short consonants at either side. A single midpoint can
+        # put a real onset outside the detector's 480 ms search window.
+        ends.append(origin + min(a + 60*MS, (a+b)//2))
+        starts.append(origin + max(b - 60*MS, (a+b)//2))
+        positions.append(pos)
+    lengths = np.diff([*positions, len(speech)])
+    if np.any(lengths < 28) or (not timed and np.any((lengths < .60*expected) | (lengths > 1.60*expected))):
+        return
+    ends.append(stop)
+    for row, a, b in zip(group, starts, ends):
+        yield row["line"], {"start_frame": a, "end_frame": b, "boundary": "ölçülen",
+                            "method": "word" if timed else "speech"}
+
+
+def measure(rows, lines, dry):
+    """A whole take must agree. Never overwrite an edit, an actor reference or a script marker."""
+    windows = {}
+    for key, members in groupby(rows, key=lambda r: r.get("group")):
+        group = list(members)
+        if key is None or not 2 <= len(group) <= 6 or group[0]["boundary"] != "tahmini":
+            continue
+        first = group[0]["line"] - 1
+        if (first < 0 or first+len(group) > len(lines)
+                or any(row["line"] != first+i for i, row in enumerate(group, 1))):
+            continue
+        windows.update(_resolve(group, lines[first:first+len(group)], dry))
+    return windows
+
+
+def summary(rows, onsets, endings):
+    """Report only observed edges, with timestamps on the delivered MP3 clock."""
+    starts = {item["line"]: item for item in onsets}
+    stops = {item["line"]: item for item in endings}
+    eligible = sum(r["boundary"] in ("tahmini", "ölçülen") for r in rows)
+    checked = {r["line"] for r in rows if r["boundary"] == "ölçülen"} & starts.keys() & stops.keys()
+    matched = sum(starts[n]["status"] == stops[n]["status"] == "present" for n in checked)
+    transitions = []
+    for left, right in pairwise(rows):
+        i, j = left["line"], right["line"]
+        if i not in checked or j not in checked or left["group"] != right["group"]:
+            continue
+        a, b = stops[i]["at_ms"], starts[j]["at_ms"]
+        if a < b:
+            transition = {"line": i, "reply": j, "end_ms": a, "onset_ms": b, "method": left["method"]}
+            if stops[i]["status"] != "present" or starts[j]["status"] != "present":
+                transition["review"] = True
+            transitions.append(transition)
+    return {"eligible": eligible, "checked": len(checked), "matched": matched,
+            "skipped": eligible-len(checked), "transitions": transitions}

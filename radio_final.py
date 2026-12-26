@@ -5,6 +5,7 @@ from itertools import pairwise
 import numpy as np
 
 import radio_endings
+import radio_joint
 import radio_onset
 from radio_listen import distance
 from radio_score import SR
@@ -155,6 +156,7 @@ class FinalCheck:
         self.opening_changes = []
         self.endings = {}
         self.ending_changes = []
+        self.joint = {}
 
     def dialogue(self, directed, rows=(), dry=None, edits=()):
         self.voice = _bands(directed)
@@ -170,6 +172,19 @@ class FinalCheck:
             ending, opening = self.endings.get(prev["line"]), self.openings.get(curr["line"])
             if ending and opening and opening.start - ending.start < 100*MS:
                 ending.protect = False
+        # Only add these read-only references after all decisions about the
+        # backing tracks. They must not affect protection on adjacent takes.
+        self.joint = radio_joint.measure(rows, self.lines, dry) if dry is not None else {}
+        if self.joint:
+            shared = [r | self.joint[r["line"]] for r in rows if r["line"] in self.joint]
+            starts = radio_onset.collect(shared, dry, directed)
+            stops = radio_onset.collect(shared, dry, directed, ending=True)
+            for line in list(self.joint):
+                if line not in starts or line not in stops:
+                    del self.joint[line]
+                    continue
+                self.openings[line] = starts[line]
+                self.endings[line] = stops[line]
 
     def protect_edges(self, bus, layer):
         self.opening_changes.extend(radio_onset.protect(self.openings, bus, layer))
@@ -245,12 +260,16 @@ class FinalCheck:
         for row, p, q in _silences(source, delivered, rows, self.lines):
             note("silence", offset+(p+q)*10, row, start_ms=offset+p*20,
                  end_ms=offset+q*20, length_ms=(q-p)*20)
-        for index, r in enumerate(rows):
-            a, b = r["start_frame"], r["end_frame"]
-            lo, hi = (a+HOP-1)//HOP, b//HOP
+        checked = [r | self.joint[r["line"]] if r["line"] in self.joint else r for r in rows]
+        for index, r in enumerate(checked):
+            # Keep continuous coverage of the original recording for dropouts,
+            # truncation and effects even between the measured speech windows.
+            lo = (rows[index]["start_frame"]+HOP-1)//HOP
+            hi = rows[index]["end_frame"]//HOP
             if hi-lo < 5:
                 continue
-            if not r.get("_overlap") and r["boundary"] in ("tek", "ayrı"):
+            a, b = r["start_frame"], r["end_frame"]
+            if not r.get("_overlap") and r["boundary"] in ("tek", "ayrı", "ölçülen"):
                 result["edges_checked"] += 1
                 opening = self.openings.get(r["line"])
                 hot = _edge_is_hot(dry[a:b])
@@ -286,7 +305,7 @@ class FinalCheck:
                             record["rushed_ms"] = short
                             note("rushed_word", at, r, word_ms=short)
                     if index+1 < min(len(rows), len(self.lines)):
-                        nxt = rows[index+1]
+                        nxt = checked[index+1]
                         reply = self.openings.get(nxt["line"])
                         if reply and radio_endings.exchange(r, nxt):
                             gap = round((reply.start-ending.start)/MS)
@@ -324,6 +343,8 @@ class FinalCheck:
             for p, q in _conflicts(voice, fx):
                 note("mask", offset+lo*20+(p+q)*10, r, length_ms=(q-p)*20)
 
+        if any(r["boundary"] == "tahmini" for r in rows):
+            result["joint_turns"] = radio_joint.summary(checked, onsets, result["endings"])
         for row, anchor, changed, delta in _changes(rows):
             result["compared_lines"] += 1
             if changed:

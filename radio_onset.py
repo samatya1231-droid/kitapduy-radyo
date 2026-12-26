@@ -41,7 +41,7 @@ def collect(rows, dry, directed, edits=(), *, ending=False):
     leads = {e["target"]["line"]: e["preroll_ms"] for e in edits if e["target"]["start_ms"] == 0}
     openings = {}
     for row in rows:
-        if row.get("_overlap") or row["boundary"] not in ("tek", "ayrı"):
+        if row.get("_overlap") or row["boundary"] not in ("tek", "ayrı", "ölçülen"):
             continue
         line = row["line"]
         lead = 0 if ending else leads.get(line, 0)
@@ -67,12 +67,16 @@ def collect(rows, dry, directed, edits=(), *, ending=False):
         if count < 14:
             continue
         edge = end-pad if ending else start+pad
+        if not ending and row["boundary"] == "ölçülen" and row.get("_clock"):
+            _, _, first, last, _ = row["_clock"][0]
+            if not first-140*MS <= edge <= last:
+                continue
         if ending and row.get("_clock") and row["_clock"][-1][4] == "word":
             # Do not treat a breath long after the last verified word as its ending.
             _, _, first, last, _ = row["_clock"][-1]
             if not first <= edge <= last+140*MS:
                 continue
-        safe = (not row.get("_intentional") and row.get("mode") != "inner"
+        safe = (row["boundary"] != "ölçülen" and not row.get("_intentional") and row.get("mode") != "inner"
                 and row.get("space") != "telephone" and not row.get("_keep_air"))
         clip = directed[edge-count*HOP:edge][::-1] if ending else directed[edge:edge+count*HOP]
         openings[line] = Opening(edge, clip.copy(), _levels(samples[pad:pad+count*HOP]), lead, safe, ending)

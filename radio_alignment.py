@@ -47,11 +47,15 @@ def _speech(signal):
     return np.flatnonzero(voiced)
 
 
+def speech_weight(token):
+    return max(1., .42*len(token) + .65*sum(c in "aeiou" for c in token))
+
+
 def _estimate(text, tokens, speech):
     """Count pronounced duration, not punctuation or silence. Map clauses monotonically."""
     if len(speech) < max(22, len(tokens)*4) or any(ch.isdigit() for ch in text):
         return None
-    weights = [max(1., .42*len(t) + .65*sum(c in "aeiou" for c in t)) for t in tokens]
+    weights = [speech_weight(t) for t in tokens]
     expected = np.cumsum([0.] + weights)
     expected *= len(speech)/expected[-1]
     cuts, hard, count = [], [], 0

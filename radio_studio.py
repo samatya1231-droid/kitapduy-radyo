@@ -1782,6 +1782,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         folder / "radyo.mp3", mix, final_check, rows, offset, clean_voice_mono, export, audio)
     del mix, final_check
     report["final_check"] = inspection
+    if joint := inspection.get("joint_turns"):
+        print(f'Ortak kayıtlar · {joint["checked"]}/{joint["eligible"]} replik ölçüldü, '
+              f'{len(joint["transitions"])} konuşmacı geçişi dinlemeye hazır.')
     onsets = inspection.get("onsets", [])
     if onsets:
         matched = sum(item["status"] == "present" for item in onsets)

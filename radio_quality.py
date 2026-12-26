@@ -912,6 +912,30 @@ def final_clips(rows, report, pauses):
         return (f'<button data-start="{start}" data-end="{stop}">{label}'
                 f'<time>{minute:02}:{second:02}</time></button>')
 
+    joint = check.get("joint_turns")
+    if joint:
+        out.append('<h3>Ortak kayıtlardaki konuşmacı geçişleri</h3>'
+                   f'<p>Ortak kayıtlarda {joint["eligible"]} replik var. '
+                   f'{joint["checked"]} repliğin başlangıcı ve bitişi ölçüldü. '
+                   f'{joint["matched"]} repliğin başı ve sonu MP3 ile eşleşti. '
+                   f'{joint["skipped"]} replikte ölçüm tamamlanamadı.</p>'
+                   '<small>İsimler senaryodan gelir. Ölçüm oyuncunun kimliğini doğrulamaz. '
+                   'Bu aralıklar yalnızca dinleme kontrolünde kullanılır.</small>')
+        if joint["transitions"]:
+            names = {r["line"]: escape(r["name"]) for r in rows}
+            out.append('<details><summary>Konuşmacı geçişlerini dinle</summary>')
+            if len(joint["transitions"]) > 1:
+                out.append('<button class="pair" aria-pressed="false">Geçişleri sırayla dinle</button>')
+            out.append('<div class="handoffs">')
+            for item in joint["transitions"]:
+                i, j = item["line"], item["reply"]
+                a, b = item["end_ms"], item["onset_ms"]
+                method = "Sözcük zamanları" if item["method"] == "word" else "Konuşma arası ve metin"
+                label = f'{i}. {names[i]} → {j}. {names[j]} · {b-a} ms · {method}'
+                if item.get("review"):
+                    label += " · Tekrar dinle"
+                out.append(button((a+b)//2, label, {"start_ms": max(0, a-1800), "end_ms": min(total, b+1800)}))
+            out.append('</div></details>')
     openings = check.get("onsets", ())
     if openings:
         present = sum(o["status"] == "present" for o in openings)
@@ -1271,6 +1295,7 @@ div{display:flex;flex-wrap:wrap;gap:8px;margin-top:.5em}button{cursor:pointer;ba
 color:inherit;border-radius:10px;padding:12px;font:inherit;font-size:.88rem;flex:1 1 145px}button:hover,button[aria-pressed=true]{background:#225455}
 time{padding-left:8px;font-variant-numeric:tabular-nums}small{display:block;color:#b4d2ca;margin-top:10px}
 .pair{width:100%;margin-top:8px;color:#ffdb96;background:#1c3938}
+.handoffs button{flex-basis:100%;text-align:left;overflow-wrap:anywhere}.handoffs time{float:right}
 aside{border-top:1px solid #335252;padding-top:16px;margin-top:16px}
 aside strong{color:#9ee5ca}.reel{display:block;color:#9ee5ca;text-align:center;padding:12px}
 aside .pair{background:#98e1c5;color:#102929;font-weight:650}aside .pair[aria-pressed=true]{background:#ffdb96}

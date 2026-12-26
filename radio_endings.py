@@ -17,7 +17,8 @@ QUICK = {"cut_in", "pickup", "urgent", "interrupt", "echo", "quick_answer", "ral
 def exchange(prev, curr):
     return (prev["scene"] == curr["scene"] and prev["name"] != curr["name"]
             and prev["mode"] == curr["mode"] == "scene" and prev["end_frame"] <= curr["start_frame"]
-            and all(r.get("boundary") in ("tek", "ayrı") and not r.get("_overlap") for r in (prev, curr)))
+            and all(r.get("boundary") in ("tek", "ayrı", "ölçülen") and not r.get("_overlap")
+                    for r in (prev, curr)))
 
 
 def ordinary(prev, curr, before, answer):
