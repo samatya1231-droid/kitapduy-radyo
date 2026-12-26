@@ -117,6 +117,7 @@ _SCENE_FIELDS = {
     "outside": {"type": "string", "enum": list(radio_soundscape.OUTSIDE)},
     "adjoining_space": {"type": "string", "enum": list(radio_soundscape.INTERIORS)},
     "continues": {"type": "boolean"},
+    "immediate_followup": {"type": "boolean"},
     "ambience": {"type": "string", "enum": ["none", "room", "rain", "station", "harbor"]},
     "space": {"type": "string", "enum": list(SPACES)},
     "music_mode": {"type": "string", "enum": list(MUSIC_MODES)},
@@ -630,6 +631,8 @@ def _prepare_performances(script):
 
     actor_index(cast.values())
     for scene in script["scenes"]:
+        if scene.get("immediate_followup") is not True or "continues" in scene:
+            scene.pop("immediate_followup", None)
         if scene.get("scene_tone") not in radio_genre.GENRES:
             scene.pop("scene_tone", None)
         if scene.get("soundscape") not in radio_soundscape.STATES:
@@ -800,11 +803,9 @@ soruyu uydurma bir sonla kapatma. continuity alanına kronoloji, kimin ne bildi�
 ipuçlarını özetle. theme alanına türe uygun tek bir müzik seç. Yalnız şemada istenen alanları ver.
 
 Oyuncu dağılımı oyun boyunca sabit. {narration}
-Her oyuncuya tek yuva ayır. Kullanılmayan yuvalar null olsun.
-cast içinde A ve kullanılıyorsa B–F yuvaları (en çok 6 karakter) için name alanına kaynakta geçen adı
-veya adsız kişinin rolünü yaz. Her karakterin voice_type alanını kaynak metindeki kişiye göre seç.
-Erkek sesi için male, kadın sesi için female, metinden anlaşılamıyorsa unknown yaz. A–F harfleri
-cinsiyet belirtmez. İsteğe bağlı archetype alanıyla ses tipini (male_authority_baritone,
+cast içinde her oyuncuya tek yuva ayır (A zorunlu, B–F kullanılmıyorsa null). name kaynaktaki ad
+veya adsız kişinin rolü olsun. voice_type için kaynağa göre erkekse male, kadınsa female,
+belirsizse unknown seç. A–F cinsiyet belirtmez. İsteğe bağlı archetype ile ses tipini (male_authority_baritone,
 male_crisp_adult, male_young_agile, male_rough_older, female_warm_mature, female_crisp_young) ve
 vocal_persona alanıyla (en çok 95 karakter) yaş, hafif yöresel ritim/şive ve mizacı belirtebilirsin.
 İki erkek veya iki kadın karşılıklı konuşabilir. Geri dönen karakterin sesi adıyla eşleştirilir.
@@ -813,23 +814,20 @@ Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, ilişkiler ve 
 Türkçe okunuşunu kısaca sabitle. speech ayrıntılarını burada tekrarlama.
 direction ile repliğin tek niyetini, vurguyu ve gerekli telaffuzu ver.
 Her repliğin character alanında bu adı birebir kullan.
-Kaynak bir kahramanın ağzından anlatılıyorsa onun bakışını koru. Aynı kişiyi hem hikâyeyi
-anlatırken hem sahnede konuşurken kendi adıyla yaz. Onun yerine yeni dış ses yaratma.
-Her replikte perspective seç. Dinleyiciye aktarılan anı için narration, o an karşısındakine
-verdiği tepki için scene, yalnız kendi duyduğu düşünce için inner kullan. Anlatıcı sahnede de
-konuşuyorsa aynı oyuncuyu kullan. İç düşünceye başka biri yanıt veremez. Kimin neyi gördüğünü
-ve kimin soru sorduğunu kaynakla karşılaştır. Yalnız kaynakta geçen ortamlara efekt seç.
+Birinci şahısta kahramanın bakışını ve adını koru. Hem anlatıda hem sahnede aynı oyuncuyu kullan. Dış ses ekleme.
+Her replikte perspective seç. Dinleyiciye anlatırken narration, karşısındakine konuşurken scene,
+iç düşüncede inner kullan. İç düşünceye kimse yanıt veremez. Kimin gördüğünü ve kimin sorduğunu
+kaynakla karşılaştır. Yalnız kaynaktaki ortamlara efekt seç.
 Anlatıcı ile sahne içindeki karakterlerin tonunu muhatap ve niyet belirlesin. Aynı oyuncu anlatıdan
 konuşmaya geçtiğinde yaşını, aksanını ve ses rengini korur. Anlatıcı dinleyiciye yaşadığı
 bir olayı açık, dolgun ve doğal konuşma sesiyle aktarır. Anlatımda sesini kısma veya fısıltı
 yönergesi verme. Gerilimi kısa bir durakla, cümlenin ritmiyle ve seçili kelime vurgusuyla kur.
 Anlatıcının temel söyleyişini kısık ya da soluklu bir ses üzerine kurma. Sözcük sonları net duyulsun.
-Her cevabı önceki sözün etkisiyle başlat. Sesin ritmi olayın havasına göre şekil alır.
-Oyuncuya somut bir amaç ver. Örneğin sırrını saklarken söze rahat girip son kelimeyi tartabilir.
-Araya başkası girse de duyguyu koru. Haberin dinleyene etkisini cevabında oynat.
-Değişimi olaya bağla. Yalnız scene'de duygu değişince emotion yaz. Sürüyorsa null,
-çözülürken relief, bitince neutral seç. Geçici duyguyu direction ile oynat.
-Sürecek kaygı, korku, öfke, utanç veya hüzün başlarken emotion_hold true, aksi halde null.
+Yanıtta önceki sözün etkisi duyulsun. Sesin ritmi olayın havasına göre şekil alır.
+Araya başkası girse de duygu sürsün. Yalnız scene'de olay duyguyu değiştirince emotion yaz.
+Sürüyorsa null, çözülürken relief, bitince neutral seç. Geçici tepkiyi direction ile oynat.
+Nedeni süren kaygı, korku, öfke, utanç veya hüzün başlarken emotion_hold true, yoksa null.
+Bitmiş tartışmanın etkisi azalsın.
 Teselliyi rahatlama sayma. Karar almak acıyı silmez.
 İtiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
 Anlatıcı aynı anda kendi konuşmasına geçiyorsa "dedi" ekleme, pause_ms genellikle 300–550.
@@ -851,12 +849,13 @@ Her direction farklı olsun (en çok 175 karakter). delivery cümlesini asla kop
 Oyuncu önceki sesi duymaz. Haberi verenin son tonunu ve dinleyenin ilk tepkisini kendi
 direction alanlarına yaz. Bildiği habere şaşırmasın. Gerilimde ses dolgun kalsın.
 Nefes doğal olsun. text yalnız söylenecek Türkçe sözleri içersin.
-Doğal hitap kullan. Peş peşe isimle başlama. Ortak bilgileri karakterlere tekrarlatma.
-Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi
-her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
-Her cevaba dolgu sözü, sesli nefes veya üç nokta ekleme. İki kişinin hızlı karşılık vermesi gerekiyorsa
-önceki repliğin pause_ms değerini 0–250 arasında tut. Akıcı konuşmalarda iki ila dört kısa cevabı
-art arda kur. Kısa anlatım girse bile aynı konuşma sürüyorsa continues true, zaman atladıysa false seç.
+Gündelik Türkçeyle doğal hitap et. İsimleri ve ortak bilgileri tekrarlatma.
+Sırrını saklayan söze rahat girip son kelimeyi tartabilir. Karar değişiminde duraksama veya
+yarım cümle kullanabilirsin. Her yanıta dolgu, sesli nefes veya üç nokta ekleme.
+Hızlı atışmada art arda iki ila dört kısa cevap kur, önceki pause_ms 0–250 olsun.
+Kısa anlatım girse bile konuşma sürüyorsa continues true, zaman atladıysa false seç.
+Aynı kişi hemen mekân veya muhatap değiştirirse yalnız immediate_followup true yaz, continues alanını atla.
+İlk sözünde duyguyu taşısın, yeni muhataba yüklemesin.
 Oyuncunun amacını cevap boyunca izle. Kaynak uygunsa geçiştirilen soruya geri dön.
 Tereddütte "sözü ara", kesilen düşünceyi sürdürürken "kaldığın yerden devam et" yönergesi ver.
 Yalnız kaynakta varsa kısa onayda "sözü ona bırak", ortak düşüncede "cümlesini tamamla" de.

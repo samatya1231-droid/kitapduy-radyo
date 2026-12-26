@@ -5,6 +5,7 @@ import radio_context
 import radio_emotion
 import radio_habits
 import radio_impulse
+import radio_memory
 import radio_turns
 from radio_reaction import plain
 
@@ -95,14 +96,19 @@ def plan(script):
     frames = radio_context.frames(script)
     prior_scene = previous = exchange = None
     managed = set()
+    settled = set()
+    fade = (script.get("memory_style") == radio_memory.STYLE and
+            script.get("scene_emotion_style") == radio_memory.SCENE_STYLE)
     number = aside = 0
     for scene, beats in zip(script["scenes"], radio_emotion.arc(script), strict=True):
-        if not radio_emotion._linked_feeling(prior_scene, scene):
+        speakers = {_actor(t) for t in scene["lines"] if t.get("speaker") != "N"
+                    and t.get("perspective", "scene") == "scene"}
+        if (not radio_emotion._linked_feeling(prior_scene, scene)
+                or (fade and (radio_emotion._followup(scene)
+                              or (exchange and speakers != exchange.roles.keys())))):
             exchange, previous, aside = None, None, 0
             managed.clear()
         prior_scene = scene
-        speakers = {_actor(t) for t in scene["lines"] if t.get("speaker") != "N"
-                    and t.get("perspective", "scene") == "scene"}
         for i, original in enumerate(scene["lines"]):
             number += 1
             line = dict(original, action_frame=next(frames))
@@ -125,7 +131,8 @@ def plan(script):
                       and not beat.get("emotional_memory"))
             if not memory:
                 managed.discard(key)
-            elif key in managed and beat["emotion"] == "anger":
+                settled.discard(key)
+            elif (key in managed or key in settled) and beat["emotion"] == "anger":
                 # The two-person curve replaces the older one-person decay.
                 beats[i] = beat = None
             before, heard = previous or (None, None)
@@ -158,6 +165,12 @@ def plan(script):
                 elif apology:
                     exchange.apology, exchange.ease = key, .50
                 if accepted:
+                    # The personal arc does not know the two actors reconciled.
+                    # Don't revive its earlier anger on entry to another room.
+                    if fade:
+                        settled.update(exchange.roles)
+                        if beats[i] and beats[i].get("phase") == "accepted":
+                            beats[i]["reconciled"] = [name for _, name in exchange.roles if name]
                     exchange = None
                 continue
             if line.get("emotion") in ("neutral", "relief") or (beat and beat["stage"] == "release"):

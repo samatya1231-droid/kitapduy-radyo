@@ -232,9 +232,13 @@ def phrase_dynamics(shaped, row):
     strength = beat.get("strength", 1.)
     start, end = start*strength, end*strength
     memory = beat.get("emotional_memory")
-    if row.get("_intentional") and (memory or beat.get("source") in ("comfort", "warning") or beat.get("unresolved")):
+    if row.get("_intentional") and (memory or beat.get("source") in ("comfort", "warning")
+                                    or beat.get("unresolved") or beat.get("scene_feeling")):
         return shaped
-    if beat.get("source") == "comfort":
+    if beat.get("scene_feeling"):
+        # Return to neutral within the utterance, preserving the actor's pitch.
+        start, end = (-.55 if soft else .65)*strength, 0.
+    elif beat.get("source") == "comfort":
         # Acknowledge the reassurance, but do not resolve the scene.
         start, end = .55*strength, -.25*strength
     elif beat.get("source") == "warning":

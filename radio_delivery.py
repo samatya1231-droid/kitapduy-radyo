@@ -129,7 +129,10 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         intent = voice_intent(original, beat)
         if intent:
             line = dict(line, _expressive=True)
+            # Keep identity protection, but do not reassert full anger or fear
+            # when the actor is already easing out of that feeling.
             if (mode == "scene" and not body and not original.get("projection")
+                    and not (intent in ("anger", "fear") and (beat or {}).get("scene_feeling"))
                     and not line.get("_wait") and not line.get("_interrupted")
                     and line.get("_handoff") not in ("pickup", "cut_in")
                     and original.get("action_frame") != "reported" and original.get("space") != "telephone"
@@ -142,6 +145,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # response such as "rahatla" that could contradict unresolved tension.
     carry = (mode == "scene" and script.get("emotion_style") == radio_emotion.STYLE
              and beat and (beat.get("source") in ("comfort", "warning", "previous_scene")
+                           or beat.get("scene_feeling")
                            or beat.get("unresolved") or beat.get("emotional_memory") or beat.get("stage") == "release")
              and not line.get("_interrupted") and not any(intentional(p) for p in local))
     impulse = None

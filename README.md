@@ -487,6 +487,10 @@ Bu işaretler dinlemeye yardımcı olur. Tek başlarına bir hecenin yutulduğun
 
 **Duygu sürekliliği** her oyuncu için ayrı izlenir. Senaryo yazarı, aynı konuşma iki sahneye ayrıldığında ikinci sahneyi `continues: true` olarak işaretleyebilir. Bu durumda araya kısa bir anlatım girse bile (en fazla 20 sözcük) aynı oyuncu konuşmasını önceki duygusuyla sürdürebilir. Zaman atlamasında, tanık aktarımında veya `continues: false` ile başlayan yeni bir sahnede bu bağ kurulmaz. İşaret yoksa sistem aynı mekândaki doğrudan soru ve cevap geçişlerine bakar.
 
+**Sahne değiştiğinde** karakter bir tartışmadan çıkıp hemen sokaktaki arkadaşına “Araba burada mı?” diye sorabilir. İlk vurguda öfkesini biraz duyurur. “Anahtarı verir misin?” derken yumuşar, “Sağ ol” derken doğal ritmine döner. Arkadaşı bu tartışmayı yaşamış gibi cevap vermez.
+
+Yeni uyarlamalarda senaryo yazarı, aynı karakterin hemen başka bir yere veya konuşmaya geçtiği sahnede `immediate_followup` alanını `true` yapar ve `continues` alanını boş bırakır. Bu işareti elle eklemen gerekmez. Öfke, kaygı, korku, mahcubiyet ve sevinç en fazla üç, hüzün en fazla beş yanıtta hafifler. Yalnızca karakterin kendi yanıtları sayılır. Yeni bir sahne açılması sayacı başa döndürmez. Barışma, yeni bir olay ve özellikle sürmesi istenen duygular önceliklidir.
+
 **Karakterin duygusal hafızası.** Yeni uyarlamalarda oyuncunun geçici tepkisiyle yaşadığı olayın etkisi ayrı izlenir. Örneğin bir kayıp haberi alan karakter “Ben giderim” derken kararını net söyler. İlk sözünde hüznü hissedilebilir. Sonraki cevabında sesini toparlar. Anlatıcının ve karşı oyuncunun kendi duyguları korunur.
 
 Doğrudan verilen bir kayıp haberi için otomatik takip en fazla karakterin kendi beş sonraki cevabı boyunca sürer. Senarist kaygı, korku, öfke, hüzün veya mahcubiyetin nedeni devam ediyorsa başlangıçta `emotion_hold` alanını açabilir. O durumda geçici şaşkınlık, telaş, kararlılık veya tereddütten sonra asıl duygu yeniden sezilebilir. Açıkça rahatlama, nötrleşme, yeni bir baskın duygu ya da sahnede zaman atlaması bu takibi sonlandırır. Aynı kitapta yeni bir bölüm açıldığında önceki bölümün duygusu otomatik taşınmaz.

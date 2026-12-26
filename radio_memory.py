@@ -1,6 +1,7 @@
 """Keep a personal concern distinct from a passing reaction in the same exchange."""
 
 STYLE = "actor-v1"
+SCENE_STYLE = "scene-feeling-v1"
 
 # Only direct news, a confirmed threat or a sustained, authored feeling may
 # start a second layer. Do not infer one from a word in the actor's dialogue.
@@ -17,6 +18,43 @@ _RETURN = {
     "anger": "Sesini yükseltme, ilk vurguda öfken sezilsin.",
     "shame": "Söze çekinerek gir, sonunu net getir.",
 }
+
+# These are directions for the actor, never words to insert into the script.
+_LANDING = {
+    **_RETURN,
+    "joy": "Gülümsemen ilk sözde duyulsun, sonra rahatça konuş.",
+}
+_EASING = {
+    "anger": "İlk vurgudaki sertliği cümle boyunca yumuşat.",
+    "worry": "Kaygın hafiflesin, son söze doğru ritmini bul.",
+    "fear": "Korkunu dizginle, nefesin cümlenin sonunda düzelsin.",
+    "sorrow": "Hüzün sürsün, sesin yavaşça toparlansın.",
+    "shame": "Çekingenliğin azalsın, cümlenin sonuna güvenle gel.",
+    "joy": "Sevincin sakin bir gülümsemeye dönsün.",
+}
+
+
+def across_scene(beat, prior):
+    """Ease an actor's existing feeling. A new cut cannot restart the decay."""
+    if (not beat or not prior or beat["source"] not in ("memory", "previous_scene")
+            or beat["stage"] != "carry" or beat.get("unresolved") or beat.get("emotional_memory")
+            or beat["emotion"] not in _LANDING):
+        return
+    trace = prior.get("scene_feeling")
+    if not trace and not prior.get("_return"):
+        return
+    # Use the actor's total reply count, including replies before the cut.
+    curve = (.82, .65, .48, .33, .20) if beat["emotion"] == "sorrow" else (.80, .48, .22)
+    step = beat["replies"]
+    if step > len(curve):
+        return
+    phase = "arrival" if step == 1 else "settle" if step == len(curve) else "ease"
+    beat["scene_feeling"] = {"origin": trace["origin"] if trace else prior["_line"], "phase": phase}
+    beat["strength"] = min(curve[step-1], prior.get("strength", 1.))
+
+
+def carries(prior):
+    return prior and (prior["emotion"] in _LANDING or prior.get("emotional_memory"))
 
 
 def underlying(prior):
@@ -72,6 +110,14 @@ def track(beat, prior, line, number, news):
 
 
 def direction(beat):
+    if trace := beat.get("scene_feeling"):
+        mood = beat["emotion"]
+        if trace["phase"] == "arrival":
+            return _LANDING[mood]
+        if trace["phase"] == "ease":
+            return _EASING[mood]
+        name = "sevinç" if mood == "joy" else _NAMES[mood]
+        return f"Doğal ritmine dön, {name} hafifçe sezilsin."
     state = beat.get("emotional_memory")
     if not state or beat["source"] in ("news", "warning", "comfort", "mask"):
         return ""
@@ -93,6 +139,9 @@ def direction(beat):
 
 
 def label(beat):
+    if trace := beat.get("scene_feeling"):
+        return {"arrival": "önceki sahneden sürüyor", "ease": "hafifliyor",
+                "settle": "doğal ritmine dönüyor"}[trace["phase"]]
     state = beat.get("emotional_memory")
     if not state:
         return ""

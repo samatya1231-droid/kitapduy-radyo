@@ -145,6 +145,8 @@ def linked(left, right):
         return False
     if "continues" in right:
         return right["continues"] is True
+    if _followup(right):
+        return False
     return (left.get("space") and left["space"] == right.get("space")
             and left.get("ambience") == right.get("ambience")
             and a.get("speaker") != b.get("speaker") and a["text"].rstrip().endswith("?")
@@ -242,7 +244,12 @@ def _time_cut(line):
     return TIME_JUMP.search(text) or _TIME_CUT.search(text)
 
 
-def _linked_feeling(left, right):
+def _followup(scene):
+    """A new encounter moments later, with no shared dialogue or room implied."""
+    return scene.get("immediate_followup") is True and "continues" not in scene
+
+
+def _linked_feeling(left, right, *, immediate=False):
     """A brief narrator insert can split a conversation without ending it."""
     if not left or not left["lines"] or not right["lines"]:
         return False
@@ -250,7 +257,7 @@ def _linked_feeling(left, right):
         return False
     if linked(left, right):
         return True
-    if right.get("continues") is not True:
+    if not immediate and right.get("continues") is not True:
         return False
     # Keep this separate from location and foley continuity. Require an
     # explicit link and live dialogue on each side of the narration.
@@ -266,7 +273,7 @@ def _linked_feeling(left, right):
             words += len(line["text"].split())
         else:
             return False
-    return 0 < words <= 20
+    return (immediate or words > 0) and words <= 20
 
 
 def _heard(before, line, pair):
@@ -315,6 +322,7 @@ def arc(script, *, follow=True):
     """Plan a new performance or a fresh mix. Do not mutate the script or cached prompts."""
     previous_scene, memory, number, last_actors = None, {}, 0, set()
     layered = follow and script.get("memory_style") == radio_memory.STYLE
+    fade = layered and script.get("scene_emotion_style") == radio_memory.SCENE_STYLE
     frames = radio_context.frames(script) if layered else None
     aside = 0
     for scene in script["scenes"]:
@@ -322,7 +330,8 @@ def arc(script, *, follow=True):
             scene = dict(scene, lines=[dict(t, action_frame=next(frames)) for t in scene["lines"]])
         actors = {(line.get("speaker"), line.get("character")) for line in scene["lines"]
                   if line.get("speaker") != "N" and line.get("perspective", "scene") == "scene"}
-        if (layered and previous_scene and scene.get("continues") is True and not actors
+        followup = fade and _followup(scene)
+        if (layered and previous_scene and (scene.get("continues") is True or followup) and not actors
                 and scene["lines"] and all(t.get("speaker") == "N" or t.get("perspective") == "narration"
                                            for t in scene["lines"])
                 and not any(_time_cut(t) or t.get("action_frame") == "reported" for t in scene["lines"])):
@@ -333,10 +342,14 @@ def arc(script, *, follow=True):
                 number += len(scene["lines"])
                 yield [None]*len(scene["lines"])
                 continue
-        continues = _linked_feeling(previous_scene, scene) if follow else linked(previous_scene, scene)
-        if continues:
+        connected = (_linked_feeling(previous_scene, scene, immediate=followup) if follow
+                     else linked(previous_scene, scene))
+        # Don't pass a warning, question or loss to a new conversation.
+        continues = connected and not followup
+        if connected:
             memory = {key: dict(value, _return=True) if value else None
-                      for key, value in memory.items() if key in actors}
+                      for key, value in memory.items() if key in actors
+                      and (not followup or (key[1] and radio_memory.carries(value)))}
         else:
             memory = {}
             aside = 0
@@ -370,6 +383,8 @@ def arc(script, *, follow=True):
                 if layered:
                     affected = news or _AFTERMATH.search(plain(_parts(line, script)[1]))
                     beat = radio_memory.track(beat, prior, line, number, affected)
+                    if fade and key[1]:
+                        radio_memory.across_scene(beat, prior)
             else:
                 beat = _progress(line, memory.get(key), key not in memory, script, news)
             if not follow or line.get("action_frame") != "reported":
@@ -380,11 +395,12 @@ def arc(script, *, follow=True):
         previous_scene, last_actors = scene, actors
 
 
-def closing_moods(scenes, cast, *, planner=arc, memory_style=None):
+def closing_moods(scenes, cast, *, planner=arc, memory_style=None, scene_emotion_style=None):
     """Small context for the next writer call, also reconstructed on draft resume."""
     if not scenes:
         return {}
-    script = {"cast": cast, "scenes": scenes, "memory_style": memory_style}
+    script = {"cast": cast, "scenes": scenes, "memory_style": memory_style,
+              "scene_emotion_style": scene_emotion_style}
     if memory_style == radio_memory.STYLE:
         frames = radio_context.frames(script)
         scenes = [dict(scene, lines=[dict(t, action_frame=next(frames)) for t in scene["lines"]])
@@ -393,7 +409,8 @@ def closing_moods(scenes, cast, *, planner=arc, memory_style=None):
     index = len(scenes)-1
     trailing = 0
     if memory_style == radio_memory.STYLE:
-        while index > 0 and scenes[index].get("continues") is True:
+        while index > 0 and (scenes[index].get("continues") is True or
+                             (scene_emotion_style == radio_memory.SCENE_STYLE and _followup(scenes[index]))):
             bridge = scenes[index]["lines"]
             if not all(t.get("speaker") == "N" or t.get("perspective") == "narration" for t in bridge):
                 break
@@ -415,6 +432,8 @@ def closing_moods(scenes, cast, *, planner=arc, memory_style=None):
         aside = 0
         if line.get("action_frame") == "reported":
             continue
+        for actor in (beat or {}).get("reconciled", ()):
+            moods.pop(actor, None)
         name = line.get("character")
         if name and beat and beat["stage"] != "release":
             moods[name] = label(beat)

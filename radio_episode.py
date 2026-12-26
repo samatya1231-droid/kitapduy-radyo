@@ -315,7 +315,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
-        moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan, memory_style=radio_memory.STYLE)
+        moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan, memory_style=radio_memory.STYLE,
+                              scene_emotion_style=radio_memory.SCENE_STYLE)
         history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE}
         _, known = radio_knowledge.track(history, knowledge_start)
         if known:

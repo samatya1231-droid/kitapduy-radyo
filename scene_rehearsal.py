@@ -87,6 +87,7 @@ def prepare(scene="kapidaki"):
                   articulation_style=pilot.radio_articulation.STYLE,
                   breath_style=pilot.radio_breath_plan.STYLE,
                   memory_style=pilot.radio_memory.STYLE,
+                  scene_emotion_style=pilot.radio_memory.SCENE_STYLE,
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   completion_style=pilot.radio_completion.STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,

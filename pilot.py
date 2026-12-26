@@ -915,6 +915,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["articulation_style"] = radio_articulation.STYLE
             script["breath_style"] = radio_breath_plan.STYLE
             script["memory_style"] = radio_memory.STYLE
+            script["scene_emotion_style"] = radio_memory.SCENE_STYLE
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.
                 script["rehearsal_style"] = "cast-v1"
