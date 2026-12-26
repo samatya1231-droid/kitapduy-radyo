@@ -10,8 +10,9 @@ import radio_turns
 from radio_reaction import plain
 
 LEGACY_STYLE = "listening-v1"
-STYLE = "listening-v2"
-STYLES = (LEGACY_STYLE, STYLE)
+PREVIOUS_STYLE = "listening-v2"
+STYLE = "listening-v3"
+STYLES = (LEGACY_STYLE, PREVIOUS_STYLE, STYLE)
 LABELS = {"hold": "Şaşkınlıkla soluğunu tutma", "swallow": "Kaygıyla yutkunma",
           "consider": "Cevabı tartma", "disbelief": "Duyduğu söze inanamama",
           "receive": "Haberi sindirme"}
@@ -22,6 +23,40 @@ CUES = {
     "disbelief": "Son sözü bir an tart. Kısa bir solukla, duyduğuna inanamadan ona sor.",
     "receive": "Haberi kısa bir nefesle karşıla. Sesini zorlamadan ilk sözü bul, sonra toparlan.",
 }
+
+# New takes only. Match the *way* the preceding words were delivered with
+# the listener's own intention. No character names or script text in cues.
+ECHOES = {"disbelief", "quiet_reveal", "urgent_reveal", "guarded_echo", "startled_echo"}
+BEATS = {
+    "quiet_reveal": ("Sakin açıklama → şaşkınlık", 540,
+                     "Bunu böyle sakin söylemesine şaşır. Kısa bir soluk al, duyduğun söze takılıp sor."),
+    "urgent_reveal": ("Telaş → şaşkınlık", 325,
+                      "Telaşını duy. Soluğun bir an takılsın, kısa soruyla ne olduğunu anlamaya çalış."),
+    "guarded_echo": ("Beklenmedik söz → temkin", 515,
+                     "Duyduğun sözü sessizce tart. Soluğunu toparla, soruyu ölçülü bir kuşkuyla sor."),
+    "startled_echo": ("Beklenmedik söz → irkilme", 345,
+                      "Son sözle soluğun bir an tutulsun. Sorunun ilk vurgusunda şaşır, sonra toparlan."),
+    "release": ("Güven veren haber → rahatlama", 460,
+                "Haberin sonunu duyunca soluğunu bırak. İlk sözde gerginliğin çözülsün, sonra rahatça sürdür."),
+    "reassure": ("Kaygı → güven verme", 305,
+                 "Karşındakinin kaygısını duy. Yumuşak başla, son sözü güvenle söyle."),
+}
+LABELS.update({key: item[0] for key, item in BEATS.items()})
+CUES.update({key: item[2] for key, item in BEATS.items()})
+
+_SURE = re.compile(r"\b(?:sade ve kesin|sakin ve net|sogukkanlilikla|sakin bir kesinlikle|"
+                   r"sakince|sakin bir sesle|olagan bir seymis gibi|sakinlikle|sakin (?:soyle|konus))\b")
+_FAMILIAR = re.compile(r"\b(?:biliyordum|biliyorum|tahmin etmistim|sasirmadim|teyit\w*|"
+                       r"bildigini|zaten biliyor\w*|dogrula\w*|sina|yokla|alay\w*|ironi\w*)\b")
+_UNRELIABLE = re.compile(r"\b(?:saka\w*|alay\w*|rol yap\w*|taklit\w*|kandir\w*|gizle\w*|"
+                         r"sakla\w*|sakin olma|telaslanma|panikleme|sesini degistir\w*|"
+                         r"kesin konusma|sakin soyleme|sakin konusma|olmadan|degil)\b")
+_GOOD_NEWS = re.compile(r"(?:(?:o|artik|simdi|hepimiz|herkes) )?(?:tehlike gecti|"
+                        r"sag salim (?:geldi|dondu|dondum|donduk)|guvende(?:yim|yiz|ler)?|"
+                        r"kurtulduk|kurtuldu|her sey yolunda|iyiyim|iyi(?:yiz|ler))")
+_COMFORT = re.compile(r"^(?:ben )?(?:yanindayim|yaninizdayim|buradayim|merak etme(?:yin)?|"
+                      r"korkma(?:yin)?|sakin ol(?:un)?|gececek)\b")
+_REACTION = re.compile(r"(?:nasil yani|ne dedin(?:iz)?|yanlis mi duydum|nasil olur|bu nasil olur)")
 _VETO = re.compile(
     r"\b(?:hemen|acele\w*|bekleme\w*|duraksamadan|tereddutsuz|tereddut etme|yutkunma\w*|"
     r"tutma\w*|sasirma\w*|duygusuz\w*|tepkisiz\w*|sogukkanli\w*|taklit\w*|"
@@ -52,7 +87,7 @@ def _echo(statement, question):
     return bool(forms.intersection(tokens(question)))
 
 
-def _response(before, line, cue, emotion, role, pair):
+def _response(before, line, cue, emotion, role, pair, *, responsive=False):
     # A repeated word can also be routine confirmation. Require evidence
     # of disbelief in the listener's own direction or authored emotion.
     if (radio_habits.surprise(role) == "soğukkanlı" or radio_turns.WAIT.search(cue)
@@ -65,15 +100,49 @@ def _response(before, line, cue, emotion, role, pair):
     if (text.endswith("?") and len(text.split()) <= 5 and not re.search(r"[.!?…]", text[:-1])
             and not before["text"].rstrip().endswith("?")
             and (emotion in ("doubt", "surprise") or _DOUBT.search(cue))
-            and _echo(before["text"], text)):
+            and (_echo(before["text"], text)
+                 or (responsive and emotion == "surprise" and _REACTION.fullmatch(plain(text))))):
         return "disbelief"
+
+
+def _heard(before, line, script, role, cue, kind):
+    """A statement and its immediate answer must both support the reading."""
+    source = plain(radio_emotion._parts(before, script)[1])
+    last = re.split(r"[.!?…]+", before["text"].strip().rstrip(".!"))[-1].strip()
+    if (not last or any(t.get("trust") or t.get("subtext") or t.get("undertone")
+                        or t.get("projection") for t in (before, line))
+            or _UNRELIABLE.search(source) or radio_emotion.MASK.search(source)
+            or radio_turns.WAIT.search(cue) or _UNRELIABLE.search(cue)
+            or _HOLD.search(cue) or _SWALLOW.search(cue) or _THINK.search(cue)):
+        return
+    sent = before.get("emotion") or radio_emotion._hint(source)
+    if kind == "disbelief" and line.get("emotion") in (None, "surprise", "doubt"):
+        manner = radio_habits.surprise(role)
+        if manner == "temkinli":
+            return "guarded_echo"
+        if manner == "kolay irkilir":
+            return "startled_echo"
+        if sent in ("urgency", "fear", "worry"):
+            return "urgent_reveal"
+        if _SURE.search(source) and sent not in ("anger", "sorrow"):
+            return "quiet_reveal"
+    if kind or "?" in line["text"]:
+        return
+    if (line.get("emotion") == "relief" and _GOOD_NEWS.fullmatch(plain(last))
+            and sent not in ("fear", "anger", "worry", "urgency", "sorrow")):
+        return "release"
+    if (sent in ("fear", "worry") and line.get("emotion") in (None, "resolve")
+            and _COMFORT.search(plain(line["text"]))
+            and re.search(r"\b(?:yatistir\w*|teselli\w*|guven ver\w*|sakinlestir\w*)\b", cue)):
+        return "reassure"
 
 
 def prepare(script):
     """Freeze a role-specific response in new scripts only, before take signatures."""
     if script.get("listening_style") not in STYLES:
         return
-    modern = script["listening_style"] == STYLE
+    modern = script["listening_style"] != LEGACY_STYLE
+    responsive = script["listening_style"] == STYLE
     frames = radio_context.frames(script)
     cast = script.get("cast") or {}
     for scene in script["scenes"]:
@@ -111,12 +180,22 @@ def prepare(script):
             cue = plain(radio_emotion._parts(line, script)[1])
             if (_VETO.search(cue) or radio_turns.CUT.search(cue) or radio_turns.FAST.search(cue)
                     or (modern and _VISUAL.search(cue))
-                    or line.get("emotion") in ("neutral", "anger", "urgency", "relief")):
+                    or line.get("emotion") in ("neutral", "anger", "urgency")
+                    or (line.get("emotion") == "relief" and not responsive)):
                 continue
             emotion = line.get("emotion") or radio_emotion._hint(cue)
+            if (responsive and (_FAMILIAR.search(cue) or _FAMILIAR.search(plain(line["text"])))
+                    and (emotion in ("surprise", "doubt") or _DOUBT.search(cue))):
+                continue
             role = cast.get(slot) or {}
-            kind = _response(before, line, cue, emotion, role, len(members) == 2) if modern else None
-            if _SWALLOW.search(cue) or (emotion in ("worry", "fear")
+            kind = (_response(before, line, cue, emotion, role, len(members) == 2,
+                              responsive=responsive) if modern else None)
+            heard = _heard(before, line, script, role, cue, kind) if responsive else None
+            if heard:
+                kind = heard
+            elif line.get("emotion") == "relief":
+                continue
+            elif _SWALLOW.search(cue) or (emotion in ("worry", "fear")
                                        and re.search(r"\b(?:bogazin dugumlen\w*|guclukle konus)\b", cue)):
                 kind = "swallow"
             elif _HOLD.search(cue) or (not kind and emotion == "surprise"
@@ -124,11 +203,12 @@ def prepare(script):
                 kind = "hold"
             elif _THINK.search(cue) or (emotion == "doubt" and before["text"].rstrip().endswith("?")):
                 kind = "consider"
-            if not kind or (bridge and kind != "disbelief"):
+            if not kind or (bridge and kind not in ECHOES):
                 continue
-            if (slot, kind) not in played:
+            key = (slot, "disbelief" if kind in ECHOES else kind)
+            if key not in played:
                 line["listening"] = kind
-                played.add((slot, kind))
+                played.add(key)
                 last = i
 
 
@@ -136,14 +216,15 @@ def reading(script, line):
     kind = line.get("listening")
     style = script.get("listening_style")
     if (style in STYLES and isinstance(kind, str) and kind in CUES
-            and (style == STYLE or kind in ("hold", "swallow", "consider"))):
+            and (style == STYLE or (style == PREVIOUS_STYLE and kind not in BEATS)
+                 or kind in ("hold", "swallow", "consider"))):
         return kind
 
 
 def bridge_start(row, lead, limit, original):
     """Wait for the last short reply, provided there is room for the musical phrase."""
     note = row.get("listening") or {}
-    if (note.get("kind") == "disbelief" and row.get("music_cue") == "sting_bridge"
+    if (note.get("kind") in ECHOES and row.get("music_cue") == "sting_bridge"
             and 0 < row["end_ms"]-row["start_ms"] <= 3000):
         after = lead + row["end_ms"]/1000 + .12
         if after + 2.0 <= limit:

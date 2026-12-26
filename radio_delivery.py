@@ -207,16 +207,31 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         if surprise and len(" ".join(base+[surprise])) <= 250:
             return dict(line, direction=" ".join(base+[surprise]), _expressive=True)
     listening = radio_listener.reading(script, original)
-    if (listening and previous and mode == "scene" and not (body or carry or insight or undertone)
+    release = (listening == "release" and (beat or {}).get("stage") == "release"
+               and not beat.get("unresolved"))
+    if (listening and previous and mode == "scene" and not (body or insight or undertone)
+            and (not carry or release)
             and impulse in (None, "surprise") and not line.get("_interrupted") and not line.get("_wait")
             and line.get("_handoff") not in ("pickup", "cut_in", "quick_answer")
             and (line.get("_response") in (None, "shock", "search", "decide", "check")
+                 or (listening == "reassure" and line.get("_response") == "steady")
                  or (listening == "receive" and line.get("_response") == "absorb"))
             and original.get("action_frame") != "reported" and not any(intentional(p) for p in local)):
         cue = radio_listener.CUES[listening]
         # Give the listener one playable intention without repeating it as a
         # second pause or speaking the direction as part of the answer.
         parts = [p for i, p in enumerate(base) if i != optional_local]
+        if listening in radio_listener.BEATS:
+            # One intention and one breath. Keep the actor card, age, accent
+            # and diction even when a longer local note would crowd them out.
+            focused = [_VOICE if p == voice else p for p in parts] + [cue]
+            if len(" ".join(focused)) <= 250:
+                for part in local:
+                    if (re.search(r"\b(?:son\w*|telaffuz\w*|vurgu\w*|hece\w*|okunus\w*)\b", plain(part))
+                            and not re.search(r"\b(?:soluk\w*|nefes\w*|es ver|bir an|durak\w*)\b", plain(part))
+                            and part not in focused and len(" ".join(focused+[part])) <= 250):
+                        focused.append(part)
+                return dict(line, direction=" ".join(focused), _expressive=True)
         if len(" ".join(parts+[cue])) <= 250:
             parts.append(cue)
             for part in (local if listening == "disbelief" else local[1:]):

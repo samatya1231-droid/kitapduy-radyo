@@ -12,6 +12,7 @@ from radio_score import SR
 
 MS = SR//1000
 _WAIT = {"hold": 325, "consider": 395, "swallow": 360, "disbelief": 495, "receive": 585}
+_WAIT.update({key: item[1] for key, item in radio_listener.BEATS.items()})
 
 
 def _pair(left, right, *, joint=False):
@@ -40,7 +41,7 @@ def _early_rest(stereo):
 
 def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
     """Use only one pause. Never cut a recorded breath, swallow or consonant."""
-    modern = script.get("listening_style") == radio_listener.STYLE
+    modern = script.get("listening_style") in (radio_listener.PREVIOUS_STYLE, radio_listener.STYLE)
     for i, (prev, row) in enumerate(pairwise(rows), 1):
         kind = radio_listener.reading(script, lines[i])
         joint = (modern and prev.get("boundary") == row.get("boundary") == "tahmini"
@@ -58,8 +59,9 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             # The listener owns this handoff even when a word mark or breath
             # makes the boundary unsafe. Never fall back to trimming an echo.
             if edit:
-                if edit.response not in ("shock", "answer", "hesitant", "reply", "search", "check",
-                                         "decide", "echo", "follow_up", "absorb"):
+                if (edit.response not in ("shock", "answer", "hesitant", "reply", "search", "check",
+                                          "decide", "echo", "follow_up", "absorb")
+                        and not (kind == "reassure" and edit.response == "steady")):
                     continue
                 gaps.remove(edit)
             row["_keep_air"] = True
@@ -93,6 +95,8 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
         room = max(start-end, quiet[1]-quiet[0]) if joint else start-end
         if modern:
             info["recorded_gap_ms"] = round(room/MS)
+        if kind in radio_listener.BEATS:
+            info["target_ms"] = _WAIT[kind]
         wanted = 0 if inside else min(145*MS, _WAIT[kind]*MS-room)
         # Suppress an automatic edit at the handoff only. Leave authored rests
         # inside either line and deliberate pauses on the script intact.

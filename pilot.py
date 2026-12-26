@@ -466,6 +466,8 @@ def solo_direction(turns, index, retry, mismatch=None):
     direction = turn["direction"]
     if retry and _mismatch_target(mismatch) and getattr(mismatch, "heard_word", ""):
         return retake_direction(direction, mismatch)
+    if not retry and turn.get("listening") in radio_listener.BEATS:
+        return direction
     if index and turn["text"].rstrip().endswith("?"):
         words = re.findall(r"[^\W\d_]+", turn["text"])
         if 1 <= len(words) <= 5:
@@ -532,6 +534,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
         return pcm
     # Let the studio measure the original silence when an actor needs thinking time.
     if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
+            or turns[1].get("listening") in radio_listener.BEATS
             or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS

@@ -493,6 +493,12 @@ Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sö
 
 Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna inanamayarak kısa bir soru sorduğunda karakterin tepkisi ayrıca değerlendirilir. “Gitmedim.” ve “Gitmedin mi?” eşleşir. “Gittin mi?” farklı bir anlam taşıdığı için aynı tepkiyi tetiklemez. Sıradan bir teyit sorusu için oyuncudan şaşkınlık istenmez.
 
+**Haberi verenin tonu ve dinleyenin cevabı** yeni uyarlamalarda birlikte değerlendirilir. Örneğin biri “Ben o trene binmedim.” dediğinde karşısındaki “Binmedin mi?” diye şaşkınlıkla soracaksa, sakin ve kesin bir açıklamanın ardından kısa bir soluk alabilir. Aynı sözü telaş içinde duyduğunda daha hızlı karşılık verebilir. Temkinli ve kolay irkilen karakterler kendi konuşma alışkanlıklarına göre tepki verir. Yorum, senaryodaki söyleyiş notlarına dayanır. Sistem ilk oyuncunun kaydını dinleyip duygusunu tahmin etmez.
+
+Senarist rahatlamayı açıkça işaretlediyse “Tehlike geçti.” gibi bir haberin ardından gerginliğin çözülmesi oynanabilir. Korkan birine “Yanındayım.” diyen oyuncuya da teselli niyeti varsa yumuşak bir başlangıç önerilir. Oyunculuk notu konuşma metninden ayrı gönderilir. Ek ses isteği gerekmez. Daha önce kaydedilmiş senaryolar kendi yönergeleriyle devam eder.
+
+`ses-kontrol.html` içindeki **Dinleyenin tepkisi ve cevap seviyesi** bölümünde iki oyuncuyu birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening.target_ms` hedef arayı gösterir. Kayıttaki nefes, mevcut tereddüt ve kapanış müziği önceliklidir. Hedefe ulaşmak için uzun bir duraklama kesilmez.
+
 Ortak kayıtta stüdyo iki kanalda aynı sessizliği bulamazsa dinleyenin duraklamasına dokunmaz. Bölüm böyle kısa bir şaşkınlık sorusuyla bitiyorsa ve yeterli kapanış süresi varsa `sting_bridge` müziği sorudan 120 ms sonra girer. `zamanlama.json` dosyasında `listening.recorded_gap_ms` kayıtta ölçülen arayı, `added_ms` varsa eklenen süreyi gösterir. Eski kayıtlar kendi sürümlerindeki zamanlamayı korur.
 
 **Cevap seviyesi.** Stüdyo oyuncuların sahnedeki konumunu uyguladıktan sonra ilk oyuncunun son sözüyle diğerinin girişini karşılaştırır. Ayrı kayıtlarda beklenmedik bir sıçrama duyulursa cevabın başını en fazla 3,6 dB azaltır. Kısık cevapları yükseltmez. Üst üste konuşmaları, tahmini replik sınırlarını, telefon sesini ve özellikle bağırılması istenen replikleri bu ayarın dışında tutar.

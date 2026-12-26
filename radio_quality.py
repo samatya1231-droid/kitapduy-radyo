@@ -833,6 +833,8 @@ def listening_clips(rows, pauses):
                   and row["group"] != prev["group"] and row["name"] != prev["name"])
         key = note.get("kind")
         sample = key or ("balance" if balance else room.get("space"))
+        if key in radio_listener.BEATS:
+            sample = key, row["name"]
         if not (balance or key or shared) or sample in seen:
             continue
         seen.add(sample)
@@ -841,6 +843,8 @@ def listening_clips(rows, pauses):
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
         if note.get("recorded_gap_ms"):
             details.append(f'Cevap öncesi kayıtta {note["recorded_gap_ms"]} ms ara')
+        if note.get("target_ms"):
+            details.append(f'Oyunculuk için hedef {note["target_ms"]} ms')
         if note.get("recorded_rest_ms"):
             details.append(f'Kayıttaki {note["recorded_rest_ms"]} ms durak korundu')
         if note.get("added_ms"):

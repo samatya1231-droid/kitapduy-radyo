@@ -831,8 +831,9 @@ gir/çık enter_room/leave_room. direction'a kime yaklaştığını ve yürüyü
 Kapı sesi during/after. Dışarıdan yağmur geliyorsa rain ve oda space seç.
 Tek kişilik öyküye konuşmacı ekleme. Kalıcı ses bilgisi delivery (en çok 65 karakter).
 Her direction farklı olsun (en çok 175 karakter). delivery cümlesini asla kopyalama.
-Oyuncu önceki sesi duymaz. Son söze tepkiyi ve duygu değişimini kısa emirle ver. Gerilimde ses dolgun kalsın.
-Düşünce değişirken nefes doğal gelsin. text yalnız söylenecek Türkçe sözleri içersin.
+Oyuncu önceki sesi duymaz. Haberi verenin son tonunu ve dinleyenin ilk tepkisini kendi
+direction alanlarına yaz. Bildiği habere şaşırmasın. Gerilimde ses dolgun kalsın.
+Nefes doğal olsun. text yalnız söylenecek Türkçe sözleri içersin.
 Doğal hitap kullan. Peş peşe isimle başlama. Ortak bilgileri karakterlere tekrarlatma.
 Kişiler gündelik Türkçeyle, karşılarındaki kişiye laf yetiştirir gibi konuşsun. Bir şeyi saklayan kişi
 her duygusunu açıklamasın. Karar değiştirdiği anda kısa bir duraksama ya da yarım cümle kullanabilirsin.
