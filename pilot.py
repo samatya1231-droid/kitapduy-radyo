@@ -15,13 +15,14 @@ from pilot_gemini import (CAST_SLOTS, DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FIN
                           MUSIC_CUES, MUSIC_MODES, SERIAL_ENDING, SPACES, VOICES, adapt,
                           compose_direction, extract_local_direction, speak, speak_dialogue)
 from pilot_mix import _apply_edge_fades, _dialogue_bounds, render
-from pilot_qa import QualityMismatch, verify
+from pilot_qa import QualityMismatch, verify, _words
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 import radio_address
 import radio_dialogue
 import radio_delivery
+import radio_articulation
 import radio_listener
 import radio_rejoin
 import radio_pacing
@@ -404,13 +405,15 @@ def articulate(line):
 def clear_delivery(direction, cue="Bu kez sözcükleri birbirine bağlamadan, doğal ve net söyle."):
     # Keep the actor's baseline, then give the replacement take a specific diction cue.
     if len(direction) + 1 + len(cue) > 250:
-        direction = direction[:248 - len(cue)].rsplit(" ", 1)[0].rstrip(".,") + "."
+        prefix = direction[:249 - len(cue)]
+        end = max(prefix.rfind(mark) for mark in ".!?")
+        direction = prefix[:end+1] if end >= 0 else prefix[:-1].rsplit(" ", 1)[0].rstrip(".,") + "."
     return direction + " " + cue
 
 
 def _mismatch_target(mismatch):
     """Extract a clean single word (or short 2-3 word span) from QualityMismatch metadata."""
-    raw = getattr(mismatch, "expected_word", "") if mismatch is not None else ""
+    raw = getattr(mismatch, "expected_span", "") or getattr(mismatch, "expected_word", "")
     if not isinstance(raw, str):
         return ""
     want = " ".join(raw.split()).strip("«»\"' ")
@@ -422,13 +425,30 @@ def _mismatch_target(mismatch):
     return ""
 
 
-def retake_direction(direction, mismatch=None, *, expected_word=""):
+def _in_context(hint, text, words, offset):
+    """Keep an omitted particle attached to its neighbour within one turn."""
+    if offset and hint in {"da", "de", "ki", "mı", "mi", "mu", "mü"}:
+        pair = " ".join(words[offset-1:offset+1])
+        if len(pair) <= 35 and pair in name_key(text):
+            return pair
+    return hint
+
+
+def retake_direction(direction, mismatch=None, *, expected_word="", text=""):
     """Prefer a targeted articulation nudge when QA identifies the missed word."""
     want = expected_word.strip() if isinstance(expected_word, str) else ""
     if not want:
         want = _mismatch_target(mismatch)
+        offset = getattr(mismatch, "expected_index", None)
+        if text and offset is not None and not mismatch.heard_word:
+            want = _in_context(want, text, _words(text), offset)
     if want and want != "∅":
         tokens = want.split()
+        if len(tokens) == 2 and (note := radio_articulation.cue(want, retry=True)):
+            first = radio_articulation.cue(want)
+            if first in direction:
+                direction = direction.replace(first, "").replace("  ", " ").strip()
+            return clear_delivery(direction, note)
         if len(tokens) == 1 and len(tokens[0]) <= 35:
             heard = getattr(mismatch, "heard_word", "")
             if isinstance(heard, str) and len(heard) == len(want):
@@ -452,13 +472,36 @@ def _contains_target(text, hint):
     return any(words[i:i + width] == target for i in range(len(words) - width + 1))
 
 
+def _joint_hint(turns, mismatch):
+    """Save the turn, not just the phrase. Several actors can say the same thing."""
+    hint = _mismatch_target(mismatch)
+    offset = getattr(mismatch, "expected_index", None)
+    if not hint or offset is None:
+        return hint
+    for index, turn in enumerate(turns):
+        words = _words(turn["text"])
+        if offset < len(words):
+            target = hint.split()
+            if words[offset:offset + len(target)] != target:
+                return ""  # Never quote a span straddling two actors.
+            if not mismatch.heard_word:
+                hint = _in_context(hint, turn["text"], words, offset)
+            return f"{index}:{hint}"
+        offset -= len(words)
+    return ""
+
+
 def _joint_retake_turns(turns, hint=""):
-    if hint:
-        matched = [_contains_target(t["text"], hint) for t in turns]
-        if any(matched):
-            return [{**t, "direction": retake_direction(t["direction"], expected_word=hint)} if hit else t
-                    for t, hit in zip(turns, matched)]
-        return [{**t, "direction": retake_direction(t["direction"], expected_word=hint)} for t in turns]
+    # Older .joint markers have only the words. Use them if unambiguous.
+    slot, sep, phrase = hint.partition(":")
+    if not sep:
+        phrase = slot
+    if phrase:
+        matches = [i for i, t in enumerate(turns) if (not sep or str(i) == slot)
+                   and _contains_target(t["text"], phrase)]
+        if len(matches) == 1:
+            return [{**t, "direction": retake_direction(t["direction"], expected_word=phrase)}
+                    if i == matches[0] else t for i, t in enumerate(turns)]
     return [{**t, "direction": clear_delivery(t["direction"])} for t in turns]
 
 
@@ -466,8 +509,9 @@ def solo_direction(turns, index, retry, mismatch=None):
     """Keep the reference of a short echo question when the actors record separately."""
     turn = turns[index]
     direction = turn["direction"]
-    if retry and _mismatch_target(mismatch) and getattr(mismatch, "heard_word", ""):
-        return retake_direction(direction, mismatch)
+    if retry and _mismatch_target(mismatch) and (getattr(mismatch, "heard_word", "")
+                                               or getattr(mismatch, "expected_index", None) is not None):
+        return retake_direction(direction, mismatch, text=turn["text"])
     if not retry and turn.get("listening") in radio_listener.BEATS:
         return direction
     if index and turn["text"].rstrip().endswith("?"):
@@ -851,6 +895,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["reaction_style"] = radio_startle.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
+            script["articulation_style"] = radio_articulation.STYLE
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.
                 script["rehearsal_style"] = "cast-v1"
@@ -1006,7 +1051,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                         directed = _joint_retake_turns(turns, hint)
                     pcm = speak_dialogue(directed, voices, voice_model)
                 else:
-                    direction = retake_direction(line["direction"], last_mismatch) if attempt else line["direction"]
+                    direction = (retake_direction(line["direction"], last_mismatch, text=line["text"])
+                                 if attempt else line["direction"])
                     pcm = speak(line["text"], direction, voice, voice_model)
                 try:
                     checked = pcm
@@ -1015,7 +1061,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                     last_mismatch = exc
                     if turns:
                         if coach and not joint_retry.exists():
-                            save(joint_retry, _mismatch_target(exc).encode("utf-8"))
+                            save(joint_retry, _joint_hint(turns, exc).encode("utf-8"))
                             print("Sözler uyuşmadı. Aynı iki oyuncu birlikte bir kez daha deneyecek.", flush=True)
                             continue
                         save(split_marker, b"")

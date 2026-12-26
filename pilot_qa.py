@@ -22,10 +22,12 @@ import radio_wordmarks
 class QualityMismatch(RuntimeError):
     """The recording should be regenerated."""
 
-    def __init__(self, *args, expected_word="", heard_word=""):
+    def __init__(self, *args, expected_word="", heard_word="", expected_span="", expected_index=None):
         super().__init__(*args)
         self.expected_word = expected_word
         self.heard_word = heard_word
+        self.expected_span = expected_span
+        self.expected_index = expected_index
 
 
 class _GroqUnavailable(RuntimeError):
@@ -239,7 +241,8 @@ def _gemini_transcript(wav, model, *, review=False, exclude_model=None, presente
                    "konuşmacı etiketi ekleme. Hiç konuşma duyulmuyorsa [SES YOK] yaz.")
     if review:
         instruction = ("Türkçe konuşmayı kelimesi kelimesine yazıya geçir. Kişi ve olumsuzluk "
-                       "eklerini dikkatle dinle. Söylenmeyen hiçbir şeyi ekleme, hataları "
+                       "eklerini dikkatle dinle. Kısa bağlaçları, soru eklerini ve kelime sonundaki "
+                       "ünlüleri yalnızca duyduğun biçimde yaz. Söylenmeyen hiçbir şeyi ekleme, hataları "
                        "düzeltme. Nefes alma, iç çekme ve kısa boğaz/gülüş seslerini yazıya geçirme. "
                        "Konuşmacı adı veya açıklama ekleme. Duraklamalara etiket koyma. "
                        "Yalnız kaydın tamamında konuşma yoksa [SES YOK] yaz.")
@@ -321,7 +324,7 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
             raise
         print("Döküm farklı. Aynı kayıt ikinci hizmetle kontrol ediliyor.", flush=True)
         try:
-            second = _gemini_transcript(audio, model, **options)
+            second = _gemini_transcript(audio, model, review=True, **options)
         except RuntimeError:
             print("Gemini dökümü alınamadı. Aynı kayıt Groq Whisper Turbo ile kontrol ediliyor.", flush=True)
             try:
@@ -461,4 +464,7 @@ def _compare_transcript(text, transcript):
             f"Replik ile döküm uyuşmuyor. Beklenen «{want}», duyulan «{got}».",
             expected_word=expected_word,
             heard_word=heard_word,
+            expected_span=want if 1 <= b - a <= 3 and len(want) <= 35 else "",
+            # Contractions and stutters may shift token offsets across speakers.
+            expected_index=a if a < b and expected == exp_norm else None,
         )

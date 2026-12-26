@@ -4,6 +4,7 @@ import re
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
+import radio_articulation
 import radio_distance
 import radio_soundscape
 import radio_startle
@@ -178,6 +179,10 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
+    if script.get("articulation_style") == radio_articulation.STYLE:
+        note = radio_articulation.cue(line["text"])
+        if note and len(" ".join(base + [note])) <= 250:
+            base.append(note)
     if line.get("_entrance") == "stop" or line.get("_response") in ("weigh", "hesitate"):
         # The speaker can react to an earlier sound and still catch the other
         # actor's last syllable. Never trade the last word of a cue for space.
