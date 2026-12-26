@@ -582,6 +582,14 @@ Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sö
 
 Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna inanamayarak kısa bir soru sorduğunda karakterin tepkisi ayrıca değerlendirilir. “Gitmedim.” ve “Gitmedin mi?” eşleşir. “Gittin mi?” farklı bir anlam taşıdığı için aynı tepkiyi tetiklemez. Sıradan bir teyit sorusu için oyuncudan şaşkınlık istenmez.
 
+**İlk kez duyulan haberler.** Yeni uyarlama ve provalarda `news_reaction_style = heard-news-v1` otomatik açılır. Örneğin “Kardeşin yarışmayı kazandı.” sözünü duyan karakter “Gerçekten mi?” diye sorabilir. Temkinli biri cevabı tartar, kolay irkilenin soluğu kısaca takılabilir, soğukkanlı biri kısa bir sessizliğin ardından cevap verir. Karakterin bu özelliği belirtilmemişse oyuncudan hafif bir nefes istenir.
+
+Sistem haberi kimin kime verdiğini, konuyu ve dinleyenin bunu ilk kez öğrenip öğrenmediğini kontrol eder. Bilgi işareti bulunmuyorsa kısa bir tepki cümlesiyle birlikte şaşkınlığı destekleyen bir oyunculuk notu arar. Aynı sahnede her dinleyici için en fazla bir kez bu yorumu seçer. İtiraflar, söz kesmeler ve özel efektler kendi zamanlamalarını korur. Repliğin sözcükleri değişmez.
+
+Stüdyo, ayrı konuşma kanalında cevabın başlangıcını iki tarafta da inceler. Kısa bir nefes veya ilk sözcükten sonra doğal bir tereddüt bulursa ikinci bir durak eklemez. Güvenli sessizlikte gerekirse en fazla 145 ms ekler. Nefes için ayrı ses dosyası veya ek seslendirme isteği kullanılmaz. Oyuncunun yönergeyi ne ölçüde uyguladığı kayda bağlıdır.
+
+`ses-kontrol.html` içindeki **Dinleyenin tepkisi ve cevap seviyesi** bölümünden iki repliği birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening.kind` oyunculuk tercihini, `recorded_air_ms` kayıtta ölçülebilen olası nefesin süresini, `added_ms` ise eklenen sessizliği gösterir.
+
 **Haberi verenin tonu ve dinleyenin cevabı** yeni uyarlamalarda birlikte değerlendirilir. Örneğin biri “Ben o trene binmedim.” dediğinde karşısındaki “Binmedin mi?” diye şaşkınlıkla soracaksa, sakin ve kesin bir açıklamanın ardından kısa bir soluk alabilir. Aynı sözü telaş içinde duyduğunda daha hızlı karşılık verebilir. Temkinli ve kolay irkilen karakterler kendi konuşma alışkanlıklarına göre tepki verir. Yorum, senaryodaki söyleyiş notlarına dayanır. Sistem ilk oyuncunun kaydını dinleyip duygusunu tahmin etmez.
 
 **Uzun diyaloglarda tempo** yeni uyarlamalarda ve sahne provalarında otomatik çalışır. Aynı sahnede iki karakter en az dört replik boyunca karşılıklı konuştuğunda sistem son dört replikte iki tarafın da ısrar edip etmediğine bakar. Tartışma sürüyorsa oyunculara giderek daha çevik karşılık vermeleri için kısa reji notları verir. Bir ünlem ya da tek kişinin öfkesi tek başına yeterli olmaz. Özür, uzlaşma, yeni muhatap veya sahne değişimi geldiğinde hızlanma sona erer.

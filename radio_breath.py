@@ -16,6 +16,51 @@ def runs(mask):
     return [(int(i), int(j)) for i, j in edges.reshape(-1, 2)]
 
 
+def _diffuse(frames):
+    """Broad air rather than a pitched vowel or a high-frequency consonant."""
+    spec = abs(np.fft.rfft(frames*WINDOW))**2
+    spec /= np.maximum(spec.sum(axis=1, keepdims=True), 1e-12)
+    low = spec[:, FREQ < 450].sum(axis=1)
+    high = spec[:, FREQ > 4650].sum(axis=1)
+    center = spec[:, (FREQ >= 900) & (FREQ < 3600)].sum(axis=1)
+    return (spec.max(axis=1) < .22) & (low < .28) & (high < .37) & (center > .24)
+
+
+def leading_air(stereo, first_word=None):
+    """Measure a soft, isolated intake before a reply. Never synthesize or move it."""
+    n = min(len(stereo)//FRAME, 85)
+    if n < 16:
+        return 0
+    frames = stereo[:n*FRAME].reshape(n, FRAME, 2)
+    db = 10*np.log10(np.mean(frames**2, axis=1)+1e-12)
+    ref = np.percentile(db, 85, axis=0)
+    if min(ref) < -36:
+        return 0
+    voiced = np.flatnonzero(np.any(db > ref-11, axis=1))
+    if len(voiced) < 5:
+        return 0
+    stop = min(int(voiced[0]), 40)
+    if first_word is not None:
+        stop = min(stop, first_word//FRAME)
+    if stop < 8:
+        return 0
+    # Both channels must agree. A breath needs its own quiet margins,
+    # especially before the first consonant of the answer.
+    floor = np.maximum(ref-34, -62.)
+    active = np.any(db[:stop] > floor, axis=1)
+    pieces = runs(active)
+    if len(pieces) != 1:
+        return 0
+    a, b = pieces[0]
+    if (not 4 <= b-a <= 17 or a < 2 or stop-b < 2 or stop-b > 11
+            or np.any(db[a:b] > ref-12) or np.any(db[a:b] < floor)
+            or np.any(np.abs(np.diff(db[a:b], axis=0)) > 12)):
+        return 0
+    if all(np.mean(_diffuse(frames[a:b, :, side])) >= .8 for side in range(2)):
+        return (b-a)*FRAME//MS
+    return 0
+
+
 def breaths(frames, level, ref):
     """Only broad, unvoiced air isolated from speech on both sides.
 
@@ -26,12 +71,7 @@ def breaths(frames, level, ref):
     for i, j in runs(level < ref - 12):
         if not i or j == len(level) or j-i < 10 or j-i > 50:
             continue
-        spec = abs(np.fft.rfft(frames[i:j]*WINDOW))**2
-        spec /= np.maximum(spec.sum(axis=1, keepdims=True), 1e-12)
-        low = spec[:, FREQ < 450].sum(axis=1)
-        high = spec[:, FREQ > 4650].sum(axis=1)
-        center = spec[:, (FREQ >= 900) & (FREQ < 3600)].sum(axis=1)
-        diffuse = (spec.max(axis=1) < .22) & (low < .28) & (high < .37) & (center > .24)
+        diffuse = _diffuse(frames[i:j])
         # Use the interior only. A fading vowel at one edge of the valley
         # must not become part of the air or set its target volume.
         for u, v in runs(diffuse & (level[i:j] > max(ref-34, -62.))):

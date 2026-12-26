@@ -960,6 +960,8 @@ def listening_clips(rows, pauses):
             details.append(f'Oyunculuk için hedef {note["target_ms"]} ms')
         if note.get("recorded_rest_ms"):
             details.append(f'Kayıttaki {note["recorded_rest_ms"]} ms durak korundu')
+        if note.get("recorded_air_ms"):
+            details.append(f'Cevap öncesi {note["recorded_air_ms"]} ms olası nefes korundu')
         if note.get("added_ms"):
             details.append(f'Cevaptan önce {note["added_ms"]} ms eklendi')
         if balance:

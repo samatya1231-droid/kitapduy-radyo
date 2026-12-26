@@ -220,7 +220,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     listening = radio_listener.reading(script, original)
     release = (listening == "release" and (beat or {}).get("stage") == "release"
                and not beat.get("unresolved"))
-    if (listening and previous and mode == "scene" and not (body or insight or undertone)
+    if (listening and previous and mode == "scene" and not (body or undertone)
+            and (not insight or listening in radio_listener.NEWS)
             and (not carry or release)
             and impulse in (None, "surprise") and not line.get("_interrupted") and not line.get("_wait")
             and line.get("_handoff") not in ("pickup", "cut_in", "quick_answer")

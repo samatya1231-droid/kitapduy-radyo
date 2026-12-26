@@ -6,6 +6,7 @@ import json
 
 import radio_habits
 import radio_line_arc
+import radio_listener
 import radio_outburst
 import radio_interplay
 import radio_rejoin
@@ -201,6 +202,11 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'
         if r.get("insight", {}).get("kind") in READINGS:
             label += " · " + READINGS[r["insight"]["kind"]].label
+        listening = r.get("listening") or {}
+        if listening.get("kind") in radio_listener.NEWS:
+            label += " · " + radio_listener.LABELS[listening["kind"]]
+        if listening.get("recorded_air_ms"):
+            label += f' · Olası nefes korundu ({listening["recorded_air_ms"]} ms)'
         if r.get("subtext") in radio_subtext.READINGS:
             label += " · " + radio_subtext.READINGS[r["subtext"]].label
             if pause := r.get("hesitation"):

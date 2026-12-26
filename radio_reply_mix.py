@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 
+import radio_breath
 import radio_listener
 from radio_reaction import plain
 from radio_phrasing import _spans
@@ -80,6 +81,12 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             quiet = (u, v)
         row["_keep_air"] = True
         info = row["listening"] = {"kind": kind, "from_line": prev["line"]}
+        responsive = script.get("news_reaction_style") == radio_listener.NEWS_STYLE
+        if responsive:
+            marks = row.get("_word_frames")
+            air = radio_breath.leading_air(base[a:b], marks[0][0] if marks else None)
+            if air:
+                info["recorded_air_ms"] = air
         inside = _early_rest(base[a:b])
         if inside:
             info["recorded_rest_ms"] = inside
@@ -97,7 +104,10 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             info["recorded_gap_ms"] = round(room/MS)
         if kind in radio_listener.BEATS:
             info["target_ms"] = _WAIT[kind]
-        wanted = 0 if inside else min(145*MS, _WAIT[kind]*MS-room)
+        # A short intake can run straight into a consonant. Don't lengthen
+        # that handoff even when it cannot be positively identified as air.
+        occupied = responsive and quiet and start-quiet[1] >= 40*MS
+        wanted = 0 if inside or occupied or info.get("recorded_air_ms") else min(145*MS, _WAIT[kind]*MS-room)
         # Suppress an automatic edit at the handoff only. Leave authored rests
         # inside either line and deliberate pauses on the script intact.
         if edit and not modern:

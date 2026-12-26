@@ -6,12 +6,14 @@ import radio_address
 import radio_context
 import radio_emotion
 import radio_habits
+import radio_knowledge
 import radio_turns
 from radio_reaction import plain
 
 LEGACY_STYLE = "listening-v1"
 PREVIOUS_STYLE = "listening-v2"
 STYLE = "listening-v3"
+NEWS_STYLE = "heard-news-v1"
 STYLES = (LEGACY_STYLE, PREVIOUS_STYLE, STYLE)
 LABELS = {"hold": "Şaşkınlıkla soluğunu tutma", "swallow": "Kaygıyla yutkunma",
           "consider": "Cevabı tartma", "disbelief": "Duyduğu söze inanamama",
@@ -41,6 +43,17 @@ BEATS = {
     "reassure": ("Kaygı → güven verme", 305,
                  "Karşındakinin kaygısını duy. Yumuşak başla, son sözü güvenle söyle."),
 }
+NEWS = {
+    "news_breath": ("Yeni haber · Kısa soluk", 420,
+                    "Son sözü duyunca hafifçe nefes al. İlk kelimeyi net söyle, sonra kendi hızına dön."),
+    "news_careful": ("Yeni haber · Temkinli karşılık", 490,
+                     "Haberi bir an tart. İlk söze hafif tereddütle gir, cümleyi net bitir."),
+    "news_startle": ("Yeni haber · Kısa irkilme", 315,
+                     "Bir an soluğun takılsın. İlk heceyi yutmadan şaşkınlıkla karşılık ver."),
+    "news_calm": ("Yeni haber · Ölçülü karşılık", 290,
+                  "Haberi sessizce karşıla. Kısacık durup her zamanki sakin sesinle cevap ver."),
+}
+BEATS.update(NEWS)
 LABELS.update({key: item[0] for key, item in BEATS.items()})
 CUES.update({key: item[2] for key, item in BEATS.items()})
 
@@ -137,6 +150,13 @@ def _heard(before, line, script, role, cue, kind):
         return "reassure"
 
 
+def _present(line, scene, members, frame):
+    return (frame == "present" and line.get("speaker") in members and line.get("perspective", "scene") == "scene"
+            and (line.get("space") or scene.get("space")) not in ("telephone", "none")
+            and not radio_address._QUOTED.search(line["text"])
+            and not radio_address._REPORT.search(plain(line["text"])))
+
+
 def prepare(script):
     """Freeze a role-specific response in new scripts only, before take signatures."""
     if script.get("listening_style") not in STYLES:
@@ -155,11 +175,7 @@ def prepare(script):
         for i, line in enumerate(lines):
             line.pop("listening", None)
             slot = line.get("speaker")
-            present = (next(frames) == "present" and slot in members
-                       and line.get("perspective", "scene") == "scene"
-                       and (line.get("space") or scene.get("space")) not in ("telephone", "none")
-                       and not radio_address._QUOTED.search(line["text"])
-                       and not radio_address._REPORT.search(plain(line["text"])))
+            present = _present(line, scene, members, next(frames))
             can_reply, previous_ok = present and previous_ok, present
             if not can_reply or i-last < 3:
                 continue
@@ -212,9 +228,88 @@ def prepare(script):
                 last = i
 
 
+_NEW_REPLY = re.compile(r"(?:sahi mi|gercekten mi|bu dogru mu|nasil yani|olamaz|"
+                        r"buna inanamiyorum|inanamiyorum|hic aklima gelmezdi|bunu bilmiyordum)")
+_NO_NEWS = re.compile(r"\b(?:itiraf\w*|hayal\w*|gordug\w*|gorunce|okuyunca|manzara\w*|"
+                      r"bekliyordum|bekledigim|sasirmadan|duraksama|nefes\w*|soluk\w*|"
+                      r"irkilme\w*|sakin\w*|tepkisiz\w*|sasirmam\w*)\b")
+
+
+def _first_news(before, line, cue, source, number):
+    """A marked discovery needs the right subject, sender and recipient."""
+    fact, heard = before.get("insight") or {}, line.get("insight") or {}
+    answer = plain(line["text"])
+    if (_FAMILIAR.search(answer+" "+cue) or _NO_NEWS.search(answer+" "+cue)
+            or radio_knowledge._ALREADY.search(answer)
+            or radio_knowledge._PRETEND.search(source+" "+cue)
+            or radio_knowledge._WITHHELD.search(source) or "itiraf" in source
+            or before["text"].rstrip().endswith(("?", "…", "...", "—", "–"))
+            or _VISUAL.search(cue) or radio_emotion.MASK.search(cue)):
+        return False
+    surprised = line.get("emotion") == "surprise" or radio_emotion._hint(cue) == "surprise" or _DOUBT.search(cue)
+    if fact or heard or before.get("knowledge") or line.get("knowledge"):
+        return (fact.get("kind") == "tell" and heard.get("kind") == "discover"
+                and not fact.get("private") and not heard.get("private")
+                and heard.get("source") == number-1 and fact.get("topic") and fact["topic"] == heard.get("topic")
+                and fact.get("listener") == line.get("character")
+                and (surprised or _NEW_REPLY.fullmatch(answer) or _THINK.search(cue)))
+    # Without a knowledge track require both an unmistakable answer and an acting note.
+    return surprised and _NEW_REPLY.fullmatch(answer) and not radio_knowledge._UNCERTAIN.search(plain(before["text"]))
+
+
+def prepare_news(script):
+    """Leave directed beats, confessions and existing handoffs in charge of their timing."""
+    if script.get("news_reaction_style") != NEWS_STYLE or script.get("listening_style") != STYLE:
+        return
+    cast = script.get("cast") or {}
+    frames = radio_context.frames(script)
+    number = 0
+    for scene in script["scenes"]:
+        lines = scene["lines"]
+        members = {t["speaker"] for t in lines if t.get("speaker") not in (None, "N")
+                   and t.get("perspective", "scene") == "scene"}
+        played = set()
+        previous_ok = False
+        for i, line in enumerate(lines):
+            number += 1
+            slot = line.get("speaker")
+            present = _present(line, scene, members, next(frames))
+            pair, previous_ok = previous_ok and present, present
+            if line.get("listening") in NEWS:
+                line.pop("listening")
+            if not pair or slot in played:
+                continue
+            before = lines[i-1]
+            if (line.get("listening") not in (None, "hold", "consider")
+                    or line.get("emotion") not in (None, "surprise", "doubt")
+                    or before.get("emotion") in ("anger", "urgency", "sorrow")
+                    or any(t.get("listening") for t in lines[max(0, i-2):i]+lines[i+1:i+3])
+                    or any((t.get("pause_ms") or 0) < 0 for t in lines[max(0, i-2):i+1])
+                    or any(t.get(k) for t in (before, line) for k in (
+                        "physical_beat", "perception", "undertone", "hesitation_after", "subtext",
+                        "sound_reply", "sound_beat", "pace_turn", "turn_return", "emotion_arc", "projection", "trust"))
+                    or radio_turns.protected(before, line) or radio_habits.in_disguise(script, before, line)
+                    or before["speaker"] == slot or radio_address.listener(before, cast, members) != slot):
+                continue
+            cue = plain(radio_emotion._parts(line, script)[1])
+            source = plain(radio_emotion._parts(before, script)[1])
+            if (_VETO.search(cue) or radio_turns.CUT.search(cue) or radio_turns.FAST.search(cue)
+                    or radio_turns.WAIT.search(cue) or _HOLD.search(cue) or _SWALLOW.search(cue)
+                    or not _first_news(before, line, cue, source, number)):
+                continue
+            manner = radio_habits.surprise(cast.get(slot) or {})
+            if _THINK.search(cue) or line.get("emotion") == "doubt":
+                manner = "temkinli"
+            line["listening"] = {"temkinli": "news_careful", "kolay irkilir": "news_startle",
+                                 "soğukkanlı": "news_calm"}.get(manner, "news_breath")
+            played.add(slot)
+
+
 def reading(script, line):
     kind = line.get("listening")
     style = script.get("listening_style")
+    if isinstance(kind, str) and kind in NEWS and script.get("news_reaction_style") != NEWS_STYLE:
+        return
     if (style in STYLES and isinstance(kind, str) and kind in CUES
             and (style == STYLE or (style == PREVIOUS_STYLE and kind not in BEATS)
                  or kind in ("hold", "swallow", "consider"))):

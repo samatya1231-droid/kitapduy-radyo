@@ -137,6 +137,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Yalnız itiraf dinleyenin hayatını veya ilişkisini sarsıyorsa bunun yerine "
          "direction alanına yalnız 'Ağır bir gerçeği itiraf et.' yaz. Cevabı hemen verme talimatı ekleme. "
          "Aynı konuyu söyleyende reveal, bunu ilk kez öğrenen dinleyenin cevabında learn olarak işaretle. "
+         "Yeni haber gerçekten şaşırtıyorsa dinleyenin cevabında emotion=surprise kullan. "
+         "Nefes, ünlem veya duraklama eklemek için replik metnini değiştirme. "
          "Sıradan açıklamayı, yalanı veya zaten bilinen bilgiyi itiraf gibi oynatma. "
          "topic cevabı vermeyen sabit kısa konu adı olsun (ör. mektubun yazarı). Aynı konu adını koru. "
          "event konuşan için soruyorsa ask, şüpheleniyorsa suspect, zaten biliyorsa know, "
