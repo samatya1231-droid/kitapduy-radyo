@@ -246,7 +246,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and impulse in (None, "surprise") and not line.get("_interrupted") and not line.get("_wait")
             and line.get("_handoff") not in ("pickup", "cut_in", "quick_answer")
             and (line.get("_response") in (None, "shock", "search", "decide", "check")
-                 or (listening == "reassure" and line.get("_response") == "steady")
+                 or (listening in ("reassure", "support") and line.get("_response") == "steady")
                  or (listening == "receive" and line.get("_response") == "absorb"))
             and original.get("action_frame") != "reported" and not any(intentional(p) for p in local)):
         cue = radio_listener.CUES[listening]

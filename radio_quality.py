@@ -962,6 +962,8 @@ def listening_clips(rows, pauses):
         details = []
         if key in radio_listener.LABELS:
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
+        if key in radio_listener.PERSONAL:
+            details.append(radio_listener.CUES[key])
         if note.get("recorded_gap_ms"):
             details.append(f'Cevap öncesi kayıtta {note["recorded_gap_ms"]} ms ara')
         if note.get("target_ms"):
@@ -1332,7 +1334,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext", "perception"):
+        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext", "perception", "personal"):
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)

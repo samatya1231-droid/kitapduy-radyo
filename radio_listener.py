@@ -7,6 +7,7 @@ import radio_context
 import radio_emotion
 import radio_habits
 import radio_knowledge
+import radio_personal
 import radio_turns
 from radio_reaction import plain
 
@@ -14,6 +15,8 @@ LEGACY_STYLE = "listening-v1"
 PREVIOUS_STYLE = "listening-v2"
 STYLE = "listening-v3"
 NEWS_STYLE = "heard-news-v1"
+PERSONAL_STYLE = "personal-reply-v1"
+PERSONAL = radio_personal.READINGS
 STYLES = (LEGACY_STYLE, PREVIOUS_STYLE, STYLE)
 LABELS = {"hold": "Şaşkınlıkla soluğunu tutma", "swallow": "Kaygıyla yutkunma",
           "consider": "Cevabı tartma", "disbelief": "Duyduğu söze inanamama",
@@ -54,6 +57,7 @@ NEWS = {
                   "Haberi sessizce karşıla. Kısacık durup her zamanki sakin sesinle cevap ver."),
 }
 BEATS.update(NEWS)
+BEATS.update({key: (item.label, item.wait_ms, item.cue) for key, item in PERSONAL.items()})
 LABELS.update({key: item[0] for key, item in BEATS.items()})
 CUES.update({key: item[2] for key, item in BEATS.items()})
 
@@ -219,9 +223,12 @@ def prepare(script):
                 kind = "hold"
             elif _THINK.search(cue) or (emotion == "doubt" and before["text"].rstrip().endswith("?")):
                 kind = "consider"
+            if not kind and responsive and script.get("personal_style") == PERSONAL_STYLE:
+                source = plain(radio_emotion._parts(before, script)[1])
+                kind = radio_personal.choose(before, line, cast, members, source, cue)
             if not kind or (bridge and kind not in ECHOES):
                 continue
-            key = (slot, "disbelief" if kind in ECHOES else kind)
+            key = (slot, "disbelief" if kind in ECHOES else "personal" if kind in PERSONAL else kind)
             if key not in played:
                 line["listening"] = kind
                 played.add(key)
@@ -309,6 +316,8 @@ def reading(script, line):
     kind = line.get("listening")
     style = script.get("listening_style")
     if isinstance(kind, str) and kind in NEWS and script.get("news_reaction_style") != NEWS_STYLE:
+        return
+    if isinstance(kind, str) and kind in PERSONAL and script.get("personal_style") != PERSONAL_STYLE:
         return
     if (style in STYLES and isinstance(kind, str) and kind in CUES
             and (style == STYLE or (style == PREVIOUS_STYLE and kind not in BEATS)

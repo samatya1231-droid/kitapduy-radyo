@@ -62,7 +62,7 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             if edit:
                 if (edit.response not in ("shock", "answer", "hesitant", "reply", "search", "check",
                                           "decide", "echo", "follow_up", "absorb")
-                        and not (kind == "reassure" and edit.response == "steady")):
+                        and not (kind in ("reassure", "support") and edit.response == "steady")):
                     continue
                 gaps.remove(edit)
             row["_keep_air"] = True
@@ -81,7 +81,7 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             quiet = (u, v)
         row["_keep_air"] = True
         info = row["listening"] = {"kind": kind, "from_line": prev["line"]}
-        responsive = script.get("news_reaction_style") == radio_listener.NEWS_STYLE
+        responsive = script.get("news_reaction_style") == radio_listener.NEWS_STYLE or kind in radio_listener.PERSONAL
         if responsive:
             marks = row.get("_word_frames")
             air = radio_breath.leading_air(base[a:b], marks[0][0] if marks else None)

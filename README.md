@@ -623,6 +623,12 @@ O anda fon müziği varsa stüdyo sessizlikteki otomatik yükselişi dengeler, f
 
 Senarist rahatlamayı açıkça işaretlediyse “Tehlike geçti.” gibi bir haberin ardından gerginliğin çözülmesi oynanabilir. Korkan birine “Yanındayım.” diyen oyuncuya da teselli niyeti varsa yumuşak bir başlangıç önerilir. Oyunculuk notu konuşma metninden ayrı gönderilir. Ek ses isteği gerekmez. Daha önce kaydedilmiş senaryolar kendi yönergeleriyle devam eder.
 
+**Karşısındakinin sözünden etkilenme** yeni uyarlamalarda otomatik çalışır. Örneğin yakını “Seni bir daha görmek istemiyorum” dediğinde karakterin “Peki” cevabında kısa bir duraklama ve kırgınlık duyulabilir. Çekingen biri ilk sözü zor çıkarırken kendini savunan biri “Bunu bana nasıl söylersin?” sorusunu daha kararlı bitirebilir. “Seninle gurur duyuyorum” sözüne sıcak ya da ölçülü bir teşekkür, “Kendimi çok yalnız hissediyorum” sözüne yumuşak bir destek gelebilir. Sistem replik eklemez.
+
+Senarist cevabın nedenini `word_reaction` alanında incinme (`hurt`), duygulanma (`moved`) veya destek (`support`) olarak işaretleyebilir. Belirli Türkçe söz kalıpları da tanınır. Sistem cevabı, oyunculuk niyetini ve karakterin konuştuğu kişiye hitabını kontrol eder. Tek başına akrabalık yakınlık kanıtı sayılmaz. Belirsiz muhataplar, şaka, alıntı, söz kesme ve öncelikli efektlerde yorum atlanır. İnce imalar gözden kaçabilir.
+
+Bu tepkiler aynı sahnede her oyuncuya en fazla bir kez uygulanır. Stüdyo uygun sessizlikte cevaba en fazla 145 ms daha tanır. Mevcut kısa soluğu veya duraksamayı algılarsa ek süre koymaz. Tepkiyi ve ölçülen süreleri aşağıdaki dinleme bölümünde kontrol edebilirsin.
+
 `ses-kontrol.html` içindeki **Dinleyenin tepkisi ve cevap seviyesi** bölümünde iki oyuncuyu birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening.target_ms` hedef arayı gösterir. Kayıttaki nefes, mevcut tereddüt ve kapanış müziği önceliklidir. Hedefe ulaşmak için uzun bir duraklama kesilmez.
 
 Ortak kayıtta stüdyo iki kanalda aynı sessizliği bulamazsa dinleyenin duraklamasına dokunmaz. Bölüm böyle kısa bir şaşkınlık sorusuyla bitiyorsa ve yeterli kapanış süresi varsa `sting_bridge` müziği sorudan 120 ms sonra girer. `zamanlama.json` dosyasında `listening.recorded_gap_ms` kayıtta ölçülen arayı, `added_ms` varsa eklenen süreyi gösterir. Eski kayıtlar kendi sürümlerindeki zamanlamayı korur.

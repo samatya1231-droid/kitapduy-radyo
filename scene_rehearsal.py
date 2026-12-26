@@ -115,6 +115,7 @@ def prepare(scene="kapidaki"):
                   deplosive_style=pilot.radio_deplosive.STYLE,
                   listening_style=pilot.radio_listener.STYLE,
                   news_reaction_style=pilot.radio_listener.NEWS_STYLE,
+                  personal_style=pilot.radio_listener.PERSONAL_STYLE,
                   return_style=pilot.radio_rejoin.STYLE,
                   pace_style=pilot.radio_pacing.STYLE,
                   disclosure_style=pilot.radio_disclosure.STYLE,

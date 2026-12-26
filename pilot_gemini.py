@@ -21,7 +21,7 @@ import radio_soundscape
 import radio_startle
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES, SUBTEXTS, THEMES,
-                            actor_index, align_cast, name_key, valid_cue)
+                            WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -100,6 +100,7 @@ _LINE_FIELDS = {
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
+    "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
     "focus_word": {"type": "string", "maxLength": 30},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
@@ -689,6 +690,10 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
+            line.pop("listening", None)
+            if (line.get("word_reaction") not in WORD_REACTIONS or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("word_reaction", None)
             line.pop("hesitation_after", None)
             line.pop("perception", None)
             line.pop("physical_beat", None)

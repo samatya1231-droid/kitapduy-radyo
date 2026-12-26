@@ -5,6 +5,7 @@ from radio_address import performance
 from radio_knowledge import READINGS
 import radio_line_arc
 import radio_perception
+import radio_personal
 from radio_reaction import plain
 import radio_subtext
 
@@ -30,6 +31,7 @@ LABELS = {
     "address": "Muhataba göre vurgu",
     "subtext": "Sözün altındaki duygu",
     "perception": "Sezilen duyguya karşılık",
+    "personal": "Sözün uyandırdığı duygu",
     "insight": "Bilgiye göre vurgu",
 }
 CUES = {
@@ -96,6 +98,8 @@ def _profile(kind, count, form=None):
         edges[kind] = radio_subtext.READINGS[form].edges_db
     elif kind == "perception":
         edges[kind] = radio_perception.READINGS[form].edges_db
+    elif kind == "personal":
+        edges[kind] = radio_personal.READINGS[form].edges_db
     if kind in edges:
         first, last = edges[kind]
         if count == 1:
@@ -145,6 +149,9 @@ def mark(rows, lines, voice, sr):
             kind = "subtext"
         elif row.get("perception", {}).get("kind") in radio_perception.READINGS and not _STILL.search(plain(direction)):
             kind = "perception"
+        elif (not kind and (row.get("listening") or {}).get("kind") in radio_personal.READINGS
+              and not _STILL.search(plain(direction)) and not row.get("response") and not row.get("_projected")):
+            kind = "personal"
         elif not kind and row.get("insight", {}).get("active") and not _STILL.search(plain(direction)):
             kind = "insight"
         elif not kind and row.get("address") and not _STILL.search(plain(direction)):
@@ -187,6 +194,8 @@ def shape(samples, row, sr):
         form = row["subtext"]
     elif profile == "perception":
         form = row["perception"]["kind"]
+    elif profile == "personal":
+        form = row["listening"]["kind"]
     if profile == "emotion_arc":
         mark = row["emotion_arc"]
         levels = radio_line_arc.levels(mark["kind"], spans, samples)

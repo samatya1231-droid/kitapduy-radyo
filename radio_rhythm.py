@@ -218,6 +218,13 @@ def identify(rows, lines, voice, *, script=None):
             curr.pop("response", None)
             curr.pop("exchange_from", None)
             reply = intent = None
+        # A personal remark replaces the normal familiar/formal reply. Only
+        # the stereo listening pass may extend its recorded silence.
+        personal = radio_listener.reading(script, answer) if direct else None
+        if (personal in radio_listener.PERSONAL and entry in (None, "press") and not curr.get("impulse")
+                and (not intent or (personal == "support" and intent == "steady"))):
+            curr["_keep_air"] = True
+            continue
         if intent:
             curr["response"] = intent
         if pause > 400:
