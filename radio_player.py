@@ -7,6 +7,7 @@ import json
 import radio_habits
 import radio_line_arc
 import radio_listener
+import radio_completion
 import radio_outburst
 import radio_interplay
 import radio_rejoin
@@ -182,6 +183,11 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + HANDOFFS[r["handoff"]]
         if r.get("response") in PLAYS:
             label += " · " + PLAYS[r["response"]].label
+        sentence = r.get("completion") or {}
+        if sentence.get("tone") in radio_completion.READINGS:
+            label += " · " + radio_completion.READINGS[sentence["tone"]].label
+            if sentence.get("status") == "adjusted":
+                label += f' · {sentence["final_ms"]} ms ara'
         motion = (r.get("motion") or {}).get("kind")
         if motion in MOVEMENTS and motion != "still":
             label += " · " + MOVEMENTS[motion]

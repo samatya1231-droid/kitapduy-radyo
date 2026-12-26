@@ -24,6 +24,7 @@ import radio_disclosure
 import radio_focus
 import radio_line_arc
 import radio_dialogue
+import radio_completion
 import radio_delivery
 import radio_articulation
 import radio_breath_plan
@@ -867,6 +868,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
+            script["completion_style"] = radio_completion.STYLE
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE

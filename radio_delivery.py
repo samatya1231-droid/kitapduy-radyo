@@ -6,6 +6,7 @@ from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
 import radio_articulation
 import radio_breath_plan
+import radio_completion
 import radio_distance
 import radio_soundscape
 import radio_startle
@@ -187,6 +188,19 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         note = radio_articulation.cue(line["text"])
         if note and len(" ".join(base + [note])) <= 250:
             base.append(note)
+    shared = line.get("_offer_sentence") or line.get("_finish_sentence")
+    if (shared in radio_completion.READINGS and script.get("completion_style") == radio_completion.STYLE
+            and mode == "scene" and not (body or carry or line.get("_wait") or line.get("_interrupted"))
+            and not any(intentional(p) for p in local)):
+        part = radio_completion.READINGS[shared]
+        cue = part.opening if line.get("_offer_sentence") else part.ending
+        parts = [_VOICE if p == voice else p for i, p in enumerate(base) if i != optional_local]
+        if len(" ".join(parts+[cue])) <= 250:
+            for note in local:
+                if (not radio_completion.DIRECTED.search(plain(note)) and note not in parts
+                        and len(" ".join(parts+[note, cue])) <= 250):
+                    parts.append(note)
+            return dict(line, direction=" ".join(parts+[cue]), _expressive=True)
     if line.get("_entrance") == "stop" or line.get("_response") in ("weigh", "hesitate"):
         # The speaker can react to an earlier sound and still catch the other
         # actor's last syllable. Never trade the last word of a cue for space.

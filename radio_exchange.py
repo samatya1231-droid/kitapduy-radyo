@@ -1,6 +1,7 @@
 """Direct the same exchange in the recording booth and on the studio timeline."""
 import re
 
+import radio_completion
 import radio_dialogue as dialogue
 import radio_disclosure
 import radio_emotion
@@ -9,7 +10,6 @@ import radio_turns
 from radio_profiles import PERCEPTION_STYLE
 from radio_reaction import EXCHANGE_STYLE as STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
 
-_FINISH = re.compile(r"\b(?:cumlesini tamamla|onun yerine tamamla|sonunu sen getir)\b")
 _LISTEN = re.compile(r"^(?:hi hi|hihim|hmm|anliyorum|devam et|devam edin|dinliyorum|sonra|ya sonra)$")
 _FLOOR = re.compile(r"\b(?:sozu (?:ona |geri )?birak|dinledigini (?:belli et|goster)|kisa onay ver)\b")
 _WAIT = re.compile(r"\b(?:acele etme|araya girme|sozunu kesme|bitirince|bekle|bekledikten sonra|"
@@ -90,7 +90,7 @@ def score(lines, beats, script, rows=None, *, space=None):
         broken = dialogue._ends(a, "—", "–", "…", "...")
         # A supplied ending and a hostile interruption sound very different.
         if (broken and not radio_turns.CUT.search(cue)
-                and (_FINISH.search(cue) or b["text"].lstrip().startswith(("…", "...")))):
+                and (radio_completion.DIRECTED.search(cue) or b["text"].lstrip().startswith(("…", "...")))):
             replies[i] = dialogue.Reply("finish", i-1)
         elif entry == "cut_in":
             if i-last_cut < 5:
@@ -119,6 +119,7 @@ def score(lines, beats, script, rows=None, *, space=None):
             entries[i] = entry
     if script.get("interplay_style") == radio_interplay.STYLE:
         radio_interplay.plan(local, script, entries, replies, hold, rows, space, beats)
+    radio_completion.plan(script, local, replies, entries, hold, rows, space)
     return local, replies, entries, hold
 
 
@@ -131,7 +132,12 @@ def direct(lines, source, beats, script, *, space=None):
         elif replies[i]:
             kind = replies[i].kind
             out[i]["_response"] = kind
-            if kind in SHORT_REPLIES:
+            if kind == "finish" and local[i].get("_completion"):
+                tone = local[i]["_completion"]
+                out[i-1]["_offer_sentence"] = out[i]["_finish_sentence"] = tone
+                actor = (script.get("cast") or {}).get(local[i]["speaker"])
+                out[i-1]["pause_ms"] = radio_completion.target(tone, actor, None)
+            elif kind in SHORT_REPLIES:
                 out[i-1]["pause_ms"] = min(out[i-1]["pause_ms"], PLAYS[kind].wait_ms)
         elif entries[i] == "cut_in":
             out[i-1]["_interrupted"] = True

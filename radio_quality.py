@@ -24,6 +24,7 @@ import radio_genre
 import radio_physical
 import radio_distance
 import radio_listener
+import radio_completion
 import radio_rejoin
 import radio_pacing
 import radio_review
@@ -228,6 +229,13 @@ def conversations(rows):
             label = "Söz kesme"
         elif row.get("entrance") in radio_interplay.LABELS:
             label = radio_interplay.LABELS[row["entrance"]]
+        elif (row.get("completion") or {}).get("tone") in radio_completion.READINGS:
+            detail = row["completion"]
+            label = "Cümleyi tamamlama · " + radio_completion.READINGS[detail["tone"]].label
+            if detail.get("status") == "adjusted":
+                label += f' · {detail["recorded_ms"]} ms → {detail["final_ms"]} ms'
+            else:
+                label += " · Kayıttaki ara korundu"
         elif row.get("response") in PLAYS:
             label = PLAYS[row["response"]].label
         else:

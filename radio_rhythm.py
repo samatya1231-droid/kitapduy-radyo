@@ -12,6 +12,8 @@ import radio_physical
 import radio_perception
 import radio_subtext
 import radio_cadence
+import radio_completion
+import radio_breath
 import radio_listener
 import radio_reply_mix
 import radio_rejoin
@@ -31,6 +33,7 @@ import radio_turns
 
 from radio_reaction import PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_score import SR
+from radio_wordmarks import checked_frames, words as spoken_words
 
 MS = SR // 1000
 
@@ -174,6 +177,12 @@ def identify(rows, lines, voice, *, script=None):
         if reply and not curr.get("_overlap"):
             curr["exchange_from"] = rows[reply.start]["line"]
             curr["response"] = reply.kind
+            if (reply.kind == "finish" and answer.get("_completion") in radio_completion.READINGS
+                    and script.get("completion_style") == radio_completion.STYLE):
+                # The stereo pass owns this boundary. A failed check must not
+                # fall back to the generic one-channel trim.
+                curr["completion"] = {"tone": answer["_completion"], "from_line": prev["line"]}
+                continue
         if overlap:
             continue
         if entrance == "stop" or (reply and reply.kind in ("weigh", "hesitate")):
@@ -393,13 +402,15 @@ def shorten(base, gaps):
     return out
 
 
-def _shared_quiet(base, prev, curr, mid):
+def _shared_quiet(base, prev, curr, mid, *, match_edges=False):
     """Only count the part of the pause that is quiet in both channels."""
     if (prev["group"] == curr["group"] and any(r["boundary"] == "tahmini" and not r.get("_word_frames")
                                                for r in (prev, curr))):
         return None
     spans = [quiet_at(channel, prev["start_frame"], curr["end_frame"], mid) for channel in base.T]
     if not all(spans):
+        return None
+    if match_edges and any(abs(a-b) > 10*MS for a, b in zip(*spans, strict=True)):
         return None
     left, right = max(s[0] for s in spans), min(s[1] for s in spans)
     if ((prev.get("_word_frames") and prev["start_frame"]+prev["_word_frames"][-1][1] > left)
@@ -564,9 +575,61 @@ def _pace_exchange(base, rows, lines, script, gaps):
             info["recorded_ms"] = round(recorded/MS)
 
 
+def _complete_sentence(base, rows, lines, script, gaps):
+    """Shorten only shared silence. Never overlap words or time-stretch either performance."""
+    for i in range(1, len(rows)):
+        prev, row = rows[i-1:i+1]
+        info = row.get("completion")
+        if not info:
+            continue
+        info["status"] = "protected"
+        if (prev["scene"] != row["scene"] or prev.get("space") != row.get("space")
+                or any(t.get("_overlap") or t.get("_intentional") or t.get("_keep_air")
+                       or t.get("physical_beat") or t.get("reaction") for t in (prev, row))):
+            continue
+        if any((t.get("boundary") not in ("tek", "ayrı") and not t.get("_word_frames"))
+               or (t.get("_word_frames") is not None and not checked_frames(
+                   t["_word_frames"], len(spoken_words(line["text"]).split()), t["end_frame"]-t["start_frame"]))
+               for t, line in zip((prev, row), lines[i-1:i+1], strict=True)):
+            continue
+        mid = (prev["end_frame"]+row["start_frame"])//2
+        span = _shared_quiet(base, prev, row, mid, match_edges=True)
+        if not span:
+            continue
+        left, right = span
+        length = right-left
+        if (not 65*MS <= length <= 720*MS or min(mid-left, right-mid) < 25*MS
+                or np.max(np.abs(base[left:right])) >= .0001
+                or any(g.left < right and g.right > left for g in gaps)
+                or radio_breath.leading_air(base[row["start_frame"]:row["end_frame"]])):
+            continue
+        # Require genuine speech on each side, not an isolated click or a
+        # faint breath splitting a longer silence into two shorter ones.
+        edges = (base[max(prev["start_frame"], left-140*MS):left],
+                 base[right:min(row["end_frame"], right+140*MS)])
+        if any(len(edge) < 45*MS or np.any(np.mean(edge**2, axis=0) < .009**2) for edge in edges):
+            continue
+        measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, row)
+        actor = (script.get("cast") or {}).get(lines[i]["speaker"])
+        goal = radio_completion.target(info["tone"], actor, measured[0] if measured else None)
+        info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal)
+        if measured:
+            info["pulse_ms"] = round(measured[0])
+        trim = min(320*MS, length-goal*MS)
+        # Leave a natural short pickup alone unless it crowds both word edges.
+        if length < 100*MS:
+            trim = length-100*MS
+        elif trim < 35*MS:
+            continue
+        gaps.append(Gap(row["line"], "finish", left, right, trim, bool(measured)))
+        info.update(status="adjusted", final_ms=round((length-trim)/MS))
+
+
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     gaps = identify(rows, lines, base[:, 0], script=script)
+    if active and script.get("completion_style") == radio_completion.STYLE:
+        _complete_sentence(base, rows, lines, script, gaps)
     if active and script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE:
         for i, row in enumerate(rows[1:], 1):
             kind = "stop" if row.get("entrance") == "stop" else row.get("response")
