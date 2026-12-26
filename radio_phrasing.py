@@ -1,7 +1,7 @@
 """Let phrases within a line carry different intentions. Never synthesize air or retime speech."""
 import re
 
-from radio_address import manner
+from radio_address import performance
 from radio_knowledge import READINGS
 import radio_perception
 from radio_reaction import plain
@@ -88,7 +88,7 @@ def _profile(kind, count, form=None):
              "objection": (.55, -.55), "composure": (-.60, .45),
              "flinch": (-1.15, .35), "defend": (.9, -.35), "soothe": (-.6, -.15)}
     if kind == "address":
-        edges[kind] = manner(form).edges_db
+        edges[kind] = performance(form).edges_db
     elif kind == "insight":
         edges[kind] = READINGS[form].edges_db
     elif kind == "subtext":
@@ -174,7 +174,7 @@ def shape(samples, row, sr):
         if beat["phase"] in ("apology", "accepted", "heard_apology"):
             profile = "soothe"
     margins = []
-    form = row["insight"]["kind"] if profile == "insight" else row.get("address", {}).get("form")
+    form = row["insight"]["kind"] if profile == "insight" else row.get("address")
     if profile == "subtext":
         form = row["subtext"]
     elif profile == "perception":

@@ -34,10 +34,34 @@ TRANSITIONS = {
 }
 
 
-def manner(form):
+# One reading per reply, replacing (never adding to) the generic contour. A
+# family tie alone says nothing about closeness. Only refine compatible forms.
+READINGS = {
+    ("samimi", "ebeveyn"): Manner("Tanıdık bir rahatlıkla gir. Son sözü özenle bırak.", -25, (.1, -.45)),
+    ("şefkatli", "ebeveyn"): Manner("Yumuşak gir. Son söze ince bir özen ver.", 60, (-.45, .1)),
+    ("samimi", "evlat"): Manner("Sıcakça karşıla. Son sözü açık ve güvenli tut.", -35, (-.2, .35)),
+    ("şefkatli", "evlat"): Manner("Önce yatıştır. Son söze güvenle yaslan.", 20, (-.65, .5)),
+    ("samimi", "kardeş"): Manner("Söze çevik gir. Sonunu rahatça bırak.", -85, (.55, -.2)),
+    ("samimi", "eş"): Manner("Yakın ve doğal gir. Son vurguyu hafifçe çöz.", -45, (-.15, -.45)),
+    ("samimi", "dost"): Manner("Sözü hemen yakala. Sonunu sohbet gibi bağla.", -105, (.4, -.1)),
+    ("resmi", "amir"): Manner("Bir an toparlan. Son sözü kararlı ve saygılı ver.", 110, (-.45, .5)),
+    ("resmi", "ast"): Manner("Açık ve ölçülü gir. Son sözü sertleşmeden bağla.", 15, (.4, .1)),
+    ("mesafeli", "kuşku"): Manner("Sözü tart. Son vurguyu açıkta bırak, suçlama.", 120, (-.35, .4)),
+}
+
+
+def manner(form, relation=None):
+    if (form, relation) in READINGS:
+        return READINGS[form, relation]
     return TRANSITIONS[form] if form in TRANSITIONS else MANNERS[form]
 
 
+def performance(contact):
+    return manner(contact["form"], contact.get("relation"))
+
+
+_DOUBT = re.compile(r"(?:^|[.!?])\s*Karşındakinden kuşkulan\s*(?:[.!?]|$)", re.I)
+_CAUTION = re.compile(r"\b(?:kusk\w*|suphe\w*|temkin\w*|guvensiz\w*|tedirgin\w*)\b")
 _DIRECTED = re.compile(
     r"\b(?:samimi|sicak|icten|resmi|mesafe|sefkat|soguk|sert|alay|saka|koruyucu|"
     r"duygusuz|tekduze|duz oku|tonunu degistirme|vurgula|sakin|yumusak|olculu|"
@@ -86,7 +110,8 @@ def choose(before, line, beat, script, members, *, heard=None):
     actor = cast.get(line.get("speaker")) or {}
     contacts = radio_habits.clean(actor.get("speech")).get("address", [])
     shift = line.get("trust") if script.get("trust_style") == TRUST_STYLE else None
-    if (not (contacts or shift) or not before or beat or (heard or {}).get("source") == "exchange"
+    relational = script.get("relationship_style") == radio_habits.RELATION_STYLE
+    if (not (contacts or shift or relational) or not before or beat or (heard or {}).get("source") == "exchange"
             or not radio_dialogue._pair(before, line) or before["pause_ms"] < 0
             or line.get("pause_ms", 0) < 0 or line.get("emotion") not in (None, "", "neutral")
             or any(t.get("action_frame") == "reported" or t.get("space") == "telephone"
@@ -113,8 +138,22 @@ def choose(before, line, beat, script, members, *, heard=None):
                 "trust": True}
     if radio_habits.in_disguise(script, before, line):
         return None
+    reply = target == before["speaker"]
+    if relational and _DOUBT.search(local) and not _QUOTED.search(local):
+        # One explicitly directed turn. Never write it back to either actor's card.
+        return {"name": role["name"], "form": "mesafeli", "reply": reply, "relation": "kuşku"}
+    if relational and _CAUTION.search(cue):
+        return None
     aliases = {name_key(n) for n in (role["name"], *role.get("aliases", []))}
-    forms = {c["form"] for c in contacts if name_key(c["name"]) in aliases}
+    matches = [c for c in contacts if name_key(c["name"]) in aliases]
+    forms = {c["form"] for c in matches}
     if len(forms) != 1:
         return None
-    return {"name": role["name"], "form": forms.pop(), "reply": target == before["speaker"]}
+    result = {"name": role["name"], "form": forms.pop(), "reply": reply}
+    if relational:
+        labels = {c["relation"] for c in matches if "relation" in c}
+        if len(labels) == 1:
+            relation = labels.pop()
+            if (result["form"], relation) in READINGS:
+                result["relation"] = relation
+    return result

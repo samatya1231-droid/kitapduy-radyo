@@ -308,7 +308,7 @@ def identify(rows, lines, voice, *, script=None):
                 continue
             offset = radio_subtext.performance(curr["subtext"], curr.get("subtext_manner")).wait_ms
         elif address and address["reply"]:
-            offset = radio_address.manner(address["form"]).wait_ms
+            offset = radio_address.performance(address).wait_ms
         elif curr.get("insight", {}).get("active") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_knowledge.READINGS[curr["insight"]["kind"]].wait_ms
         elif (direct and not rhythm and not entry and not intent and not address and not observed

@@ -262,7 +262,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not any(intentional(p) for p in local) and (beat or {}).get("source") != "exchange"):
         kind = radio_soundscape.voice(line, original, script)
         # A warm or formal reply still has to reach the listener in a noisy place.
-        reserve = [radio_address.manner(address["form"]).cue] if address else []
+        reserve = [radio_address.performance(address).cue] if address else []
         if kind and len(" ".join(base+[radio_soundscape.CUES[kind]]+reserve)) <= 250:
             base.append(radio_soundscape.CUES[kind])
             line = dict(line, _expressive=True, _ambient=kind)
@@ -287,7 +287,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         elif insight:
             cue = insight.cue
         elif address:
-            cue = radio_address.manner(address["form"]).cue
+            cue = radio_address.performance(address).cue
         else:
             cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
         if len(" ".join(base+[cue])) <= 250:

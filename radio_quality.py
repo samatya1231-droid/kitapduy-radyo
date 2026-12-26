@@ -12,6 +12,7 @@ from radio_impulse import LABELS as IMPULSES
 from radio_reaction import PLAYS
 from radio_turns import LABELS
 import radio_interplay
+import radio_habits
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
@@ -812,7 +813,7 @@ def address_clips(rows, pauses):
     for prev, row in pairwise(rows):
         address = row.get("address")
         if address and not address.get("trust"):
-            groups[row["name"]].setdefault(address["form"], (prev, row))
+            groups[row["name"]].setdefault(radio_habits.address_label(address), (prev, row))
     shown = 0
     for name, forms in sorted(groups.items(), key=lambda item: -len(item[1])):
         for form, (prev, row) in forms.items():

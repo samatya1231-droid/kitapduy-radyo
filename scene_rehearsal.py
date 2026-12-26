@@ -95,6 +95,7 @@ def prepare(scene="kapidaki"):
                   identity_style=pilot.radio_delivery.IDENTITY_STYLE,
                   speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,
                   address_priority=pilot.radio_address.PRIORITY,
+                  relationship_style=pilot.radio_habits.RELATION_STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,

@@ -184,7 +184,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
             label += " · " + acting_label(acting)
         if r.get("address"):
-            label += f' → {r["address"]["name"]} · {r["address"]["form"]}'
+            label += f' → {r["address"]["name"]} · {radio_habits.address_label(r["address"])}'
         if r.get("trust_change"):
             change = r["trust_change"]
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'

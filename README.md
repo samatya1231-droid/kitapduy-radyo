@@ -196,6 +196,12 @@ Yeni bir eserde senarist kaynakta dayanak bulursa kişinin kime nasıl hitap ett
 | Mesafeli | Cevabı bir an tartar, kontrollü bitirir. |
 | Şefkatli | Yumuşak başlar, son sözde güven verir. |
 
+Yeni uyarlamalarda ve sahne provalarında `speech.address[].relation`, dinleyenin konuşana göre rolünü belirtir. Senarist yalnızca eserde o anda açıkça bilinen bağları kaydeder. Örneğin Deniz annesine seslenirken `ebeveyn`, annesi Deniz’e seslenirken `evlat` kullanılabilir. Bu iki yön ayrı değerlendirilir. `kardeş`, `eş`, `dost`, `amir` ve `ast` da desteklenir. Boş bırakılan ilişki alanı için ayrıca bir istek yapılmaz.
+
+Deniz “Sabah gelirim” derken dostunun sözünü daha çabuk yakalar, annesine samimi bir cevap verirken son söze daha fazla özen gösterir. Annesiyle mesafeli konuşuyorsa mesafesini korur. İlişki ile hitap uyumluysa sistem o cevaba tek bir oyunculuk yönergesi, durak ve vurgu ayarı seçer. Kayıtlı bağlar aynı seride oyuncunun adı veya lakabıyla izlenir. Bu özellik daha önce kaydedilmiş senaryoların seslendirmesini değiştirmez.
+
+Senarist karakterin o an karşısındakinden kuşkulandığını `direction` içinde “Karşındakinden kuşkulan.” yönergesiyle belirtebilir. Etkisi tek cevapla sınırlıdır. Bir habere veya üçüncü kişiye dair kuşku bu ayarı tetiklemez. Güven kaybı ve barışma kendi kurallarını izler.
+
 İki kişilik sahnede sistem karşılıklı cevapları izler. Daha kalabalık sahnelerde replikte virgülle ayrılmış tek bir ad veya kayıtlı lakap arar. Konuşan üçüncü birine dönerse önceki oyuncuyla arasındaki duraklamaya hitap ayarı uygulanmaz. Tartışma, belirgin duygu, söz kesme ve açık oyunculuk talimatı önceliklidir. Anlatım, iç ses ve aktarılan konuşmalarda hitap etkisi kullanılmaz.
 
 Ayrı konuşma kanalıyla yapılan stüdyo kurgusunda, uygun cevaplarda iki kanaldaki sessizlik denetlenir. Hitap için eklenen bekleme en fazla 135 ms, cümle kenarlarındaki vurgu değişikliği en fazla 0,75 dB’dir. Bu ayar sesin perdesini ve oynatma hızını değiştirmez. `ses-kontrol.html` içindeki **Muhataba göre hitap** bölümünde aynı oyuncunun farklı hitaplarını dinleyebilirsin. Süre gösterilirse kurgu sırasında cevap arasındaki toplam değişimi belirtir.

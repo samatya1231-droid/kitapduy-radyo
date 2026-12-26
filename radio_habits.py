@@ -7,6 +7,7 @@ from radio_reaction import plain as fold
 
 STYLE = "speech-v1"
 RHYTHM_STYLE = "character-rhythm-v1"
+RELATION_STYLE = "relationship-v1"
 # An acting cue and a preference for the quiet part of an ordinary handoff.
 # Never change playback speed, syllable duration or the actor's pitch.
 RHYTHMS = {
@@ -22,18 +23,21 @@ _FIXED = re.compile(r"\b(?:acele\w*|hemen|yavas\w*|agir agir|agir(dan)? al|durak
                     r"tereddut\w*|kesik kesik|duz oku|dedi|diyordu|diye sordu)\b")
 _MASK = re.compile(r"\b(?:kiligin[ad]\w*|kiliga gir\w*|takli[dt]\w*|kimligini gizle\w*|"
                    r"(?:yasli|ihtiyar)\b.{0,38}\b(?:sesi\w*|gibi))\b")
+_HIDDEN = re.compile(r"\b(?:kiligini|kilik degistir\w*|kimligini sakla\w*)\b")
 
 
 def in_disguise(script, *turns):
     """Don't reveal a relationship via the reply to an assumed identity."""
-    if script.get("rhythm_style") != RHYTHM_STYLE:
+    relational = script.get("relationship_style") == RELATION_STYLE
+    if not relational and script.get("rhythm_style") != RHYTHM_STYLE:
         return False
     for line in turns:
         if not line or line.get("speaker") == "N" or line.get("perspective", "scene") != "scene":
             continue
         actor = (script.get("cast") or {}).get(line.get("speaker")) or {}
         local = (line.get("direction") or "").removeprefix((actor.get("delivery") or "").strip())
-        if _MASK.search(fold(local)):
+        cue = fold(local)
+        if _MASK.search(cue) or (relational and _HIDDEN.search(cue)):
             return True
     return False
 
@@ -76,6 +80,8 @@ SURPRISE = ("soğukkanlı", "temkinli", "kolay irkilir")
 CONFLICT = {"çekinir": "flinch", "kendini savunur": "defend", "yatıştırır": "soothe"}
 ADDRESS = {"samimi": "İçten seslen.", "resmi": "Resmiyeti koru.",
            "mesafeli": "Mesafeni koru.", "şefkatli": "Şefkatle seslen."}
+# The listener's role relative to the speaker. Trust and suspicion are temporary.
+RELATIONS = ("ebeveyn", "evlat", "kardeş", "eş", "dost", "amir", "ast")
 FIELDS = {"pace": "Tempo", "syntax": "Cümleler", "words": "Sözcük seçimi", "humor": "Mizah",
           "anger": "Öfkelendiğinde", "fear": "Korktuğunda", "surprise": "Ani ses duyduğunda",
           "conflict": "Kendisine çıkışıldığında"}
@@ -93,11 +99,14 @@ SCHEMA = {"type": "object", "properties": {
     "conflict": _choice(CONFLICT),
     "address": {"type": "array", "maxItems": 5, "items": {
         "type": "object", "properties": {"name": {"type": "string", "maxLength": 100},
-                                          "form": _choice(ADDRESS)}, "required": ["name", "form"]}},
+                                          "form": _choice(ADDRESS), "relation": _choice(RELATIONS)},
+        "required": ["name", "form"]}},
 }}
 WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı ve kelimeleri kişiye, "
          "hitabı muhataba göre kur. Aynı kişi farklı muhataplara farklı yakınlıkta konuşabilir. "
          "O anki niyet önceliklidir. Hitabı belli etmek için isim ekleme. "
+         "Yalnız konuşan o anda doğrudan muhatabından kuşkulanıyorsa direction içine ayrı cümle olarak "
+         "“Karşındakinden kuşkulan.” yaz. Habere veya üçüncü kişiye dair kuşkuda kullanma. "
          "Mizahı yalnız yerinde kullan. Gerilimde kişiye özgü tepkiyi "
          "direction ile oynat. Bir kişi diğerine çıkışırsa öfkelenene emotion=anger ver. "
          "Cevabı kaynaktaki niyete ve dinleyenin conflict özelliğine göre kur. "
@@ -128,7 +137,10 @@ PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo
         "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "
         "davranıştan çıkar. Tek bir korku anını alışkanlık sayma. conflict kendisine çıkışıldığında ne yaptığı, address "
         "kadroda adı geçen muhataplara başlangıçtaki hitap tavrıdır. Sonraki olayları başa taşıma. "
-        "Her yönü ayrı değerlendir. "
+        "Her yönü ayrı değerlendir. address.relation dinleyenin konuşana göre rolüdür. "
+        "Örneğin annesine cevap verenin kaydında ebeveyn, annesinin kaydında evlat olabilir. "
+        "Yalnız başlangıçta açıkça bilinen bağları yaz. İsimden, yaştan veya hitaptan bağ çıkarma. "
+        "Bağdan bağımsız olarak form seç. "
         "Kaynakta yakınlık varsa samimi, makam gözetiliyorsa resmi, güvenmiyorsa mesafeli, "
         "koruyup kolluyorsa şefkatli olabilir. Dayanağı olmayan alanlar null kalsın. "
         "Kayıtlı alışkanlıkları koru.") + WRITE
@@ -159,7 +171,10 @@ def clean(data):
             name, form = entry.get("name"), entry.get("form")
             if (isinstance(name, str) and 0 < len(name.strip()) <= 100
                     and isinstance(form, str) and form in ADDRESS):
-                result.setdefault("address", []).append({"name": name.strip(), "form": form})
+                contact = {"name": name.strip(), "form": form}
+                if entry.get("relation") in RELATIONS:
+                    contact["relation"] = entry["relation"]
+                result.setdefault("address", []).append(contact)
     return result
 
 
@@ -199,15 +214,29 @@ def prepare(cast, roster, scenes=()):
         saved = clean(actor.get("speech")) if actor is not role else {}
         new = clean(role.get("speech"))
         contacts = {}
+        relations = {}
         for source in (saved, new):
+            observed = {}
             for entry in source.pop("address", []):
                 key = plain(entry["name"])
                 target = known.get(key) or current.get(key)
                 if target and plain(target["name"]) != plain(actor["name"]):
-                    contacts.setdefault(target["name"], entry["form"])
+                    name = target["name"]
+                    contacts.setdefault(name, entry["form"])
+                    if "relation" in entry:
+                        observed.setdefault(name, set()).add(entry["relation"])
+            # A new episode can fill an empty card, never replace an established bond.
+            for name, labels in observed.items():
+                if len(labels) == 1:
+                    relations.setdefault(name, labels.pop())
         speech = {**new, **saved}
         if contacts:
-            speech["address"] = [{"name": name, "form": form} for name, form in list(contacts.items())[:5]]
+            speech["address"] = []
+            for name, form in list(contacts.items())[:5]:
+                contact = {"name": name, "form": form}
+                if name in relations:
+                    contact["relation"] = relations[name]
+                speech["address"].append(contact)
         if "syntax" not in speech and (syntax := _observed_syntax(scenes, slot)):
             speech["syntax"] = syntax
         if speech:
@@ -237,4 +266,9 @@ def cue(speech, emotion, partner, direction):
 def describe(speech):
     data = clean(speech)
     fields = [(label, data[key]) for key, label in FIELDS.items() if key in data]
-    return fields + [(f"Hitap · {item['name']}", item["form"]) for item in data.get("address", ())]
+    return fields + [(f"Hitap · {item['name']}", address_label(item)) for item in data.get("address", ())]
+
+
+def address_label(contact):
+    relation = contact.get("relation")
+    return contact["form"] + (f" · {relation}" if relation else "")
