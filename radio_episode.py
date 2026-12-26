@@ -7,6 +7,7 @@ from copy import deepcopy
 from pilot_gemini import (PHYSICAL_GUIDE, _EDITOR, _SCENE_FIELDS, _SCENE_REQUIRED, _SCRIPT_SCHEMA, _check_direction_variety,
                           _prepare_performances, acting_guide, check_narrator, narrator_guide, normalize_draft_cast)
 import radio_habits
+import radio_memory
 import radio_genre
 import radio_soundscape
 import radio_startle
@@ -314,7 +315,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
-        moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan)
+        moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan, memory_style=radio_memory.STYLE)
         history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE}
         _, known = radio_knowledge.track(history, knowledge_start)
         if known:
@@ -330,7 +331,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             context["önceki_sahnenin_duyguları"] = moods
             brief += (" Yalnız konuşma kesintisiz sürüyorsa continues true seç ve her oyuncunun "
                       "önceki duygusunu kendi ilk cevabında hissettir. Kaygının nedeni hâlâ geçerliyse "
-                      "teselliyi rahatlama sayma. Zaman atladıysa taşıma.")
+                      "teselliyi rahatlama sayma. Anlık şaşkınlık veya kararlılık önceki duyguyu "
+                      "silmesin. Nedeni çözülünce relief kullan. Zaman atladıysa taşıma.")
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
             raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), scene_schema)

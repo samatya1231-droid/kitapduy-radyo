@@ -813,7 +813,7 @@ Araya başkası girse de duyguyu koru. Haberin dinleyene etkisini cevabında oyn
 Değişimi olaya bağla. Yalnız scene'de duygu değişince emotion yaz. Sürüyorsa null,
 çözülürken relief, bitince neutral seç. Geçici duyguyu direction ile oynat.
 Sürecek kaygı, korku, öfke, utanç veya hüzün başlarken emotion_hold true, aksi halde null.
-Teselliyi rahatlama sayma.
+Teselliyi rahatlama sayma. Karar almak acıyı silmez.
 İtiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
 Anlatıcı aynı anda kendi konuşmasına geçiyorsa "dedi" ekleme, pause_ms genellikle 300–550.
 Bir anı, ifade veya tutanak başka birinin sesiyle canlanıyorsa yeni konuşmacıyı son anlatı

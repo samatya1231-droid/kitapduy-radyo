@@ -24,6 +24,7 @@ import radio_dialogue
 import radio_delivery
 import radio_articulation
 import radio_breath_plan
+import radio_memory
 import radio_listener
 import radio_rejoin
 import radio_pacing
@@ -898,6 +899,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["diction_style"] = "tr-v1"
             script["articulation_style"] = radio_articulation.STYLE
             script["breath_style"] = radio_breath_plan.STYLE
+            script["memory_style"] = radio_memory.STYLE
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
                 # Never add probes to a cached production, even after a quota pause.
                 script["rehearsal_style"] = "cast-v1"

@@ -1329,9 +1329,11 @@ def page(path, rows, report, pauses=None, *, events=()):
     for chain in performances(rows):
         name = escape(str(chain[0]["name"]))
         approximate = any(r.get("boundary") == "tahmini" for r in chain)
+        returning = any((r["acting"].get("emotional_memory") or {}).get("phase") == "return" for r in chain)
         items = [jump(r["line"], escape(acting_label(r["acting"]))) for r in chain]
         acting.append(
             f'<article><b>{name}</b> · {len(items)} replik'
+            + ('<p>Karakterin ilk duygusu, kısa tepkiden sonra nasıl geri geliyor?</p>' if returning else '')
             + ('<small>Ortak kayıttaki başlangıç yaklaşık.</small>' if approximate else '')
             + '<div>' + ''.join(items)
             + '<button class="pair" aria-pressed="false">Geçişi sırayla dinle</button></div>'

@@ -2,6 +2,8 @@
 
 import re
 
+import radio_context
+import radio_memory
 from pilot_gemini import extract_local_direction
 from radio_profiles import EMOTIONS
 from radio_reaction import EXCHANGE_STYLE, NO_DOUBT, plain
@@ -312,15 +314,32 @@ def _follow(line, prior, first, script, news, heard):
 def arc(script, *, follow=True):
     """Plan a new performance or a fresh mix. Do not mutate the script or cached prompts."""
     previous_scene, memory, number, last_actors = None, {}, 0, set()
+    layered = follow and script.get("memory_style") == radio_memory.STYLE
+    frames = radio_context.frames(script) if layered else None
+    aside = 0
     for scene in script["scenes"]:
+        if layered:
+            scene = dict(scene, lines=[dict(t, action_frame=next(frames)) for t in scene["lines"]])
         actors = {(line.get("speaker"), line.get("character")) for line in scene["lines"]
                   if line.get("speaker") != "N" and line.get("perspective", "scene") == "scene"}
+        if (layered and previous_scene and scene.get("continues") is True and not actors
+                and scene["lines"] and all(t.get("speaker") == "N" or t.get("perspective") == "narration"
+                                           for t in scene["lines"])
+                and not any(_time_cut(t) or t.get("action_frame") == "reported" for t in scene["lines"])):
+            # An explicitly connected narrator-only interlude is not an actor's reply.
+            aside += sum(len(t["text"].split()) for t in scene["lines"])
+            if aside <= 20:
+                previous_scene = dict(previous_scene, lines=previous_scene["lines"] + scene["lines"])
+                number += len(scene["lines"])
+                yield [None]*len(scene["lines"])
+                continue
         continues = _linked_feeling(previous_scene, scene) if follow else linked(previous_scene, scene)
         if continues:
             memory = {key: dict(value, _return=True) if value else None
                       for key, value in memory.items() if key in actors}
         else:
             memory = {}
+            aside = 0
         beats = []
         before = previous_scene["lines"][-1] if continues and len(actors | last_actors) == 2 else None
         if follow and before and (before.get("speaker") == "N" or before.get("perspective", "scene") != "scene"):
@@ -332,16 +351,25 @@ def arc(script, *, follow=True):
             mode = line.get("perspective", "scene")
             if slot == "N" or mode == "narration":
                 cut = _time_cut(line) if follow else TIME_JUMP.search(plain(line.get("text")))
-                if cut:
+                if layered:
+                    aside += len(line["text"].split())
+                if cut or aside > 20:
                     memory.clear()
             if not slot or slot == "N" or mode != "scene":
                 before = None
                 beats.append(None)
                 continue
-            news = _direct_loss(before, line, len(actors) == 2 or (not beats and continues))
+            aside = 0
+            pair = len(actors) == 2 if beats else continues and len(actors | last_actors) == 2
+            news = _direct_loss(before, line, pair if layered else len(actors) == 2 or (not beats and continues))
             if follow:
-                pair = len(actors) == 2 if beats else continues and len(actors | last_actors) == 2
-                beat = _follow(line, memory.get(key), key not in memory, script, news, _heard(before, line, pair))
+                prior = memory.get(key)
+                if layered:
+                    prior = radio_memory.underlying(prior)
+                beat = _follow(line, prior, key not in memory, script, news, _heard(before, line, pair))
+                if layered:
+                    affected = news or _AFTERMATH.search(plain(_parts(line, script)[1]))
+                    beat = radio_memory.track(beat, prior, line, number, affected)
             else:
                 beat = _progress(line, memory.get(key), key not in memory, script, news)
             if not follow or line.get("action_frame") != "reported":
@@ -352,18 +380,39 @@ def arc(script, *, follow=True):
         previous_scene, last_actors = scene, actors
 
 
-def closing_moods(scenes, cast, *, planner=arc):
+def closing_moods(scenes, cast, *, planner=arc, memory_style=None):
     """Small context for the next writer call, also reconstructed on draft resume."""
     if not scenes:
         return {}
-    script = {"cast": cast, "scenes": scenes}
-    last = list(planner(script))[-1]
+    script = {"cast": cast, "scenes": scenes, "memory_style": memory_style}
+    if memory_style == radio_memory.STYLE:
+        frames = radio_context.frames(script)
+        scenes = [dict(scene, lines=[dict(t, action_frame=next(frames)) for t in scene["lines"]])
+                  for scene in scenes]
+    planned = list(planner(script))
+    index = len(scenes)-1
+    trailing = 0
+    if memory_style == radio_memory.STYLE:
+        while index > 0 and scenes[index].get("continues") is True:
+            bridge = scenes[index]["lines"]
+            if not all(t.get("speaker") == "N" or t.get("perspective") == "narration" for t in bridge):
+                break
+            trailing += sum(len(t["text"].split()) for t in bridge)
+            if trailing > 20 or any(_time_cut(t) or t.get("action_frame") == "reported" for t in bridge):
+                return {}
+            index -= 1
     moods = {}
-    for line, beat in zip(scenes[-1]["lines"], last, strict=True):
+    aside = 0
+    for line, beat in zip(scenes[index]["lines"], planned[index], strict=True):
         if line.get("speaker") == "N" or line.get("perspective", "scene") != "scene":
+            if memory_style == radio_memory.STYLE:
+                aside += len(line["text"].split())
             if _time_cut(line):
                 moods.clear()
             continue
+        if aside > 20:
+            moods.clear()
+        aside = 0
         if line.get("action_frame") == "reported":
             continue
         name = line.get("character")
@@ -373,13 +422,15 @@ def closing_moods(scenes, cast, *, planner=arc):
                 moods[name] += " (nedeni hâlâ sürüyor)"
         else:
             moods.pop(name, None)
-    return moods
+    return {} if aside+trailing > 20 else moods
 
 
 def label(beat):
     if beat.get("source") == "exchange":
         return beat["description"]
     name = FEELING[beat["emotion"]][0]
+    if extra := radio_memory.label(beat):
+        return name + " · " + extra
     if beat.get("from_emotion"):
         name = FEELING[beat["from_emotion"]][0] + " → " + name
     if beat.get("source") == "comfort":
@@ -408,6 +459,8 @@ def note(beat):
         return "Haberi sindir. İlk sözü güçlükle çıkar, sonunu net getir."
     if beat.get("source") == "mask":
         return f"Gülüşün altında {noun.lower()} sezilsin."
+    if cue := radio_memory.direction(beat):
+        return cue
     if beat.get("from_emotion") and stage in ("begin", "rise"):
         return f"{FEELING[beat['from_emotion']][0]} ilk sözde kalsın. {noun} sonra gelsin."
     if beat.get("unresolved"):
@@ -476,7 +529,8 @@ def coach(lines, script, beats=None):
         actor = dict(line, direction=direction)
         if tracked and beat and (beat["stage"] in ("peak", "rise", "release") or
                                  (script.get("emotion_style") in (STYLE, LEGACY_STYLE) and
-                                  (beat["emotion"] in _DISTRESS or beat.get("from_emotion")))):
+                                  (beat["emotion"] in _DISTRESS or beat.get("from_emotion")
+                                   or beat.get("emotional_memory")))):
             actor["_expressive"] = True
         result.append(actor)
     return result

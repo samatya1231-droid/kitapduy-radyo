@@ -121,7 +121,8 @@ def plan(script):
                 continue
             if exchange and (key not in exchange.roles or min(exchange.turns.values()) >= 3):
                 exchange = None
-            memory = beat and beat["source"] in _MEMORY and not beat.get("unresolved")
+            memory = (beat and beat["source"] in _MEMORY and not beat.get("unresolved")
+                      and not beat.get("emotional_memory"))
             if not memory:
                 managed.discard(key)
             elif key in managed and beat["emotion"] == "anger":

@@ -138,7 +138,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # response such as "rahatla" that could contradict unresolved tension.
     carry = (mode == "scene" and script.get("emotion_style") == radio_emotion.STYLE
              and beat and (beat.get("source") in ("comfort", "warning", "previous_scene")
-                           or beat.get("unresolved") or beat.get("stage") == "release")
+                           or beat.get("unresolved") or beat.get("emotional_memory") or beat.get("stage") == "release")
              and not line.get("_interrupted") and not any(intentional(p) for p in local))
     impulse = None
     style = script.get("impulse_style")
@@ -349,19 +349,23 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat and beat.get("source") != "exchange" else []
     if carry:
-        if line.get("_handoff") not in ("pickup", "cut_in") and not line.get("_response"):
+        if (beat.get("emotional_memory") and line.get("_response") == "absorb"
+                and beat.get("source") == "news"):
+            priority, note = [], ""  # The news cue already plays the intake and recovery.
+        elif line.get("_handoff") not in ("pickup", "cut_in") and not line.get("_response"):
             priority, note = [], ""
-        elif beat.get("unresolved") and line.get("_response") == "confirm":
+        elif (beat.get("unresolved") or beat.get("emotional_memory")) and line.get("_response") == "confirm":
             note = ""  # Preserve "Cevabını savun", drop "ayrıntıda rahatla".
         if len(" ".join(base+feeling)) > 250:
             feeling = [radio_emotion.label(beat).replace(" → ", " ardından ") + "."]
-        base += feeling
+        if not beat.get("emotional_memory") or len(" ".join(base+feeling)) <= 250:
+            base += feeling
         feeling = []
     if (script.get("voice_style") == STYLE and mode == "scene" and not line.get("_interrupted")
             and line.get("_response") not in SHORT_REPLIES
             and original.get("emotion") != "neutral" and not any(intentional(p) for p in local)):
         kind = radio_phrasing.intention(line["text"], " ".join(local), beat, line.get("_response"))
-        if kind:
+        if kind and not (kind == "news" and (beat or {}).get("emotional_memory")):
             cue = radio_phrasing.CUES[kind]
             timing = priority if line.get("_handoff") in ("pickup", "cut_in") else []
             if len(" ".join(base+timing+[cue])) <= 250:
