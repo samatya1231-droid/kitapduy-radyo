@@ -4,6 +4,7 @@ import unicodedata
 from typing import NamedTuple
 
 EXCHANGE_STYLE = "dialogue-v3"
+REPLY_STYLE = "partner-v1"
 SHORT_REPLIES = frozenset(("finish", "listen", "keep_floor", "repair"))
 NO_DOUBT = re.compile(r"\b(?:tereddut etme|tereddutsuz|duraksamadan|duraklama yapma)\b")
 
@@ -23,6 +24,86 @@ RESPONSES = {
 def plain(value):
     value = unicodedata.normalize("NFD", (value or "").casefold().replace("ı", "i"))
     return " ".join(re.findall("[a-z0-9]+", "".join(c for c in value if not unicodedata.combining(c))))
+
+
+class Reading(NamedTuple):
+    cue: str
+    gap_ms: int
+
+
+# These are directions, not dialogue. A turn gets only one reading. The
+# listener's answer should change what the speaker does with the next phrase.
+READINGS = {
+    "certain": Reading("Sorunun son hecesini al. Cevaba net gir, sonunu bastırma.", 205),
+    "call": Reading("Sana seslendiğini duy. Hemen ona dön, kısa ve açık karşılık ver.", 195),
+    "counter": Reading("Soruyu duyunca bir an dur. Karşı soruyu ona yönelt, yanıtını bekle.", 355),
+    "defer": Reading("Soruyu duyduğunu belli et. Cevabı sakla, sözü sakince başka yöne çevir.", 395),
+    "detail": Reading("Duyduğun ayrıntıya takıl. Sadece onu açmasını iste, sesini yükseltme.", 235),
+    "explain": Reading("Önce ona kısa bir cevap ver. Ayrıntıya geçerken anlatışın açılsın.", 310),
+    "personal": Reading("İlk sözü yumuşat. Son sözü sadece ona söyle, sesini kısma.", 410),
+    "reveal": Reading("İlk bilgiyi ver. Tepkisini sez, devamını ağırlaştır.", 345),
+    "contrast": Reading("İtirazı duy. İki ayrıntı arasındaki farkı ona hissettir.", 295),
+}
+
+
+def reply_shape(before, answer, cue):
+    """Read an adjacent exchange in Turkish. No guessed speaker or quoted speech."""
+    if (not before or before.get("speaker") == answer.get("speaker")
+            or not 0 <= before.get("pause_ms", 0) <= 400
+            or before.get("after", "none") != "none" or answer.get("before", "none") != "none"
+            or any(t.get("speaker") in (None, "N") or t.get("perspective", "scene") != "scene"
+                   or t.get("action_frame") == "reported" or t.get("space") == "telephone"
+                   or t.get("during", "none") != "none"
+                   or re.search(r'[«»“”"]', t["text"]) for t in (before, answer))):
+        return None
+    prev = before["text"].strip()
+    text = answer["text"].strip()
+    if not text or not prev or prev.endswith(("…", "...", "—")):
+        return None
+    ask, reply = prev.endswith("?"), text.endswith("?")
+    q, a, note = plain(prev), plain(text), plain(cue)
+    if not a or not q or re.search(r"\b(?:bir an bekle|durakla|dusunerek|tereddutle|acele etme|"
+                                    r"soluklan\w*|uzun es|sozunu kes|firsat verme|fisild\w*)\b", note):
+        return None
+    if a == "efendim" and (ask or prev.endswith("!")):
+        return "call"
+    if reply and not ask and len(a.split()) <= 5:
+        if (re.match(r"(?:peki )?(?:hangi\w*|kim|kimler|kime|kimin|kimden|nasil|neden|nerede\w*|neydi|ne zaman)\b", a)
+                or any(len(word) >= 5 and word in q.split() for word in a.split())):
+            return "detail"
+    if not ask:
+        return None
+    if reply:
+        if re.search(r"\b(?:peki ya|ya sen|sen olsan|sen ne|sence|nereden biliyorsun)\b", a):
+            return "counter"
+        return None
+    if (re.search(r"\b(?:cevapsiz birak|konuyu degistir|cevabi sakla|gecistir)\b", note)
+            or re.match(r"(?:bunu )?(?:sonra (?:anlatirim|soylerim)|simdi sirasi degil|vakti gelince)\b", a)):
+        return "defer"
+    if re.search(r"\b(?:ozlemi\w*|ozledig\w*|kirilgan\w*|ictenlikle|yumusatarak|incitmeden)\b", note):
+        return "personal"
+    if q.startswith("ama ") and re.search(r"\b(?:karsilastir|sozcuklerini ayir|farki vurgula)\b", note):
+        return "contrast"
+    if (NO_DOUBT.search(note) or re.search(r"\b(?:suphe birakma|beklemeden cevap ver)\b", note)
+            or (len(a.split()) <= 6 and re.search(r"\b(?:eminim|kesinlikle|asla|elbette|kesin)\b", a))):
+        return "certain"
+    if len(a.split()) >= 9 and re.search(r"[.!?]\s+\S", text):
+        if re.match(r"(?:peki )?(?:kim|kimler|neydi|ne oldu|kimin)\b", q):
+            return "reveal"
+        if re.search(r"\b(?:nasil|neden|niye|nereden|ne zaman)\b", q):
+            return "explain"
+    return None
+
+
+def freeze_replies(script, scenes):
+    if script.get("reply_style") != REPLY_STYLE:
+        return
+    for scene, recorded in zip(script["scenes"], scenes, strict=True):
+        turns = (t for take in recorded["lines"] for t in take.get("turns", [take]))
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            line.pop("reply_shape", None)
+            if isinstance(turn.get("_reply_shape"), str) and turn["_reply_shape"] in READINGS:
+                line["reply_shape"] = turn["_reply_shape"]
 
 
 def classify(previous, line):

@@ -1361,6 +1361,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     explanations = {
         "pair": "Arka arkaya gelen cevaplarda iki ses birbirine yaklaşıyor. Konuşmacılar ayırt ediliyor mu?",
         "role": "Bu replik başka bir oyuncuya daha yakın duyulabilir. Aynı karakterin iki kaydını dinle.",
+        "drift": "Ses, aynı rolün baştaki iki uyumlu kaydından da uzaklaşıyor. İlk okumayla karşılaştır.",
         "color": "Aynı oyuncunun iki kaydında sesin parlaklığı değişiyor. Mikrofon değiştirilmiş gibi geliyor mu?",
         "mask": "Kılık değiştiren karakter aynı sesi sürdürüyor mu? Oyunculuğu dinle.",
     }

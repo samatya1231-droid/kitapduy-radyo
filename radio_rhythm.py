@@ -32,6 +32,7 @@ import radio_pause
 import radio_breath_plan
 import radio_startle
 import radio_turns
+import radio_reaction
 
 from radio_reaction import PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
 from radio_score import SR
@@ -334,6 +335,10 @@ def identify(rows, lines, voice, *, script=None):
                 target = radio_exchange.timing(script, answer, kind, target)
             if kind in SHORT_REPLIES:
                 pause = min(pause, PLAYS[kind].wait_ms)
+        shape = answer.get("reply_shape") if active and script.get("reply_style") == radio_reaction.REPLY_STYLE else None
+        if not isinstance(shape, str) or shape not in radio_reaction.READINGS:
+            shape = None
+        reply_room = 0
         # Turning to a third actor can change the delivery but not the previous actor's gap.
         address = curr.get("address")
         offset = 0
@@ -358,10 +363,28 @@ def identify(rows, lines, voice, *, script=None):
         elif curr.get("insight", {}).get("active") and kind in ("reply", "answer", "certain", "follow_up"):
             offset = radio_knowledge.READINGS[curr["insight"]["kind"]].wait_ms
         elif (direct and not rhythm and not entry and not intent and not address and not observed
+              and not shape
               and curr.get("scene_tone") in radio_genre.DIRECTIONS
               and kind in ("reply", "answer", "follow_up")
               and radio_genre.ordinary(answer, beats[i], answer.get("direction"))):
             offset = radio_genre.DIRECTIONS[curr["scene_tone"]].pause_ms
+        if (shape and direct and not masked
+                and not any(r.get("_projected") or r.get("_overlap") for r in (prev, curr))
+                and not any(curr.get(k) for k in ("address", "insight", "subtext", "perception", "listening"))
+                and not any((entry, intent, offset, body, settle, beat, curr.get("impulse")))
+                and kind in ("reply", "answer", "certain", "follow_up")):
+            # Use the actual gap only when neither word edge crosses it. The
+            # existing mixer checks the other channel before committing edits.
+            if (any(r["boundary"] == "tahmini" and not r.get("_word_frames") for r in (prev, curr))
+                    or (prev.get("_word_frames") and prev["start_frame"] + prev["_word_frames"][-1][1] > left)
+                    or (curr.get("_word_frames") and curr["start_frame"] + curr["_word_frames"][0][0] < right)):
+                continue
+            goal = radio_reaction.READINGS[shape].gap_ms
+            # Retain some of the actor's own interval and measured cadence.
+            target = round(.65*goal + .20*target + .15*min(600, (right-left)/MS))
+            if shape in ("defer", "counter", "personal", "reveal"):
+                reply_room = 125
+            curr["reply_shape"] = shape
         if offset:
             target = max(150, target + offset)
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
@@ -369,15 +392,15 @@ def identify(rows, lines, voice, *, script=None):
         else:
             target = max(target, pause)
         extra_room = max(0, radio_habits.RHYTHMS[rhythm][1]) if rhythm else 0
-        if settle or intent or offset > 0 or extra_room or (observed and kind in radio_cadence.THINK):
+        if settle or intent or offset > 0 or reply_room or extra_room or (observed and kind in radio_cadence.THINK):
             # An admission can need more time than a factual reply. Only
             # extend a real break. Check *both* sides so the insertion never
             # separates a consonant or an inhalation from the following word.
             wait = target if settle or offset or observed or active or curr.get("impulse") else PLAYS[intent].wait_ms
-            cap = extra_room or (offset if offset > 0 else (145 if settle else 350))
+            cap = reply_room or extra_room or (offset if offset > 0 else (145 if settle else 350))
             extra = min(wait*MS-(right-left), cap*MS)
             mid = (left+right)//2
-            if (extra >= (55 if offset else 85)*MS and right-left >= 105*MS
+            if (extra >= (55 if offset or reply_room else 85)*MS and right-left >= 105*MS
                     and (not gaps or left > gaps[-1].right)
                     and np.max(abs(voice[mid-35*MS:mid+35*MS])) < .0001):
                 gaps.append(Gap(curr["line"], "settle" if settle else kind, left, right, -extra, bool(observed), rhythm))

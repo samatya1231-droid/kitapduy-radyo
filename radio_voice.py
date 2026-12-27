@@ -116,9 +116,24 @@ class VoiceCoach:
     def reference(self, key):
         return self.refs.get(key) or profile(self.samples[key])
 
-    def learn(self, pcm, lines):
-        # A joint take has no reliable speaker timestamps. Never train from guessed cuts.
-        from radio_identity import protected
+    def learn(self, pcm, lines, *, marks=None):
+        from radio_identity import PAIR_AGREEMENT, protected, approved_spans
+        # An aligned exchange may confirm a solo sample, never establish a
+        # voice by itself. Do not persist a joint cut in the series profile.
+        if len(lines) > 1 and self.cast_check and marks:
+            timing = {hashlib.sha256(pcm).digest(): marks}
+            spans = approved_spans(pcm, lines, timing)
+            for line, (a, b) in zip(lines, spans or ()):
+                key = role(line)
+                if (len(line["text"].split()) < 4 or emotional_take(line) or protected(line)
+                        or not self.cast_check.samples.get(key) or key in self.cast_check.fixed):
+                    continue
+                part = pcm[2*a:2*b]
+                v = self.cast_check.extract(part)
+                if v is not None and any(float(v @ p) >= PAIR_AGREEMENT
+                                         for p in self.cast_check.samples[key].values()):
+                    self.cast_check.learn(key, part)
+            return
         if len(lines) != 1 or emotional_take(lines[0]) or protected(lines[0]):
             return
         for key, m in measurements(pcm, lines):
@@ -139,12 +154,29 @@ class VoiceCoach:
         pcm = path.read_bytes()
         spans = path.with_suffix(".spans")
         if len(lines) == 1 or not spans.is_file():
-            self.learn(pcm, lines)
+            marks = None
+            if len(lines) > 1 and self.cast_check:
+                from radio_wordmarks import read
+                marks = read(path, pcm, " ".join(t["text"] for t in lines), 0, len(pcm)//2)
+            self.learn(pcm, lines, marks=marks)
             return
-        data = json.loads(spans.read_text(encoding="utf8"))
-        if data["sha256"] == hashlib.sha256(pcm).hexdigest():
-            for line, (a, b) in zip(lines, data["frames"]):
-                self.learn(pcm[2*a:2*b], [line])
+        try:
+            data = json.loads(spans.read_text(encoding="utf8"))
+        except (ValueError, OSError, RecursionError):
+            return
+        if not isinstance(data, dict) or data.get("sha256") != hashlib.sha256(pcm).hexdigest():
+            return
+        frames = data.get("frames")
+        if not isinstance(frames, list) or len(frames) != len(lines):
+            return
+        last = 0
+        for span in frames:
+            if (not isinstance(span, list) or len(span) != 2 or not all(type(i) is int for i in span)
+                    or not last <= span[0] < span[1] <= len(pcm)//2):
+                return
+            last = span[1]
+        for line, (a, b) in zip(lines, frames):
+            self.learn(pcm[2*a:2*b], [line])
 
     def compare(self, pcm, lines, timing=None):
         scores = defaultdict(list)
@@ -188,7 +220,12 @@ class VoiceCoach:
             print(f"{slot} tını kontrolü için dinleme öneriliyor. Ek deneme sınırı korundu.")
             return pcm
         marker.touch()
-        reason = "sesler birbirine yaklaştı" if evidence and evidence.suspect else "perde ve tını birlikte değişti"
+        if evidence and evidence.departures:
+            reason = "ses ilk iki uyumlu okumadan uzaklaştı"
+        elif evidence and evidence.suspect:
+            reason = "sesler birbirine yaklaştı"
+        else:
+            reason = "perde ve tını birlikte değişti"
         print(f"{slot} {reason}. Aynı oyuncularla tek ek deneme.", flush=True)
         try:
             candidate = record_verified(suspect)

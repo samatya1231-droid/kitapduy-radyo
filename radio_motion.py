@@ -236,6 +236,10 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
             actors.setdefault(row["scene"], {})[row["name"]] = words(row["name"])
     previous = None
     scene = None
+    # A cut resets physical movement, but a different first speaker must not
+    # mirror the cast in the listener's headphones. Remember neutral positions
+    # only, never the result of a scripted crossing or a move to another room.
+    preferred = {}
     homes, poses, entrances, outside = {}, {}, {}, {}
     doors, entered = continuity.Doors(), set()
     for row, line in zip(rows, lines, strict=True):
@@ -245,9 +249,20 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
             if scene not in continuous or cut:
                 homes, poses, entrances, outside, previous = {}, {}, {}, {}, None
                 doors, entered = continuity.Doors(), set()
-            # A named listener may not have spoken yet.
-            for name in actors.get(scene, {}):
-                homes.setdefault(name, SEATS[len(homes) % len(SEATS)])
+            # Reserve returning actors before seating newcomers. Keep the
+            # existing blocking for continuous scenes and named listeners.
+            cast = actors.get(scene, {})
+            used = set(homes.values())
+            for name in cast:
+                if name not in homes and name in preferred and preferred[name] not in used:
+                    homes[name] = preferred[name]
+                    used.add(homes[name])
+            for name in cast:
+                if name not in homes:
+                    seat = next((s for s in SEATS if s not in used), SEATS[len(homes) % len(SEATS)])
+                    homes[name] = seat
+                    preferred.setdefault(name, seat)
+                    used.add(seat)
         open_at_start, hinge = doors.apply(row, line)
         if row["mode"] == "narration" and row.get("space", "wood_room") in INDOORS:
             action = continuity.narrated_move(row, line, homes)

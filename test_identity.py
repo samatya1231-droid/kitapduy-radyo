@@ -87,6 +87,95 @@ class IdentityTests(unittest.TestCase):
             self.coach.select("other", self.first, [self.a], retry), self.first
         )
 
+    def test_first_confirmed_pair_ignores_outlier_and_does_not_follow_drift(self):
+        bank = self.coach.cast_check
+        key = role(self.a)
+        self.extract.side_effect = [Z, X, NEAR, Y]
+        for i in range(4):
+            bank.learn(key, voice(120 + i))
+        first, other = bank.fixed[key]
+        np.testing.assert_allclose(first, X)
+        np.testing.assert_allclose(other, NEAR)
+        self.assertIsNone(rid.first_pair([X, Y, Z]))
+        self.assertFalse(rid.off_voice(Y, bank.fixed[key], None))
+
+    def test_confirmed_pair_survives_when_later_samples_lack_consensus(self):
+        vectors = list(np.eye(6))
+        vectors.insert(1, vectors[0].copy())
+        self.assertIsNone(rid.anchor(vectors))
+        np.testing.assert_allclose(rid.reference(vectors, vectors[:2]), vectors[0])
+        self.assertIsNone(rid.reference(vectors[1:], None))
+
+    def test_own_voice_drift_without_rival_requires_clear_recovery(self):
+        key = role(self.a)
+        self.extract.return_value = X
+        for sample in [self.first, self.good]:
+            self.coach.cast_check.learn(key, sample)
+        for i, (candidate, expected) in enumerate([(0.40, False), (0.78, True)]):
+            original = voice(128+i)
+            alternate = voice(134+i)
+            self.extract.side_effect = [Y, candidate*X + np.sqrt(1-candidate**2)*Y]
+            record = Mock(return_value=alternate)
+            result = self.coach.select(str(i), original, [self.a], record)
+            record.assert_called_once_with({key})
+            self.assertEqual(result, alternate if expected else original)
+        self.extract.side_effect = None
+        self.extract.return_value = Y
+        record = Mock()
+        self.assertEqual(self.coach.select("limit", original, [self.a], record), original)
+        record.assert_not_called()
+
+    def test_unconfirmed_and_other_perspectives_never_retake(self):
+        bank = self.coach.cast_check
+        self.extract.return_value = X
+        bank.learn(role(self.a), self.first)
+        record = Mock()
+        self.extract.return_value = Z
+        self.coach.select("early", voice(131), [self.a], record)
+        self.extract.return_value = X
+        bank.learn(role(self.a), self.good)
+        self.extract.return_value = Z
+        for turn in (dict(self.a, perspective="narration"), dict(self.a, emotion="fear"),
+                     dict(self.a, _held_tears=True, _expressive=True), dict(self.a, text="Öyle mi?")):
+            self.coach.select("protected", voice(132), [turn], record)
+        record.assert_not_called()
+
+    def test_word_clock_can_confirm_one_solo_but_not_start_a_cast(self):
+        first, second = voice(130), voice(131)
+        pcm = first + second
+        self.extract.return_value = X
+        frames = marks(pcm, 8)
+        self.coach.learn(pcm, self.lines[:2], marks=frames)
+        self.assertFalse(self.coach.cast_check.samples)
+        self.coach.cast_check.learn(role(self.a), self.good)
+        self.coach.learn(pcm, self.lines[:2], marks=frames[:-1])
+        self.assertFalse(self.coach.cast_check.fixed)
+        self.coach.learn(pcm, self.lines[:2], marks=frames)
+        self.assertEqual(set(self.coach.cast_check.fixed), {role(self.a)})
+        self.assertFalse(self.coach.samples)
+
+    def test_resume_rebuilds_pair_and_rejects_overlapping_spans(self):
+        path = self.state / "02-04.pcm"
+        pcm = self.first + self.good
+        path.write_bytes(pcm)
+        self.extract.return_value = X
+        size = len(self.first)//2
+        for overlap in [1,0]:
+            path.with_suffix(".spans").write_text(json.dumps({
+                "sha256": hashlib.sha256(pcm).hexdigest(),
+                "frames": [[0,size],[size-overlap,len(pcm)//2]]}))
+            self.coach.restore(path, [self.a, self.a])
+            self.assertEqual(bool(self.coach.cast_check.fixed), not overlap)
+
+    def test_studio_compares_drift_with_earliest_confirmed_reading(self):
+        rows = [dict(group=i, name="Ada", mode="scene", words=5, scene=1, boundary="tek",
+                     start_frame=i*3*SR, end_frame=(i+1)*3*SR) for i in range(4)]
+        signal = np.frombuffer(self.good*4, "<i2") / 32768
+        with patch.object(rid, "vector", side_effect=[Z, X, X, Y]):
+            result = rid.audit(signal, rows, [self.a]*4)
+        self.assertEqual(result["findings"], [
+            dict(kind="drift", anchor=2, line=4, estimated=False)])
+
     def test_uncertain_or_malformed_and_disguised_joint_never_trigger(self):
         pcm = self.first * 3
         retry = Mock()

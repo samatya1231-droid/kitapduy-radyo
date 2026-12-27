@@ -108,7 +108,17 @@ Oda, liman, istasyon, yağmur ve dört temel efekt (`bell`, `knock`, `footsteps`
 
 ### Karakter seslerini karşılaştırma
 
-Pilot ve günlük üretimde **kelime** kontrolüyle çalışan yeni karşılaştırma, aynı rol ve konuşma biçimine ait en az iki farklı, uyumlu ve onaylı tekli kaydı referans alır. Bir replik kendi rolünden belirgin biçimde uzaklaşıp başka bir rolün sesine yaklaşırsa sistem aynı oyuncuyla ek kayıt deneyebilir. Karşılıklı konuşmada iki yanıt boyunca sesler birbirine çok yaklaşırsa ve doğrulanmış sözcük zamanları varsa ortak kayıt birlikte denenir. Böylece cevabın ritmi korunur. Yeni denemenin sözcük denetiminden geçmesi, sesleri daha iyi ayırması ve diğer karakteri bozmaması gerekir.
+Pilot ve günlük üretimde **kelime** denetimi açıkken sistem her rol için bölümdeki ilk iki uyumlu, onaylı okumayı sabit tutar. İlk kayıt diğerleriyle uyuşmuyorsa birbiriyle uyuşan iki kayıt beklenir. Aynı karakterin anlatıcı ve sahne sesleri ayrı değerlendirilir. Ortak kayıttaki bir replik yalnızca sözcük zamanları doğrulanmışsa mevcut tekli örneği destekleyebilir.
+
+Yeni replik her iki örnekten ve genel ses profilinden belirgin biçimde uzaklaşırsa başka bir oyuncuya benzemese de ek kayıt denenebilir. Diksiyon düzeltmesinden sonra da aynı denetim yapılır. Tekrarın sözcük denetiminden geçmesi, karaktere daha yakın çıkması ve diğer oyuncunun performansını koruması gerekir. Ortak kaydın sözcük zamanları yoksa model o kaydı oyunculara ayırarak ses kimliği kararı vermez. Kısa veya özellikle duygulu yanıtlar tek başına bu denemeyi tetiklemez.
+
+### Karşılıklı konuşma
+
+Yeni yapımlarda iki kişilik bir sahnedeki soru ve cevap birlikte yorumlanır. Örneğin “Sesimi duydun mu?” sorusuna “Duydum” diye hemen yanıt veren oyuncuya ayrıca durup düşünmesi söylenmez. Cevabı saklayan oyuncuya veya duygusal bir itirafta bulunan kişiye sözünü tartacak zaman bırakılır. Özel oyunculuk yönergeleri önceliklidir. Yeni notlar metne eklenmez. Kayıtlı senaryoyla devam ederken eski oyunculuk kararları korunur.
+
+Stüdyo, iki kanaldaki sessizliği ölçer. Sözcüğün sonuna veya nefese denk gelen arayı kesmez. Yalnız konuşma sırası değişti diye karakterlerin sağ ve sol konumları değişmez. Sahnede yürüyen veya kapıya yönelen oyuncunun hareketi korunur.
+
+### Dinleme kontrolü
 
 Stüdyo çıktısındaki `ses-kontrol.html` sayfasında **Karakter sesleri** bölümünü açın. İşaret varsa **İkisini art arda dinle** düğmesi iki repliği son miksten çalar. Kılık değişimi sırasında yaşlı sesin tutarlılığı, uzun anlatımlardaki ani parlaklık değişimi ve yaklaşık replik sınırlarına dayanan bulgular dinleme önerisidir. Bu işaretler tek başına ek seslendirme başlatmaz. Yeni karşılaştırma güçlü duyguyla veya özel ses yönergesiyle okunan replikleri normal ses referansına katmaz. Çok kısa replikler ve bazı oyunculuk farkları gözden kaçabilir.
 

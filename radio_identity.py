@@ -16,6 +16,11 @@ MIN_PAIR = 0.53
 PAIR_MEAN = 0.57
 MAX_OWN = 0.34
 MIN_RIVAL = 0.55
+# Keep the first mutually consistent pair independent of later performances.
+# These conservative thresholds are for the pinned synthetic-cast encoder.
+PAIR_AGREEMENT = 0.54
+MAX_DRIFT = 0.34
+RECOVERED = 0.47
 
 
 @lru_cache(maxsize=1)
@@ -101,10 +106,34 @@ def anchor(samples):
     if len(samples) < 2:
         return None
     matrix = np.stack(samples)
-    matching = matrix @ matrix.T >= 0.54
+    matching = matrix @ matrix.T >= PAIR_AGREEMENT
     idx = matching.sum(axis=1).argmax()
     if matching[idx].sum() > len(samples) // 2:
         return unit(matrix[matching[idx]].mean(axis=0))
+
+
+def first_pair(samples):
+    """The earliest confirmed reading, not necessarily the first recorded one."""
+    for j, other in enumerate(samples):
+        for i in range(j):
+            if float(samples[i] @ other) >= PAIR_AGREEMENT:
+                return i, j
+
+
+def off_voice(v, pair, consensus):
+    # A soft line can differ from one sample. Require disagreement with both
+    # readings and with the broader cast reference, if one is available.
+    return (v is not None and pair is not None
+            and max(float(v @ p) for p in pair) < MAX_DRIFT
+            and (consensus is None or float(v @ consensus) < MAX_DRIFT))
+
+
+def reference(samples, pair):
+    """Allow a stable pair to survive a run of very different performances."""
+    center = anchor(samples)
+    if center is None and pair is not None:
+        return unit(pair[0] + pair[1])
+    return center
 
 
 def clash(key, v, refs):
@@ -154,6 +183,7 @@ class CastCheck:
 
     def __init__(self):
         self.samples = defaultdict(dict)
+        self.fixed = {}
         self.cache = {}
 
     def extract(self, pcm):
@@ -168,11 +198,18 @@ class CastCheck:
 
     def learn(self, key, pcm):
         bank = self.samples[key]
-        if len(bank) >= 9:
+        digest = hashlib.sha256(pcm).digest()
+        if len(bank) >= 9 or digest in bank:
             return
         v = self.extract(pcm)
-        if v is not None:
-            bank[hashlib.sha256(pcm).digest()] = v
+        if v is None or off_voice(v, self.fixed.get(key), reference(list(bank.values()), self.fixed.get(key))):
+            return
+        bank[digest] = v
+        if key not in self.fixed:
+            samples = list(bank.values())
+            match = first_pair(samples)
+            if match:
+                self.fixed[key] = tuple(samples[i] for i in match)
 
     def evaluate(self, pcm, lines, timing):
         from radio_voice import role
@@ -193,28 +230,33 @@ class CastCheck:
         refs = {
             k: ref
             for k, bank in self.samples.items()
-            if (ref := anchor(list(bank.values()))) is not None
+            if (ref := reference(list(bank.values()), self.fixed.get(k))) is not None
         }
-        return Evidence(keys, vectors, refs)
+        return Evidence(keys, vectors, refs, self.fixed)
 
 
 class Evidence:
-    def __init__(self, keys, vectors, refs):
+    def __init__(self, keys, vectors, refs, fixed=None):
         self.keys, self.vectors, self.refs = keys, vectors, refs
+        self.fixed = dict(fixed or {})
+        self.departures = {
+            i for i, (key, v) in enumerate(zip(keys, vectors))
+            if off_voice(v, self.fixed.get(key), refs.get(key))
+        }
         self.clashes = {
             i: k
             for i, (key, v) in enumerate(zip(keys, vectors))
             if v is not None and (k := clash(key, v, refs))
         }
         self.pairs = pair_risks(keys, vectors)
-        self.suspect = {keys[i] for i in self.clashes}
+        self.suspect = {keys[i] for i in self.clashes.keys() | self.departures}
         for i in self.pairs:
             self.suspect.update(keys[i : i + 2])
 
     def accepts(self, other):
         if other is None:
             return not self.suspect
-        if other.suspect:
+        if other.keys != self.keys or other.suspect:
             return False
         for i, (key, prev, new) in enumerate(
             zip(self.keys, self.vectors, other.vectors)
@@ -223,6 +265,15 @@ class Evidence:
                 continue
             if new is None:
                 return False
+            if key in self.fixed:
+                pair = self.fixed[key]
+                target = unit(pair[0] + pair[1])
+                delta = float((new - prev) @ target)
+                if delta < (0.14 if i in self.departures else -0.08):
+                    return False
+                if i in self.departures and (new @ target < RECOVERED
+                                             or min(new @ p for p in pair) < MAX_DRIFT):
+                    return False
             if key in self.refs:
                 delta = float((new - prev) @ self.refs[key])
                 if delta < (0.14 if i in self.clashes else -0.08):
@@ -322,15 +373,25 @@ def audit(signal, rows, lines):
             hits.append(("color", j, i))
         previous[key] = i
 
-    refs = {
-        key: ref
-        for key, group in banks.items()
-        if (ref := anchor([v for _, v in group])) is not None
-    }
+    refs, fixed = {}, {}
+    for key, group in banks.items():
+        samples = [v for _, v in group]
+        match = first_pair(samples[:9])
+        pair = None
+        if match:
+            fixed[key] = tuple(group[j] for j in match)
+            pair = [samples[j] for j in match]
+        center = reference(samples, pair)
+        if center is not None:
+            refs[key] = center
     for i, (key, v) in enumerate(zip(keys, vectors)):
         if v is not None and clash(key, v, refs):
             _, j = max((float(vec @ refs[key]), j) for j, vec in banks[key])
             hits.append(("role", j, i))
+        elif key in fixed and i > fixed[key][1][0]:
+            pair = [vec for _, vec in fixed[key]]
+            if off_voice(v, pair, refs.get(key)):
+                hits.append(("drift", fixed[key][0][0], i))
     for i in pair_risks(keys, vectors):
         if rows[i]["group"] == rows[i + 2]["group"] and not any(
             t[0] == "pair" and rows[t[1]]["group"] == rows[i]["group"] for t in hits

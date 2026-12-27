@@ -1,6 +1,7 @@
 """One delivery per actor. Keep local acting and diction cues in complete clauses."""
 
 import re
+import radio_reaction
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
@@ -408,6 +409,23 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             if not address and not insight:
                 directed["_expressive"] = True
             return directed
+    # Replace generic answer directions instead of piling conflicting notes
+    # on a performance. Keep the actor's voice, articulation and local intent.
+    if (script.get("reply_style") == radio_reaction.REPLY_STYLE and previous and pair
+            and space != "telephone" and not (beat or body or carry or listening or change)
+            and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff",
+                                              "_expressive", "_identity_protected"))
+            and not any(original.get(k) for k in ("projection", "perception", "physical_beat", "undertone",
+                                                  "insight", "turn_return", "subtext", "trust", "sound_reply"))
+            and original.get("emotion") in (None, "neutral")
+            and not any(intentional(p) for p in local)
+            and not intentional(previous.get("direction"))
+            and not radio_habits.in_disguise(script, previous, original)):
+        shape = radio_reaction.reply_shape(previous, original, " ".join(local))
+        if shape:
+            parts = base + [p for p in local if p not in base] + [radio_reaction.READINGS[shape].cue]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _reply_shape=shape)
     priority = []
     if line.get("_interrupted"):
         priority.append("Son hece net, düşünce yarım kalsın.")

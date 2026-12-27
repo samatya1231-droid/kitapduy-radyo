@@ -590,7 +590,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if not turns or len(turns) != 2 or not pcm or len(pcm) % 2:
         return pcm
     # Let the studio measure the original silence when an actor needs thinking time.
-    if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
+    if (turns[1].get("_reply_shape") or turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
             or turns[1].get("pace_turn")
             or any(t.get("_rethink") or t.get("_affection") or t.get("_held_tears")
@@ -876,6 +876,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["completion_style"] = radio_completion.STYLE
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
+            script["reply_style"] = radio_reaction.REPLY_STYLE
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
             script["spontaneous_style"] = radio_interplay.SPONTANEOUS_STYLE
             script["impulse_style"] = radio_impulse.STYLE
@@ -990,6 +991,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     preview_frames = 0
     scenes = recording_scenes(script, voice_model)
     if not preview:
+        radio_reaction.freeze_replies(script, scenes)
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
         radio_rethink.freeze(script, scenes)
@@ -1112,14 +1114,16 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                         raise
                     continue
                 if coach:
-                    if not attempt and not joint_retry.exists():
-                        timing = {hashlib.sha256(checked).digest(): frames}
-                        pcm = choose_take(coach, slot, pcm, turns or [line], voices, voice_model, text_model,
-                                          word_check, timing=timing)
-                        frames = timing.get(hashlib.sha256(pcm).digest())
-                    coach.learn(pcm, turns or [line])
+                    # A successful diction retake can still have a different voice.
+                    # VoiceCoach owns the per-take and per-episode retry limits.
+                    timing = {hashlib.sha256(checked).digest(): frames}
+                    pcm = choose_take(coach, slot, pcm, turns or [line], voices, voice_model, text_model,
+                                      word_check, timing=timing)
+                    frames = timing.get(hashlib.sha256(pcm).digest())
                 if turns:
                     pcm = tighten_dialogue_pauses(pcm, turns, marks=frames)
+                if coach:
+                    coach.learn(pcm, turns or [line], marks=frames)
                 save(pcm_file, pcm)
                 radio_wordmarks.store(pcm_file, pcm, line["text"], frames, save)
                 save(receipt, (signature + hashlib.sha256(pcm).hexdigest()).encode("ascii"))

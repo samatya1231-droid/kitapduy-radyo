@@ -34,6 +34,22 @@ def level(x):
 
 
 class ActorMotion(unittest.TestCase):
+    def test_reverse_reply_order_does_not_swap_actor_sides(self):
+        rows, _, _ = play([dict(name="Ada"), dict(name="Ali"),
+                           dict(scene=2, name="Ali"), dict(scene=2, name="Ada")])
+        self.assertEqual(rows[0]["_seat"], rows[3]["_seat"])
+        self.assertEqual(rows[1]["_seat"], rows[2]["_seat"])
+        self.assertLess(rows[2]["_seat"] * rows[3]["_seat"], 0)
+
+    def test_new_speaker_does_not_take_a_returning_voice_position(self):
+        rows, _, _ = play([dict(name="Ada", movement="right"), dict(name="Ali"),
+                           dict(scene=2, name="Ece"), dict(scene=2, name="Ada"),
+                           dict(scene=2, name="Ali")])
+        self.assertEqual(rows[0]["_seat"], rows[3]["_seat"])
+        self.assertEqual(rows[1]["_seat"], rows[4]["_seat"])
+        self.assertEqual(len({r["_seat"] for r in rows[2:]}), 3)
+        self.assertNotIn("motion", rows[3])
+
     def test_walk_away_and_approach_keep_mono_and_pitch(self):
         for kind, direction in (("away", -1), ("approach", 1)):
             rows, out, dry = play([dict(movement=kind)])
