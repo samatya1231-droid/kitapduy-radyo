@@ -1,5 +1,5 @@
 name: Radyo tiyatrosu
-run-name: ${{ inputs.islem }} · ${{ inputs.oyku }} · ${{ inputs.dakika }} dk · Bölüm ${{ inputs.bolum || '1' }}
+run-name: Dinleme kopyası · ${{ inputs.oyku }} · ${{ inputs.dakika }} dk · Bölüm ${{ inputs.bolum || '1' }}
 
 on:
   workflow_dispatch:
@@ -66,146 +66,39 @@ permissions:
   contents: read
 
 jobs:
-  pilot:
-    outputs:
-      artifact: ${{ steps.publish.outputs.artifact-id }}
-    permissions:
-      contents: write
-      actions: read
+  dinleme:
+    if: inputs.islem == 'Pilot üret' && inputs.oyku == 'sherlock holmes boş ev.txt' && inputs.bolum == '2' && inputs.dakika == '10' && inputs.anlatan == 'Watson' && inputs.denetim == 'kelime' && inputs.otomatik_bol && inputs.onceki_calistirma == ''
     runs-on: ubuntu-latest
+    timeout-minutes: 210
     env:
+      STORY: ${{ inputs.oyku }}
       PILOT_SCRIPT_MODEL: ${{ vars.PILOT_SCRIPT_MODEL }}
-      PILOT_AUTO_SPLIT: ${{ inputs.otomatik_bol && 'true' || 'false' }}
-      SERIES: ${{ inputs.seri }}
-      PILOT_NARRATOR: ${{ inputs.anlatan }}
-    timeout-minutes: ${{ (inputs.dakika == '10' || inputs.dakika == '15' || inputs.dakika == '20') && 180 || 60 }}
+      PILOT_AUTO_SPLIT: 'true'
+      PILOT_NARRATOR: Watson
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: API kullanmadan bölüm planını göster
-        if: inputs.islem == 'Bölüm planını göster'
-        env:
-          STORY: ${{ inputs.oyku }}
-          MINUTES: ${{ inputs.dakika }}
-        run: python3 -B pilot.py --story="$STORY" --minutes "$MINUTES" --plan-only
-      - name: Ses araçlarını hazırla
-        if: inputs.islem != 'Bölüm planını göster'
-        run: bash scripts/audio-tools.sh
+      - name: Bölüm planını ve alıcı sertifikasını doğrula
+        run: |
+          openssl x509 -in dinleme.crt -checkend 21600 -noout
+          echo test | openssl cms -encrypt -binary -aes-256-gcm -outform DER -recip dinleme.crt -keyopt rsa_padding_mode:oaep >/dev/null
+          python3 -B pilot.py --story="$STORY" --minutes 10 --plan-only
       - uses: actions/setup-python@v5
-        if: inputs.islem != 'Bölüm planını göster'
         with:
           python-version: '3.12'
-      - name: Python bağımlılıklarını hazırla
-        if: inputs.islem != 'Bölüm planını göster'
-        run: python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
-      - name: Kurulum testi
-        if: inputs.islem == 'Kurulum testi' || inputs.islem == 'Bağlantı testi' || inputs.islem == 'Son Vapur oyunculuk provası'
-        run: python3 -B -m unittest -v
-      - name: Kemal ve Derya ile kısa prova
-        if: inputs.islem == 'Son Vapur oyunculuk provası'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
-          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
-          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
-          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
-          GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
-          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B rehearsal.py
-      - name: Oyunculuk provasını indirilebilir yap
-        if: inputs.islem == 'Son Vapur oyunculuk provası'
-        uses: actions/upload-artifact@v4
-        with:
-          name: radyo-prova-${{ github.run_id }}-${{ github.run_attempt }}
-          path: output/oyunculuk-provasi.mp3
-          retention-days: 7
-          if-no-files-found: error
-      - name: Reddedilen provayı dinleme incelemesi için sakla
-        if: failure() && inputs.islem == 'Son Vapur oyunculuk provası' && hashFiles('output/kontrol-bekleyen-prova.mp3') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: kontrol-bekleyen-prova-${{ github.run_id }}-${{ github.run_attempt }}
-          path: output/kontrol-bekleyen-prova.mp3
-          retention-days: 7
-      - name: Anahtarların model erişimini doğrula
-        if: inputs.islem == 'Bağlantı testi'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
-          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
-          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
-          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
-          GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}
-          PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
-          PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
-          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
-          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B check_models.py
-      - name: Önceki çalıştırma numarasını doğrula
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle' || (inputs.islem == 'Pilot üret' && inputs.onceki_calistirma != '')
-        env:
-          PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
-        run: '[[ "$PREVIOUS_RUN" =~ ^[1-9][0-9]{0,19}$ ]]'
-      - name: Onaylı replikleri geri al
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle' || (inputs.islem == 'Pilot üret' && (github.run_attempt != '1' || inputs.onceki_calistirma != ''))
-        uses: actions/cache/restore@v4
-        with:
-          path: pilot-state
-          key: radyo-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            radyo-v1-${{ github.run_id }}-
-            radyo-v1-${{ inputs.onceki_calistirma || github.run_id }}-
-          fail-on-cache-miss: ${{ inputs.onceki_calistirma != '' }}
-      - name: GitHub makinesinde efekt yönetmenini hazırla
-        if: (inputs.islem == 'Efekt yönetmeniyle önizle' || inputs.islem == 'Pilot üret') && (vars.RADIO_DIRECTOR == '' || vars.RADIO_DIRECTOR == 'qwen')
+      - name: Stüdyoyu hazırla
         run: |
-          if ! bash scripts/director-model.sh; then
-            echo "::warning::Qwen kurulamadı. Efektler yerel kurallarla yerleştirilecek."
-          fi
-      - name: Onaylı repliklerden dinleme kopyası hazırla
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle'
-        env:
-          RADIO_DIRECTOR: ${{ inputs.islem == 'Efekt yönetmeniyle önizle' && (vars.RADIO_DIRECTOR || 'qwen') || 'local' }}
-          GROQ_API_KEY: ${{ inputs.islem == 'Efekt yönetmeniyle önizle' && vars.RADIO_DIRECTOR == 'groq' && secrets.GROQ_API_KEY || '' }}
-          STORY: ${{ inputs.oyku }}
-          MINUTES: ${{ inputs.dakika }}
-          EPISODE: ${{ inputs.bolum || '1' }}
-          ENDING: ${{ inputs.kapanis || 'Otomatik' }}
-          QA: ${{ inputs.denetim }}
-          PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
-          PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-        run: python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" --preview --full-preview
-      - name: Dinleme kopyasını indirilebilir yap
-        if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle'
-        uses: actions/upload-artifact@v4
-        with:
-          name: radyo-onizleme-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            output/onizleme.mp3
-            output/onizleme-studyo.mp3
-            output/onizleme-son-dinleme.mp3
-            output/onizleme-kontrol.html
-            output/onizleme-efektler.json
-            output/ses-plani.json
-          retention-days: 7
-          if-no-files-found: error
-      - name: Karakter sesi denetimini hazırla
-        if: inputs.islem == 'Pilot üret'
-        run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
-      - name: Oyunu uyarla, seslendir ve miksle
-        if: inputs.islem == 'Pilot üret'
+          bash scripts/audio-tools.sh
+          python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
+          bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
+          bash scripts/director-model.sh || echo "::warning::Efektler yerel kurallarla yerleştirilecek."
+      - name: Yalnız ikinci bölümü uyarla ve seslendir
+        id: pilot
         env:
           PILOT_REHEARSAL: auto
           PILOT_ANNOUNCEMENTS: '1'
           RADIO_DIRECTOR: ${{ vars.RADIO_DIRECTOR || 'qwen' }}
-          PILOT_CAST_TOKEN: ${{ github.token }}
-          PILOT_CAST_BRANCH: ${{ github.event.repository.default_branch }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
@@ -221,52 +114,27 @@ jobs:
           PILOT_REASONING_EFFORT: ${{ vars.PILOT_REASONING_EFFORT }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
-          STORY: ${{ inputs.oyku }}
-          MINUTES: ${{ inputs.dakika }}
-          EPISODE: ${{ inputs.bolum || '1' }}
-          ENDING: ${{ inputs.kapanis || 'Otomatik' }}
-          QA: ${{ inputs.denetim }}
-          PREVIOUS_RUN: ${{ inputs.onceki_calistirma }}
         run: |
-          args=()
-          if [[ -n "$PREVIOUS_RUN" ]]; then args+=(--resume); fi
-          budget=50m
-          if [[ "$MINUTES" == 10 || "$MINUTES" == 15 || "$MINUTES" == 20 ]]; then budget=165m; fi
-          timeout --kill-after=20s "$budget" python3 -B pilot.py --story="$STORY" --series="$SERIES" --minutes "$MINUTES" --episode="$EPISODE" --ending="$ENDING" --qa "$QA" "${args[@]}"
-      - name: MP3 ve senaryoyu indirilebilir yap
-        id: publish
-        if: inputs.islem == 'Pilot üret'
-        uses: actions/upload-artifact@v4
+          set -eo pipefail
+          timeout --kill-after=20s 165m python3 -u -B pilot.py --story="$STORY" --minutes 10 --episode 2 --qa kelime --isolated 2>&1 | sed -u -E 's/«[^»]*»/[…]/g'
+      - name: Radyo miksini ve dinleme raporunu hazırla
+        run: python3 -B radio_studio.py
+      - name: Üretim yarıda kaldıysa yalnız onaylı başlangıcı hazırla
+        if: failure() && steps.pilot.outcome == 'failure' && hashFiles('pilot-state/*.ok') != ''
+        continue-on-error: true
+        run: python3 -B pilot.py --story="$STORY" --minutes 10 --episode 2 --qa kelime --isolated --preview --full-preview
+      - name: Dinleme kopyasını ve ara kayıtları yalnız alıcıya paketle
+        id: paket
+        if: always() && !cancelled() && (hashFiles('output/*.mp3') != '' || hashFiles('pilot-state/*.json') != '')
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-state output
+          tar -czf "$RUNNER_TEMP/prova.tgz" output pilot-state
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$RUNNER_TEMP/prova.tgz" -out dinleme.cms -recip dinleme.crt -keyopt rsa_padding_mode:oaep
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.paket.outcome == 'success'
         with:
-          name: radyo-pilotu-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            output/pilot.mp3
-            output/karakter-provasi.html
-            output/dry_voices.flac
-            output/senaryo.json
-            output/kayitlar.json
-            output/ses-plani.json
+          name: dinleme-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 7
           if-no-files-found: error
-      - name: Ses üretimi kesilirse biten senaryoyu indirilebilir yap
-        if: failure() && inputs.islem == 'Pilot üret' && hashFiles('output/senaryo.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: radyo-senaryo-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            output/senaryo.json
-            output/karakter-provasi.html
-          retention-days: 7
-      - name: Başarısız çalıştırmayı sürdürebilmek için ara kayıtları sakla
-        if: (failure() || cancelled()) && inputs.islem == 'Pilot üret' && hashFiles('pilot-state/*.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: pilot-state
-          key: radyo-v1-${{ github.run_id }}-${{ github.run_attempt }}
-  studio:
-    needs: pilot
-    if: needs.pilot.outputs.artifact != ''
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/studyo.yml
+          path: dinleme.cms
