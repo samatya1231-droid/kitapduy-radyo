@@ -146,7 +146,16 @@ jobs:
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: |
           set -eo pipefail
-          timeout --kill-after=20s 165m python3 -u -B pilot.py --story="$STORY" --minutes 10 --episode 2 --qa kelime --isolated --resume 2>&1 | sed -u -E 's/«[^»]*»/[…]/g'
+          mkdir -p output
+          # Reuse all approved takes. Allow just one additional pass after an
+          # actual transcription mismatch, never after a provider/quota error.
+          for attempt in 1 2; do
+            if timeout --kill-after=20s 165m python3 -u -B pilot.py --story="$STORY" --minutes 10 --episode 2 --qa kelime --isolated --resume 2>&1 | tee "output/prova-$attempt.log" | sed -u -E 's/«[^»]*»/[…]/g'; then
+              exit 0
+            fi
+            if [[ "$attempt" != 1 ]] || ! grep -q '^pilot_qa.QualityMismatch:' "output/prova-$attempt.log"; then exit 1; fi
+            echo "Kelime kontrolünde takılan kayıt tekrar denenecek. Doğrulanmış sesler korunuyor."
+          done
       - name: Radyo miksini ve dinleme raporunu hazırla
         run: python3 -B radio_studio.py
       - name: Üretim yarıda kaldıysa yalnız onaylı başlangıcı hazırla
