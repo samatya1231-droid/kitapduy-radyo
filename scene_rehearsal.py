@@ -94,6 +94,7 @@ def prepare(scene="kapidaki"):
                   outburst_style=pilot.radio_outburst.STYLE,
                   conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,
                   interruption_style=pilot.radio_interplay.INTERRUPTION_STYLE,
+                  spontaneous_style=pilot.radio_interplay.SPONTANEOUS_STYLE,
                   tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
                   identity_style=pilot.radio_delivery.IDENTITY_STYLE,
                   speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,

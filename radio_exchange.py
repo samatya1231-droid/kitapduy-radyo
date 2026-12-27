@@ -146,6 +146,13 @@ def direct(lines, source, beats, script, *, space=None):
                 out[i]["_takeover"] = True
         if local[i].get("_entrance"):
             out[i]["_entrance"] = local[i]["_entrance"]
+            if local[i]["_entrance"] in radio_interplay.QUICK_MS:
+                # Don't split a joint take or shorten the written pause on
+                # speculation. Only the mixer can verify the recorded edges.
+                out[i-1]["pause_ms"] = source[i-1]["pause_ms"]
+                out[i-1]["_yield_floor"] = True
+                if local[i].get("_quick_edge"):
+                    out[i]["_quick_edge"] = True
         if local[i]["direction"] != source[i].get("direction"):
             out[i]["_local_cue"] = local[i]["direction"]
     return out

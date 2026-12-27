@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from array import array
+from itertools import pairwise
 from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
@@ -169,6 +170,14 @@ def _line_speakers(line):
     return speaker, speaker
 
 
+def _edge_power(pcm, step):
+    samples = array("h", pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return [sum(v*v for v in samples[i:i+step]) / step
+            for i in range(0, len(samples)-step+1, step)]
+
+
 def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None, takeover=False):
     """Slide an intentional interruption back out if two strong syllables collide.
 
@@ -181,15 +190,8 @@ def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None
     if maximum < 4*step:
         return 0
 
-    def energies(pcm):
-        samples = array("h", pcm)
-        if sys.byteorder != "little":
-            samples.byteswap()
-        return [sum(v*v for v in samples[i:i+step]) / step
-                for i in range(0, len(samples)-step+1, step)]
-
     n = min(50, len(tail)//(2*step), len(head)//(2*step))
-    a, b = energies(tail[-2*n*step:]), energies(head[:2*n*step])
+    a, b = _edge_power(tail[-2*n*step:], step), _edge_power(head[:2*n*step], step)
     # Require an unambiguous low-energy landing. A loud ending takes priority.
     if min(max(a), max(b)) < 100**2:
         return 0
@@ -234,6 +236,31 @@ def _clear_overlap(tail, head, requested, *, protect_edge=False, word_edges=None
         if all(x < left or y < right for x, y in zip(a[-count:], b[:count])):
             return count*step
     return 0
+
+
+def _quick_overlap(tail, head, previous, marks):
+    """Meet only a verified fading vowel. Otherwise keep the actors apart."""
+    earlier = previous.get("word_frames")
+    if not marks or not earlier:
+        return 0, 0
+    step = SAMPLE_RATE//100
+    trailing = previous["end"]-previous["start"]-earlier[-1][1]
+    leading = marks[0][0]
+    if (min(trailing, leading) < 0 or trailing+leading > 5*step
+            or min(v-u for u, v in (earlier[-1], marks[0])) < 12*step):
+        return 0, 0
+    overlap = _clear_overlap(tail, head, 8*step, protect_edge=True,
+                             word_edges=(trailing, leading), takeover=True)
+    shared = overlap-trailing-leading
+    if not 0 < shared <= 3*step:
+        return 0, 0
+    # Don't mistake digital padding, an intake or a renewed syllable for
+    # a trailing vowel. Compare only the last few 10 ms windows.
+    power = _edge_power(tail[-2*overlap:], step)
+    if (power[0] < 45**2 or power[-1] > .6*power[0]
+            or any(y > max(45**2, 1.2*x) for x, y in pairwise(power))):
+        return 0, 0
+    return overlap, shared
 
 
 def _effective_pauses(lines):
@@ -501,7 +528,15 @@ def render(scenes: list, audio_dir: Path, output_dir: Path, *, announcements=Non
                     if path.with_suffix(".words").is_file():
                         text = " ".join(t["text"] for t in turns)
                         marks = radio_wordmarks.read(path, path.read_bytes(), text, start//2, line_frames)
-                    if idx > 0 and prev_pause < 0:
+                    shared = 0
+                    if (idx and 0 <= prev_pause <= 300 and cue == "none" and turns[0].get("_quick_edge")
+                            and turns[0].get("_handoff") == "pickup" and active is prev_stem is dialogue
+                            and _line_speakers(lines[idx-1])[1] != _line_speakers(line)[0]):
+                        # Only at a natural take boundary. Never split a shared
+                        # performance or schedule another request for an overlap.
+                        overlap, shared = _quick_overlap(prev_tail, pcm_bytes, timeline[-1], marks)
+                        first_frame = prev_end-overlap if overlap else cursor
+                    elif idx > 0 and prev_pause < 0:
                         requested = abs(prev_pause) * SAMPLE_RATE // 1000
                         overlap = min(requested, max(0, prev_end - prev_start - 1))
                         opening = turns[0]
@@ -554,6 +589,9 @@ def render(scenes: list, audio_dir: Path, output_dir: Path, *, announcements=Non
                     })
                     if marks:
                         timeline[-1]["word_frames"] = marks
+                    if shared:
+                        timeline[-1]["quick_entry"] = {"kind": turns[0]["_entrance"], "status": "overlap",
+                                                      "word_overlap_ms": round(1000*shared/SAMPLE_RATE)}
                     if any(t.get("_ambient") for t in turns):
                         timeline[-1]["ambient_voices"] = [t.get("_ambient") for t in turns]
                     print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "

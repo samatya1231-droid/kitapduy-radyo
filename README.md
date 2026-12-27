@@ -29,6 +29,14 @@ GitHub üretimlerinde `PILOT_ANNOUNCEMENTS=1` hazırdır. Yerel tam üretimde ay
 
 Yeni uyarlamalarda senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Sesler kırpılmaz. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
 
+**Kendiliğinden söze girme** tam bir cümlenin ardından da duyulabilir. Örneğin “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye itiraz eden oyuncu hemen karşılık verebilir. “Harika, ben de geliyorum!” gibi sevinçli bir giriş ile “Çabuk, buradan çık!” gibi acele bir uyarının oyunculuk notları ve zamanlaması farklıdır. İlk oyuncuya son kelimeyi uzatmadan net bitirmesi söylenir. Sistem sözcük eklemez ve bu geçiş için kayıtları bölmez.
+
+Yeni uyarlamalarda bu yorum için hem tanınan bir cevap kalıbı hem de onu destekleyen bir oyunculuk yönergesi gerekir. Karakterin konuşma alışkanlıkları ve kime seslendiği de dikkate alınır. Arka arkaya söze atılmayı önlemek için aynı sahnedeki iki otomatik giriş arasında en az beş repliklik mesafe aranır. Özel bekleyişler, sahne efektleri ve hassas kelime sonları önceliklidir.
+
+Stüdyo, iki kanalda doğrulanmış sessizliği konuşma temposuna göre 55–135 ms aralığına yaklaştırır. Tek seferde en fazla 420 ms kısaltır. Tahmini ortak kayıt sınırında sözcük zamanları da gerekir. Bağımsız kayıtlarda sönmekte olan son ünlüyle en fazla 30 ms örtüşmeye izin verilir. Sesler güçlü geliyorsa veya kayıtla sözcük zamanları eşleşmiyorsa örtüşme yapılmaz. Eski senaryolar kendi ayarlarını korur.
+
+Geçişi `ses-kontrol.html` içindeki **Karşılıklı konuşmalar** bölümünden dinleyebilirsin. `dinle.html` ve `zamanlama.json` içindeki `quick_entry` bilgisi aranın değişip değişmediğini gösterir. `word_overlap_ms` sözcük zamanlarının kesiştiği süreyi verir. Kayıt başındaki ve sonundaki sessizlik nedeniyle bu süre iki kaydın toplam örtüşmesinden kısa olabilir.
+
 ## Üretim ve stüdyo
 
 Groq veya OpenRouter kaynak metinden sahne planını ve Türkçe replikleri yazar. Gemini seçilen oyuncu sesleriyle replikleri seslendirir. GitHub Actions sesleri kontrol eder, kayıpsız kuru konuşma kanalını (`dry_voices.flac`) arşivler, efektleri ve müziği ekler, miksi hazırlar. MP3 ve senaryo yedi gün boyunca aynı çalıştırmadan indirilebilir.

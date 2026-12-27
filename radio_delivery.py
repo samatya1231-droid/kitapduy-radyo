@@ -194,6 +194,15 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         note = radio_articulation.cue(line["text"])
         if note and len(" ".join(base + [note])) <= 250:
             base.append(note)
+    if (script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
+            and mode == "scene" and not (body or carry or impulse or insight or undertone)
+            and not any(intentional(p) for p in local)):
+        entrance = line.get("_entrance")
+        if entrance in radio_interplay.QUICK_MS or (line.get("_yield_floor") and not line.get("_response")):
+            note = radio_interplay.CUES.get(entrance, radio_interplay.YIELD_CUE)
+            parts = base + [p for p in local if p not in base] + [note]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True)
     shared = line.get("_offer_sentence") or line.get("_finish_sentence")
     if (shared in radio_completion.READINGS and script.get("completion_style") == radio_completion.STYLE
             and mode == "scene" and not (body or carry or line.get("_wait") or line.get("_interrupted"))

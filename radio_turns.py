@@ -56,6 +56,16 @@ def protected(before, reply):
                    for t in (before, reply)))
 
 
+def clear_ending(text):
+    """Protect names, numbers, negations and unfinished questions at a handoff."""
+    word = re.findall(r"[^\W\d_]+", text)
+    ending = [w for w in plain(text).split() if w not in PARTICLES][-2:]
+    return (len(word) > 1 and not any(w[0].isupper() for w in word[1:][-2:])
+            and not re.search(r"\d", text[-12:])
+            and not any(NEGATIVE.fullmatch(w) or NUMBER.fullmatch(w) for w in ending)
+            and not text.endswith(("?", "...", "…")))
+
+
 def choose(before, reply):
     """Ordinary responses and protected pauses stay with the existing rhythm pass."""
     if any(t.get("perspective", "scene") != "scene" or t.get("speaker") in (None, "N")
@@ -83,12 +93,7 @@ def choose(before, reply):
     explicit = CUT.search(cue)
     urgent = kind == "urgent" and "!" in answer[:20]
     if broken or explicit or (pause < 0 and (urgent or "itiraz" in cue)):
-        word = re.findall(r"[^\W\d_]+", text)
-        ending = [w for w in plain(text).split() if w not in PARTICLES][-2:]
-        if (len(word) > 1 and not any(w[0].isupper() for w in word[1:][-2:])
-                and not re.search(r"\d", text[-12:])
-                and not any(NEGATIVE.fullmatch(w) or NUMBER.fullmatch(w) for w in ending)
-                and not text.endswith(("?", "...", "…"))):
+        if clear_ending(text):
             return "cut_in"
         return "pickup"
     if urgent and FAST.search(cue):

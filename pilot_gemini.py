@@ -55,6 +55,9 @@ _active_models = {}
 PHYSICAL_GUIDE = (
     "\nİki kişi tartışırken veya ani tehlikede, gerçekten gerekiyorsa bir kez ilk sözü — ile yarım bırak, "
     "yanıtın direction alanına 'sözünü kes' yaz. Ad, sayı ve olumsuzlukları asla yarıda kesme."
+    "\nTam cümleye beklemeden verilen doğal karşılıkta sözü bölme. Kaynağa uygunsa direction alanında "
+    "‘Hemen itiraz et’, ‘Heyecanla söze atıl’ veya ‘Aceleyle uyar’ niyetini belirt. "
+    "Böyle bir anda önceki pause_ms 100–300 olsun. Bu etki için fazladan ünlem veya söz ekleme."
     "\nKaynakta iki kişi tek düşünceyi birlikte tamamlıyorsa ilk sözü tam bir kelimeden sonra … ile "
     "açık bırak. İkinci kişinin direction alanına 'Cümlesini tamamla.' yaz. Tartışma, heyecan veya "
     "acele varsa bunu oyunculuk yönergesinde belirt. Yeni söz ekleme, sözcüğü iki kişiye bölme. "
@@ -652,6 +655,8 @@ def _prepare_performances(script):
             raise ValueError("Sahne müzik kipi geçersiz.")
         for line in scene["lines"]:
             line.pop("_entrance", None)
+            line.pop("_quick_edge", None)
+            line.pop("_yield_floor", None)
             line.pop("ambient_state", None)
             line.pop("_ambient", None)
             line.pop("sound_beat", None)

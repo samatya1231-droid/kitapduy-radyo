@@ -169,6 +169,12 @@ def identify(rows, lines, voice, *, script=None):
         if not reply and radio_turns.WAIT.search(cue):
             continue
         entrance = answer.get("_entrance") if active and entries[i] == "pickup" else None
+        if entrance in radio_interplay.QUICK_MS:
+            # Reserve this handoff even if the stereo/word checks later fail.
+            # A generic one-channel trim must not take its place.
+            curr["entrance"] = entrance
+            curr["quick_entry"] = {"kind": entrance, "status": "protected"}
+            continue
         if entrance in radio_interplay.REST_MS or entrance == "stop":
             curr["entrance"] = entrance
         overlap = prev.get("_overlap") or curr.get("_overlap")
@@ -582,12 +588,13 @@ def _pace_exchange(base, rows, lines, script, gaps):
             info["recorded_ms"] = round(recorded/MS)
 
 
-def _complete_sentence(base, rows, lines, script, gaps):
-    """Shorten only shared silence. Never overlap words or time-stretch either performance."""
+def _timed_replies(base, rows, lines, script, gaps):
+    """Measure both channels once for a supplied ending or a spontaneous entry."""
     for i in range(1, len(rows)):
         prev, row = rows[i-1:i+1]
-        info = row.get("completion")
-        if not info:
+        quick = row.get("quick_entry")
+        info = quick or row.get("completion")
+        if not info or info.get("status") == "overlap":
             continue
         info["status"] = "protected"
         if (prev["scene"] != row["scene"] or prev.get("space") != row.get("space")
@@ -618,25 +625,28 @@ def _complete_sentence(base, rows, lines, script, gaps):
             continue
         measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, row)
         actor = (script.get("cast") or {}).get(lines[i]["speaker"])
-        goal = radio_completion.target(info["tone"], actor, measured[0] if measured else None)
+        pulse = measured[0] if measured else None
+        goal = (radio_interplay.quick_target(quick["kind"], actor, pulse) if quick
+                else radio_completion.target(info["tone"], actor, pulse))
         info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal)
         if measured:
             info["pulse_ms"] = round(measured[0])
-        trim = min(320*MS, length-goal*MS)
+        trim = min((420 if quick else 320)*MS, length-goal*MS)
         # Leave a natural short pickup alone unless it crowds both word edges.
-        if length < 100*MS:
+        if not quick and length < 100*MS:
             trim = length-100*MS
         elif trim < 35*MS:
             continue
-        gaps.append(Gap(row["line"], "finish", left, right, trim, bool(measured)))
+        gaps.append(Gap(row["line"], quick["kind"] if quick else "finish", left, right, trim, bool(measured)))
         info.update(status="adjusted", final_ms=round((length-trim)/MS))
 
 
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     gaps = identify(rows, lines, base[:, 0], script=script)
-    if active and script.get("completion_style") == radio_completion.STYLE:
-        _complete_sentence(base, rows, lines, script, gaps)
+    if active and (script.get("completion_style") == radio_completion.STYLE
+                   or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE):
+        _timed_replies(base, rows, lines, script, gaps)
     if active and script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE:
         for i, row in enumerate(rows[1:], 1):
             kind = "stop" if row.get("entrance") == "stop" else row.get("response")

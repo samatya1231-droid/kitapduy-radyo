@@ -179,7 +179,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         is_overlap = item["overlap_ms"] > 0
 
         label = r["name"] + (" · anlatım" if r.get("mode") == "narration" else "")
-        if is_overlap:
+        if (r.get("quick_entry") or {}).get("kind") in radio_interplay.QUICK_MS:
+            label += " · " + radio_interplay.quick_label(r["quick_entry"])
+        elif is_overlap:
             label += f" · Söz kesme ({item['overlap_ms']} ms)"
         elif (r.get("turn_return") or {}).get("kind") in radio_rejoin.RETURNS:
             label += " · " + radio_rejoin.RETURNS[r["turn_return"]["kind"]].label

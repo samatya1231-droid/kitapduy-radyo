@@ -55,6 +55,7 @@ import radio_pronunciation
 import radio_quality
 import radio_rhythm
 import radio_listener
+import radio_interplay
 import radio_reply_mix
 import radio_shared_room
 import radio_soundscape
@@ -269,6 +270,10 @@ def timeline(script, meta, signal):
             }
             if scene_space:
                 row["space"] = scene_space
+            if (line is group[0] and script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
+                    and (take.get("quick_entry") or {}).get("kind") in radio_interplay.QUICK_MS):
+                row["quick_entry"] = dict(take["quick_entry"])
+                row["entrance"] = row["quick_entry"]["kind"]
             if timings:
                 row["_word_frames"] = [[take["start"]+left-a, take["start"]+right-a] for left,right in timings]
             if scene_music_mode is not None:

@@ -872,6 +872,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
+            script["spontaneous_style"] = radio_interplay.SPONTANEOUS_STYLE
             script["impulse_style"] = radio_impulse.STYLE
             script["outburst_style"] = radio_outburst.STYLE
             script["tension_style"] = radio_tension.STYLE
