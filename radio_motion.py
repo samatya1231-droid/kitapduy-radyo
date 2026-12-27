@@ -228,7 +228,43 @@ def _gesture(kind, cue, focus, voice, pauses):
     return turn
 
 
-def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=False):
+_QUICK = re.compile(r"\b(?:hizli|hizla|aceleyle|kosarak|kosar adim|cabucak)\b")
+_SLOW = re.compile(r"\b(?:agir agir|yavasca|yavas yavas|temkinli|usulca)\b")
+
+
+def _route(m, n, cue):
+    """Time a single walk in the space available, keeping the final mark during any speech left over."""
+    if m["kind"] not in TRAVEL or m["origin"] == m["target"]:
+        return
+    first, last = m["start"], m["end"]
+    # A scripted opening/closing and both room sends use the same sample clock.
+    # Do not sweep across the room in a few samples at a cut.
+    hinge = m.get("door_frame")
+    if hinge is not None and (m["kind"] in ("enter_room", "leave_room") or m.get("from_room")):
+        hinge = min(n, max(0, hinge))
+        if m["opens"]:
+            first = max(first, hinge)
+            last = min(n, max(last, first+round(.65*SR)))
+        else:
+            last = min(last, hinge)
+            first = max(0, min(first, last-round(.65*SR)))
+        if last-first < .25*SR:
+            # The crossing falls in the cut. Keep the audible side of the door.
+            m["start"] = m["end"] = n if m["opens"] else 0
+            return
+    dx, dz = (abs(m["origin"][i]-m["target"][i]) for i in (0, 1))
+    seconds = min(3.65, 1.05 + 1.95*dz + 1.4*dx)
+    if re.search(r"\bbir adim\b", cue):
+        seconds = 1.05
+    elif _QUICK.search(cue):
+        seconds *= .69
+    elif _SLOW.search(cue):
+        seconds = min(4.8, seconds*1.32)
+    m["start"] = first
+    m["end"] = min(last, first+round(seconds*SR))
+
+
+def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=False, spatial=False):
     """Resolve poses before recording and in the studio. Only time the motion with real audio."""
     actors = {}
     for row in rows:
@@ -448,21 +484,33 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                     and continuity.present(row) and line.get("action_frame") != "reported"
                     and (kind in ("next_room", "enter_room", "leave_room") or motion.get("from_room") == "next_room")):
                 motion["adjoining_space"] = adjacent
+        if (spatial and continuity.present(row) and not directed and not row.get("_attention")
+                and row.get("boundary") != "tahmini" and not row.get("_hearing")):
+            motion["spatial"] = True
+            _route(motion, b-a, timing)
+            first, last = motion["start"], motion["end"]
         # Require a concrete walk, not a head turn, a single step or a metaphor.
         if (kind in TRAVEL
                 and moving and last-first > .72*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
                 and row.get("during", "none") == "none" and not row.get("_details") and not row.get("_actions")
                 and not {line.get("before"), line.get("after")} & WALK
                 and not re.search(r"\b(?:gibi|sanki|degil|adim atma|yurume|yurumeden)\b", direction)
+                and not (motion.get("spatial") and "bir adim" in direction)
                 and (_WALK.search(direction) or (facing and "yuruyup" in direction.split()))):
             row["during"] = {"stone_corridor": "steps_corridor", "wood_room": "steps_wood",
                              "exterior_open": "outside_walk"}.get(row.get("space"), "steps")
             row["_walk"] = radio_floor.recent(direction) or "auto"
 
 
+def _progress(m, frames):
+    if m.get("spatial") and m["start"] == m["end"]:
+        return (frames >= m["start"]).astype(float)
+    return np.clip((frames-m["start"])/max(1, m["end"]-m["start"]), 0., 1.)
+
+
 def curve(row, frames):
     motion = row["motion"]
-    t = np.clip((frames-motion["start"])/max(1, motion["end"]-motion["start"]), 0, 1)
+    t = _progress(motion, frames)
     phase = t*t*(3-2*t)
     x, depth, off = (a + (b-a)*phase for a, b in zip(motion["origin"], motion["target"]))
     if motion.get("kind") in ("lean_in", "pass_by"):
@@ -492,24 +540,33 @@ def voice_curve(row, frames):
     amount = smooth(turn["start"], turn["end"])
     if "return_start" in turn:
         amount *= 1.-smooth(turn["return_start"], turn["return_end"])
+    spatial = row["motion"].get("spatial")
     if turn.get("object"):
         # Keep the colour and wider placement used to distinguish similar
         # voices. Looking at a shelf must not move someone to the other side.
         if row.get("dialogue_contrast"):
             x = np.full_like(x, row["dialogue_contrast"]["pan"])
         if turn["listener_pan"] is not None:
-            x += np.clip(.56*(turn["listener_pan"]-x), -.18, .18)*amount
+            x += _head_shift(x, turn["listener_pan"], .56, .18, spatial)*amount
         elif turn["toward"] == "arka":
-            x += np.sign(x)*.10*amount
+            x += np.sign(x)*(.025 if spatial else .10)*amount
         if row["motion"]["kind"] == "bend":
             depth = depth+.21*amount
         return np.clip(x, -.48, .48), depth, off + (turn["axis"]-off)*amount
     # Keep the voice on the speaker's side. A distant actor looking back to
     # the mic regains clarity, but the distance and the room remain audible.
-    dx = turn["listener_pan"]-x
-    x += np.clip(.48*dx, -.235, .235)*amount
+    x += _head_shift(x, turn["listener_pan"], .48, .235, spatial)*amount
     axis = np.clip(.46 + .80*(turn["listener_depth"]-depth), 0., .83)
     return x, depth, off + (axis-off)*amount
+
+
+def _head_shift(x, target, scale, limit, spatial):
+    """A head turn shades the voice. Only walking can move the actor across the listener."""
+    dx = target-x
+    if not spatial:
+        return np.clip(scale*dx, -limit, limit)
+    reach = np.minimum(.085, .55*np.abs(x))
+    return np.clip(.24*dx, -reach, reach)
 
 
 def _opening(m, frames):
@@ -527,7 +584,7 @@ def room_fraction(m, frames):
         return 1.
     if kind not in ("enter_room", "leave_room") and not m.get("from_room"):
         return 0.
-    t = np.clip((frames - m["start"]) / max(1, m["end"] - m["start"]), 0., 1.)
+    t = _progress(m, frames)
     distance = t if kind == "leave_room" else 1-t
     u = np.clip((distance - .39)/.52, 0., 1.)
     if m.get("opens") and kind != "leave_room":

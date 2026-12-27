@@ -444,6 +444,16 @@ Yeni diyalog ve prova kayıtlarında `environment_style = environment-motion-v1`
 
 Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.
 
+**Hareketi kulaklıkta ve tek hoparlörde dinleme**
+
+Yeni uyarlamalar ve oyunculuk provaları ayrı konuşma kanalında `spatial_style = perspective-v1` kullanır. Kulaklıkta oyuncunun hangi yönden geldiğini, tek hoparlörde ise doğrudan sesiyle odadan yansıyan sesin dengesi değiştikçe yaklaşıp uzaklaştığını duyabilirsin. Stüdyo bu geçişler için konuşmayı hızlandırmaz ve ses perdesini değiştirmez.
+
+- “Hızla uzaklaş” ve “Ağır ağır uzaklaş” farklı yürüyüş süreleri verir. Uzun bir replikte oyuncu yürüyüşü bitirince vardığı yerde konuşmayı sürdürür. Adımlar da aynı yolu izler.
+- “Başını Can’a çevir” sesin rengini ve yönünü hafifçe değiştirir. Oyuncu başını çevirdiğinde odanın öbür tarafına geçmez. “Soldan sağa geç” ise sesi dinleyicinin önünden geçirir.
+- Replik sırasında bir kapı açılıyorsa stüdyo geçişi kapı sesiyle eşler. Oyuncu kapı kapanmadan önce geçer. İki odanın yankısı da aynı zamanlamayı izler.
+
+Önce **ses-kontrol.html** içindeki **Hareketi dinle** düğmesiyle geçişi kulaklıkta dene. Sonra aynı kısmı tek hoparlörde dinleyerek uzaktaki kişinin sözlerinin anlaşılır kaldığını kontrol edebilirsin. Stüdyo elle belirlenmiş hareketleri ve konuşmacı sınırı tahmini olan kayıtları önceki ayarlarıyla işler. Eski senaryolarda bu özellik kendiliğinden açılmaz ve ek seslendirme isteği gerekmez.
+
 **Pencereye yürüyüş, bakış ve eğilme.** Yeni diyalog ve prova kayıtları `movement_style = movement-v1` kullanır. Ayrı konuşma kanalıyla yapılan stüdyo miksinde “Pencereye yürüyüp son soruda başını Can’a çevir” yönergesi iki aşamada işlenir. Konuşan pencereye gider, adımları durduğunda yüzünü Can’a çevirir. Pencerenin odanın sağında olduğu varsayılır. Yürüyüş süresi, zemin ve konuşan kişiye göre tekil adım kayıtları seçilir. Baş dönüşü tek başına adım sesi oluşturmaz.
 
 | Sahne yönergesi | Stüdyodaki karşılığı |

@@ -921,6 +921,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["distance_style"] = radio_distance.STYLE
             script["facing_style"] = radio_distance.FACING_STYLE
             script["movement_style"] = radio_distance.MOVEMENT_STYLE
+            script["spatial_style"] = radio_distance.SPATIAL_STYLE
             script["room_style"] = radio_distance.ROOM_STYLE
             script["declick_style"] = radio_declick.STYLE
             script["deesser_style"] = radio_deesser.STYLE

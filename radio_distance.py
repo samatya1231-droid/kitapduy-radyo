@@ -12,6 +12,7 @@ from radio_reaction import plain
 STYLE = "distance-v1"
 FACING_STYLE = "facing-v1"
 MOVEMENT_STYLE = "movement-v1"
+SPATIAL_STYLE = "perspective-v1"
 ROOM_STYLE = "shared-room-v1"
 LABELS = {
     "near": "Yakın konuşma", "far": "Uzaktan sesleniş", "room": "Diğer odadan sesleniş",
@@ -207,7 +208,8 @@ def stage(script, rows, voice, pauses, continuous):
                 listeners[row["line"]] = turn[0] if turn else None
             else:
                 listeners[row["line"]] = _listener(line, cast, members, cue)
-    radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners, facing=facing)
+    radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners, facing=facing,
+                      spatial=enabled and script.get("spatial_style") == SPATIAL_STYLE)
     if movement and voice is not None:
         for row in rows:
             if row.get("_walk"):

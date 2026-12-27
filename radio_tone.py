@@ -294,6 +294,23 @@ def _room_sends(source, space, motion, frames):
         yield adjacent, source * share
 
 
+def _moving_voice(shaped, depth, off, wall):
+    """Keep the power sent into the room steadier than the sound aimed at the listener."""
+    # A turn softens consonants gently on the direct path. The room still
+    # receives sound from the mouth, including when it points away.
+    softer = _fft_eq(shaped, [20., 850., 2200., 4500., 8600., 11500.],
+                     [0., 0., -.85, -2.5, -4.6, -4.9])
+    far = np.maximum(0., depth)
+    shade = np.clip((.88*off + .43*far)*(1.-.52*wall), 0., 1.)
+    direct = shaped + (softer-shaped)*shade
+    # A step close to the listener matters more than the same step far away.
+    # Limit the combined loss at the back of the room, especially behind a door.
+    radius = np.maximum(.76, 1.+.84*depth)
+    gain = np.maximum(.39, 10**((-2.45*off - 2.7*wall)/20.) / radius)
+    send = (1.+.56*far+.14*off)*(1.-.23*wall)*(1.-.46*np.maximum(0., -depth))
+    return direct, gain, send
+
+
 def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=()):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
@@ -386,6 +403,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
             share_overlap(env, rows, index, suffix="_frame")
 
         wet_gain = dry_gain = 1.
+        reflected = None
         located = (mode == "scene" and space not in ("none", "telephone") and
                    "_seat" in row and not row.get("_overlap"))
         pan = 0.
@@ -408,24 +426,24 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                 barrier = _fft_eq(shaped, [30., 320., 950., 2300., 4700., 11800.], [0., .8, 0., -2.4, -7., -11.])
                 obstruction = radio_motion.obstruction(row, t)
                 shaped += obstruction * (barrier-shaped)
-                if row.get("projection"):
+                if row.get("projection") or row["motion"].get("spatial"):
                     wall = obstruction
-            # Roll off a little top end off-axis. No time warp or pitch change.
-            softer = _fft_eq(shaped, [20., 850., 2600., 5300., 11500.], [0., 0., -.7, -2.3, -3.6])
-            shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
-            dry_gain = 10 ** ((-4.05*depth - .65*off)/20)
-            wet_gain = 1. + .48*depth + .12*off
-            if (row.get("motion") or {}).get("kind") in radio_motion.GESTURES:
-                # Angling the mouth away reduces direct sound more than room
-                # reflections. Keep this audible even on a mono phone speaker.
-                dry_gain *= 10**(-1.45*off/20.)
-            if located and space in radio_space.ROOMS:
-                wet_gain += .32*np.maximum(depth, 0.) + .10*off
-            if row.get("projection"):
-                # A wall absorbs some direct AND reflected energy. Let the
-                # existing hinge/threshold envelope clear both paths together.
-                dry_gain *= 10**(-2.7*wall/20.)
-                wet_gain *= (1.-.23*wall)*(1.-.44*np.maximum(-depth, 0.))
+            if (row.get("motion") or {}).get("spatial"):
+                reflected = shaped
+                shaped, dry_gain, wet_gain = _moving_voice(shaped, depth, off, wall)
+            else:
+                # Earlier episodes retain their original off-axis and room balance.
+                softer = _fft_eq(shaped, [20., 850., 2600., 5300., 11500.], [0., 0., -.7, -2.3, -3.6])
+                shaped += (softer-shaped) * np.clip(.58*off + .55*depth, 0., 1.)
+                dry_gain = 10 ** ((-4.05*depth - .65*off)/20)
+                wet_gain = 1. + .48*depth + .12*off
+                if (row.get("motion") or {}).get("kind") in radio_motion.GESTURES:
+                    dry_gain *= 10**(-1.45*off/20.)
+                if located and space in radio_space.ROOMS:
+                    wet_gain += .32*np.maximum(depth, 0.) + .10*off
+                if row.get("projection"):
+                    dry_gain *= 10**(-2.7*wall/20.)
+                    wet_gain *= (1.-.23*wall)*(1.-.44*np.maximum(-depth, 0.))
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
         if (dry and "_attention" in row and not row.get("_overlap") and not row.get("_directed_motion")
@@ -456,7 +474,8 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                 limit = min(limit, max(b, following["start_frame"]) + round(.08*SR))
                 break
         motion = (row.get("motion") or {}) if dry and located else {}
-        for acoustic, send in _room_sends(shaped * env * wet_gain, space, motion, t):
+        room_voice = shaped if reflected is None else reflected
+        for acoustic, send in _room_sends(room_voice * env * wet_gain, space, motion, t):
             wet_source = _damp_reflections(send, SPACE_LPF_HZ.get(acoustic, 4200.0))
             radio_space.reflect(out, a, wet_source, acoustic, stop=limit, shared_scale=room and room["return_scale"])
             for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(acoustic, SPACE_TAPS["wood_room"])):
