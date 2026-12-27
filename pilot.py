@@ -366,10 +366,24 @@ def recording_scenes(script, model):
                 frames = radio_context.frames({"scenes": [scene]})
                 originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
             tone = radio_genre.tone(script, scene)
-            lines = [radio_delivery.stable(line, originals[i], script, beats[i],
-                                           originals[i-1] if i else None, pair=len(members) == 2, members=members,
-                                           heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"))
-                     for i, line in enumerate(lines)]
+            enacted = set()
+            directed = []
+            for i, line in enumerate(lines):
+                original = originals[i]
+                # A deliberate interruption can override the onset. In that case
+                # don't ask the actor to recover from an action they never played.
+                movement = original.get("physical_beat") or {}
+                if (script.get("effort_style") == radio_physical.EFFORT_STYLE
+                        and movement.get("stage") == "recovery" and radio_physical.effort_reading(movement)
+                        and movement["source"] not in enacted):
+                    original = dict(original, physical_beat=None)
+                turn = radio_delivery.stable(line, original, script, beats[i],
+                                             originals[i-1] if i else None, pair=len(members) == 2, members=members,
+                                             heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"))
+                if turn.get("_effort"):
+                    enacted.add(movement["source"])
+                directed.append(turn)
+            lines = directed
             lines = radio_focus.direct(script, scene, lines, beats, members)
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
@@ -594,7 +608,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if (turns[1].get("_reply_shape") or turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
             or turns[1].get("pace_turn") or turns[1].get("_anticipation")
-            or any(t.get("_rethink") or t.get("_affection") or t.get("_held_tears")
+            or any(t.get("_rethink") or t.get("_affection") or t.get("_held_tears") or t.get("_effort")
                    or t.get("_response") in radio_reaction.SHORT_REPLIES
                    for t in turns)):
         return pcm
@@ -901,6 +915,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["perception_style"] = radio_perception.STYLE
             script["genre_style"] = radio_genre.STYLE
             script["physical_style"] = radio_physical.STYLE
+            script["effort_style"] = radio_physical.EFFORT_STYLE
             script["tears_style"] = radio_physical.TEARS_STYLE
             script["gesture_style"] = radio_physical.GESTURE_STYLE
             script["distance_style"] = radio_distance.STYLE

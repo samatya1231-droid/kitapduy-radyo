@@ -15,7 +15,7 @@ DISCLOSURE_STYLE = "disclosure-v1"
 NOTICES = ("probe", "comfort", "tact", "miss")
 WORD_REACTIONS = ("hurt", "moved", "support")
 AFFECTIONS = ("love", "longing", "admiration", "reunion")
-PHYSICAL_STATES = ("winded", "waking", "holding_tears", "steady")
+PHYSICAL_STATES = ("winded", "rising_angry", "waking", "holding_tears", "steady")
 EMOTIONS = ("worry", "fear", "anger", "sorrow", "shame", "joy", "surprise",
             "urgency", "resolve", "doubt", "relief", "neutral")
 EVENTS = (

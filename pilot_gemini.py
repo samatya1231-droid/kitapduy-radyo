@@ -64,7 +64,10 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "acele varsa bunu oyunculuk yönergesinde belirt. Yeni söz ekleme, sözcüğü iki kişiye bölme. "
     "İtirazı, söz kesmeyi ve ayrı tereddütleri ortak cümle gibi işaretleme."
     "\nphysical_state konuşanın o anki hâlidir. Kaynak açıksa, durumun başladığı ilk replikte işaretle. "
-    "Koşup gelmiş ve soluğu kesikse winded, uykudan yeni uyandıysa waking, ağlamasını tutuyorsa "
+    "Koşup gelmiş ve soluğu kesikse winded seç. Öfkeyle ayağa kalkarak konuşuyorsa rising_angry "
+    "ve emotion=anger seç. Tek başına öfke, ayağa kalkma veya duyulan adımlar yeterli değildir. "
+    "Hareketi dinleyene yükleme. Aynı hareketi sonraki cevapta tekrarlama. "
+    "Uykudan yeni uyandıysa waking, ağlamasını tutuyorsa "
     "holding_tears seç. Üzüntü veya özlem tek başına yetmez. Gözyaşını tutan kişinin yalnız ilk "
     "sözüne bu işareti ver. Sesinin durulması için işareti tekrarlama. Açıkça toparlandıysa steady "
     "kullan. Diğer repliklerde null bırak. "
@@ -661,6 +664,8 @@ def _prepare_performances(script):
             line.pop("_entrance", None)
             line.pop("_quick_edge", None)
             line.pop("_anticipation", None)
+            line.pop("_effort", None)
+            line.pop("effort_repeat", None)
             line.pop("_yield_floor", None)
             line.pop("_rethink", None)
             line.pop("rethink", None)

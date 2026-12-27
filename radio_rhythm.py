@@ -347,7 +347,7 @@ def identify(rows, lines, voice, *, script=None):
         if body:
             # Leave a little of the actor's own pause. Never insert air or delay a cut-in.
             if not entry and not intent and not observed and kind in ("reply", "answer", "certain", "follow_up"):
-                floor = radio_physical.READINGS[body["kind"]].pause_ms
+                floor = radio_physical.performance(body).pause_ms
                 if body["stage"] == "recovery":
                     floor = (floor + target)//2
                 target = max(target, min(floor, (right-left)//MS))

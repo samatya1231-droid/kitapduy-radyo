@@ -485,12 +485,15 @@ Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili 
 
 | Sahnedeki durum | İşaret | Oyunculuk |
 | --- | --- | --- |
-| Koşudan sonra soluğu kesilmiş | `winded` | Sözü anlamına göre kısa parçalara ayırır, heceleri açık bırakır. |
+| Koşudan sonra soluğu kesilmiş | `winded` | En fazla üç sözcüğü tek kısa solukta söyler. Uzun cümlede anlam aralarında toparlanır, son heceyi korur. |
+| Öfkeyle ayağa kalkıyor | `rising_angry` ve `emotion=anger` | Kalkışın enerjisi ilk vurguda duyulur. Öfkesini tutan bir karakter ilk sözü daha ölçülü söyler. |
 | Uykudan yeni uyanmış | `waking` | İlk söze biraz ağır girer, dikkati açıldıkça doğal hızına döner. |
 | Ağlamasını tutuyor | `holding_tears` | Kısa sözde ses bir an hafifçe titreyip durulur. Uzun sözde ilk vurgudan sonra oyuncu yavaşça toparlanır. |
 | Toparlanmış | `steady` | O kişinin geçici hâlini bitirir. |
 
 Sistem aynı sahnede, aynı oyuncunun en fazla bir sonraki yakın cevabına toparlanma notu verir. Araya iki replikten fazlası girdiğinde, konuşma uzadığında veya uzun bir es verildiğinde bu not düşer. İç ses, anlatım, alıntı ve aktarılan olaylar ayrı tutulur. Replikte koşmaktan söz edilmesi tek başına oyuncunun soluğunu değiştirmez.
+
+Örneğin koşarak gelen Deniz “Dur!” diye seslenir. Can “Ne oldu?” diye sorar. Deniz'in cevabında soluğu düzene girer. Can'ın konuşması bu hareketten etkilenmez. Öfkeyle ayağa kalkan oyuncu ise ikinci sözünde kendi hızına dönerken öfkesini vurguda taşıyabilir. Öfke tek başına ayağa kalkış, adım efekti tek başına koşu işareti sayılmaz. Aynı işaret art arda verilirse oyuncu hareketi tekrarlamaz.
 
 Yeni kayıtlarda ağlamasını tutan oyuncu bir sonraki cevabında hüznü sürse bile kendi ritmine döner. Araya giren konuşma 28 sözcüğü aşarsa bu bağ kesilir. İlk repliğin uzunluğu bu hesaba katılmaz. Senarist aynı anda tekrar işaret verse bile titreme peş peşe uygulanmaz. Yalnızca üzülmek, özlemek veya birinin ağladığını söylemek yeterli değildir. Bu yorum seslendirme sırasında istenir. Kayıt sonrasında yapay titreşim eklenmez.
 

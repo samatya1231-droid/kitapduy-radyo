@@ -128,7 +128,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if persona and len(" ".join(base+persona)) <= 98:
         base += persona
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
+    if script.get("effort_style") == radio_physical.EFFORT_STYLE and original.get("effort_repeat"):
+        local = [p for p in local if not radio_physical.describes_effort(p)]
     body = radio_physical.reading(original, script)
+    effort = (body and script.get("effort_style") == radio_physical.EFFORT_STYLE
+              and radio_physical.effort_reading(original["physical_beat"]))
+    if effort and (line.get("_interrupted") or line.get("_handoff") == "cut_in"
+                   or any(intentional(p) or disguised(p) for p in local)):
+        body = effort = None
+    if effort and original["physical_beat"]["kind"] == "rising_angry":
+        base = radio_attunement.serious(base)
     voice = _VOICE
     if script.get("identity_style") == IDENTITY_STYLE:
         intent = voice_intent(original, beat)
@@ -203,6 +212,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             optional_local = len(base)
             base.append(local[0])
         base.append(voice)
+    voice_end = len(base)
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
@@ -210,6 +220,19 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         note = radio_articulation.cue(line["text"])
         if note and len(" ".join(base + [note])) <= 250:
             base.append(note)
+    if effort:
+        recovery = original["physical_beat"]["stage"] == "recovery"
+        cue = effort.recovery if recovery else effort.onset
+        # Keep diction before optional local details. Don't repeat a copied
+        # instruction to stand up or arrive when the actor is recovering.
+        parts = base[:voice_end] + [cue]
+        for part in base[voice_end:] + local:
+            if part in parts:
+                continue
+            if len(" ".join(parts + [part])) <= 250:
+                parts.append(part)
+        if len(" ".join(parts)) <= 250:
+            return dict(line, direction=" ".join(parts), _expressive=True, _effort=True)
     if (body and script.get("tears_style") == radio_physical.TEARS_STYLE
             and radio_physical.held_reading(original["physical_beat"])
             and not line.get("_interrupted") and line.get("_handoff") not in ("cut_in", "pickup")
