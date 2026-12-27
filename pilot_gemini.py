@@ -77,6 +77,8 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "yaklaşma approach, uzaklaşma away, önünden geçiş pass_by, içeri giriş enter_room, "
     "odadan çıkış leave_room, kapı arkası behind_door, kapıya yürüyüş to_door, pencereye to_window, "
     "sırtını dönüş turn_away, yere eğilme bend. Anı, mecaz ve olağan konuşmada null bırak. "
+    "Her kişinin son odasını koru. Anlatımda tamamlanan girişi veya çıkışı konuşmada tekrarlama. "
+    "Sahnenin space alanında konuşmanın geçtiği yeri kullan. "
     "Yankı, kısık ses ve filtre isteme. Uzak muhatabın adını ve yürüyüşü direction içinde belirt. "
     "Kaynakta varsa adım hızını belirt. Baş dönüşünü zaman ve hedefle ayrı yaz. "
     "‘Kapıya yürü. Son soruda başını Can’a çevir.’ "

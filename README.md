@@ -444,6 +444,14 @@ Yeni diyalog ve prova kayıtlarında `environment_style = environment-motion-v1`
 
 Yeni bir kitap üretirken ek ayar gerekmez. Senarist kaynakta belirgin bir mesafe varsa `movement` alanına konuşanın konumunu veya hareketini yazar. Oyuncu kime seslendiğini, stüdyo da sesin hangi yönden ve ne kadar uzaktan geleceğini aynı sahne planından belirler. Örneğin yan odadaki birine cevap veren kişi sesini ona ulaştırır. Dinleyici o cevabı bulunduğu odadan duyar.
 
+**Oda takibi ve yankı sınırı**
+
+Yeni uyarlamalarda ve provalarda `room_tracking_style = room-tracking-v1` otomatik açılır. Örneğin iki kişilik bir sahnede karakterlerden biri “Koridorun sonunda döndük. Geniş bir odaya girdik.” diye anlatırsa ikisi de sonraki konuşmaya odada başlar. Stüdyo aynı girişi ikinci kez duyurmaz. Bir kişi koridora çıktığında yalnız onun konumu değişir. Belirtilen bir dönüşe, yeni bir mekâna veya zaman atlamasına kadar konumu korunur. Yapım notlarındaki elle seçilmiş hareketler önceliklidir.
+
+Konuşma kanalında stüdyo ilk yansımaları, odanın yankısını ve varsa bitişik mekânın yansımalarını birlikte ölçer. Her iç mekân repliğinde bu toplamın ortalama gücünü doğrudan duyulan konuşmanın en az **18 dB altında** tutar. Ayrıca 240 milisaniyelik aralıklarda kısa sözleri kontrol eder. Yansıma düzeyini yumuşak geçişlerle azaltır. Bu sınır stüdyonun eklediği yankıya uygulanır. Kaynak sesin kendi yankısını temizlemez.
+
+`ses-kontrol.html` içindeki **Oda ve yankı** bölümünde kaç repliğin ölçüldüğünü görebilir ve yankısı azaltılan örnekleri dinleyebilirsin. `zamanlama.json` içinde `room_position` konuşanın konumunu, `room_return.relative_db` replikteki yansımanın doğrudan sese göre düzeyini verir. Bu işlem ek seslendirme isteği göndermez. Önceden kaydedilmiş senaryolar kendi ayarlarını korur.
+
 **Hareketi kulaklıkta ve tek hoparlörde dinleme**
 
 Yeni uyarlamalar ve oyunculuk provaları ayrı konuşma kanalında `spatial_style = perspective-v1` kullanır. Kulaklıkta oyuncunun hangi yönden geldiğini, tek hoparlörde ise doğrudan sesiyle odadan yansıyan sesin dengesi değiştikçe yaklaşıp uzaklaştığını duyabilirsin. Stüdyo bu geçişler için konuşmayı hızlandırmaz ve ses perdesini değiştirmez.
@@ -809,7 +817,7 @@ Stüdyo notlarında **Öne eğilip doğrul** (`lean_in`) oyuncuyu adım sesi olm
 
 **Sahne sürekliliği** kontrolü ayrı ses kanalıyla hazırlanan stüdyo miksinde çalışır. Aynı kapı kapanmadan tekrar açılırsa veya açılmadan tekrar kapanırsa yinelenen ses çıkarılır. Kapı vuruşları ve elle eklenen stüdyo notları korunur. Birden çok kapı varsa “sokak kapısı”, “mutfak kapısı” gibi ayırt edici ifadeler kullan. Adsız kapı son kullanılan kapı kabul edilir.
 
-Koridora çıkan bir oyuncu sağa yürüdüğünde hâlâ dışarıdan duyulur. Geri dönüş için `enter_room` kullanabilirsin. Anlatıcının “Deniz odadan çıktı.” veya “Deniz içeri girdi.” gibi tek eylemli, adı açık cümleleri de konumu günceller. Farklı bir sahneye geçildiğinde veya anlatıcı açık bir zaman atlaması yaptığında takip sıfırlanır. Kesintisiz devam eden sahnelerde konumlar korunur.
+Koridora çıkan bir oyuncu sağa yürüdüğünde hâlâ dışarıdan duyulur. Geri dönüş için `enter_room` kullanabilirsin. Anlatımda “Deniz odadan çıktı.” veya “Deniz ve Can salona girdiler.” gibi açık hareketler de konumu günceller. İkiden fazla kişinin olduğu bir sahnede “içeri girdik” sözündeki kişiler belirsizse stüdyo konumları korur. Anılar, alıntılar ve konuşma içindeki emirler oda değişikliği sayılmaz. Kesintisiz devam eden sahnelerde konumlar korunur.
 
 Kararları `ses-kontrol.html` içindeki **Sahne sürekliliği** bölümünden dinleyebilirsin. Tüm kararlar `kontrol.json` içinde `stage_continuity` alanındadır. Kaynak metin ve onaylı oyuncu sesleri değişmez.
 

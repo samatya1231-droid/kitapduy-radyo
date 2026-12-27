@@ -475,23 +475,34 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                 break
         motion = (row.get("motion") or {}) if dry and located else {}
         room_voice = shaped if reflected is None else reflected
+        bounded = row.get("_limit_room") and space in radio_space.ROOMS
+        if bounded:
+            # One temporary stereo return per line. Keep earlier tails, music,
+            # effects and the direct voice out of the limiter.
+            bus = np.zeros((min(len(out), limit)-a, 2), dtype=np.float64)
+            start, stop = 0, len(bus)
+        else:
+            bus, start, stop = out, a, limit
         for acoustic, send in _room_sends(room_voice * env * wet_gain, space, motion, t):
             wet_source = _damp_reflections(send, SPACE_LPF_HZ.get(acoustic, 4200.0))
-            radio_space.reflect(out, a, wet_source, acoustic, stop=limit, shared_scale=room and room["return_scale"])
+            radio_space.reflect(bus, start, wet_source, acoustic, stop=stop, shared_scale=room and room["return_scale"])
             for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(acoustic, SPACE_TAPS["wood_room"])):
-                at = a + round(delay_s * SR)
-                if at >= len(out):
+                at = start + round(delay_s * SR)
+                if at >= len(bus):
                     continue
-                n = min(len(out) - at, limit - at, len(wet_source))
+                n = min(len(bus) - at, stop - at, len(wet_source))
                 if n > 0:
-                    out[at : at + n] += wet_source[:n, None] * np.array([left_g, right_g], dtype=np.float64)
+                    bus[at : at + n] += wet_source[:n, None] * np.array([left_g, right_g], dtype=np.float64)
                     if located and acoustic in radio_space.ROOMS and index_tap < 2:
                         # Near wall first, opposite wall second. Use the position
                         # when the sound was emitted, even while crossing centre.
                         bias = (.032 if index_tap == 0 else -.024)
                         side = (wet_source * pan)[:n] * bias
-                        out[at:at+n, 0] -= side
-                        out[at:at+n, 1] += side
+                        bus[at:at+n, 0] -= side
+                        bus[at:at+n, 1] += side
+        if bounded:
+            row["room_return"] = radio_space.limit_voice_return(bus, placed * env[:, None])
+            out[a:a+len(bus)] += bus
 
     stereo[:] = out.astype(stereo.dtype, copy=False)
     return [

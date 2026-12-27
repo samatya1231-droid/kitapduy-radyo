@@ -70,7 +70,7 @@ from radio_score import (
     SR,
     TARGET_RMS,
     apply_space_to_sfx,
-    effect,
+    effect as effect,
     lay,
     load_music_stem,
     load_sfx_sample,
@@ -1697,6 +1697,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     checks = report.get("identity", {}).get("findings", ())
     report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser, identity_checks=checks)
+    returns = [r["room_return"] for r in rows if r.get("room_return")]
+    if returns:
+        report["room_returns"] = {"ceiling_db": returns[0]["ceiling_db"], "checked": len(returns),
+                                  "limited": sum(r["limited"] for r in returns)}
     matches = [item["mic_balance"] for item in checks if "mic_balance" in item]
     if matches:
         print(f"Mikrofon dengesi · {len(matches)} geçişte parlaklık farkı azaltıldı.")
@@ -1837,7 +1841,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_pre_fx", None)
         r.pop("_attention", None)
         r.pop("_knock_at", None)
-        for key in ("_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
+        for key in ("_limit_room", "_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",

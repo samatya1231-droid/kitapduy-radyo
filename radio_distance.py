@@ -14,6 +14,7 @@ FACING_STYLE = "facing-v1"
 MOVEMENT_STYLE = "movement-v1"
 SPATIAL_STYLE = "perspective-v1"
 ROOM_STYLE = "shared-room-v1"
+TRACKING_STYLE = "room-tracking-v1"
 LABELS = {
     "near": "Yakın konuşma", "far": "Uzaktan sesleniş", "room": "Diğer odadan sesleniş",
     "call": "Uzaktaki kişiye cevap", "approach": "Yaklaşırken", "away": "Uzaklaşırken",
@@ -63,7 +64,7 @@ _UNNAMED_HEAD = re.compile(rf"\b(?:(?:basini|yuzunu) (?:{_ADDRESS})?cevir(?:ip|e
                            rf"{_ADDRESS}(?:don|{_TURN_REPLY})|^{_TURN_REPLY})\b")
 
 
-def linked_stage(left, right):
+def linked_stage(left, right, *, tracked=False):
     """A narrated cutaway can continue the same room without carrying dialogue emotion."""
     if left.get("space") != right.get("space") or left.get("ambience") != right.get("ambience"):
         return False
@@ -72,7 +73,8 @@ def linked_stage(left, right):
     if right.get("continues") is not True or not left["lines"] or not right["lines"]:
         return False
     previous, first = left["lines"][-1], right["lines"][0]
-    return (any(item.get("speaker") == "N" for item in (previous, first))
+    return (any(item.get("speaker") == "N" or (tracked and item.get("perspective") == "narration")
+                for item in (previous, first))
             and all(item.get("action_frame") != "reported" and item.get("perspective") != "inner"
                     for item in (previous, first))
             and not radio_emotion.TIME_JUMP.search(plain(first["text"])))
@@ -80,7 +82,8 @@ def linked_stage(left, right):
 
 def links(script):
     scenes = script["scenes"]
-    return {i for i, (left, right) in enumerate(pairwise(scenes), 2) if linked_stage(left, right)}
+    tracked = script.get("room_tracking_style") == TRACKING_STYLE
+    return {i for i, (left, right) in enumerate(pairwise(scenes), 2) if linked_stage(left, right, tracked=tracked)}
 
 
 def _listener(line, cast, members, cue, *, head=False):
@@ -178,6 +181,8 @@ def stage(script, rows, voice, pauses, continuous):
             line.pop("_adjoining", None)
             row = rows[len(lines)]
             lines.append(line)
+            if script.get("room_tracking_style") == TRACKING_STYLE and row["mode"] == "scene":
+                row["_limit_room"] = True
             if environment and radio_motion.continuity.time_cut(row, line):
                 adjoining = None
             if (not enabled or row["mode"] != "scene" or row.get("space") in ("telephone", "none")
@@ -209,7 +214,8 @@ def stage(script, rows, voice, pauses, continuous):
             else:
                 listeners[row["line"]] = _listener(line, cast, members, cue)
     radio_motion.plan(rows, lines, voice, pauses, continuous=continuous, listeners=listeners, facing=facing,
-                      spatial=enabled and script.get("spatial_style") == SPATIAL_STYLE)
+                      spatial=enabled and script.get("spatial_style") == SPATIAL_STYLE,
+                      room_cast=cast if script.get("room_tracking_style") == TRACKING_STYLE else None)
     if movement and voice is not None:
         for row in rows:
             if row.get("_walk"):

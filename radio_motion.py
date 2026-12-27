@@ -6,6 +6,7 @@ import numpy as np
 import radio_continuity as continuity
 import radio_distance
 import radio_floor
+import radio_rooms
 import radio_soundscape
 from radio_actions import words
 from radio_profiles import valid_cue
@@ -264,7 +265,7 @@ def _route(m, n, cue):
     m["end"] = min(last, first+round(seconds*SR))
 
 
-def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=False, spatial=False):
+def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=False, spatial=False, room_cast=None):
     """Resolve poses before recording and in the studio. Only time the motion with real audio."""
     actors = {}
     for row in rows:
@@ -278,6 +279,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
     preferred = {}
     homes, poses, entrances, outside = {}, {}, {}, {}
     doors, entered = continuity.Doors(), set()
+    rooms = None
     for row, line in zip(rows, lines, strict=True):
         cut = continuity.time_cut(row, line)
         if scene != row["scene"] or cut:
@@ -285,9 +287,14 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
             if scene not in continuous or cut:
                 homes, poses, entrances, outside, previous = {}, {}, {}, {}, None
                 doors, entered = continuity.Doors(), set()
+                rooms = radio_rooms.Rooms(room_cast) if room_cast is not None else None
             # Reserve returning actors before seating newcomers. Keep the
             # existing blocking for continuous scenes and named listeners.
             cast = actors.get(scene, {})
+            if rooms and not cast and scene+1 in continuous:
+                # A narrator-only bridge can establish the room before either
+                # participant gets a speaking turn in the following scene.
+                cast = actors.get(scene+1, {})
             used = set(homes.values())
             for name in cast:
                 if name not in homes and name in preferred and preferred[name] not in used:
@@ -301,9 +308,12 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                     used.add(seat)
         open_at_start, hinge = doors.apply(row, line)
         if row["mode"] == "narration" and row.get("space", "wood_room") in INDOORS:
-            action = continuity.narrated_move(row, line, homes)
-            if action:
-                name, left = action
+            if rooms:
+                actions = rooms.narrate(row, line, homes)
+            else:
+                action = continuity.narrated_move(row, line, homes)
+                actions = (action,) if action else ()
+            for name, left in actions:
                 home = entrances.setdefault(name, homes[name])
                 if left:
                     outside[name] = "next_room"
@@ -318,12 +328,17 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
         if row["mode"] != "scene" or row.get("space") in ("telephone", "none"):
             continue
         actor = row["name"]
+        tracked = (rooms and row.get("space") in INDOORS and continuity.present(row)
+                   and line.get("action_frame") != "reported")
+        if tracked:
+            line = dict(line)
+            rooms.locate(row, line, actor)
         home = homes[actor]
         entrance = entrances.setdefault(actor, home)
         row["_seat"] = home
         if voice is not None:
             a, b = row["start_frame"], row["end_frame"]
-            if b <= a or (b-a < .24*SR and actor not in poses):
+            if b <= a or (b-a < .24*SR and actor not in poses and not tracked):
                 continue
         others = [name for part, name in actors[scene].items() if part != actor]
         kind, source, anchor = infer(line, others)
@@ -457,6 +472,8 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                 row["_run_pan"] = float(curve(previous, np.array([move["end"]]))[0][0])
         previous = row
         if kind in (None, "still") and end == (home, 0., 0.):
+            if tracked:
+                rooms.record(row, actor, outside)
             continue
         moving = start != end or kind in ("pass_by", "lean_in")
         first, last = window(voice[a:b], kind, anchor, pauses, timing) if moving else (0, b-a)
@@ -484,6 +501,8 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                     and continuity.present(row) and line.get("action_frame") != "reported"
                     and (kind in ("next_room", "enter_room", "leave_room") or motion.get("from_room") == "next_room")):
                 motion["adjoining_space"] = adjacent
+        if tracked:
+            rooms.record(row, actor, outside)
         if (spatial and continuity.present(row) and not directed and not row.get("_attention")
                 and row.get("boundary") != "tahmini" and not row.get("_hearing")):
             motion["spatial"] = True

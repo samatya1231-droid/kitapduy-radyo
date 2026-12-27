@@ -392,6 +392,30 @@ def stage_clips(rows, notes):
                f'<p>{labels[item["kind"]]}</p><div>{buttons}</div></article>')
 
 
+def room_clips(rows):
+    """Audition distinct voices and rooms, including the short rest after a phrase."""
+    seen = set()
+    rooms = {"wood_room": "Oda", "stone_corridor": "Koridor", "small_cabin": "Kabin",
+             "hearing_room": "Duruşma salonu"}
+    for row in rows:
+        info = row.get("room_return")
+        if not info or not info["limited"]:
+            continue
+        pos = row.get("room_position") or {}
+        label = pos.get("place") or {"next_room": "Yan oda", "behind_door": "Kapı arkası"}.get(
+            pos.get("position"), rooms.get(row.get("space"), "İç mekân"))
+        key = row["name"], label
+        if key in seen:
+            continue
+        seen.add(key)
+        start, end = max(0, row["radio_start_ms"]-220), row["radio_end_ms"]+450
+        yield (f'<article><b>{escape(row["name"])} · {escape(label)}</b>'
+               f'<p>{row["scene"]}. sahne · {row["line"]}. replik</p>'
+               f'<button data-start="{start}" data-end="{end}">Odayı dinle</button></article>')
+        if len(seen) >= 4:
+            break
+
+
 def movement_clips(rows, events):
     """Audition a few distinct actions on the final MP3 clock, including nearby foley."""
     labels = {"near": "Yakından konuşuyor", "far": "Uzaktan sesleniyor",
@@ -1391,6 +1415,12 @@ def page(path, rows, report, pauses=None, *, events=()):
     deessed = "".join(cleanup_clips(rows, events, "deesser"))
     plosives = "".join(cleanup_clips(rows, events, "deplosive"))
     stage = "".join(stage_clips(rows, report.get("stage_continuity", ())))
+    echoes = report.get("room_returns")
+    acoustics = ""
+    if echoes:
+        acoustics = (f'<h2>Oda ve yankı</h2><p>{echoes["checked"]} replik ölçüldü. '
+                     f'{echoes["limited"]} replikte yankı azaltıldı. Yansımalar konuşmadan '
+                     f'en az {abs(echoes["ceiling_db"]):g} dB aşağıda tutuldu.</p>' + "".join(room_clips(rows)))
     props = "".join(prop_clips(events))
     timed = "".join(timed_clips(events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
@@ -1600,6 +1630,7 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "Sözcükleri rahat duyabiliyor musun?</p>" + gestures if gestures else "")
         + ("<h2>Pencereden gelen sesler</h2><p>Hareket öncesi ve sonrasında dış sesi karşılaştır. "
            "Konuşma net kalıyor mu?</p>" + windows if windows else "")
+        + acoustics
         + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "
            "Yaklaşırken ses netleşiyor mu? Uzaktan da her sözü anlayabiliyor musun?</p>" + distances
            if distances else "")

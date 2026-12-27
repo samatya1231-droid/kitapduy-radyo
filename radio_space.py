@@ -7,6 +7,7 @@ import numpy as np
 from radio_score import SR
 
 DOOR_SIDE = -.24
+VOICE_RETURN_DB = -18.
 
 # First diffuse arrival (ms), decay to -60 dB (s), wet gain, late cutoff (Hz).
 ROOMS = {
@@ -74,6 +75,40 @@ def reflect(out, at, dry, space, *, gain=1.0, stop=None, shared_scale=None):
     fade = min(count // 2, round(0.032 * SR))
     wet[-fade:] *= np.linspace(1, 0, fade)[:, None]
     out[at : at + count] += wet * (scale * gain * ROOMS[space][2])
+
+
+def limit_voice_return(wet, direct):
+    """Cap the sum of both rooms, early taps and late decay against the voice at the listener."""
+    # A quiet first phrase should not borrow the energy of a later loud reply.
+    # Give the natural decay a short memory instead of gating it on every pause.
+    size = round(.24*SR)
+    starts = np.arange(0, len(wet), size)
+
+    def energy(signal):
+        return np.einsum("ij,ij->i", signal, signal, dtype=np.float64)
+
+    voice = np.add.reduceat(np.pad(energy(direct), (0, len(wet)-len(direct))), starts)
+    echo = np.add.reduceat(energy(wet), starts)
+    ratio = 10.**(VOICE_RETURN_DB/10)
+    reference = voice.copy()
+    for i in range(1, len(reference)):
+        reference[i] = max(reference[i], .16*reference[i-1])
+    gains = np.ones(len(starts))
+    loud = echo > ratio*reference
+    gains[loud] = np.sqrt(ratio*reference[loud]/echo[loud])
+    if np.any(loud):
+        # Both ends of each ramp are at or below that block's allowed gain.
+        edges = np.r_[gains[0], np.minimum(gains[:-1], gains[1:]), gains[-1]]
+        envelope = np.interp(np.arange(len(wet)), np.r_[starts, len(wet)], edges)
+        wet *= envelope[:, None]
+    power = float(energy(wet).sum())
+    speech = float(voice.sum())
+    if power > ratio*speech:
+        wet *= np.sqrt(ratio*speech/power)
+        power = ratio*speech
+    return {"ceiling_db": VOICE_RETURN_DB,
+            "relative_db": round(float(10*np.log10(power/speech)), 2) if power and speech else None,
+            "limited": bool(np.any(loud) or echo.sum() > ratio*speech)}
 
 
 def recede(signal, start, end):
