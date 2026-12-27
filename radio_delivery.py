@@ -313,16 +313,26 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in parts and len(" ".join(parts+[part])) <= 250:
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
-    if (script.get("rethink_style") == radio_rethink.STYLE and mode == "scene"
-            and not (body or carry or impulse or insight or undertone or listening or address)
+    if (script.get("rethink_style") in radio_rethink.STYLES and mode == "scene"
+            and not (body or carry or impulse or insight or undertone or listening)
+            and not (attuned and script["rethink_style"] == radio_rethink.STYLE)
             and not any(intentional(p) for p in local)
             and not radio_habits.in_disguise(script, previous, original)):
-        reading = radio_rethink.direction(script, original, line, beat, " ".join(local), space, actor)
+        reading = radio_rethink.direction(script, original, line, beat, " ".join(local), space, actor,
+                                          address=address)
         if reading:
-            cue = radio_rethink.READINGS[reading["kind"]].cue
-            parts = base + [p for p in local if p not in base] + [cue]
+            cue = radio_rethink.performance(reading["kind"], " ".join(local))
+            parts = base + [p for p in local if p not in base]
+            thinking = reading["kind"] in radio_rethink.THOUGHTS
+            if thinking and beat:
+                parts.append(radio_emotion.note(beat))
+            parts.append(cue)
             if len(" ".join(parts)) <= 250:
-                return dict(line, direction=_direction(parts, voice), _expressive=True, _rethink=reading)
+                directed = dict(line, direction=_direction(parts, voice), _expressive=True, _rethink=reading)
+                if thinking:
+                    # The search happens inside this line, not before the first word.
+                    directed.pop("_response", None)
+                return directed
     if (mode == "scene" and original.get("emotion_arc")
             and not (body or impulse or insight or undertone or listening or address)
             and not any(intentional(p) for p in local)

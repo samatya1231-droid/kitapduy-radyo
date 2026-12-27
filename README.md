@@ -46,17 +46,21 @@ Stüdyo doğrulanmış sözcük zamanları varsa ilk ve son sözcükte en fazla 
 
 ## Karakter konuşurken fikrini değiştirirse
 
-Yeni uyarlamalarda senarist, kaynakta zaten bulunan bir fikir değişikliğini aynı oyuncunun tek repliğinde tutar. Sistem üç durumu ayrı yorumlar.
+Yeni uyarlamalarda senarist, kaynakta zaten bulunan bir fikir değişikliğini aynı oyuncunun tek repliğinde tutar. Oyuncu, sözü aradığı veya kararını değiştirdiği anı cümlenin içinde oynar. Böylece cevabın başında ayrıca beklemesi gerekmez.
 
 | Replik | Oyunculuk yönü |
 | --- | --- |
 | “Salı… hayır, çarşamba.” | Yanlışını fark eder, kısa bir aradan sonra düzeltmeyi net söyler. |
 | “Senin yüzünden! Bunu söylememeliydim.” | Söylediğine pişman olur, sesini kısmadan yumuşar. |
 | “Sana bir şey… neyse, boş ver.” | Söylemek üzere olduğu şeyden vazgeçer, son sözleri anlaşılır kalır. |
+| “Nasıl desem… Kırıcı oldu.” | Sözü bulunca doğal hızına döner. |
+| “Kırık saat! Demek bu yüzden kaçtı.” | İki olayı bağladığı anda sesine hafif bir canlılık gelir. |
+| “Sanırım… Evet, doğru yol bu.” | Emin oldukça sesi netleşir, sesini yükseltmez. |
+| “Burada kalalım. Yok, en iyisi yola çıkalım.” | Önceki planı bırakır, yeni karara ağırlık verir. |
 
 Sistem repliğe kelime eklemez. Tek başına üç nokta veya özür dilemek yeterli değildir. Anlatım, aktarılan söz, açık bir bekleme talimatı ve başka bir oyunculuk önceliği varsa yeni yönlendirme devreye girmez. Eski senaryolar kendi ayarlarını korur.
 
-Stüdyo, iki kanalda da aynı yerde sessizlik bulursa mevcut arayı en fazla 145 ms uzatabilir. Karakterin temposuna göre hedef değişir. Oynanmış uzun aralar kısaltılmaz. Ortak kayıtta sözcük zamanları da gerekir. Nefes, başka bir ses veya çelişen sözcük zamanları varsa araya dokunulmaz. İki taraftaki konuşma seviyeleri zaten belirgin biçimde farklıysa oyuncunun vurgusu korunur. Aksi halde aranın her iki yanındaki en fazla 480 ms boyunca seviye değişimi 0,65 dB ile sınırlıdır.
+Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüdyo yalnızca sözcük zamanları ve iki ses kanalındaki sessizlik aynı yeri gösterirse mevcut arayı en fazla 90 ms uzatabilir. İlk üç durumda sınır 145 ms olur ve ortak kayıtlar için sözcük zamanları gerekir. Oynanmış uzun aralar kısaltılmaz. Nefes, başka bir ses veya çelişen sözcük zamanları varsa araya dokunulmaz. İki taraftaki konuşma seviyeleri zaten belirgin biçimde farklıysa oyuncunun vurgusu korunur. Aksi halde aranın her iki yanındaki en fazla 480 ms boyunca seviye değişimi 0,65 dB ile sınırlıdır.
 
 `ses-kontrol.html` içinde **Sözünü değiştirirken** başlığından örnek replikleri dinleyebilirsin. `dinle.html` oyunculuk türünü gösterir. `zamanlama.json` içindeki `rethink` alanı, oyuncuya verilen yönlendirmeyi ve ölçüm yapıldıysa kayıttaki, eklenen ve son ara sürelerini gösterir.
 

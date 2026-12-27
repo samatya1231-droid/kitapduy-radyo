@@ -50,7 +50,7 @@ def score(lines, beats, script, rows=None, *, space=None):
     entries = [None]*len(lines)
     hold = [False]*len(lines)
     last_cut = -5
-    rethink = script.get("rethink_style") == radio_rethink.STYLE
+    rethink = script.get("rethink_style") in radio_rethink.STYLES
 
     def active(i):
         a, b = local[i-1:i+1]

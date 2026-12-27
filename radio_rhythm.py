@@ -675,7 +675,7 @@ def _timed_replies(base, rows, lines, script, gaps):
 
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
-    rethink = active and script.get("rethink_style") == radio_rethink.STYLE
+    rethink = active and script.get("rethink_style") in radio_rethink.STYLES
     if rethink:
         radio_rethink.mark(script, rows, lines)
     if active:

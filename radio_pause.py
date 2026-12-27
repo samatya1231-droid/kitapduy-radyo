@@ -4,6 +4,7 @@ import re
 import numpy as np
 
 import radio_subtext
+import radio_rethink
 from radio_drama import turning_point
 from radio_exchange import correction
 from radio_reaction import plain
@@ -191,6 +192,10 @@ def _thought_break(row, text, audio):
     if not 0 < cut < len(tokens) or len(audio) < 850*MS:
         return
     marks = row.get("_word_frames")
+    if marks is None and row["rethink"]["kind"] in radio_rethink.THOUGHTS:
+        # A searching voice can have several small gaps. Never choose one
+        # by estimating the word position from the length of the sentence.
+        return
     if marks is not None:
         if not checked_frames(marks, len(tokens), len(audio)):
             return
@@ -244,7 +249,8 @@ def reconsider(rows, lines, base, gaps):
         if not span:
             continue
         left, right = span
-        extra = min(145*MS, info["target_ms"]*MS-(right-left))
+        limit = 90 if info["kind"] in radio_rethink.THOUGHTS else 145
+        extra = min(limit*MS, info["target_ms"]*MS-(right-left))
         if extra < 50*MS:
             extra = 0
         info.update(status="measured", start_ms=round(left/MS), recorded_ms=round((right-left)/MS),

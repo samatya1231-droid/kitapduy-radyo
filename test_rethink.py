@@ -6,6 +6,8 @@ from copy import deepcopy
 import numpy as np
 
 import pilot
+import radio_address
+import radio_delivery
 import radio_exchange
 import radio_phrasing
 import radio_quality
@@ -100,6 +102,89 @@ class Acting(unittest.TestCase):
         self.assertNotIn("_rethink", record(s)[0])
 
 
+class ThinkingAloud(unittest.TestCase):
+    def test_the_thought_changes_inside_the_line_in_several_genres(self):
+        for text, cue, kind, cut in [
+                ("Nasıl desem… Kırıcı oldu.", "Sözü ara.", "find_word", 2),
+                ("Adı neydi? Leyla.", "Adını hatırla.", "find_word", 2),
+                ("Bu biraz… tuhaf bir teklif.", "Doğru kelimeyi ara.", "find_word", 2),
+                ("Hatta bir ara... Dur bakayım. O gezgin sen miydin?", "Oyununu çöz.", "connect", 3),
+                ("Kırık saat! Demek bu yüzden kaçtı.", "İki olayı birleştir.", "connect", 2),
+                ("Seçebildiğim kadarıyla… Karşı kıyı burası.", "Cevabından emin ol.", "settle", 2),
+                ("Sanırım… Evet, doğru yol bu.", "Son söze doğru netleş.", "settle", 1),
+                ("Burada kalalım. Yok, en iyisi yola çıkalım.", "Fikrini değiştir.", "revise", 2)]:
+            with self.subTest(text=text):
+                s = project(turn("A", text="Ne oldu?"), turn("B", cue, text),
+                            conversation_style=ip.CONVERSATION_STYLE, rethink_style=rt.STYLE)
+                old = deepcopy(s)
+                answer = record(s)[1]
+                self.assertEqual(s, old)
+                self.assertEqual(answer["text"], text)
+                self.assertNotIn("_response", answer)
+                self.assertIn(rt.READINGS[kind].cue, answer["direction"])
+                self.assertIn(cue, answer["direction"])
+                self.assertIn("Yaşın ve aksanın aynı kalsın.", answer["direction"])
+                self.assertLessEqual(len(answer["direction"]), 250)
+                freeze(s)
+                saved = s["scenes"][0]["lines"][1]["rethink"]
+                self.assertEqual((saved["kind"], saved["after_word"]), (kind, cut))
+                again = record(json.loads(json.dumps(s)), "single")[1]
+                self.assertEqual(answer["direction"], again["direction"])
+                self.assertEqual(again["_rethink"], saved)
+
+    def test_a_realization_replaces_only_an_ordinary_familiar_greeting(self):
+        s = project(turn("A", text="Saat durmuş."), turn("B", "İki olayı birleştir.",
+                    "Kırık saat! Demek bu yüzden kaçtı."), rethink_style=rt.STYLE,
+                    address_style=radio_address.STYLE)
+        s["cast"] = {"A": {"name": "Ada"}, "B": {"name": "Can", "delivery": "Tok konuş.",
+                     "speech": {"pace": "atik", "address": [{"name": "Ada", "form": "samimi"}]}}}
+        b = record(s)[1]
+        self.assertIn("Tok konuş.", b["direction"])
+        self.assertNotIn("Sözü rahatça karşıla", b["direction"])
+        self.assertEqual(b["_rethink"]["target_ms"], 225)
+        s["scenes"][0]["lines"][1]["trust"] = {"event": "lost"}
+        self.assertNotIn("_rethink", record(s)[1])
+
+    def test_preserves_fading_feeling_and_one_directed_stop(self):
+        line = turn("A", "Anının ortasında dur, bağlantıyı kur.",
+                    "Okudum elbette. Hatta bir ara... Dur bakayım. O gezgin sen miydin?")
+        beat = dict(source="memory", stage="carry", emotion="sorrow", strength=.38, replies=5)
+        s = script()
+        t = radio_delivery.stable(line, line, s, beat)
+        self.assertEqual(t["_rethink"]["after_word"], 5)
+        self.assertIn("Hüznünü", t["direction"])
+        self.assertIn("sesin hafifçe canlansın", t["direction"])
+        self.assertNotIn("Kısa bir es", t["direction"])
+        for strong in (dict(beat, strength=.9), dict(beat, stage="held"), dict(beat, unresolved=True)):
+            self.assertNotIn("_rethink", radio_delivery.stable(line, line, s, strong))
+
+    def test_ambiguous_or_urgent_speech_and_staged_cues_are_left_alone(self):
+        for text, cue in [("Yarın… belki.", "Ona söyle."), ("Adı neydi?", "Hatırla."),
+                          ("Adı neydi? Soyadını da yaz.", "Ona sor."), ("Nasıl desem… Çabuk kaç!", "Sözü ara."),
+                          ("Yani… Dur! Orada kal.", "Uyar."), ("Şimdi… buradayım.", "Netleş."),
+                          ("Peki. Demek yarın.", "Net konuş."), ("Nasıl desem… bunu… kırıldım.", "Sözü ara."),
+                          ("“Nasıl desem… Kırıldım.”", "Sözü ara."), ("Nasıl desem… unuttum dedi.", "Anlat."),
+                          ("Nasıl desem… Kırıldım.", "Tek nefeste söyle."),
+                          ("Nasıl desem… Kırıldım.", "Hiç düşünmeden söyle."),
+                          ("Hemen… evet, yap.", "Hemen netleş."), ("Nasıl desem… Kırıldım.", "Sözü arama.")]:
+            self.assertNotIn("_rethink", record(script(text, cue))[0], text)
+        for fields in (dict(emotion="anger"), dict(perspective="inner"), dict(affection={"kind": "love"}),
+                       dict(action_frame="reported"), dict(during="door"), dict(focus_word="kırıldım")):
+            self.assertNotIn("_rethink", record(script("Nasıl desem… Kırıldım.", **fields))[0], fields)
+
+    def test_old_and_locked_scripts_never_gain_a_new_pause(self):
+        old = script("Nasıl desem… Kırıldım.")
+        old["rethink_style"] = rt.LEGACY_STYLE
+        freeze(old)
+        self.assertNotIn("_rethink", record(old)[0])
+        old["rethink_style"] = rt.STYLE
+        self.assertNotIn("_rethink", record(old)[0])
+        old = script()
+        old["rethink_style"] = rt.LEGACY_STYLE
+        freeze(old)
+        self.assertEqual(record(old)[0]["_rethink"]["kind"], "correct")
+
+
 def take(pause=180, *, marked=True, boundary="tek", text=DATE):
     s = script(text)
     freeze(s)
@@ -123,6 +208,41 @@ def mix(s, row, base):
 
 
 class Studio(unittest.TestCase):
+    def test_only_verified_thought_pauses_receive_a_small_extension(self):
+        for ms, added in [(150, 90), (200, 75), (260, 0), (400, 0)]:
+            with self.subTest(ms=ms):
+                s, row, base = take(ms, text="Nasıl desem… Kırıldım.")
+                row["_word_frames"] = [[0, 300*MS], [310*MS, 690*MS], [(710+ms)*MS, len(base)-10*MS]]
+                out, meta, gaps, shaped = mix(s, row, base)
+                self.assertEqual(row["rethink"]["kind"], "find_word")
+                self.assertEqual(row["rethink"]["added_ms"], added)
+                self.assertEqual(row["rethink"]["duration_ms"], ms+added)
+                self.assertEqual(row["_word_frames"][2][0], (710+ms+added)*MS)
+                self.assertEqual(len(out), meta["takes"][0]["end"])
+                self.assertEqual(len(gaps), int(added > 0))
+                np.testing.assert_array_equal(out[:700*MS], base[:700*MS])
+                np.testing.assert_array_equal(out[(700+ms+added)*MS:], base[(700+ms)*MS:])
+                self.assertFalse(shaped[700*MS:(700+ms+added)*MS].any())
+
+    def test_never_guess_a_word_boundary_or_extend_a_breath(self):
+        for problem in ("missing", "wrong_word", "breath", "overlap", "unsafe"):
+            s, row, base = take(text="Nasıl desem… Kırıldım.", marked=False)
+            if problem != "missing":
+                row["_word_frames"] = [[0, 300*MS], [310*MS, 690*MS], [890*MS, len(base)-10*MS]]
+            if problem == "wrong_word":
+                row["_word_frames"][1][1] = 815*MS
+            if problem == "breath":
+                base[790*MS:795*MS, 1] = .02
+            if problem == "overlap":
+                row["_overlap"] = True
+            if problem == "unsafe":
+                row["during"] = "knock"
+            out, _, gaps, shaped = mix(s, row, base)
+            self.assertFalse(gaps, problem)
+            self.assertEqual(row["rethink"]["status"], "directed", problem)
+            np.testing.assert_array_equal(out, base)
+            np.testing.assert_array_equal(shaped, base[:, 0])
+
     def test_only_lengthens_the_pause_and_remaps_the_next_word(self):
         s, row, base = take()
         out, meta, gaps, shaped = mix(s, row, base)
