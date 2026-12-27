@@ -25,6 +25,12 @@ def _event(events, row, cue, a, b, **info):
                        start_ms=round(a/MS), end_ms=round(b/MS), **info))
 
 
+def reserved(events, a, b):
+    """Respect an existing dynamic, intentional rest or explicit musical cue."""
+    return any(e.get("when") == "music" and not (e.get("music") and e.get("cue") == e.get("piece"))
+               and e.get("start_ms", 0)*MS < b and e.get("end_ms", 0)*MS > a for e in events)
+
+
 def after_admission(bed, rows, lead, duck, events, moments=()):
     """Let a verified first reaction land without the usual music swell in a pause."""
     for previous, row in zip(rows, rows[1:]):
@@ -43,9 +49,7 @@ def after_admission(bed, rows, lead, duck, events, moments=()):
         a, b = lead+start, lead+end
         # Other dynamics, a sting or a deliberate stop own their interval.
         if (not 0 <= a < b <= len(bed)
-                or any(e.get("when") == "music" and not (e.get("music") and e.get("cue") == e.get("piece"))
-                       and e.get("start_ms", 0)*MS < b
-                       and e.get("end_ms", 0)*MS > a for e in events)
+                or reserved(events, a, b)
                 or not np.any(np.abs(bed[lead+left:lead+right]) > 1e-6)):
             continue
         attack = left-start

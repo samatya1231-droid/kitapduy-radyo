@@ -507,7 +507,7 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
         np.float32
     )
     ducked = amb_mono * amb_gain
-    radio_cinema.shape(ducked, moments)
+    radio_cinema.shape(ducked, moments, duck=amb_gain)
     radio_space.quieten(ducked, rows)
     delay = round(0.008 * SR)  # 8 ms Haas stereo decorrelation matching pilot_mix
     right = np.pad(ducked, (delay, 0))[:total_frames]
@@ -981,8 +981,10 @@ def _after_position(rows, idx, lead):
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
           presenter=None, programme_title=None, ident=None, continues=False):
-    if theme == "kapali" or voice_mono is None:
+    if voice_mono is None:
         moments = ()
+    elif theme == "kapali":
+        moments = [m for m in moments if isinstance(m, radio_cinema.Reaction)]
     lead, tail = (1.35, 3.25) if theme != "kapali" else (0.0, 0.0)
     lead_frames, tail_frames = round(lead * SR), round(tail * SR)
     if presenter:
@@ -1496,7 +1498,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         if voice_mono is not None:
             radio_dynamics.shape(bed_bus, rows, lead_frames, events, chamber=chamber)
         bed_bus *= bed_gate[:, None]
-        radio_cinema.shape(bed_bus, moments, lead=lead_frames, music=True)
+        music_moments = [m for m in moments if not isinstance(m, radio_cinema.Reaction)
+                         or not radio_dynamics.reserved(events, lead_frames+m.start, lead_frames+m.end)]
+        radio_cinema.shape(bed_bus, music_moments, lead=lead_frames, music=True, duck=duck_env)
         shaped_bed = _apply_voice_pocket(bed_bus, pocket_weight, dip_db=-3.5)
         shaped_bed *= bed_gate[:, None]
         radio_space.quieten(shaped_bed, rows, lead_frames)
@@ -1710,6 +1714,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_space.holds(rows, gaps)
         if theme != "kapali":
             moments = radio_cinema.plan(rows, lines, clean_voice_mono, find_speech_valleys)
+        if script.get("reaction_bed_style") == radio_listener.REACTION_STYLE:
+            radio_cinema.reactions(rows, base, moments, music=theme != "kapali")
         final_check.dialogue(base, rows, clean_voice_mono, edits)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)

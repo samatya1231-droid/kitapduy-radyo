@@ -142,6 +142,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
     voice_bars = []
     scene_pills = []
     swell_bars = []
+    reaction_lines = set()
     draft_lines = []
     explicit_before_lines = set()
     explicit_music_keys = set()
@@ -149,6 +150,15 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
     for ev in raw_events:
         if not isinstance(ev, dict):
             continue
+        if ev.get("when") == "cinema" and ev.get("cue") == "reaction_space":
+            start, end = ev["start_ms"], ev["end_ms"]
+            layers = " ve ".join("müzik" if layer == "music" else "ortam" for layer in ev["layers"])
+            tip = f"Cevaba yer açan sessizlik · {layers} ({_fmt_clock(ev['focus_ms'])})"
+            reaction_lines.add(ev["line"])
+            swell_bars.append(
+                f'<button type="button" class="tl-item tl-dip" style="{span_style(start, end)}" '
+                f'data-radio-ms="{start}" title="{h(tip)}" aria-label="{h(tip)}"></button>'
+            )
         if ev.get("when") == "before" or (ev.get("before") and ev.get("before") != "none"):
             if "line" in ev:
                 explicit_before_lines.add(int(ev["line"]))
@@ -260,7 +270,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         )
 
         # Pause-swell gaps (>= 580 ms between lines) on Track 3.
-        if item["gap_ms"] >= 580:
+        if item["gap_ms"] >= 580 and line_no not in reaction_lines:
             g_start = item["gap_start_radio"]
             g_tip = f"Es & müzik yükselmesi · {item['gap_ms']} ms ({_fmt_clock(g_start)})"
             swell_bars.append(
@@ -476,6 +486,7 @@ nav button{padding:9px 18px;border:1px solid #56817e;border-radius:30px;font-siz
 .foley-after{top:17px;height:9px;min-width:5px;background:#c96567;border:1px solid #f5b0b2}
 .scene-pill{top:2px;height:14px;padding:0 6px;font-size:10px;line-height:12px;border-radius:8px;background:#20454b;border:1px solid #66a3a9;color:#d8f5f0;white-space:nowrap;z-index:3}
 .tl-swell{top:17px;height:10px;background:rgba(239,190,118,.22);border:1px dashed #efbe76}
+.tl-dip{top:17px;height:10px;background:rgba(109,218,216,.3);border:1px solid #6ddad8}
 .tl-motif{top:21px;height:6px;background:rgba(167,231,209,.22);border:1px solid rgba(167,231,209,.4)}
 .tl-music-cue{top:10px;height:16px;min-width:6px;z-index:4}
 .cue-sting_bridge{background:#e8a838;border:1px solid #ffe09e}

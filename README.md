@@ -629,6 +629,12 @@ Senarist cevabın nedenini `word_reaction` alanında incinme (`hurt`), duygulanm
 
 Bu tepkiler aynı sahnede her oyuncuya en fazla bir kez uygulanır. Stüdyo uygun sessizlikte cevaba en fazla 145 ms daha tanır. Mevcut kısa soluğu veya duraksamayı algılarsa ek süre koymaz. Tepkiyi ve ölçülen süreleri aşağıdaki dinleme bölümünde kontrol edebilirsin.
 
+**Cevaba yer açan sessizlik** yeni uyarlamaların stüdyo miksinde otomatik çalışır. Bir karakter ağır bir gerçeği ilk kez duyduğunda, kırıcı bir sözle incindiğinde veya beklenmedik bir açıklamaya şaşırdığında, stüdyo iki kanalda da konuşmaya ara verildiğini kontrol eder. Uygun bir arada fon müziğinin olağan yükselişini engeller. Haber ağırlaştıkça müzik 4–7 dB, ortam sesi 2–4 dB kadar geri çekilir. Bunlar konuşma altındaki olağan seviyeye göre hedeflerdir. Oyuncunun nefesi, sözleri ve hareket efektleri korunur. Bu işlem fazladan duraklama eklemez.
+
+İlk sözcüklerle birlikte arka plan hafifçe duyulmaya başlar. Kısa cevabın ardından yeterli boşluk varsa geçiş 900 ms içinde tamamlanır. Uzun bir konuşmada ortam en geç ilk 3,2 saniye içinde olağan düzeyine döner. Sonraki oyuncu daha erken giriyorsa geçiş de erken biter. Stüdyo art arda iki geçiş arasında en az 7 saniye bırakır. Özel müzik işaretleri, sahne değişimleri ve önceden düzenlenmiş dramatik esler önceliklidir. Müzik kapalıysa yalnızca mevcut ortam sesi değişebilir.
+
+Örneği `ses-kontrol.html` içindeki **Sinematik atmosfer** bölümünden dinleyebilirsin. `dinle.html` zaman çizelgesindeki turkuaz işaret de aynı geçişe götürür. `zamanlama.json` dosyasındaki `reaction_space` kaydı etkilenen katmanları, aranın başlangıcını, cevabın girişini ve geri dönüş zamanını gösterir. Eski senaryolar önceki miks ayarlarını korur. Yeni ses kaydı veya API isteği gerekmez.
+
 `ses-kontrol.html` içindeki **Dinleyenin tepkisi ve cevap seviyesi** bölümünde iki oyuncuyu birlikte dinleyebilirsin. `zamanlama.json` içindeki `listening.target_ms` hedef arayı gösterir. Kayıttaki nefes, mevcut tereddüt ve kapanış müziği önceliklidir. Hedefe ulaşmak için uzun bir duraklama kesilmez.
 
 Ortak kayıtta stüdyo iki kanalda aynı sessizliği bulamazsa dinleyenin duraklamasına dokunmaz. Bölüm böyle kısa bir şaşkınlık sorusuyla bitiyorsa ve yeterli kapanış süresi varsa `sting_bridge` müziği sorudan 120 ms sonra girer. `zamanlama.json` dosyasında `listening.recorded_gap_ms` kayıtta ölçülen arayı, `added_ms` varsa eklenen süreyi gösterir. Eski kayıtlar kendi sürümlerindeki zamanlamayı korur.

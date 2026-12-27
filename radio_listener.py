@@ -16,6 +16,7 @@ PREVIOUS_STYLE = "listening-v2"
 STYLE = "listening-v3"
 NEWS_STYLE = "heard-news-v1"
 PERSONAL_STYLE = "personal-reply-v1"
+REACTION_STYLE = "reaction-bed-v1"
 PERSONAL = radio_personal.READINGS
 STYLES = (LEGACY_STYLE, PREVIOUS_STYLE, STYLE)
 LABELS = {"hold": "Şaşkınlıkla soluğunu tutma", "swallow": "Kaygıyla yutkunma",

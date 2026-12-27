@@ -409,7 +409,7 @@ def shorten(base, gaps):
     return out
 
 
-def _shared_quiet(base, prev, curr, mid, *, match_edges=False):
+def shared_quiet(base, prev, curr, mid, *, match_edges=False):
     """Only count the part of the pause that is quiet in both channels."""
     if (prev["group"] == curr["group"] and any(r["boundary"] == "tahmini" and not r.get("_word_frames")
                                                for r in (prev, curr))):
@@ -453,7 +453,7 @@ def _rejoin(base, rows, lines, script, gaps):
         if edit:
             gaps.remove(edit)
         row["_keep_air"] = True
-        span = _shared_quiet(base, prev, row, mid)
+        span = shared_quiet(base, prev, row, mid)
         if not span:
             continue
         left, right = span
@@ -468,7 +468,7 @@ def _rejoin(base, rows, lines, script, gaps):
         # The previous response may already have been tightened or given
         # extra thinking time. Use the interval the listener will hear.
         prior = (first["end_frame"]+prev["start_frame"])//2
-        earlier = _shared_quiet(base, first, prev, prior)
+        earlier = shared_quiet(base, first, prev, prior)
         previous_ms = None
         if earlier:
             prior_edit = next((g for g in gaps if g.left <= prior <= g.right), None)
@@ -522,7 +522,7 @@ def _pace_exchange(base, rows, lines, script, gaps):
         if old and (old.line != curr["line"] or old.response not in ("answer", "reply", "certain", "follow_up")):
             continue
         info["status"] = "uncertain"
-        span = _shared_quiet(base, prev, curr, mid)
+        span = shared_quiet(base, prev, curr, mid)
         if not span:
             # No generic trim through a marked word, breath or uncertain take boundary.
             if old:
@@ -600,7 +600,7 @@ def _complete_sentence(base, rows, lines, script, gaps):
                for t, line in zip((prev, row), lines[i-1:i+1], strict=True)):
             continue
         mid = (prev["end_frame"]+row["start_frame"])//2
-        span = _shared_quiet(base, prev, row, mid, match_edges=True)
+        span = shared_quiet(base, prev, row, mid, match_edges=True)
         if not span:
             continue
         left, right = span

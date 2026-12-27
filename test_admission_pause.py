@@ -197,3 +197,4 @@ class AdmissionPauseTests(unittest.TestCase):
         self.assertEqual(tts.call_count, 2)
         self.assertIn("Sözün ağırlığını hisset.", tts.call_args.args[1])
         self.assertTrue(disclosure.grave(built, built["scenes"][0]["lines"][1]))
+        self.assertEqual(built["reaction_bed_style"], pilot.radio_listener.REACTION_STYLE)

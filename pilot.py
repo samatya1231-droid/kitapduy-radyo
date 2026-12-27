@@ -902,6 +902,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["listening_style"] = radio_listener.STYLE
             script["news_reaction_style"] = radio_listener.NEWS_STYLE
             script["personal_style"] = radio_listener.PERSONAL_STYLE
+            script["reaction_bed_style"] = radio_listener.REACTION_STYLE
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE
             script["disclosure_style"] = radio_disclosure.STYLE

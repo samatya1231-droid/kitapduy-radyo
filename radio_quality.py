@@ -473,7 +473,8 @@ def clarity_clips(rows, events, pauses):
 def cinema_clips(rows, events, pauses):
     """Audition a cue with its lead-in. Prefer a layered example of each kind."""
     labels = {"anticipation": "Gerilim yükselirken", "clue_focus": "İpucunu duyarken",
-              "open_question": "Cevapsız soru", "sound_bridge": "Yeni mekâna geçiş"}
+              "open_question": "Cevapsız soru", "sound_bridge": "Yeni mekâna geçiş",
+              "reaction_space": "Cevaba yer açan sessizlik"}
     clips = {}
     for event in events:
         if event.get("when") != "cinema" or event.get("cue") not in labels:
@@ -486,6 +487,8 @@ def cinema_clips(rows, events, pauses):
         key = event["cue"]
         start = max(0, event["start_ms"]-800)
         end = min(rows[-1]["radio_end_ms"], event["end_ms"]+1600)
+        if key == "reaction_space":
+            start = max(0, event["start_ms"]-2800)
         if key == "sound_bridge":
             start = max(0, event["start_ms"]-3200)
             end = min(rows[-1]["radio_end_ms"], event["end_ms"]+3200)
