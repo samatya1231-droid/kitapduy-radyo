@@ -129,6 +129,17 @@ class TurkishBoundaries(unittest.TestCase):
                 self.assertNotIn("«", line["direction"])
         self.assertIn("«onu»", pilot._joint_retake_turns(lines, "onu")[0]["direction"])
 
+    def test_brother_contraction_preserves_person_number_and_adjacent_words(self):
+        for a, b in (("Ağabeyim biliyordu.", "Abim biliyordu."), ("Ağabey", "Abi"),
+                     ("Ağabeyin", "Abin"), ("Ağabeyimiz", "Abimiz"),
+                     ("Ağabeyiniz", "Abiniz"), ("Ağabeyler", "Abiler")):
+            qa._compare_transcript(a, b)
+            qa._compare_transcript(b, a)
+        for a, b in (("Ağabeyim", "Abin"), ("Ağabeyim", "Abi"), ("Ağabeyler", "Abi"),
+                     ("Ağabeyim de geldi.", "Abim geldi."), ("Ağabeyim", "Babim"),
+                     ("Ağabeyi", "Abisi")):
+            self.mismatch(a, b)
+
     def test_strict_word_check_distinguishes_negation_and_merged_speech(self):
         for expected, heard in (("Belki de unutmuyordur.", "Belki de unutuyordur."),
                                 ("O da güzel.", "Oda güzel."), ("Şunu da al.", "Şunda al."),
