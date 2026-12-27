@@ -658,14 +658,15 @@ def _timed_replies(base, rows, lines, script, gaps):
         measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, row)
         actor = (script.get("cast") or {}).get(lines[i]["speaker"])
         pulse = measured[0] if measured else None
-        goal = (radio_interplay.quick_target(quick["kind"], actor, pulse) if quick
+        anticipate = quick and script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE
+        goal = (radio_interplay.quick_target(quick["kind"], actor, pulse, anticipate=anticipate) if quick
                 else radio_completion.target(info["tone"], actor, pulse))
         info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal)
         if measured:
             info["pulse_ms"] = round(measured[0])
-        trim = min((420 if quick else 320)*MS, length-goal*MS)
+        trim = min((420 if quick and not anticipate else 320)*MS, length-goal*MS)
         # Leave a natural short pickup alone unless it crowds both word edges.
-        if not quick and length < 100*MS:
+        if (not quick or anticipate) and length < 100*MS:
             trim = length-100*MS
         elif trim < 35*MS:
             continue

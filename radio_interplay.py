@@ -12,7 +12,9 @@ STYLE = "interplay-v1"
 CONVERSATION_STYLE = "conversation-v1"
 INTERRUPTION_STYLE = "interruptions-v1"
 SPONTANEOUS_STYLE = "spontaneous-v1"
+ANTICIPATION_STYLE = "last-syllable-v1"
 LABELS = {"warning": "Ani uyarı", "objection": "Anlık itiraz", "surprise": "Ani şaşkınlık",
+          "ready": "Hazır cevap", "counterpoint": "Son söze karşılık",
           "protest": "Söze atılıp itiraz etme", "eager": "Heyecanla söze katılma", "hurry": "Aceleyle araya girme",
           "cut": "Araya giriş", "stop": "Harekete geçmeden durdurma"}
 CUES = {
@@ -27,8 +29,16 @@ CUES = {
 }
 # These are *quiet* intervals in a shared take. Never crossfade a joint voice track.
 REST_MS = {"warning": 55, "objection": 75, "surprise": 100}
-QUICK_MS = {"protest": 75, "eager": 100, "hurry": 65}
+QUICK_MS = {"protest": 75, "eager": 100, "hurry": 65, "ready": 145, "counterpoint": 125}
 YIELD_CUE = "Son kelimeyi net söyle, sesini uzatmadan sözü ona bırak."
+PASS_CUE = "Son heceyi tam söyle. Tempoyu düşürmeden sözü ona bırak."
+AFTER_END = {
+    "ready": "Sorunun son hecesini duyunca net gir. İlk sözü uzatma.",
+    "counterpoint": "Son heceyi duyunca karşılık ver. İlk vurgudan sonra açıl.",
+    "protest": "İtirazın hazır. Son heceyi duyunca net gir, sonra yumuşa.",
+    "eager": "Sevincini duyur. Son heceyi duyunca coşkuyla, net gir.",
+    "hurry": "Telaşını tut. Son heceyi duyunca ilk sözü net ver.",
+}
 _STOP = re.compile(r"\b(?:itiraz etme|araya girmeden|sozunu bolmeden|lafini kesmeden|"
                    r"bitmesini bekle|dinledikten sonra|acele etmeden|agirdan al|"
                    r"duraksayarak|tereddutle|fisild\w*|aglayarak|nefes\w*|soluklan\w*)\b")
@@ -62,20 +72,71 @@ _START = (
 )
 
 
+_READY = re.compile(r"\b(?:cevabin hazir|yanitin hazir|son heceyi (?:duyunca|duyar duymaz)|"
+                    r"hazircevap|hemen|aninda|heyecanla|coskuyla|sabirsizlikla|"
+                    r"itiraz et|karsi cik|sevincle|laf yetistir)\b")
+_HOLD_BACK = re.compile(
+    r"\b(?:hazir degil\w*|hemen (?:degil|yanitlama|cevaplama)|durup|cevap vermeden once|"
+    r"kararsiz\w*|cekin\w*|tereddut\w*|itiraf\w*|dusun\w*|sozu ara|"
+    r"mahcup\w*|tedirgin\w*|kork\w*|sitem\w*|kirgin\w*|huzun\w*|"
+    r"yutkun\w*|tartarak|bekley\w*|agirlik ver|heyecanlanma\w*)\b")
+_DIRECT_ANSWER = re.compile(
+    r"^(?:evet|hayir|tabii|elbette|kesinlikle|asla|hazirim|haziriz|tamam|peki|"
+    r"varim|variz|olur|olmaz|aynen|dogru|geliyorum|geliyoruz|gidiyoruz)\b")
+_REBUTTAL = re.compile(
+    r"^(?:tam tersine|asla|yok artik|yanlis|hic de bile|buna katilmiyorum|"
+    r"daha baslamadik|o kadar da degil|imkansiz|olur mu hic|hayir)\b")
+
+
+def _anticipated(a, b, actor, cue, answer):
+    """A short, already formed reply needs evidence in both dialogue and direction."""
+    text = a["text"].strip()
+    if (not _READY.search(cue) or not 1 <= len(answer.split()) <= 9
+            or b["text"].rstrip().endswith(("?", "…", "...", "—", "–"))
+            or not text.endswith(("?", ".", "!")) or not radio_turns.clear_ending(text.rstrip("?"))
+            or re.search(r"[.…!?—–]", text[:-1]) or re.search(r"…|\.{3}|[—–]", b["text"])
+            or not 2 <= len(plain(text).split()) <= 14):
+        return
+    if re.search(r"\b(?:itiraz et|karsi cik|laf yetistir)\b", cue):
+        if (_REBUTTAL.search(answer)
+                and (actor.get("speech") or {}).get("conflict") not in ("çekinir", "yatıştırır")):
+            return "counterpoint"
+        return
+    if not text.endswith("?"):
+        return
+    # "Geldin mi?" → "Geldim." Only change the person ending.
+    last = [w for w in plain(text).split() if w not in radio_turns.PARTICLES]
+    first = answer.split()[0]
+    if (_DIRECT_ANSWER.search(answer)
+            or (last and len(last[-1]) >= 4 and last[-1].endswith("yor") and first == last[-1]+"um")
+            or (last and len(last[-1]) >= 5 and last[-1].endswith(("din", "dun", "tin", "tun"))
+                and first == last[-1][:-1]+"m")):
+        return "ready"
+
+
 def _spontaneous(a, b, actor, script):
     """Require both a direct reply and a matching local intention, never punctuation alone."""
     text, answer = a["text"].strip(), plain(b["text"])
     cue = plain(b.get("direction"))
-    if (not 2 <= len(answer.split()) <= 18
-            or not text.endswith((".", "!")) or not radio_turns.clear_ending(text)
-            or re.search(r"(?:m[ae](?:m|yiz)?| mi| mu)$", plain(text)) or "?" in text[-20:]
-            or any(t.get("emotion") in ("sorrow", "shame", "doubt")
+    if (any(t.get("emotion") in ("sorrow", "shame", "doubt")
                    or any(t.get(k) for k in ("listening", "subtext", "undertone", "insight", "pace_turn",
                                              "trust", "perception", "turn_return", "emotion_arc", "sound_reply",
                                              "sound_beat", "focus_word", "hesitation_after")) for t in (a, b))
             or b.get("emotion") == "neutral" or radio_habits.in_disguise(script, a, b)
             or _RESERVED.search(cue) or _RESERVED.search(plain(a.get("direction")))
             or radio_turns.WAIT.search(plain(a.get("direction"))) or _THINK.search(cue)):
+        return
+    if script.get("anticipation_style") == ANTICIPATION_STYLE:
+        if any(_HOLD_BACK.search(plain(t.get("direction"))) or t.get("emotion") in ("fear", "worry")
+               or t.get("hurt") or t.get("affection") or t.get("knowledge") or t.get("word_focus")
+               for t in (a, b)):
+            return
+        kind = _anticipated(a, b, actor, cue, answer)
+        if kind:
+            return kind
+    if (not 2 <= len(answer.split()) <= 18
+            or not text.endswith((".", "!")) or not radio_turns.clear_ending(text)
+            or re.search(r"(?:m[ae](?:m|yiz)?| mi| mu)$", plain(text)) or "?" in text[-20:]):
         return
     habits = actor.get("speech") or {}
     for kind, words, direction in _START:
@@ -89,12 +150,15 @@ def _spontaneous(a, b, actor, script):
         return kind
 
 
-def quick_target(kind, actor, pulse):
+def quick_target(kind, actor, pulse, *, anticipate=False):
     """Follow the measured cadence within a narrow, intelligible pause range."""
     pace = ((actor or {}).get("speech") or {}).get("pace")
     shift = {"atik": -10, "ölçülü": 20}.get(pace, 0)
     if pulse is not None:
         shift += round((pulse-200)*.25)
+    if anticipate:
+        baseline = {"protest": 120, "eager": 135, "hurry": 110}.get(kind, QUICK_MS[kind])
+        return max(100, min(200, baseline+shift))
     return max(55, min(135, QUICK_MS[kind]+shift))
 
 
@@ -121,6 +185,16 @@ def _urgent_warning(before, reply, cue):
 
 def let_finish(cue):
     return bool(_LET_FINISH.search(cue))
+
+
+def immediate_cue(script, before, cue):
+    """Resolve 'sözünü kesmeden hemen' only for an intact, non-overlapping turn."""
+    if (script.get("anticipation_style") != ANTICIPATION_STYLE
+            or not 0 <= before["pause_ms"] <= 300 or not before["text"].rstrip().endswith("?")
+            or _HOLD_BACK.search(cue) or _RESERVED.search(cue)
+            or _BLOCK.search(cue) or radio_turns.CUT.search(cue)):
+        return cue
+    return re.sub(r"\b(?:sozunu|lafini|cumlesini) (?:kesmeden|bolmeden) (?=hemen |aninda )", "", cue)
 
 
 def cut_choice(before, answer, cue):
@@ -193,6 +267,7 @@ def _protected(line):
 
 def plan(local, script, entries, replies, hold, rows, space, beats=None):
     """Only local copies are annotated. Preserve group sizes for inferred attacks."""
+    anticipate = script.get("anticipation_style") == ANTICIPATION_STYLE
     frames = list(radio_context.frames({"scenes": [{"lines": local}]})) if rows is None else None
     members = {}
     for i, line in enumerate(local):
@@ -213,7 +288,9 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
         cut = entries[i] == "cut_in"
         conversational = script.get("conversation_style") == CONVERSATION_STYLE
         search = conversational and replies[i] and replies[i].kind == "search"
-        if not cut and (entries[i] not in (None, "pickup", "press") or (replies[i] and not search) or i-last < 3):
+        ready = anticipate and entries[i] == "quick_answer"
+        if not cut and ((not ready and entries[i] not in (None, "pickup", "press"))
+                        or (replies[i] and not search) or i-last < 3):
             continue
         cue = plain(b.get("direction"))
         warning = (not cut and script.get("interruption_style") == INTERRUPTION_STYLE
@@ -266,7 +343,7 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
                 and script.get("interruption_style") == INTERRUPTION_STYLE
                 and space != "none" and not any(t.get("space") == "none" for t in (a, b))
                 and (not rows or (rows[i-1].get("space") == rows[i].get("space") != "none"))
-                and i-last >= 5 and not hold[i-1] and entries[i-1] not in ("pickup", "cut_in")
+                and i-last >= (3 if anticipate else 5) and not hold[i-1] and entries[i-1] not in ("pickup", "cut_in")
                 and (i+1 == len(local) or (entries[i+1] != "cut_in" and not replies[i+1]))
                 and not any((beat or {}).get("source") in ("news", "exchange", "previous_scene")
                             for beat in (beats or [])[i-1:i+1])
@@ -277,10 +354,12 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
             kind = _spontaneous(a, b, actor, script)
             if kind:
                 b["_entrance"], entries[i], last = kind, "pickup", i
-                if (plain(a["text"]).endswith(("a", "e", "i", "o", "u"))
+                if (not anticipate and plain(a["text"]).endswith(("a", "e", "i", "o", "u"))
                         and (actor.get("speech") or {}).get("pace") != "ölçülü"):
                     b["_quick_edge"] = True
                 continue
+        if ready:
+            continue
         kind = _attack(a, b)
         if not kind and warning:
             kind = "warning"

@@ -235,6 +235,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         entrance = line.get("_entrance")
         if entrance in radio_interplay.QUICK_MS or (line.get("_yield_floor") and not line.get("_response")):
             note = radio_interplay.CUES.get(entrance, radio_interplay.YIELD_CUE)
+            if script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE:
+                note = radio_interplay.AFTER_END.get(entrance, radio_interplay.PASS_CUE)
             parts = base + [p for p in local if p not in base] + [note]
             if len(" ".join(parts)) <= 250:
                 return dict(line, direction=_direction(parts, voice), _expressive=True)

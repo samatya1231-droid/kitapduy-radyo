@@ -66,13 +66,15 @@ Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüd
 
 ## Diyalogda araya girme
 
-Yeni uyarlamalarda senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Sesler kırpılmaz. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
+**Senaryoda söz kesme** için senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Böyle bir söz kesmede, ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
 
 **Kendiliğinden söze girme** tam bir cümlenin ardından da duyulabilir. Örneğin “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye itiraz eden oyuncu hemen karşılık verebilir. “Harika, ben de geliyorum!” gibi sevinçli bir giriş ile “Çabuk, buradan çık!” gibi acele bir uyarının oyunculuk notları ve zamanlaması farklıdır. İlk oyuncuya son kelimeyi uzatmadan net bitirmesi söylenir. Sistem sözcük eklemez ve bu geçiş için kayıtları bölmez.
 
-Yeni uyarlamalarda bu yorum için hem tanınan bir cevap kalıbı hem de onu destekleyen bir oyunculuk yönergesi gerekir. Karakterin konuşma alışkanlıkları ve kime seslendiği de dikkate alınır. Arka arkaya söze atılmayı önlemek için aynı sahnedeki iki otomatik giriş arasında en az beş repliklik mesafe aranır. Özel bekleyişler, sahne efektleri ve hassas kelime sonları önceliklidir.
+**Son heceyi duyarak cevap verme** yeni uyarlamalarda ve provalarda otomatik çalışır. “Hazır mısın?” sorusuna heyecanla “Hazırım!” diyen oyuncu, son heceyi duyduğu anda cevap verir. “Oyun bitti.” sözüne “Tam tersine, başlıyoruz!” diye karşı çıkan oyuncu ilk vurgudan sonra rahatlar. İlk oyuncu son heceyi tam söyler. Cevap için üretilen ayrı kayıt önceki sesin üzerine bindirilmez.
 
-Stüdyo, iki kanalda doğrulanmış sessizliği konuşma temposuna göre 55–135 ms aralığına yaklaştırır. Tek seferde en fazla 420 ms kısaltır. Tahmini ortak kayıt sınırında sözcük zamanları da gerekir. Bağımsız kayıtlarda sönmekte olan son ünlüyle en fazla 30 ms örtüşmeye izin verilir. Sesler güçlü geliyorsa veya kayıtla sözcük zamanları eşleşmiyorsa örtüşme yapılmaz. Eski senaryolar kendi ayarlarını korur.
+Hem cevabın metni hem oyunculuk notu hızlı girişi desteklemelidir. Yönergeye “Cevabın hazır.” yazılabilir. Sistem konuşan kişileri, karakterlerin alışkanlıklarını ve bekleme talimatlarını kontrol eder. Aynı sahnede iki otomatik hızlı cevap arasında en az iki başka replik bırakır.
+
+Stüdyo, karakterin ve kaydın temposuna göre 100–200 ms aralık hedefler. İki kanalda doğrulanmış sessizliği en fazla 320 ms kısaltır. Ölçülen 65–99 ms araları 100 ms’ye tamamlayabilir. Tahmini ortak kayıt sınırında sözcük zamanları gerekir. Nefes, çelişen sözcük zamanı veya belirsiz ses sınırı varsa kayıt korunur. Önceki sürümle kaydedilen senaryolar kendi ayarlarıyla devam eder.
 
 Geçişi `ses-kontrol.html` içindeki **Karşılıklı konuşmalar** bölümünden dinleyebilirsin. `dinle.html` ve `zamanlama.json` içindeki `quick_entry` bilgisi aranın değişip değişmediğini gösterir. `word_overlap_ms` sözcük zamanlarının kesiştiği süreyi verir. Kayıt başındaki ve sonundaki sessizlik nedeniyle bu süre iki kaydın toplam örtüşmesinden kısa olabilir.
 

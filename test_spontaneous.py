@@ -99,6 +99,144 @@ class QuickActingTests(unittest.TestCase):
             self.assertNotIn(take.get("_entrance"), ip.QUICK_MS)
         prepared, _ = scene_rehearsal.prepare("bos-sandalye")
         self.assertEqual(prepared["spontaneous_style"], ip.SPONTANEOUS_STYLE)
+        self.assertEqual(prepared["anticipation_style"], ip.ANTICIPATION_STYLE)
+
+
+def anticipated(first="Hazır mısın?", answer="Hazırım!", cue="Heyecanla cevap ver.", **opts):
+    return case(first, answer, cue, anticipation_style=ip.ANTICIPATION_STYLE, **opts)
+
+
+class AnticipationTests(unittest.TestCase):
+    def test_both_sides_of_a_ready_answer_anticipate_the_handoff(self):
+        for question, answer, cue, kind in [
+                ("Hazır mısın?", "Hazırım!", "Heyecanla cevap ver.", "ready"),
+                ("Yola çıkıyor muyuz?", "Elbette!", "Cevabın hazır.", "ready"),
+                ("Beni dinliyor musun?", "Dinliyorum.", "Sözünü kesmeden hemen cevap ver.", "ready"),
+                ("Sesimi duydun mu?", "Duydum.", "Duraksamadan söyle.", "ready"),
+                ("Oyun bitti.", "Tam tersine, başlıyoruz!", "Karşı çık.", "counterpoint"),
+                ("Şimdi sıra sende.", "Harika, başardık!", "Sevinçle söyle.", "eager"),
+                ("Kapı açıldı.", "Çabuk, buradan çık!", "Aceleyle uyar.", "hurry")]:
+            with self.subTest(answer=answer):
+                script = anticipated(question, answer, cue)
+                script["scenes"][0]["lines"][1]["action_frame"] = "present"
+                original = deepcopy(script)
+                left, right = record(script)
+                self.assertEqual(script, original)
+                self.assertEqual([left["text"], right["text"]], [question, answer])
+                self.assertIn(ip.PASS_CUE, left["direction"])
+                self.assertIn(ip.AFTER_END[kind], right["direction"])
+                self.assertIn(cue, right["direction"])
+                self.assertLessEqual(max(len(t["direction"]) for t in (left, right)), 250)
+                self.assertEqual(right["_entrance"], kind)
+                self.assertTrue(right["_anticipation"])
+                self.assertNotIn("_quick_edge", right)
+                self.assertNotIn("_interrupted", left)
+                self.assertEqual([left, right], record(json.loads(json.dumps(script)), "single"))
+
+    def test_no_inference_from_only_a_fast_cue_or_an_ambiguous_ending(self):
+        for s in (anticipated(cue="Ona söyle."), anticipated(answer="Belki yarın."),
+                  anticipated(cue="Cevabın hazır değil."), anticipated(cue="Hemen cevap verme."),
+                  anticipated(cue="Sözünü kesmeden bekle."), anticipated(cue="Tereddütle cevap ver."),
+                  anticipated("Gelen Ayşe mi?", "Evet!", "Cevabın hazır."),
+                  anticipated("Saat on iki mi?", "Evet!", "Hemen söyle."),
+                  anticipated("Sen de gelmiyor musun?", "Hayır!", "Hemen itiraz et."),
+                  anticipated("Bununla işimiz bitti.", "Tam tersine!", "Karşı çık.",
+                              cast={"B": {"speech": {"conflict": "çekinir"}}})):
+            self.assertNotIn("_anticipation", record(s)[1])
+        for field in ({"pause_ms": 480}, {"perspective": "inner"}, {"after": "knock"},
+                      {"direction": "Cevabından kork."}, {"action_frame": "reported"},
+                      {"physical_beat": {"kind": "holding_tears"}}, {"music_cue": "sting_reveal"}):
+            s = anticipated()
+            s["scenes"][0]["lines"][0].update(field)
+            self.assertNotIn("_anticipation", record(s)[1], field)
+        s = anticipated()
+        s["scenes"][0]["lines"].append(turn("C", text="Bir dakika."))
+        self.assertNotIn("_anticipation", record(s)[1])
+
+    def test_preserves_explicit_cuts_and_previous_versions(self):
+        s = anticipated("Yola çıkıyorum.", "Dur!", "Sözünü kes.")
+        left, right = record(s)
+        self.assertEqual(right["_handoff"], "cut_in")
+        self.assertLess(left["pause_ms"], 0)
+        self.assertNotIn("_anticipation", right)
+        legacy = case()
+        new = dict(legacy, anticipation_style=ip.ANTICIPATION_STYLE)
+        self.assertTrue(record(legacy)[1]["_quick_edge"])
+        self.assertNotIn("_quick_edge", record(new)[1])
+        self.assertEqual(len(pilot.recording_scenes(legacy, "single")[0]["lines"]),
+                         len(pilot.recording_scenes(new, "single")[0]["lines"]))
+        new["scenes"][0]["lines"][0]["pause_ms"] = 0
+        self.assertEqual(record(new, "single")[0]["pause_ms"], 100)
+
+    def test_tempo_and_cadence_control_the_target_within_limits(self):
+        fast = {"speech": {"pace": "atik"}}
+        slow = {"speech": {"pace": "ölçülü"}}
+        for kind in ip.AFTER_END:
+            lower = ip.quick_target(kind, fast, 145, anticipate=True)
+            upper = ip.quick_target(kind, slow, 280, anticipate=True)
+            self.assertTrue(100 <= lower < upper <= 200)
+        held = anticipated(cue="Sözünü kesmeden hemen cevap verme, biraz bekle.")
+        self.assertTrue(record(held)[1]["_wait"])
+        self.assertNotIn("_anticipation", record(held)[1])
+
+    def test_studio_alone_owns_the_gap_in_a_joint_take(self):
+        script = anticipated()
+        pcm = tone(550) + tone(560, 0) + tone(680)
+        self.assertEqual(pilot.tighten_dialogue_pauses(pcm, record(script)), pcm)
+        for problem in ("none", "channel", "bad_mark", "missing_mark", "breath", "overlap", "short"):
+            with self.subTest(problem=problem):
+                s, lines, rows, audio, meta = joint()
+                s["anticipation_style"] = ip.ANTICIPATION_STYLE
+                audio[:800*MS] = audio[1200*MS:] = .13
+                if problem == "channel":
+                    audio[990*MS:1010*MS, 1] = .02
+                elif problem == "bad_mark":
+                    rows[0]["_word_frames"][-1][1] = 930*MS
+                elif problem == "missing_mark":
+                    rows[1].pop("_word_frames")
+                elif problem == "breath":
+                    intake(audio)
+                elif problem == "overlap":
+                    rows[0]["_overlap"] = True
+                elif problem == "short":
+                    audio[:960*MS] = audio[1040*MS:] = .13
+                out, clock, gaps = radio_rhythm.arrange(audio, rows, lines, meta, script=s)
+                if problem in ("none", "short"):
+                    info = rows[1]["quick_entry"]
+                    self.assertEqual(info["final_ms"], 125 if problem == "none" else 100)
+                    self.assertEqual(rows[1]["start_frame"]+rows[1]["_word_frames"][0][0],
+                                     1300*MS-gaps[0].trim)
+                    self.assertEqual(clock["takes"][0]["end"], len(out))
+                    np.testing.assert_array_equal(out[out.any(axis=1)], audio[audio.any(axis=1)])
+                else:
+                    self.assertFalse(gaps)
+                    np.testing.assert_array_equal(out, audio)
+                self.assertFalse(list(radio_rhythm.interruptions(rows, 0)))
+
+    def test_separate_takes_keep_the_last_vowel_and_first_consonant(self):
+        s = dict(case(), title="Oyun", theme="kapali", anticipation_style=ip.ANTICIPATION_STYLE)
+        scenes = pilot.recording_scenes(s, "single")
+        tail = tone(900)+tone(30, .012)+tone(20, .006)+tone(10, .003)
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            radio_studio.write(folder/"senaryo.json", s)
+            for i, (pcm, marks) in enumerate([(tail, [[0, 440], [500, 930]]),
+                                              (tone(950), [[0, 210], [260, 480], [520, 890]])]):
+                path = folder/f"01-0{i+1}.pcm"
+                path.write_bytes(pcm)
+                radio_wordmarks.store(path, pcm, scenes[0]["lines"][i]["text"],
+                                      [[a*MS, b*MS] for a, b in marks], pilot.save)
+            pilot_mix.render(scenes, folder, folder)
+            left, right = json.loads((folder/"kayitlar.json").read_bytes())["takes"]
+            self.assertGreaterEqual(right["start"]-left["end"], 100*MS)
+            radio_studio.render_studio(folder, theme="kapali")
+            result = json.loads((folder/"zamanlama.json").read_bytes())
+            self.assertFalse([e for e in result["events"] if e["when"] == "interruption"])
+            info = result["lines"][1]["quick_entry"]
+            self.assertNotIn("word_overlap_ms", info)
+            self.assertGreaterEqual(info["final_ms"], 100)
+            for page in ("dinle.html", "ses-kontrol.html"):
+                self.assertIn(ip.LABELS["counterpoint"], (folder/page).read_text(encoding="utf8"))
 
 
 class QuickAudioTests(unittest.TestCase):

@@ -660,6 +660,7 @@ def _prepare_performances(script):
         for line in scene["lines"]:
             line.pop("_entrance", None)
             line.pop("_quick_edge", None)
+            line.pop("_anticipation", None)
             line.pop("_yield_floor", None)
             line.pop("_rethink", None)
             line.pop("rethink", None)
@@ -878,6 +879,8 @@ Gündelik Türkçeyle doğal hitap et. İsimleri ve ortak bilgileri tekrarlatma.
 Sırrını saklayan söze rahat girip son kelimeyi tartabilir. Karar değişiminde duraksama veya
 yarım cümle kullanabilirsin. Her yanıta dolgu, sesli nefes veya üç nokta ekleme.
 Hızlı atışmada art arda iki ila dört kısa cevap kur, önceki pause_ms 0–250 olsun.
+Karakter cevabını önceden biliyorsa ve heyecanla söze girecekse direction içine “Cevabın hazır.” yaz.
+Son heceyi duyar duymaz yanıtlasın. Bu geçişte söz kesme, negatif pause_ms veya dolgu sözü kullanma.
 Kısa anlatım girse bile konuşma sürüyorsa continues true, zaman atladıysa false seç.
 Aynı kişi hemen mekân veya muhatap değiştirirse yalnız immediate_followup true yaz, continues alanını atla.
 İlk sözünde duyguyu taşısın, yeni muhataba yüklemesin.

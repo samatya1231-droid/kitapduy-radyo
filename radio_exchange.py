@@ -73,6 +73,11 @@ def score(lines, beats, script, rows=None, *, space=None):
             continue
         fast = _FAST.search(cue) or NO_DOUBT.search(cue)
         conversation = script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE
+        if conversation and radio_interplay.let_finish(cue):
+            timing = radio_interplay.immediate_cue(script, a, cue)
+            if timing != cue:
+                cue = timing
+                b = local[i] = dict(b, direction=cue)
         if (_WAIT.search(cue) or (not fast and dialogue.waiting(cue))
                 or (conversation and radio_interplay.let_finish(cue))):
             replies[i], hold[i] = None, True
@@ -153,7 +158,12 @@ def direct(lines, source, beats, script, *, space=None):
                 # speculation. Only the mixer can verify the recorded edges.
                 out[i-1]["pause_ms"] = source[i-1]["pause_ms"]
                 out[i-1]["_yield_floor"] = True
-                if local[i].get("_quick_edge"):
+                if script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE:
+                    # Keep the full ending in separate takes. In a shared
+                    # take the stereo editor alone owns this boundary.
+                    out[i]["_anticipation"] = True
+                    out[i-1]["pause_ms"] = max(100, source[i-1]["pause_ms"])
+                elif local[i].get("_quick_edge"):
                     out[i]["_quick_edge"] = True
         if local[i]["direction"] != source[i].get("direction"):
             out[i]["_local_cue"] = local[i]["direction"]

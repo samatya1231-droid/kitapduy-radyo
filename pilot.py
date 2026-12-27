@@ -593,7 +593,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     # Let the studio measure the original silence when an actor needs thinking time.
     if (turns[1].get("_reply_shape") or turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
-            or turns[1].get("pace_turn")
+            or turns[1].get("pace_turn") or turns[1].get("_anticipation")
             or any(t.get("_rethink") or t.get("_affection") or t.get("_held_tears")
                    or t.get("_response") in radio_reaction.SHORT_REPLIES
                    for t in turns)):
@@ -881,6 +881,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["attunement_style"] = radio_attunement.STYLE
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
             script["spontaneous_style"] = radio_interplay.SPONTANEOUS_STYLE
+            script["anticipation_style"] = radio_interplay.ANTICIPATION_STYLE
             script["impulse_style"] = radio_impulse.STYLE
             script["outburst_style"] = radio_outburst.STYLE
             script["tension_style"] = radio_tension.STYLE
