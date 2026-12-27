@@ -140,6 +140,16 @@ class TurkishBoundaries(unittest.TestCase):
                      ("Ağabeyi", "Abisi")):
             self.mismatch(a, b)
 
+    def test_only_match_the_spoken_half_hour_with_the_correct_case(self):
+        for expected, heard in (("Saat dokuz buçukta.", "Saat 09.30’da."),
+                                ("Dokuz buçukta gel.", "9:30da gel."),
+                                ("On iki buçuktan sonra.", "12:30'dan sonra."),
+                                ("Saat on bir buçuk.", "Saat 11:30.")):
+            qa._compare_transcript(expected, heard)
+        for heard in ("09.30", "9:30'dan", "9:31'de", "10:30'da", "21:30'da",
+                      "09,30'da", "9:30'da mı", "09.30.2026"):
+            self.mismatch("Dokuz buçukta", heard)
+
     def test_strict_word_check_distinguishes_negation_and_merged_speech(self):
         for expected, heard in (("Belki de unutmuyordur.", "Belki de unutuyordur."),
                                 ("O da güzel.", "Oda güzel."), ("Şunu da al.", "Şunda al."),

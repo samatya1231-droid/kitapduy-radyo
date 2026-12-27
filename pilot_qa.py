@@ -442,11 +442,24 @@ def _spoken_form(words):
     return _join_conditional(text.split())
 
 
+_HALF_HOUR = re.compile(r"(?<![\w.,:/+-])(0?[1-9]|1[012])[:.]30(?:'?(dan?))?(?!\w|[.,:/-]\d)")
+
+
+def _read_half_hour(match):
+    hour = _INTEGER.sub(_spoken_integer, str(int(match[1])))
+    suffix = {None: "", "da": "ta", "dan": "tan"}[match[2]]
+    return f"{hour} buçuk{suffix}"
+
+
 def _compare_transcript(text, transcript):
     if not transcript.strip() or transcript.upper() == "[SES YOK]":
         raise QualityMismatch("Ses kontrolü kayıtta konuşma duymadı.")
 
     expected, heard = _words(text), _words(transcript)
+    # ASR can render "dokuz buçukta" as "09.30'da". Do not change general
+    # tokenization, timestamps, 24-hour values, dates or numeric identifiers.
+    if any(w in ("buçuk", "buçukta", "buçuktan") for w in expected):
+        heard = _words(_HALF_HOUR.sub(_read_half_hour, _normalize_text(transcript)))
     stutter_roots = _expanded_stutter_roots(text, expected)
     exp_norm = _collapse_stutters(_spoken_form(expected), stutter_roots)
     got_norm = _collapse_stutters(_spoken_form(heard), stutter_roots)
