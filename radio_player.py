@@ -182,7 +182,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         is_overlap = item["overlap_ms"] > 0
 
         label = r["name"] + (" · anlatım" if r.get("mode") == "narration" else "")
-        if (r.get("quick_entry") or {}).get("kind") in radio_interplay.QUICK_MS:
+        if (r.get("quick_entry") or {}).get("kind") in radio_interplay.ENTRY_KINDS:
             label += " · " + radio_interplay.quick_label(r["quick_entry"])
         elif is_overlap:
             label += f" · Söz kesme ({item['overlap_ms']} ms)"
@@ -272,6 +272,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
 
         persp_tr = _PERSP_LABELS.get(persp, persp)
         ov_note = f" · Söz kesme (-{item['overlap_ms']} ms)" if is_overlap else ""
+        if is_overlap and "take_overlap_ms" in (r.get("quick_entry") or {}):
+            ov_note = " · " + radio_interplay.quick_label(r["quick_entry"])
         snippet = str(line.get("text", ""))[:72]
         tip = f"#{line_no} {r['name']} ({persp_tr}) · {_fmt_clock(radio_start)}{ov_note} — {snippet}"
         ov_cls = " is-overlap" if is_overlap else ""

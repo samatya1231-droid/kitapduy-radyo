@@ -271,8 +271,11 @@ def timeline(script, meta, signal):
             }
             if scene_space:
                 row["space"] = scene_space
-            if (line is group[0] and script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
-                    and (take.get("quick_entry") or {}).get("kind") in radio_interplay.QUICK_MS):
+            entry_kind = (take.get("quick_entry") or {}).get("kind")
+            if line is group[0] and (
+                    (script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
+                     and entry_kind in radio_interplay.QUICK_MS)
+                    or (script.get("overlap_style") == radio_interplay.OVERLAP_STYLE and entry_kind == "cut")):
                 row["quick_entry"] = dict(take["quick_entry"])
                 row["entrance"] = row["quick_entry"]["kind"]
             if timings:

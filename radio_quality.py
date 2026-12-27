@@ -228,7 +228,7 @@ def conversations(rows):
         if (prev.get("mode") != "scene" or row.get("mode") != "scene"
                 or prev.get("scene") != row.get("scene") or prev["name"] == row["name"]):
             continue
-        if (row.get("quick_entry") or {}).get("kind") in radio_interplay.QUICK_MS:
+        if (row.get("quick_entry") or {}).get("kind") in radio_interplay.ENTRY_KINDS:
             label = radio_interplay.quick_label(row["quick_entry"])
         elif row["radio_start_ms"] < prev["radio_end_ms"]:
             label = "Söz kesme"

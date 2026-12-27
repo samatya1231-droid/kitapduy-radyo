@@ -260,6 +260,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             note = radio_interplay.CUES.get(entrance, radio_interplay.YIELD_CUE)
             if script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE:
                 note = radio_interplay.AFTER_END.get(entrance, radio_interplay.PASS_CUE)
+                if line.get("_entry_window_ms"):
+                    note = radio_interplay.ENTRY_NOTES.get(entrance, note)
             parts = base + [p for p in local if p not in base] + [note]
             if len(" ".join(parts)) <= 250:
                 return dict(line, direction=_direction(parts, voice), _expressive=True)
@@ -485,6 +487,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     note = response.cue if response else NOTES.get(line.get("_handoff"), "")
     if line.get("_entrance") in radio_interplay.CUES and script.get("interplay_style") == radio_interplay.STYLE:
         note = radio_interplay.CUES[line["_entrance"]]
+        if line.get("_entry_window_ms"):
+            note = radio_interplay.ENTRY_NOTES.get(line["_entrance"], note)
     if not note and previous and mode == "scene" and not line.get("_wait"):
         if previous["speaker"] == "N" or previous.get("perspective", "scene") != "scene":
             note = "Anıdan o ana dön, karşındakine seslen."

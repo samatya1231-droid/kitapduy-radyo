@@ -263,6 +263,38 @@ def _quick_overlap(tail, head, previous, marks):
     return overlap, shared
 
 
+def _measured_overlap(tail, head, previous, marks, window_ms, limit_ms):
+    """Return (take overlap, word overlap) in frames. Never trim either voice."""
+    earlier = previous.get("word_frames")
+    if not earlier or not marks or type(window_ms) is not int or not 0 < window_ms <= 30:
+        return 0, 0
+    ms = SAMPLE_RATE//1000
+    step = 5*ms
+    trailing = previous["end"]-previous["start"]-earlier[-1][1]
+    leading = marks[0][0]
+    share = window_ms*ms
+    overlap = trailing+leading+share
+    if (min(trailing, leading) < 0 or min(b-a for a, b in (earlier[-1], marks[0])) < 120*ms
+            or overlap > min(limit_ms*ms, len(tail)//10, len(head)//10)):
+        return 0, 0
+    # Align the last 90 ms of the word and its release independently of padding.
+    start = len(tail)//2-trailing-share
+    if start < 90*ms:
+        return 0, 0
+    prior = _edge_power(tail[2*(start-90*ms):2*start], step)
+    release = _edge_power(tail[2*start:], step)
+    attack = _edge_power(head[2*leading:2*(leading+share)], step)
+    # Reject silence posing as speech, a second attack, or a word mark
+    # that hides an audible breath. Never duck a syllable to make it fit.
+    if (len(release) < 3 or len(attack) < 3 or min(attack[:2]) < 100**2
+            or release[0] < 45**2 or max(release) > min(500**2, .01*max(prior))
+            or release[-1] > .7*release[0]
+            or any(y > max(45**2, 1.35*x) for x, y in pairwise(release))
+            or any(p > 45**2 for p in _edge_power(head[:2*leading], step))):
+        return 0, 0
+    return overlap, share
+
+
 def _effective_pauses(lines):
     """Validate pause_ms (-250..5000) and clamp negative pauses unless speakers differ."""
     pauses = []
@@ -529,17 +561,31 @@ def render(scenes: list, audio_dir: Path, output_dir: Path, *, announcements=Non
                         text = " ".join(t["text"] for t in turns)
                         marks = radio_wordmarks.read(path, path.read_bytes(), text, start//2, line_frames)
                     shared = 0
-                    if (idx and 0 <= prev_pause <= 300 and cue == "none" and turns[0].get("_quick_edge")
+                    opening = turns[0]
+                    window = opening.get("_entry_window_ms")
+                    cut = idx > 0 and prev_pause < 0 and window is not None
+                    if cut:
+                        # Default to a separate attack even for an explicit negative pause.
+                        cursor = prev_end + round(.055*SAMPLE_RATE)
+                    if window is not None and idx and cue == "none":
+                        overlap = 0
+                        if (active is prev_stem is dialogue
+                                and _line_speakers(lines[idx-1])[1] != _line_speakers(line)[0]
+                                and ((cut and opening.get("_handoff") == "cut_in")
+                                     or (0 <= prev_pause <= 300 and opening.get("_handoff") == "pickup"))):
+                            overlap, shared = _measured_overlap(
+                                prev_tail, pcm_bytes, timeline[-1], marks, window, -prev_pause if cut else 180)
+                        first_frame = prev_end-overlap if overlap else cursor
+                    elif (idx and 0 <= prev_pause <= 300 and cue == "none" and opening.get("_quick_edge")
                             and turns[0].get("_handoff") == "pickup" and active is prev_stem is dialogue
                             and _line_speakers(lines[idx-1])[1] != _line_speakers(line)[0]):
                         # Only at a natural take boundary. Never split a shared
                         # performance or schedule another request for an overlap.
                         overlap, shared = _quick_overlap(prev_tail, pcm_bytes, timeline[-1], marks)
                         first_frame = prev_end-overlap if overlap else cursor
-                    elif idx > 0 and prev_pause < 0:
+                    elif idx > 0 and prev_pause < 0 and window is None:
                         requested = abs(prev_pause) * SAMPLE_RATE // 1000
                         overlap = min(requested, max(0, prev_end - prev_start - 1))
-                        opening = turns[0]
                         if opening.get("_handoff") == "cut_in":
                             word_edges = None
                             takeover = False
@@ -592,6 +638,10 @@ def render(scenes: list, audio_dir: Path, output_dir: Path, *, announcements=Non
                     if shared:
                         timeline[-1]["quick_entry"] = {"kind": turns[0]["_entrance"], "status": "overlap",
                                                       "word_overlap_ms": round(1000*shared/SAMPLE_RATE)}
+                        if window is not None:
+                            timeline[-1]["quick_entry"]["take_overlap_ms"] = round(1000*overlap/SAMPLE_RATE)
+                    elif cut:
+                        timeline[-1]["quick_entry"] = {"kind": "cut", "status": "protected"}
                     if any(t.get("_ambient") for t in turns):
                         timeline[-1]["ambient_voices"] = [t.get("_ambient") for t in turns]
                     print(f"Miks {scene_num:02d}-{line_num:02d} · {role} · "

@@ -70,13 +70,17 @@ Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüd
 
 **Kendiliğinden söze girme** tam bir cümlenin ardından da duyulabilir. Örneğin “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye itiraz eden oyuncu hemen karşılık verebilir. “Harika, ben de geliyorum!” gibi sevinçli bir giriş ile “Çabuk, buradan çık!” gibi acele bir uyarının oyunculuk notları ve zamanlaması farklıdır. İlk oyuncuya son kelimeyi uzatmadan net bitirmesi söylenir. Sistem sözcük eklemez ve bu geçiş için kayıtları bölmez.
 
-**Son heceyi duyarak cevap verme** yeni uyarlamalarda ve provalarda otomatik çalışır. “Hazır mısın?” sorusuna heyecanla “Hazırım!” diyen oyuncu, son heceyi duyduğu anda cevap verir. “Oyun bitti.” sözüne “Tam tersine, başlıyoruz!” diye karşı çıkan oyuncu ilk vurgudan sonra rahatlar. İlk oyuncu son heceyi tam söyler. Cevap için üretilen ayrı kayıt önceki sesin üzerine bindirilmez.
+**Son heceyi duyarak cevap verme** yeni uyarlamalarda ve provalarda otomatik çalışır. “Hazır mısın?” sorusuna heyecanla “Hazırım!” diyen oyuncu son heceyi bekler. “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye karşı çıkan oyuncu ilk vurgudan sonra rahatlar. İlk oyuncu son heceyi tam söyler.
+
+**İki sesin kısa süre buluşması** yalnızca ayrı kaydedilmiş iki oyuncu arasında mümkündür. İki kaydın da metinle eşleşen kelime zamanları bulunmalı, son ünlünün sesi giderek azalmalı ve cevap net başlamalıdır. Sevinçli bir girişte en fazla 15 ms, itirazda 20 ms, acele bir uyarıda 25 ms, açıkça yazılmış söz kesmede 30 ms örtüşmeye izin verilir. Arka arkaya iki örtüşme arasına en az dört başka geçiş girer. Yakında açık bir söz kesme varsa öncelik onundur.
+
+Ad, sayı, olumsuzluk, nefes, bekleme ve belirsiz kelime sınırları için koruma uygulanır. Açık bir söz kesmede sınırlar güvenli bulunmazsa iki kaydın arasına 55 ms eklenir. Ortak ses kaydında yalnızca iki kanalda da doğrulanmış sessizlik düzenlenir. Bu özellik için ek seslendirme isteği gönderilmez.
 
 Hem cevabın metni hem oyunculuk notu hızlı girişi desteklemelidir. Yönergeye “Cevabın hazır.” yazılabilir. Sistem konuşan kişileri, karakterlerin alışkanlıklarını ve bekleme talimatlarını kontrol eder. Aynı sahnede iki otomatik hızlı cevap arasında en az iki başka replik bırakır.
 
 Stüdyo, karakterin ve kaydın temposuna göre 100–200 ms aralık hedefler. İki kanalda doğrulanmış sessizliği en fazla 320 ms kısaltır. Ölçülen 65–99 ms araları 100 ms’ye tamamlayabilir. Tahmini ortak kayıt sınırında sözcük zamanları gerekir. Nefes, çelişen sözcük zamanı veya belirsiz ses sınırı varsa kayıt korunur. Önceki sürümle kaydedilen senaryolar kendi ayarlarıyla devam eder.
 
-Geçişi `ses-kontrol.html` içindeki **Karşılıklı konuşmalar** bölümünden dinleyebilirsin. `dinle.html` ve `zamanlama.json` içindeki `quick_entry` bilgisi aranın değişip değişmediğini gösterir. `word_overlap_ms` sözcük zamanlarının kesiştiği süreyi verir. Kayıt başındaki ve sonundaki sessizlik nedeniyle bu süre iki kaydın toplam örtüşmesinden kısa olabilir.
+Geçişi `ses-kontrol.html` içindeki **Karşılıklı konuşmalar** bölümünden dinleyebilirsin. `dinle.html` ve `zamanlama.json` içindeki `quick_entry` bilgisi aranın değişip değişmediğini gösterir. `word_overlap_ms` sözcük zamanlarının kesiştiği süreyi verir. Kayıt başındaki ve sonundaki sessizlik nedeniyle bu süre iki kaydın toplam örtüşmesinden (`take_overlap_ms`) kısa olabilir.
 
 ## Üretim ve stüdyo
 

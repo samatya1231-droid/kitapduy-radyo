@@ -177,6 +177,8 @@ def identify(rows, lines, voice, *, script=None):
             # A generic one-channel trim must not take its place.
             curr["entrance"] = entrance
             curr["quick_entry"] = {"kind": entrance, "status": "protected"}
+            if answer.get("_entry_window_ms"):
+                curr["quick_entry"]["energized"] = True
             continue
         if entrance in radio_interplay.REST_MS or entrance == "stop":
             curr["entrance"] = entrance
@@ -626,7 +628,7 @@ def _timed_replies(base, rows, lines, script, gaps):
         prev, row = rows[i-1:i+1]
         quick = row.get("quick_entry")
         info = quick or row.get("completion")
-        if not info or info.get("status") == "overlap":
+        if not info or info.get("status") == "overlap" or (quick and quick["kind"] == "cut"):
             continue
         info["status"] = "protected"
         if (prev["scene"] != row["scene"] or prev.get("space") != row.get("space")
@@ -661,6 +663,9 @@ def _timed_replies(base, rows, lines, script, gaps):
         anticipate = quick and script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE
         goal = (radio_interplay.quick_target(quick["kind"], actor, pulse, anticipate=anticipate) if quick
                 else radio_completion.target(info["tone"], actor, pulse))
+        if quick and quick.get("energized") and prev.get("_word_frames") and row.get("_word_frames"):
+            # A shared recording has no isolated voice stems. Only move silence.
+            goal = max(100, goal-20)
         info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal)
         if measured:
             info["pulse_ms"] = round(measured[0])
@@ -827,8 +832,12 @@ def interruptions(rows, offset):
         start = right["start_ms"]
         end = min(left["end_ms"], right["end_ms"])
         if end > start:
-            yield dict(line=right["line"], when="interruption", overlap_ms=end-start,
-                       start_ms=start+offset, end_ms=end+offset)
+            event = dict(line=right["line"], when="interruption", overlap_ms=end-start,
+                         start_ms=start+offset, end_ms=end+offset)
+            entry = right.get("quick_entry") or {}
+            if "take_overlap_ms" in entry:
+                event["word_overlap_ms"] = entry["word_overlap_ms"]
+            yield event
 
 
 def events(gaps, offset):

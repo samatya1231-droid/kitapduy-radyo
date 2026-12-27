@@ -9,7 +9,9 @@ import radio_interplay
 import radio_rethink
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE
-from radio_reaction import EXCHANGE_STYLE as STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
+from radio_reaction import EXCHANGE_STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
+
+STYLE = EXCHANGE_STYLE
 
 _LISTEN = re.compile(r"^(?:hi hi|hihim|hmm|anliyorum|devam et|devam edin|dinliyorum|sonra|ya sonra)$")
 _FLOOR = re.compile(r"\b(?:sozu (?:ona |geri )?birak|dinledigini (?:belli et|goster)|kisa onay ver)\b")
@@ -127,6 +129,7 @@ def score(lines, beats, script, rows=None, *, space=None):
     if script.get("interplay_style") == radio_interplay.STYLE:
         radio_interplay.plan(local, script, entries, replies, hold, rows, space, beats)
     radio_completion.plan(script, local, replies, entries, hold, rows, space)
+    radio_interplay.mark_entries(local, script, entries, hold, rows, space)
     return local, replies, entries, hold
 
 
@@ -134,6 +137,8 @@ def direct(lines, source, beats, script, *, space=None):
     local, replies, entries, hold = score(source, beats, script, space=space)
     out = radio_turns.prepare(lines, source, choices=entries)
     for i in range(1, len(out)):
+        if "_entry_window_ms" in local[i]:
+            out[i]["_entry_window_ms"] = local[i]["_entry_window_ms"]
         if hold[i]:
             out[i]["_wait"] = True
         elif replies[i]:

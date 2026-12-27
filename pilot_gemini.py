@@ -56,6 +56,8 @@ _active_models = {}
 PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "\nİki kişi tartışırken veya ani tehlikede, gerçekten gerekiyorsa bir kez ilk sözü — ile yarım bırak, "
     "yanıtın direction alanına 'sözünü kes' yaz. Ad, sayı ve olumsuzlukları asla yarıda kesme."
+    " Son kelimeyi tamamla. Yalnız düşünce yarım kalsın. Peş peşe söz kestirme. "
+    "Söz kesildikten sonra karakterin vurgusu yatışsın. Aynı anda iki cümle okutma."
     "\nTam cümleye beklemeden verilen doğal karşılıkta sözü bölme. Kaynağa uygunsa direction alanında "
     "‘Hemen itiraz et’, ‘Heyecanla söze atıl’ veya ‘Aceleyle uyar’ niyetini belirt. "
     "Böyle bir anda önceki pause_ms 100–300 olsun. Bu etki için fazladan ünlem veya söz ekleme."
@@ -668,6 +670,8 @@ def _prepare_performances(script):
             line.pop("_entrance", None)
             line.pop("_quick_edge", None)
             line.pop("_anticipation", None)
+            line.pop("_entry_window_ms", None)
+            line.pop("_takeover", None)
             line.pop("_effort", None)
             line.pop("effort_repeat", None)
             line.pop("_yield_floor", None)

@@ -13,6 +13,15 @@ CONVERSATION_STYLE = "conversation-v1"
 INTERRUPTION_STYLE = "interruptions-v1"
 SPONTANEOUS_STYLE = "spontaneous-v1"
 ANTICIPATION_STYLE = "last-syllable-v1"
+OVERLAP_STYLE = "measured-entry-v1"
+ENTRY_MS = {"cut": 30, "protest": 20, "counterpoint": 20, "hurry": 25, "eager": 15}
+ENTRY_NOTES = {
+    "cut": "Son sözü yakala. İlk heceyi net ver, sonra kendi hızına dön.",
+    "hurry": "Tehlikeyi fark edip hemen seslen. Uyarıyı net ver, ardından nefesini toparla.",
+    "eager": "Sevincin ilk sözde taşsın. Söze atıl, sonra karşındakinin hızına dön.",
+    "protest": "İlk itirazın kendiliğinden çıksın. Açıklarken hızını düşür, heceleri koru.",
+}
+ENTRY_NOTES["counterpoint"] = ENTRY_NOTES["protest"]
 LABELS = {"warning": "Ani uyarı", "objection": "Anlık itiraz", "surprise": "Ani şaşkınlık",
           "ready": "Hazır cevap", "counterpoint": "Son söze karşılık",
           "protest": "Söze atılıp itiraz etme", "eager": "Heyecanla söze katılma", "hurry": "Aceleyle araya girme",
@@ -30,6 +39,7 @@ CUES = {
 # These are *quiet* intervals in a shared take. Never crossfade a joint voice track.
 REST_MS = {"warning": 55, "objection": 75, "surprise": 100}
 QUICK_MS = {"protest": 75, "eager": 100, "hurry": 65, "ready": 145, "counterpoint": 125}
+ENTRY_KINDS = frozenset(QUICK_MS) | {"cut"}
 YIELD_CUE = "Son kelimeyi net söyle, sesini uzatmadan sözü ona bırak."
 PASS_CUE = "Son heceyi tam söyle. Tempoyu düşürmeden sözü ona bırak."
 AFTER_END = {
@@ -62,8 +72,9 @@ _RESERVED = re.compile(r"\b(?:sakin\w*|yavas\w*|alay\w*|saka\w*|durak\w*|bekle|s
                        r"itiraz etme|hemen (?:girme|cevap verme)|acele etme\w*|"
                        r"heyecanlanma\w*|telaslanma\w*|telas etme\w*|sozunu bitir\w*|"
                        r"son (?:kelimeyi|sozu|heceyi) (?:uzat|vurgula)|aglay\w*|dedi\w*|diye)\b")
+_PROTEST = re.compile(r"^(?:hayir|ama|olmaz|yeter|yaniliyorsun(?:uz)?|buna itirazim var|bir dakika)\b")
 _START = (
-    ("protest", re.compile(r"^(?:hayir|ama|olmaz|yeter|yaniliyorsun(?:uz)?|buna itirazim var|bir dakika)\b"),
+    ("protest", _PROTEST,
      re.compile(r"\b(?:itiraz (?:et|ederek)|itirazla|karsi cik|ofkeyle|kizarak)\b")),
     ("eager", re.compile(r"^(?:harika|yasasin|sonunda|iste bu|muthis|basardik|ne guzel|bulduk|ben de)\b"),
      re.compile(r"\b(?:sevincli|sevincle|heyecanla|coskuyla|sabirsizlikla)\b")),
@@ -167,9 +178,66 @@ def quick_label(info):
     label = LABELS[info["kind"]]
     if info["status"] == "overlap":
         return f'{label} · Son ünlüde {info["word_overlap_ms"]} ms örtüşme'
+    if info["kind"] == "cut":
+        return f"{label} · Son hece korundu"
     if info["status"] == "adjusted":
         return f'{label} · Ara {info["recorded_ms"]} ms → {info["final_ms"]} ms'
     return f"{label} · Kayıttaki ara korundu"
+
+
+def _guard_entry(line):
+    cue = plain(line.get("direction"))
+    return (_protected(line) or line.get("space") == "none" or _RESERVED.search(cue)
+            or _HOLD_BACK.search(cue) or radio_turns.WAIT.search(cue)
+            or line.get("emotion") in ("shame", "sorrow", "doubt")
+            or any(line.get(k) for k in ("affection", "hurt", "subtext", "undertone", "word_focus",
+                                         "focus_word", "listening", "sound_reply", "hesitation_after")))
+
+
+def mark_entries(local, script, entries, hold, rows, space):
+    """An acting decision is only a candidate. The dry recordings have the final veto."""
+    if script.get("overlap_style") != OVERLAP_STYLE:
+        return
+    cast = script.get("cast") or {}
+    members = {}
+    for i, line in enumerate(local):
+        line.pop("_entry_window_ms", None)
+        if line.get("speaker") != "N" and line.get("perspective", "scene") == "scene":
+            members.setdefault(rows[i]["scene"] if rows else 0, set()).add(line["speaker"])
+    last = -5
+    for i in range(1, len(local)):
+        if rows and rows[i]["scene"] != rows[i-1]["scene"]:
+            last = i-5
+            continue
+        a, b = local[i-1:i+1]
+        kind = b.get("_entrance")
+        cut = entries[i] == "cut_in"
+        if cut:
+            # Zero explicitly disables the legacy negative-pause overlap.
+            b["_entry_window_ms"] = 0
+        if (kind not in ENTRY_MS or hold[i] or i-last < 5 or space in ("telephone", "none")
+                or radio_turns.protected(a, b) or _guard_entry(a) or _guard_entry(b)):
+            continue
+        if not cut and (entries[i] != "pickup" or any(
+                entries[j] == "cut_in" and (not rows or rows[j]["scene"] == rows[i]["scene"])
+                for j in range(i+1, min(i+5, len(local))))):
+            continue
+        actors = members[rows[i]["scene"] if rows else 0]
+        actor = (cast.get(b["speaker"]) or {}).get("speech") or {}
+        text = a["text"].strip()
+        ending = plain(text).split()
+        cue = plain(b.get("direction"))
+        if (not ending or not radio_turns.clear_ending(text) or not ending[-1].endswith(tuple("aeiou"))
+                or ending[-1].endswith(("ma", "me")) or ending[-1] in radio_turns.PARTICLES
+                or radio_address.listener(a, cast, actors) != b["speaker"]
+                or radio_address.listener(b, cast, actors) != a["speaker"]
+                or radio_habits.in_disguise(script, a, b) or let_finish(cue)
+                or (not cut and actor.get("pace") == "ölçülü")
+                or (cut and not b.get("_takeover"))
+                or (kind == "counterpoint" and not _PROTEST.search(plain(b["text"])))):
+            continue
+        b["_entry_window_ms"] = ENTRY_MS[kind]
+        last = i
 
 
 def _urgent_warning(before, reply, cue):
