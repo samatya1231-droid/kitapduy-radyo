@@ -20,6 +20,7 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
 import radio_address
+import radio_affection
 import radio_disclosure
 import radio_focus
 import radio_line_arc
@@ -592,7 +593,8 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
             or turns[1].get("pace_turn")
-            or any(t.get("_rethink") or t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
+            or any(t.get("_rethink") or t.get("_affection") or t.get("_response") in radio_reaction.SHORT_REPLIES
+                   for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
             and radio_reaction.PLAYS[turns[1]["_response"]].wait_ms > 250):
@@ -906,6 +908,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["news_reaction_style"] = radio_listener.NEWS_STYLE
             script["personal_style"] = radio_listener.PERSONAL_STYLE
             script["hurt_style"] = radio_hurt.STYLE
+            script["affection_style"] = radio_affection.STYLE
             script["reaction_bed_style"] = radio_listener.REACTION_STYLE
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE
@@ -968,6 +971,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_pacing.prepare(script)
             radio_listener.prepare_news(script)
             radio_hurt.prepare(script)
+            radio_affection.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES
@@ -988,6 +992,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_line_arc.freeze(script, scenes)
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)
+        radio_affection.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())

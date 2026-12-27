@@ -26,6 +26,7 @@ import radio_physical
 import radio_distance
 import radio_listener
 import radio_hurt
+import radio_affection
 import radio_completion
 import radio_rejoin
 import radio_pacing
@@ -875,6 +876,30 @@ def knowledge_clips(rows, pauses):
                    f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def affection_clips(rows):
+    """Include the exchange when the listener explicitly returns the feeling."""
+    seen = set()
+    for i, row in enumerate(rows):
+        note = row.get("affection") or {}
+        kind = note.get("kind")
+        if kind not in radio_affection.READINGS:
+            continue
+        key = row["name"], note["name"], kind
+        if key in seen:
+            continue
+        seen.add(key)
+        start, end = row["radio_start_ms"], row["radio_end_ms"]
+        if note.get("answer") and i and rows[i-1]["scene"] == row["scene"] and rows[i-1]["name"] == note["name"]:
+            start = rows[i-1]["radio_start_ms"]
+        detail = ("İlk ve son sözcüğün vurgusu dengelendi." if note.get("status") == "shaped"
+                  else "Oyuncunun kayıttaki vurgusu korundu.")
+        yield (f'<article><b>{escape(row["name"])} → {escape(note["name"])}</b>'
+               f'<p>{row["scene"]}. sahne · {radio_affection.READINGS[kind].label} · {detail}</p>'
+               f'<button data-start="{max(0,start-120)}" data-end="{end}">Dinle</button></article>')
+        if len(seen) >= 12:
+            return
+
+
 def hurt_clips(rows, pauses):
     """Hear the source and later replies on the final mix clock, in story order."""
     seen = set()
@@ -1373,6 +1398,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     addresses = "".join(address_clips(rows, pauses or {}))
     trust = "".join(trust_clips(rows, pauses or {}))
     hurts = "".join(hurt_clips(rows, pauses or {}))
+    affections = "".join(affection_clips(rows))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     focus = "".join(focus_clips(rows))
     line_arcs = "".join(line_arc_clips(rows))
@@ -1391,7 +1417,8 @@ def page(path, rows, report, pauses=None, *, events=()):
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext", "perception", "personal", "rethink"):
+        if kind not in PHRASE_LABELS or kind in heard or kind in (
+                "address", "insight", "subtext", "perception", "personal", "rethink", "affection"):
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)
@@ -1593,6 +1620,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + trust if trust else "")
         + ("<h2>Kırgınlık ve barışma</h2><p>Kırıcı sözün ardından aynı kişiye nasıl seslendiğini "
            "sonraki sahnelerle karşılaştır.</p>" + hurts if hurts else "")
+        + ("<h2>Sevgi, özlem ve hayranlık</h2><p>İlk sözdeki duyguyu ve cümlenin sonuna doğru sesin "
+           "nasıl değiştiğini dinle.</p>" + affections if affections else "")
         + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
            + knowledge if knowledge else "")
         + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "

@@ -25,6 +25,25 @@ GitHub üretimlerinde `PILOT_ANNOUNCEMENTS=1` hazırdır. Yerel tam üretimde ay
 3. Denetimden geçen kayıtlar WAV ve jenerikli MP3 olarak bir gün saklanır. `-incele.wav` ile biten kayıtlar kelime denetimini geçmemiştir.
 4. Aynı kaydı yeniden kontrol etmek veya farklı müzikle dinlemek için arşiv süresi dolmadan **çalışma numarası** alanına önceki provanın GitHub Actions numarasını girin. Eseri, sunuşu ve bölümü aynı bırakın. Bu işlem yeni ses üretmez. Onaylanmış kayıtların dökümünü de tekrarlamaz. Eksik dosya ya da farklı metin varsa işlem durur.
 
+## Sevgi, özlem ve hayranlık
+
+Yeni uyarlamalarda sistem, karakterin kime seslendiğine ve söylediği söze göre oyuncuya kısa bir not verir. Aynı karakterin dostuyla konuşmasıyla resmî hitap ettiği birine duyduğu hayranlık farklı yorumlanabilir. Sözler, karakterin sesi ve telaffuz notları korunur.
+
+| Kaynakta geçen söz | Oyunculuk yönü |
+| --- | --- |
+| “Seni çok seviyorum.” | Dolgun ve sıcak bir sesle konuşur, son sözcüğü net bırakır. |
+| “Seni çok özledim.” | Özlemini ilk sözde tutar, son vurguda biraz daha açık eder. |
+| “Cesaretinize hayran kaldım.” | Takdirini ölçülü, belirgin bir vurguyla duyurur. |
+| “Deniz! Bunca yıl sonra! Seni çok özledim.” | İlk sözcükteki kavuşma sevinci yerini rahat bir sıcaklığa bırakır. |
+
+“Ben de seni” cevabı yalnızca aynı iki kişinin hemen önceki açık ifadesiyle anlam kazanır. Sistem karşılık uydurmaz. Aynı sahnede aynı kişiye yönelen aynı duygu için bir kez ek oyunculuk notu verir. Kalabalık sahnelerde muhatabın adı veya kayıtlı hitabı gerekir. Kırgınlık, gizlenen duygu, yönetmenin özel talimatı ve ses kimliği önceliklidir.
+
+Açık örnekler yerel olarak tanınır. Dolaylı ifadelerde senaristin isteğe bağlı `affection_hint` alanı (`love`, `longing`, `admiration`, `reunion`), sözler ve oyunculuk notu birlikte değerlendirilir. “Her akşam senin ayak seslerini bekledim” gibi bir cümle bu yolla özlemle okunabilir. Tanınmayan ifadelerde mevcut oyunculuk yönergesi korunur.
+
+Stüdyo doğrulanmış sözcük zamanları varsa ilk ve son sözcükte en fazla 0,52 dB ek vurgu uygulayabilir. Belirsiz zamanlamada, sesler örtüştüğünde veya oyuncunun kendi vurgusu zaten belirginse bu işlem atlanır. Bu replikler karakterin olağan sesine örnek alınmaz. Kavuşmada “özledim” sözü kayıp anları için kullanılan uzun duraklamayı tetiklemez.
+
+Örnekleri `ses-kontrol.html` içindeki **Sevgi, özlem ve hayranlık** bölümünde dinleyebilirsin. `dinle.html` kime seslenildiğini gösterir. `zamanlama.json` içindeki `affection` alanında oyunculuk türü ve ek vurgu durumu bulunur.
+
 ## Karakter konuşurken fikrini değiştirirse
 
 Yeni uyarlamalarda senarist, kaynakta zaten bulunan bir fikir değişikliğini aynı oyuncunun tek repliğinde tutar. Sistem üç durumu ayrı yorumlar.

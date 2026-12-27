@@ -156,7 +156,7 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
-        if type(pause) is not int or (active and hold[i]) or curr.get("rethink"):
+        if type(pause) is not int or (active and hold[i]) or curr.get("rethink") or curr.get("affection"):
             continue
         if pause < 0:
             if not active or not replies[i] or replies[i].kind != "finish":

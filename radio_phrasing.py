@@ -3,6 +3,7 @@ import re
 from itertools import pairwise
 
 from radio_address import performance
+import radio_affection
 from radio_knowledge import READINGS
 import radio_line_arc
 import radio_perception
@@ -34,6 +35,7 @@ LABELS = {
     "subtext": "Sözün altındaki duygu",
     "perception": "Sezilen duyguya karşılık",
     "personal": "Sözün uyandırdığı duygu",
+    "affection": "Sevgi, özlem ve hayranlık",
     "rethink": "Sözünü değiştirirken",
     "insight": "Bilgiye göre vurgu",
 }
@@ -139,11 +141,40 @@ def _rethink_edges(row, samples, sr):
         return [(max(left, end-size), end), (start, min(right, start+size))]
 
 
+def _affection_edges(row, samples, sr):
+    """Restrict the small level contour to two verified, voiced words."""
+    clock = row.get("_clock") or ()
+    if (len(clock) < 2 or row.get("boundary") not in ("tek", "ayrı")
+            or any(row.get(k) for k in ("_intentional", "_projected", "response", "handoff", "impulse",
+                                        "physical_beat", "listening", "word_focus"))):
+        return
+    spans = _spans(samples, sr)
+    edges = []
+    for _, _, start, end, source in (clock[0], clock[-1]):
+        a, b = start-row["start_frame"], end-row["start_frame"]
+        if source != "word" or not 0 <= a < b <= len(samples):
+            return
+        candidates = [(max(a, left), min(b, right)) for left, right in spans if left < b and right > a]
+        if len(candidates) != 1:
+            return
+        left, right = candidates[0]
+        if not .12*sr <= right-left <= .85*sr or right-left < .75*(b-a):
+            return
+        edges.append((left, right))
+    if edges[0][1] <= edges[1][0]:
+        return edges
+
+
 def mark(rows, lines, voice, sr):
     for row, line in zip(rows, lines, strict=True):
         if row["mode"] != "scene" or row.get("_overlap"):
             continue
         direction = line.get("direction", "")
+        if row.get("affection"):
+            edges = _affection_edges(row, voice[row["start_frame"]:row["end_frame"]], sr)
+            if edges:
+                row["_phrasing"] = "affection", edges
+            continue
         if row.get("rethink"):
             edges = _rethink_edges(row, voice[row["start_frame"]:row["end_frame"]], sr)
             if edges:
@@ -222,13 +253,19 @@ def shape(samples, row, sr):
         form = row["perception"]["kind"]
     elif profile == "personal":
         form = row["listening"]["kind"]
-    if profile == "rethink":
-        info = row["rethink"]
+    if profile in ("rethink", "affection"):
+        info = row[profile]
         rms = [float(np.std(samples[a:b])) for a, b in spans]
         if not all(np.isfinite(rms)) or min(rms) < .005 or max(rms) > 1.25*min(rms):
             return samples
-        left, right = radio_rethink.READINGS[info["kind"]].edges_db
-        levels = [(0., left), (right, 0.)]
+        if profile == "affection":
+            first, last = radio_affection.READINGS[info["kind"]].edges_db
+            if info.get("reserved") or info.get("answer"):
+                scale *= .6
+            levels = [(first, 0.), (0., last)]
+        else:
+            left, right = radio_rethink.READINGS[info["kind"]].edges_db
+            levels = [(0., left), (right, 0.)]
         info["status"] = "shaped"
     elif profile == "emotion_arc":
         mark = row["emotion_arc"]

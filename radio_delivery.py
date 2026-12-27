@@ -4,6 +4,7 @@ import re
 
 from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
+import radio_affection
 import radio_articulation
 import radio_breath_plan
 import radio_completion
@@ -322,6 +323,13 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             parts = base + [p for p in local if p not in base] + [radio_address.HURT[phase].cue]
             if len(" ".join(parts)) <= 250:
                 return dict(line, direction=_direction(parts, voice), _expressive=True, _hurt=phase)
+    if (mode == "scene" and original.get("affection") and not (body or carry or impulse or insight or undertone
+            or listening) and not any(intentional(p) for p in local)):
+        cue = radio_affection.reading(script, original, line, previous, beat, members)
+        if cue:
+            parts = base + [p for p in local if p not in base] + [cue]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True, _affection=True)
     returning = radio_rejoin.reading(script, original)
     if (returning and previous and mode == "scene"
             and not (body or carry or impulse or insight or undertone or listening)

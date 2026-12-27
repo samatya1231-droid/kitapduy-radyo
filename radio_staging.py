@@ -41,6 +41,8 @@ def interpret(script, rows, lines, plan, voice, find_pauses):
             if not event:
                 continue
             kind, matched, options = event
+            if kind == "loss" and matched[0] == "ozledim" and row.get("affection"):
+                continue
             match = re.compile(re.escape(matched[0])).match(text, start + matched.start())
             if not match or (turns and kind == turns[-1]["kind"]):
                 continue

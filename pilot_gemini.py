@@ -21,8 +21,8 @@ import radio_genre
 import radio_soundscape
 import radio_startle
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import (EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES, SUBTEXTS, THEMES,
-                            WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
+from radio_profiles import (AFFECTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
+                            SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -105,6 +105,7 @@ _LINE_FIELDS = {
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
+    "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
     "focus_word": {"type": "string", "maxLength": 30},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
@@ -662,6 +663,8 @@ def _prepare_performances(script):
             line.pop("rethink", None)
             line.pop("hurt", None)
             line.pop("_hurt", None)
+            line.pop("affection", None)
+            line.pop("_affection", None)
             line.pop("ambient_state", None)
             line.pop("_ambient", None)
             line.pop("sound_beat", None)
@@ -695,6 +698,9 @@ def _prepare_performances(script):
                 line.pop("emotion_hold", None)
             if line.get("action_frame") not in ("reported", "present"):
                 line.pop("action_frame", None)
+            if (line.get("affection_hint") not in AFFECTIONS or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("affection_hint", None)
             if (line.get("trust_change") not in ("lost", "restored")
                     or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
                 line.pop("trust_change", None)

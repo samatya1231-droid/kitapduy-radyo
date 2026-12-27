@@ -48,6 +48,7 @@ import radio_timbre
 import radio_foley
 import radio_focus
 import radio_line_arc
+import radio_affection
 import radio_outburst
 import radio_props
 import radio_motion
@@ -1626,6 +1627,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 row["_intentional"] = True
                 if not radio_delivery.intentional(line.get("direction"), include_disguise=False):
                     row["_disguise"] = True
+        radio_affection.mark(script, rows, lines)
         radio_soundscape.mark(script, rows, lines, meta["takes"])
         radio_startle.mark(script, rows, lines)
     references = {**local_references(rows), **locked}

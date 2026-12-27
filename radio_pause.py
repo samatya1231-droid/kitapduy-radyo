@@ -258,7 +258,7 @@ def planned(rows, lines, voice, *, corrections=False, repetitions_only=False):
     last = -12*SR
     for row, line in zip(rows, lines, strict=True):
         a, b = row["start_frame"], row["end_frame"]
-        if row.get("rethink"):
+        if row.get("rethink") or row.get("affection"):
             continue
         repair = (corrections and row["mode"] == "scene" and line.get("action_frame") != "reported"
                   and row.get("response") in (None, "repair")
