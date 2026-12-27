@@ -93,21 +93,39 @@ jobs:
           python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
           bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
           bash scripts/director-model.sh || echo "::warning::Efektler yerel kurallarla yerleştirilecek."
-      - name: Önceden doğrulanmış uyarlamayı ve oyuncu adlarını eşleştir
+      - name: Şifreli ara kayıtları geri al ve bölüm planını doğrula
         env:
-          REVIEW_SCRIPT: ${{ secrets.BOS_EV_02_D81F76A_PROVA }}
+          ARCHIVE: ${{ secrets.BOS_EV_02_D81F76A_PROVA }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 -B - <<'PY'
-          import base64, gzip, os
+          import os, subprocess, tarfile, tempfile
           from pathlib import Path
           import daily
           name = os.environ['STORY']
-          data = gzip.decompress(base64.b64decode(os.environ['REVIEW_SCRIPT'], validate=True))
-          Path(name).with_suffix('.radio.json').write_bytes(data)
-          script = daily.match_pilot(name, 10, True, 2, 'Watson', '', 'Otomatik', Path('pilot-state'))
-          if not script or script["title"] != 'Boş Ev – İkinci Bölüm':
-              raise SystemExit("Uyarlama eşleşmedi. Kayıt başlatılmadı.")
-          print(len(script["scenes"]), "sahne eşleşti.")
+          oid, key = os.environ.pop('ARCHIVE').split()
+          if len(oid)!=40 or not all(c in '0123456789abcdef' for c in oid):
+              raise SystemExit('Prova paketi seçilmedi.')
+          with tempfile.TemporaryDirectory() as td:
+              enc = Path(td)/'kayit.cms'
+              tgz = Path(td)/'kayit.tgz'
+              with enc.open('wb') as handle:
+                  subprocess.run(['gh','api','-H','Accept: application/vnd.github.raw+json','repos/'+os.environ['GITHUB_REPOSITORY']+'/git/blobs/'+oid],stdout=handle,check=True)
+              op = subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-in',enc,'-out',tgz,'-secretkey',key,'-secretkeyid','02'],capture_output=True)
+              if op.returncode:
+                  raise SystemExit("Paket doğrulanamadı.")
+              with tarfile.open(tgz, 'r:gz') as arc:
+                  for member in arc:
+                      if not member.isfile():
+                          continue
+                      if member.name != Path(name).with_suffix('.radio.json').name and not member.name.startswith('pilot-state/'):
+                          raise SystemExit('Beklenmeyen dosya.')
+                      arc.extract(member, filter='data')
+          state=Path('pilot-state')
+          script=daily.match_pilot(name,10,True,2,'Watson','','Otomatik',state)
+          if not script or script["title"] != 'Boş Ev – İkinci Bölüm' or not list(state.glob('*.ok')):
+              raise SystemExit('Kayıtlar doğrulanamadı.')
+          print(len(list(state.glob('??-??.ok'))), 'kayıt grubu hazır.')
           PY
       - name: Yalnız ikinci bölümü uyarla ve seslendir
         id: pilot
@@ -128,7 +146,7 @@ jobs:
           PILOT_TTS_MODEL: ${{ vars.PILOT_TTS_MODEL }}
         run: |
           set -eo pipefail
-          timeout --kill-after=20s 165m python3 -u -B pilot.py --story="$STORY" --minutes 10 --episode 2 --qa kelime --isolated 2>&1 | sed -u -E 's/«[^»]*»/[…]/g'
+          timeout --kill-after=20s 165m python3 -u -B pilot.py --story="$STORY" --minutes 10 --episode 2 --qa kelime --isolated --resume 2>&1 | sed -u -E 's/«[^»]*»/[…]/g'
       - name: Radyo miksini ve dinleme raporunu hazırla
         run: python3 -B radio_studio.py
       - name: Üretim yarıda kaldıysa yalnız onaylı başlangıcı hazırla
