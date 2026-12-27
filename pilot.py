@@ -366,6 +366,7 @@ def recording_scenes(script, model):
                 frames = radio_context.frames({"scenes": [scene]})
                 originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
             tone = radio_genre.tone(script, scene)
+            recalls = radio_rethink.recalls(script, scene)
             enacted = set()
             directed = []
             for i, line in enumerate(lines):
@@ -379,7 +380,8 @@ def recording_scenes(script, model):
                     original = dict(original, physical_beat=None)
                 turn = radio_delivery.stable(line, original, script, beats[i],
                                              originals[i-1] if i else None, pair=len(members) == 2, members=members,
-                                             heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"))
+                                             heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"),
+                                             recall=recalls.get(i))
                 if turn.get("_effort"):
                     enacted.add(movement["source"])
                 directed.append(turn)
@@ -942,6 +944,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
             script["rethink_style"] = radio_rethink.STYLE
+            script["recall_style"] = radio_rethink.RECALL_STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["environment_style"] = radio_soundscape.ENVIRONMENT_STYLE

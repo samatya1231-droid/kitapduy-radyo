@@ -811,6 +811,7 @@ def perception_clips(rows, pauses):
 def rethink_clips(rows):
     """Audition the whole line, with the actual pause on the final programme clock."""
     seen = set()
+    by_line = {row["line"]: row for row in rows}
     for row in rows:
         info = row.get("rethink") or {}
         kind = info.get("kind")
@@ -824,9 +825,16 @@ def rethink_clips(rows):
             if info["status"] == "shaped":
                 detail += " Aranın iki yanındaki vurgu dengelendi."
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
+        earlier = by_line.get(info.get("from_line"))
+        context = ""
+        if (earlier and earlier["scene"] == row["scene"] and earlier["name"] != row["name"]
+                and earlier["radio_start_ms"] < row["radio_start_ms"]):
+            detail += f' {earlier["line"]}. replikte {escape(earlier["name"])} konuşurken duyduğu ayrıntıyı hatırlıyor.'
+            context = (f'<button data-start="{max(0, earlier["radio_start_ms"]-120)}" data-end="{end}">'
+                       'Önceki sözle birlikte dinle</button>')
         yield (f'<article><b>{escape(row["name"])} · {radio_rethink.READINGS[kind].label}</b>'
                f'<p>{row["line"]}. replik · {detail}</p>'
-               f'<button data-start="{start}" data-end="{end}">Repliği dinle</button></article>')
+               f'<button data-start="{start}" data-end="{end}">Repliği dinle</button>{context}</article>')
         if len(seen) >= 10:
             break
 

@@ -112,7 +112,8 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None):
+def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,
+           recall=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -346,12 +347,15 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not any(intentional(p) for p in local)
             and not radio_habits.in_disguise(script, previous, original)):
         reading = radio_rethink.direction(script, original, line, beat, " ".join(local), space, actor,
-                                          address=address)
+                                          address=address, recall=recall)
         if reading:
             cue = radio_rethink.performance(reading["kind"], " ".join(local))
             parts = base + [p for p in local if p not in base]
             thinking = reading["kind"] in radio_rethink.THOUGHTS
-            if thinking and beat:
+            if reading["kind"] == "reconsider":
+                # Replace only the short writer tag. Keep identity, diction and other local notes.
+                parts = [p for p in parts if plain(p) != plain(radio_rethink.RECALL_NOTE)]
+            if thinking and beat and reading["kind"] != "reconsider":
                 parts.append(radio_emotion.note(beat))
             parts.append(cue)
             if len(" ".join(parts)) <= 250:

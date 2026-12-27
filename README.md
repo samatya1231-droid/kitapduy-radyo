@@ -64,6 +64,18 @@ Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüd
 
 `ses-kontrol.html` içinde **Sözünü değiştirirken** başlığından örnek replikleri dinleyebilirsin. `dinle.html` oyunculuk türünü gösterir. `zamanlama.json` içindeki `rethink` alanı, oyuncuya verilen yönlendirmeyi ve ölçüm yapıldıysa kayıttaki, eklenen ve son ara sürelerini gösterir.
 
+### Bir ayrıntıyı hatırlayıp fikrinden kuşkulanma
+
+> **Ada** — Masada kırmızı zarf duruyor.
+>
+> **Can** — Bundan eminim. Ama kırmızı zarf yüzünden yanılıyor olabilirim.
+
+Can ilk cümleyi kendinden emin söyler. Zarfı hatırladığında bir an durur, kalan sözleri daha temkinli ve anlaşılır biçimde tamamlar. İki düşünce aynı oyuncunun tek repliğinde kalır. Bu yorum için ek ses kaydı istenmez.
+
+Yeni uyarlamalarda ve provalarda sistem aynı sahnedeki önceki dört repliğe bakar. İlk düşüncede güven, devamında gerçek bir kuşku ve karşılıklı konuşmada tek bir kaynağa bağlanabilen bir ayrıntı arar. “Kırmızı zarf” ile “kırmızı zarfı” gibi bazı çekimleri eşleştirebilir. Oyuncunun hemen önceki söze açıkça atıfta bulunduğu durumlarda yönetmen notunu da kullanabilir. Her “ama” yeni bir duygu başlatmaz. Anlatıcı araya girerse, konuşmanın muhatabı belirsizse veya başka bir oyunculuk talimatı öncelikliyse bu yorum uygulanmaz.
+
+Stüdyo, kelime zamanlarını ve iki kanalda aynı yerde duyulan sessizliği doğrularsa var olan arayı en fazla 90 ms uzatabilir. Geçişi **Sözünü değiştirirken → Önceki sözle birlikte dinle** düğmesiyle bağlamı içinde kontrol edebilirsin. `zamanlama.json` içindeki `rethink.from_line` hatırlanan repliğin numarasını gösterir.
+
 ## Diyalogda araya girme
 
 **Karşısındakini dinleyen oyuncu** yeni uyarlamalarda ve provalarda duyduğu söze uygun bir tepki verebilir. Şakaya karşılık verirken ilk kelimede hafifçe gülümseyebilir, beklenmedik bir sözü duyunca küçük bir soluk alabilir veya cevabını tartabilir. Oyunculuk notu yalnızca seslendirme yönergesine eklenir. Aynı oyuncu aynı tepkiyi aynı sahnede bir kez alır. Sistem repliğe sözcük, kahkaha veya ayrı bir nefes kaydı eklemez.

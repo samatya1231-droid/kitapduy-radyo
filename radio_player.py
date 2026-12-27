@@ -223,6 +223,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if (r.get("rethink") or {}).get("kind") in radio_rethink.READINGS:
             detail = r["rethink"]
             label += " · " + radio_rethink.READINGS[detail["kind"]].label
+            if detail.get("from_line"):
+                label += f' · {detail["from_line"]}. repliği hatırlıyor'
             if "duration_ms" in detail:
                 label += f' · {detail["duration_ms"]} ms ara'
         if arc in radio_line_arc.ARCS:

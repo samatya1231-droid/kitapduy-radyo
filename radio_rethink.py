@@ -9,6 +9,8 @@ from radio_wordmarks import words
 LEGACY_STYLE = "rethink-v1"
 STYLE = "rethink-v2"
 STYLES = (LEGACY_STYLE, STYLE)
+RECALL_STYLE = "recalled-detail-v1"
+RECALL_NOTE = "Emin başla, duyduğunu hatırlayınca temkinli bitir."
 
 
 class Reading(NamedTuple):
@@ -28,6 +30,9 @@ THOUGHTS = {
                       "Önce tart. Kısa bir esle netleş, sesi yükseltme.", 285, (-.25, .25)),
     "revise": Reading("Kararını yeniden tartma",
                       "İlk fikri bırak. Kısaca dur, yeni karara ağırlık ver.", 320, (-.35, .3)),
+    "reconsider": Reading("Duyduğu ayrıntıyla fikrinden kuşkulanma",
+                          "Emin başla. Duyduğun ayrıntı aklına gelince bir an dur. Sonunu tartarak, net söyle.",
+                          335, (.15, -.35)),
 }
 
 READINGS = {
@@ -48,7 +53,10 @@ GUIDE = (
     "göster, niyeti direction alanına yaz. Kaynakta olmayan özür, tekrar veya tereddüt ekleme. "
     "Kişi konuşurken doğru sözü buluyor, bir bağlantı kuruyor, emin oluyor veya karar değiştiriyorsa "
     "yalnız o dönüşü direction içinde belirt. Örneğin “İki olayı birleştir.” ya da “Sözü ara.” "
-    "Düşünceyi repliğin içinde duyur. Başına bekleme, dolgu sesi veya fazladan üç nokta ekleme."
+    "Düşünceyi repliğin içinde duyur. Başına bekleme, dolgu sesi veya fazladan üç nokta ekleme. "
+    "Konuşurken az önce duyduğu bir ayrıntıyı hatırlayıp fikrinden kuşkulanıyorsa "
+    f"direction alanına ‘{RECALL_NOTE}’ yaz. "
+    "Bu durumda emotion alanı null olsun. Ayrıntıyı tekrarlatma, kaynakta olmayan kuşku ekleme."
 )
 
 _BREAK = re.compile(r"(?:\.{3}|…|[—–]|[.!]+(?=\s)|,(?=\s))\s*")
@@ -82,6 +90,124 @@ _REVISION = re.compile(r"\b(?:(?:kararini|fikrini|dusunceni) (?:degistir|yeniden
 _NEW_PLAN = re.compile(r"(?:vazgectim|aslinda|yok en iyisi|en iyisi|fikrimi degistirdim) ")
 _INFERENCE = re.compile(r"(?:demek|oyleyse|o halde|dur bakayim|simdi anladim|iste bu yuzden)\b")
 _SEARCHING = re.compile(r"\b(?:nasil desem|nasil soylesem|nasil anlatsam|ne desem|adi neydi|neydi adi)$")
+
+
+_TURN = re.compile(r"(?<!\w)(?:ama|fakat|oysa|ancak|yine de|gerçi)\s+", re.IGNORECASE)
+_SURE = re.compile(r"\b(?:eminim|eminiz|hic (?:bir )?(?:suphem|kuskum) yok|kesinlikle|kesin|"
+                   r"suphesiz|elbette|belli|imkansiz|asla|yanilmam)\b")
+_DOUBT = re.compile(r"\b(?:belki|sanirim|galiba|ya eger|olabilir|olabilirim|olabiliriz|"
+                    r"emin degil(?:im|iz)|supheliyim|acele etmeyelim|"
+                    r"(?:bir daha|yeniden) (?:dusun|incele|bak)\w*|gerekebilir|temkinli ol\w*)\b")
+_RECALL = re.compile(r"\b(?:duydugunu|uyarisini|sozunu|sozlerini|soyledigini|ayrintiyi) hatirla\w*\b")
+_BLOCK_RECALL = re.compile(r"\b(?:hatirlama\w*|fikrini degistirme|kusku duyma|tereddut etme|temkinli bitirme|"
+                           r"suphe etme|emin bitir|tonunu degistirme|gizle\w*|fisilda\w*|bagir\w*)\b")
+_GENERIC = set("ama fakat yine eger bir daha herkes kadar bile cok hic icin sonra simdi once "
+               "olabilir dogru belki emin eminim degil ben sen biz siz benim senin onun bizim sizin bana sana bunu "
+               "sunu nasil neden ihtimal tamam her sey var yok olay bence zaten hala zaman biraz yalniz olacak".split())
+
+
+class Recall(NamedTuple):
+    after_word: int
+    heard_back: int
+
+
+def _same_noun(a, b):
+    """Compare one Turkish case ending after plain() folds ç/c, ğ/g and vowel harmony."""
+    if a == b:
+        return True
+    short, long = sorted((a, b), key=len)
+    suffix = long[len(short):]
+    if not suffix:
+        return False
+    if suffix in ("i", "u", "a", "e"):
+        softened = {"p": "b", "t": "d", "k": "g"}.get(short[-1])
+        if softened and long.startswith(short[:-1]+softened):
+            return True
+        return long.startswith(short)
+    if suffix in ("yi", "yu", "ya", "ye", "ni", "nu", "na", "ne"):
+        return short[-1] in "aeiou" and long.startswith(short)
+    return suffix in ("da", "de", "ta", "te", "dan", "den", "tan", "ten") and long.startswith(short)
+
+
+def _detail_in(tail, source):
+    """Match a concrete two-word detail, allowing a case ending on the noun."""
+    heard = plain(source).split()
+    pairs = list(zip(heard, heard[1:]))
+    ending = tail.split()
+    for a, b in zip(ending, ending[1:]):
+        if min(len(a), len(b)) < 3 or a in _GENERIC or b in _GENERIC:
+            continue
+        for x, y in pairs:
+            if a != x or len(y) < 3 or y in _GENERIC or len(a)+min(len(y), len(b)) < 8:
+                continue
+            if _same_noun(b, y):
+                return True
+    return False
+
+
+def _doubt_turn(text, cue):
+    """Require a confident statement and a real change of stance in the spoken words."""
+    if (_SKIP.search(cue) or _FAST.search(cue) or _BLOCK_RECALL.search(cue)
+            or re.search(r'[“”"«»‘—–]|\d', text) or _REPORT.search(plain(text))):
+        return
+    switches = list(_TURN.finditer(text))
+    if len(switches) != 1:
+        return
+    point, = switches
+    first = text[:point.start()].rstrip()
+    left, right = plain(first), plain(text[point.end():])
+    if (len(left.split()) < 2 or len(right.split()) < 3 or "?" in first
+            or _DOUBT.search(left) or "emin degil" in left
+            or re.search(r"\b(?:kesin degil\w*|suphem var|kuskum var|emin olama\w*)\b", left)
+            or not (_SURE.search(left) or re.search(r"\b(?:emin|kararli|kendinden emin) (?:basla|gir)\b", cue))
+            or not (_DOUBT.search(right) or (right.startswith("ya ") and text.rstrip().endswith("?")))):
+        return
+    return len(words(first).split()), right
+
+
+def recalls(script, scene):
+    """Index the earlier speaker's line only inside an unbroken, addressed conversation."""
+    if script.get("recall_style") != RECALL_STYLE or script.get("rethink_style") != STYLE:
+        return {}
+    import radio_address
+    import radio_context
+    import radio_emotion
+    import radio_habits
+
+    cast = script.get("cast") or {}
+    lines = scene["lines"]
+    members = {t["speaker"] for t in lines if t.get("speaker") != "N" and t.get("perspective", "scene") == "scene"}
+    history, decisions = [], {}
+    last = -4
+    frames = radio_context.frames({"scenes": [scene]})
+    for i, (line, frame) in enumerate(zip(lines, frames, strict=True)):
+        actor = line["speaker"]
+        other = radio_address.listener(line, cast, members)
+        text = line["text"]
+        cue = plain(radio_emotion._parts(line, script)[1])
+        if (not other or frame != "present" or line.get("perspective", "scene") != "scene"
+                or (line.get("space") or scene.get("space")) in ("telephone", "none")
+                or line.get("pause_ms", 0) < 0 or radio_habits.in_disguise(script, line)
+                or line.get("projection") or line.get("movement") not in (None, "none", "still", "near")
+                or radio_address._QUOTED.search(text) or _REPORT.search(plain(text))):
+            history.clear()
+            continue
+        turn = _doubt_turn(text, cue)
+        if turn and line.get("emotion") in (None, "doubt") and i-last >= 4:
+            cut, tail = turn
+            sources = []
+            for j, who, to, said in reversed(history):
+                if {who, to} != {actor, other}:
+                    break
+                if (who == other and not said.rstrip().endswith(("?", "…", "...", "—"))
+                        and (_detail_in(tail, said) or (j == i-1 and _RECALL.search(cue)
+                             and re.search(r"\b(?:dedigin\w*|soyledigin\w*|uyarin\w*|sozlerin\w*)\b", tail)))):
+                    sources.append(j)
+            if len(sources) == 1:
+                decisions[i] = Recall(cut, i-sources[0])
+                last = i
+        history = (history+[(i, actor, other, text)])[-4:]
+    return decisions
 
 
 def thought(text, cue):
@@ -127,6 +253,7 @@ def performance(kind, local):
             "connect": "Bağlantıyı o anda kur, sesin hafifçe canlansın.",
             "settle": "Sesini yükseltmeden netleş.",
             "revise": "Yeni kararına ağırlık ver.",
+            "reconsider": "İlk sözde eminsin. Duyduğun ayrıntı aklına gelince temkinli, net bitir.",
         }[kind]
     return READINGS[kind].cue
 
@@ -162,14 +289,16 @@ def identify(text, cue):
         return matches[0]
 
 
-def _choice(script, text, cue):
+def _choice(script, text, cue, recall=None):
     choice = identify(text, cue)
     if choice or script.get("rethink_style") != STYLE:
         return choice
+    if recall and script.get("recall_style") == RECALL_STYLE:
+        return "reconsider", recall.after_word
     return thought(text, cue)
 
 
-def direction(script, original, turn, beat, local, space, actor, *, address=None):
+def direction(script, original, turn, beat, local, space, actor, *, address=None, recall=None):
     if (space == "telephone" or original.get("space") == "telephone"
             or original.get("action_frame") == "reported" or original.get("emotion") == "neutral"
             or original.get("pause_ms", 0) < 0 or turn.get("_response") not in (None, "repair", "search")
@@ -182,31 +311,38 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
             or any(original.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
             or (beat and (beat.get("stage") in ("held", "peak") or beat.get("source") == "exchange"))):
         return
-    choice = _choice(script, original["text"], plain(local))
+    choice = _choice(script, original["text"], plain(local), recall)
     if not choice:
         return
     kind, cut = choice
     if kind in THOUGHTS:
         # A mild trace of the earlier feeling can stay in the delivery. Don't
         # flatten active emotion, a trust change or a response to another actor.
+        local_doubt = (kind == "reconsider" and beat and beat.get("emotion") == "doubt"
+                       and beat.get("stage") == "begin" and beat.get("source") in ("script", "direction"))
         if (turn.get("_response") == "repair"
                 or (address and (not address["reply"] or address.get("trust") or address.get("relation") == "kuşku"))
                 or any(original.get(k) for k in ("hurt", "affection", "undertone", "insight", "physical_state"))
-                or (beat and not (beat.get("source") == "memory" and beat.get("stage") == "carry"
+                or (beat and not local_doubt and not (beat.get("source") == "memory" and beat.get("stage") == "carry"
                                    and beat.get("strength", 1) <= .5 and not beat.get("unresolved")))):
             return
     elif address or turn.get("_response") == "search":
         return
     if script.get("rethink_locked"):
         saved = original.get("rethink")
-        return saved if valid(saved, choice) else None
+        return saved if valid(saved, choice, recall) else None
     pace = (actor.get("speech") or {}).get("pace")
     target = READINGS[kind].wait_ms + {"atik": -30, "ölçülü": 35}.get(pace, 0)
-    return {"kind": kind, "after_word": cut, "target_ms": target}
+    result = {"kind": kind, "after_word": cut, "target_ms": target}
+    if kind == "reconsider":
+        result["heard_back"] = recall.heard_back
+    return result
 
 
-def valid(saved, choice):
+def valid(saved, choice, recall=None):
     return (isinstance(saved, dict) and choice and (saved.get("kind"), saved.get("after_word")) == choice
+            and (choice[0] != "reconsider" or (recall and type(saved.get("heard_back")) is int
+                                              and saved["heard_back"] == recall.heard_back))
             and type(saved["after_word"]) is int and type(saved.get("target_ms")) is int
             and saved["target_ms"]-READINGS[choice[0]].wait_ms in (-30, 0, 35))
 
@@ -229,9 +365,19 @@ def mark(script, rows, lines):
         return
     from radio_emotion import _parts
 
-    for row, line in zip(rows, lines, strict=True):
+    history = {}
+    offset = 0
+    for scene in script.get("scenes", ()):
+        history.update({offset+i: note for i, note in recalls(script, scene).items()})
+        offset += len(scene["lines"])
+    for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
         saved = line.get("rethink")
-        if (saved and row["mode"] == "scene"
-                and valid(saved, _choice(script, line["text"], plain(_parts(line, script)[1])))):
+        recall = history.get(index)
+        if not saved or row["mode"] != "scene":
+            continue
+        choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall)
+        if valid(saved, choice, recall):
             row["rethink"] = dict(saved, status="directed")
+            if saved["kind"] == "reconsider":
+                row["rethink"]["from_line"] = row["line"]-recall.heard_back
             row["_keep_air"] = True
