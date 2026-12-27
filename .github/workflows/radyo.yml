@@ -93,6 +93,22 @@ jobs:
           python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
           bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
           bash scripts/director-model.sh || echo "::warning::Efektler yerel kurallarla yerleştirilecek."
+      - name: Önceden doğrulanmış uyarlamayı ve oyuncu adlarını eşleştir
+        env:
+          REVIEW_SCRIPT: ${{ secrets.BOS_EV_02_D81F76A_PROVA }}
+        run: |
+          python3 -B - <<'PY'
+          import base64, gzip, os
+          from pathlib import Path
+          import daily
+          name = os.environ['STORY']
+          data = gzip.decompress(base64.b64decode(os.environ['REVIEW_SCRIPT'], validate=True))
+          Path(name).with_suffix('.radio.json').write_bytes(data)
+          script = daily.match_pilot(name, 10, True, 2, 'Watson', '', 'Otomatik', Path('pilot-state'))
+          if not script or script["title"] != 'Boş Ev – İkinci Bölüm':
+              raise SystemExit("Uyarlama eşleşmedi. Kayıt başlatılmadı.")
+          print(len(script["scenes"]), "sahne eşleşti.")
+          PY
       - name: Yalnız ikinci bölümü uyarla ve seslendir
         id: pilot
         env:
@@ -106,10 +122,6 @@ jobs:
           GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
           GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_API_KEY_2: ${{ secrets.OPENROUTER_API_KEY_2 }}
-          PILOT_OPENROUTER_MODEL: ${{ vars.PILOT_OPENROUTER_MODEL }}
-          PILOT_SCRIPT_PROVIDER: ${{ vars.PILOT_SCRIPT_PROVIDER }}
           PILOT_TWO_STAGE: ${{ vars.PILOT_TWO_STAGE }}
           PILOT_REASONING_EFFORT: ${{ vars.PILOT_REASONING_EFFORT }}
           PILOT_TEXT_MODEL: ${{ vars.PILOT_TEXT_MODEL }}
