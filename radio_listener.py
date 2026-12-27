@@ -14,6 +14,7 @@ from radio_reaction import plain
 LEGACY_STYLE = "listening-v1"
 PREVIOUS_STYLE = "listening-v2"
 STYLE = "listening-v3"
+LISTENER_STYLE = "natural-replies-v1"
 NEWS_STYLE = "heard-news-v1"
 PERSONAL_STYLE = "personal-reply-v1"
 REACTION_STYLE = "reaction-bed-v1"
@@ -57,6 +58,15 @@ NEWS = {
     "news_calm": ("Yeni haber · Ölçülü karşılık", 290,
                   "Haberi sessizce karşıla. Kısacık durup her zamanki sakin sesinle cevap ver."),
 }
+REACTIONS = {
+    "smile_reply": ("Söze gülümseyerek karşılık", 285,
+                    "Sözünün sonu yüzünü güldürsün. İlk sözü hafif gülümseyerek söyle, sonra doğal tonuna dön."),
+    "small_breath": ("Şaşkınlıkla hafif soluk", 355,
+                     "Son kelime seni şaşırtsın. Hafifçe soluk al, ilk heceyi net söyle. Sesini yükseltme."),
+    "take_in": ("Duyduğunu tartma", 425,
+                "Son sözü bir an sindir. Kararını bulunca cevaba doğal sesinle gir, sonunu netleştir."),
+}
+BEATS.update(REACTIONS)
 BEATS.update(NEWS)
 BEATS.update({key: (item.label, item.wait_ms, item.cue) for key, item in PERSONAL.items()})
 LABELS.update({key: item[0] for key, item in BEATS.items()})
@@ -313,9 +323,88 @@ def prepare_news(script):
             played.add(slot)
 
 
+_SMILE = re.compile(r"\b(?:gulumseyerek|gulumsemeyle|gulumse|yuzun gulsun|sakasina gulums\w*)\b")
+_PLAYFUL = re.compile(r"\b(?:takil|takilarak|sakaci\w*|saka yap|espri\w*|neseyle|muzip\w*|gulums\w*)\b")
+_WARM_REPLY = re.compile(r"^(?:sen de hic degismemissin|hic degismemissin|yine bildigin gibi|"
+                         r"bunu diyecegini biliyordum|beni iyi taniyorsun|haklisin|elbette|tabii)\b")
+_CONSIDER = re.compile(r"\b(?:duydugunu|soyledigini|sozunu|soylediklerini|(?:son )?sozu) "
+                       r"(?:(?:bir an|kisaca) )?(?:tart|sindir|dusun|degerlendir)\b")
+_SURPRISED = re.compile(r"\b(?:sasir|sasirarak|saskinlikla|hayretle|inanamayarak|beklemiyordun)\b")
+_CAUTION = re.compile(r"\b(?:alay\w*|ironi\w*|igney\w*|kucumse\w*|sahte\w*|yapmacik\w*|aciyla|"
+                       r"gulme|gulumseme|gulumsuz\w*|gulumsemeden|gulmeden|soguk\w*|agla\w*|"
+                       r"gulums\w* bastir|uzgun\w*|ofke\w*|taklit\w*|kork\w*|"
+                       r"bekle|durakla\w*|es ver|belli etme|tepki verme|soluk\w*|nefes\w*)\b")
+
+
+def _small_reply(before, line, cue, source, role):
+    """A listener reacts to the partner, never to a stage action or a quoted remark."""
+    answer = plain(line["text"])
+    if (_CAUTION.search(cue) or _CAUTION.search(source) or _VISUAL.search(cue)
+            or radio_emotion.MASK.search(cue) or radio_emotion.MASK.search(source)
+            or _VETO.search(cue) or _HOLD.search(cue) or _SWALLOW.search(cue)
+            or any(radio_turns.CUT.search(c) or radio_turns.FAST.search(c)
+                   or radio_turns.WAIT.search(c) for c in (source, cue))
+            or radio_turns.classify(before, line) in ("urgent", "interrupt")):
+        return
+    if (line.get("emotion") in (None, "surprise") and radio_habits.surprise(role) != "soğukkanlı"
+            and not before["text"].rstrip().endswith("?") and not _FAMILIAR.search(cue+" "+answer)
+            and (_SURPRISED.search(cue) or line.get("emotion") == "surprise")
+            and (re.search(r"\b(?:duyduguna|duyunca|sozune|soyledigine)\b", cue)
+                 or re.match(r"^(?:bunu beklemiyordum|sen miydin|hic dusunmemistim|demek sen|gercekten mi)\b",
+                             answer))):
+        return "small_breath"
+    if line.get("emotion") in (None, "doubt") and _CONSIDER.search(cue):
+        return "take_in"
+    if (_SMILE.search(cue) and not line.get("emotion")
+            and (re.search(r"\b(?:sozune|sakasina|esprisine|karsilik ver)\b", cue)
+                 or (_PLAYFUL.search(source) and _WARM_REPLY.search(answer)
+                     and re.fullmatch(r"(?:hafifce )?gulumse(?:yerek (?:soyle|cevap ver))?", cue)))):
+        return "smile_reply"
+
+
+def prepare_reactions(script):
+    """Fill unclaimed turns after the story, news and personal reactions are known."""
+    if script.get("listener_style") != LISTENER_STYLE or script.get("listening_style") != STYLE:
+        return
+    cast = script.get("cast") or {}
+    frames = radio_context.frames(script)
+    for scene in script["scenes"]:
+        lines = scene["lines"]
+        members = {t["speaker"] for t in lines if t["speaker"] != "N"
+                   and t.get("perspective", "scene") == "scene"}
+        present = [_present(t, scene, members, next(frames)) for t in lines]
+        for t in lines:
+            if t.get("listening") in REACTIONS:
+                t.pop("listening")
+        played = set()
+        for i in range(1, len(lines)):
+            a, b = lines[i-1:i+1]
+            if (not (present[i-1] and present[i]) or a["speaker"] == b["speaker"]
+                    or b.get("listening") not in (None, "consider", "hold")
+                    or any(t.get("listening") for t in lines[max(0, i-2):i]+lines[i+1:i+3])
+                    or any(t.get("pause_ms", 0) < 0 for t in lines[max(0, i-2):i+1])
+                    or a["text"].rstrip().endswith(("…", "...", "—", "–"))
+                    or radio_turns.protected(a, b) or radio_habits.in_disguise(script, a, b)
+                    or any(t.get("emotion") in ("anger", "fear", "sorrow", "urgency", "worry", "shame")
+                           or any(t.get(k) for k in ("physical_beat", "perception", "undertone", "insight",
+                               "hesitation_after", "subtext", "sound_reply", "sound_beat", "pace_turn",
+                               "turn_return", "emotion_arc", "projection", "trust", "knowledge", "affection", "hurt"))
+                           for t in (a, b))
+                    or radio_address.listener(a, cast, members) != b["speaker"]
+                    or radio_address.listener(b, cast, members) != a["speaker"]):
+                continue
+            source, cue = (plain(radio_emotion._parts(t, script)[1]) for t in (a, b))
+            kind = _small_reply(a, b, cue, source, cast.get(b["speaker"]) or {})
+            if kind and (b["speaker"], kind) not in played:
+                b["listening"] = kind
+                played.add((b["speaker"], kind))
+
+
 def reading(script, line):
     kind = line.get("listening")
     style = script.get("listening_style")
+    if isinstance(kind, str) and kind in REACTIONS and script.get("listener_style") != LISTENER_STYLE:
+        return
     if isinstance(kind, str) and kind in NEWS and script.get("news_reaction_style") != NEWS_STYLE:
         return
     if isinstance(kind, str) and kind in PERSONAL and script.get("personal_style") != PERSONAL_STYLE:

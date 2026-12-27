@@ -66,6 +66,12 @@ Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüd
 
 ## Diyalogda araya girme
 
+**Karşısındakini dinleyen oyuncu** yeni uyarlamalarda ve provalarda duyduğu söze uygun bir tepki verebilir. Şakaya karşılık verirken ilk kelimede hafifçe gülümseyebilir, beklenmedik bir sözü duyunca küçük bir soluk alabilir veya cevabını tartabilir. Oyunculuk notu yalnızca seslendirme yönergesine eklenir. Aynı oyuncu aynı tepkiyi aynı sahnede bir kez alır. Sistem repliğe sözcük, kahkaha veya ayrı bir nefes kaydı eklemez.
+
+Stüdyo, olağan bir cevap fazla erken geliyorsa oyuncunun konuşma hızına, cümlenin uzunluğuna ve soru olup olmadığına göre iki kanaldaki temiz sessizliği en fazla 135 ms uzatır. Oyuncu zaten soluk almışsa veya ilk sözcükten sonra bekliyorsa bu arayı korur. Uyarılar ve bilinçli söz kesmeler kendi ritmini izler. Daha önce kaydedilmiş senaryoların ayarları korunur.
+
+`dinle.html` ve `ses-kontrol.html` içinde oyunculuk notlarını inceleyebilirsin. `zamanlama.json` dosyasında `listening` alanı tepkiyi, `reply_space_ms` ise olağan cevaplara eklenen süreyi gösterir. Notlar oyuncudan istenen yorumu belirtir. Soluğun veya gülümsemenin kayıtta nasıl duyulduğunu dinleyerek değerlendirebilirsin.
+
 **Senaryoda söz kesme** için senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Böyle bir söz kesmede, ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
 
 **Kendiliğinden söze girme** tam bir cümlenin ardından da duyulabilir. Örneğin “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye itiraz eden oyuncu hemen karşılık verebilir. “Harika, ben de geliyorum!” gibi sevinçli bir giriş ile “Çabuk, buradan çık!” gibi acele bir uyarının oyunculuk notları ve zamanlaması farklıdır. İlk oyuncuya son kelimeyi uzatmadan net bitirmesi söylenir. Sistem sözcük eklemez ve bu geçiş için kayıtları bölmez.

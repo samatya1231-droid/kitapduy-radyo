@@ -6,8 +6,10 @@ import re
 import numpy as np
 
 import radio_breath
+import radio_cadence
+import radio_habits
 import radio_listener
-from radio_reaction import plain
+from radio_reaction import classify, plain
 from radio_phrasing import _spans
 from radio_score import SR
 
@@ -40,6 +42,37 @@ def _early_rest(stereo):
     return round((right-left)/MS) if right-left >= 230*MS else 0
 
 
+def insertion(base, prev, row, left, right):
+    """Count the whole perceptual rest, splice only clean silence on both channels."""
+    u, v = prev["end_frame"], row["start_frame"]
+    if left <= u and u+45*MS <= v <= right and prev.get("group") != row.get("group"):
+        left, right = u, v
+    if np.max(np.abs(base[left:right])) < .0001:
+        return left, right
+
+
+def reply_target(script, prev, row, before, answer, base, left, right, *, reaction=None):
+    """Leave time to receive a line, following the actual actors rather than a metronome."""
+    role = (script.get("cast") or {}).get(answer.get("speaker")) or {}
+    pace = (role.get("speech") or {}).get("pace")
+    shift = {"atik": -20, "ölçülü": 25}.get(pace, 0)
+    pulse = radio_cadence.pulse_at(base[:, 0], left, right, prev, row)
+    if pulse:
+        shift += round((pulse[0]-200)*.35)
+    if reaction:
+        if reaction == "small_breath":
+            shift += {"temkinli": 35, "kolay irkilir": -25}.get(radio_habits.surprise(role), 0)
+        return _WAIT[reaction]+shift
+    kind = classify(before, answer)
+    target = {"certain": 180, "follow_up": 210, "answer": 240, "reply": 215,
+              "hesitant": 270, "reluctant": 270}.get(kind, 0)
+    if not target:
+        return 0
+    if len(before["text"].split()) >= 14:
+        target += 25
+    return min(before["pause_ms"], max(160, min(285, target+shift)))
+
+
 def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
     """Use only one pause. Never cut a recorded breath, swallow or consonant."""
     modern = script.get("listening_style") in (radio_listener.PREVIOUS_STYLE, radio_listener.STYLE)
@@ -67,21 +100,25 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
                 gaps.remove(edit)
             row["_keep_air"] = True
         quiet = quiet_at(base[:, 0], prev["start_frame"], b, mid)
-        if joint:
+        small = kind in radio_listener.REACTIONS
+        if joint or small:
             # The speaker split is estimated. Require one common quiet span
             # across it, bounded by voice on both tracks, even for a long rest.
             other = quiet_at(base[:, 1], prev["start_frame"], b, mid)
             if not quiet or not other:
                 continue
             u, v = max(quiet[0], other[0]), min(quiet[1], other[1])
-            if (v-u < 105*MS or min(mid-u, v-mid) < 35*MS
+            if (v-u < (65 if small and not joint else 105)*MS or min(mid-u, v-mid) < (25 if small else 35)*MS
+                    or (small and (abs(quiet[0]-other[0]) > 10*MS or abs(quiet[1]-other[1]) > 10*MS))
+                    or (small and joint and not (prev.get("_word_frames") and row.get("_word_frames")))
                     or (prev.get("_word_frames") and prev["start_frame"]+prev["_word_frames"][-1][1] > u)
                     or (row.get("_word_frames") and a+row["_word_frames"][0][0] < v)):
                 continue
             quiet = (u, v)
         row["_keep_air"] = True
         info = row["listening"] = {"kind": kind, "from_line": prev["line"]}
-        responsive = script.get("news_reaction_style") == radio_listener.NEWS_STYLE or kind in radio_listener.PERSONAL
+        responsive = (script.get("news_reaction_style") == radio_listener.NEWS_STYLE
+                      or kind in radio_listener.PERSONAL or small)
         if responsive:
             marks = row.get("_word_frames")
             air = radio_breath.leading_air(base[a:b], marks[0][0] if marks else None)
@@ -99,15 +136,19 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             continue
         end = tail+left[-1][1]
         start = a+right[0][0]
-        room = max(start-end, quiet[1]-quiet[0]) if joint else start-end
+        room = max(start-end, quiet[1]-quiet[0]) if joint or small else start-end
         if modern:
             info["recorded_gap_ms"] = round(room/MS)
+        target = _WAIT[kind]
+        if small:
+            target = reply_target(script, prev, row, lines[i-1], lines[i], base, *quiet, reaction=kind)
         if kind in radio_listener.BEATS:
-            info["target_ms"] = _WAIT[kind]
+            info["target_ms"] = target
         # A short intake can run straight into a consonant. Don't lengthen
         # that handoff even when it cannot be positively identified as air.
         occupied = responsive and quiet and start-quiet[1] >= 40*MS
-        wanted = 0 if inside or occupied or info.get("recorded_air_ms") else min(145*MS, _WAIT[kind]*MS-room)
+        limit = {"smile_reply": 125, "small_breath": 175, "take_in": 215}.get(kind, 145)
+        wanted = 0 if inside or occupied or info.get("recorded_air_ms") else min(limit*MS, target*MS-room)
         # Suppress an automatic edit at the handoff only. Leave authored rests
         # inside either line and deliberate pauses on the script intact.
         if edit and not modern:
@@ -120,10 +161,17 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
         if not quiet:
             continue
         u, v = quiet
-        if (v-u >= 105*MS and np.max(np.abs(base[u:v])) < .0001
+        if (v-u >= (65 if small and not joint else 105)*MS
                 and (not prev.get("_word_frames") or prev["start_frame"]+prev["_word_frames"][-1][1] <= u)
                 and (not row.get("_word_frames") or a+row["_word_frames"][0][0] >= v)
                 and all(v <= g.left or u >= g.right for g in gaps)):
+            if small:
+                span = insertion(base, prev, row, u, v)
+                if not span:
+                    continue
+                u, v = span
+            elif np.max(np.abs(base[u:v])) >= .0001:
+                continue
             gaps.append(gap_type(row["line"], "listening", u, v, -int(wanted)))
             info["added_ms"] = round(wanted/MS)
 

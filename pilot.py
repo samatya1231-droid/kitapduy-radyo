@@ -929,6 +929,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["deesser_style"] = radio_deesser.STYLE
             script["deplosive_style"] = radio_deplosive.STYLE
             script["listening_style"] = radio_listener.STYLE
+            script["listener_style"] = radio_listener.LISTENER_STYLE
             script["news_reaction_style"] = radio_listener.NEWS_STYLE
             script["personal_style"] = radio_listener.PERSONAL_STYLE
             script["hurt_style"] = radio_hurt.STYLE
@@ -996,6 +997,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_listener.prepare_news(script)
             radio_hurt.prepare(script)
             radio_affection.prepare(script)
+            radio_listener.prepare_reactions(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES

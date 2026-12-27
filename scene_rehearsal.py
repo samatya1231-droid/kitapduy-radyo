@@ -122,6 +122,7 @@ def prepare(scene="kapidaki"):
                   deplosive_style=pilot.radio_deplosive.STYLE,
                   listening_style=pilot.radio_listener.STYLE,
                   news_reaction_style=pilot.radio_listener.NEWS_STYLE,
+                  listener_style=pilot.radio_listener.LISTENER_STYLE,
                   personal_style=pilot.radio_listener.PERSONAL_STYLE,
                   hurt_style=pilot.radio_hurt.STYLE,
                   affection_style=pilot.radio_affection.STYLE,
@@ -149,6 +150,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_listener.prepare_news(script)
     pilot.radio_hurt.prepare(script)
     pilot.radio_affection.prepare(script)
+    pilot.radio_listener.prepare_reactions(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)

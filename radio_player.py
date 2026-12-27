@@ -235,10 +235,13 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("insight", {}).get("kind") in READINGS:
             label += " · " + READINGS[r["insight"]["kind"]].label
         listening = r.get("listening") or {}
-        if listening.get("kind") in radio_listener.NEWS or listening.get("kind") in radio_listener.PERSONAL:
+        if (listening.get("kind") in radio_listener.NEWS or listening.get("kind") in radio_listener.PERSONAL
+                or listening.get("kind") in radio_listener.REACTIONS):
             label += " · " + radio_listener.LABELS[listening["kind"]]
         if listening.get("recorded_air_ms"):
             label += f' · Olası nefes korundu ({listening["recorded_air_ms"]} ms)'
+        if r.get("reply_space_ms"):
+            label += f' · Cevaba {r["reply_space_ms"]} ms alan açıldı'
         if r.get("subtext") in radio_subtext.READINGS:
             label += " · " + radio_subtext.READINGS[r["subtext"]].label
             if pause := r.get("hesitation"):

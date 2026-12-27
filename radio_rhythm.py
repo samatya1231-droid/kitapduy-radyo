@@ -736,7 +736,7 @@ def arrange(base, rows, lines, meta, *, script=None):
         _rejoin(base, rows, lines, script, gaps)
     if active and script.get("pace_style") == radio_pacing.STYLE:
         _pace_exchange(base, rows, lines, script, gaps)
-    for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at):
+    for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at, script=script):
         gaps.append(Gap(line, "word_space", left, right, -extra))
     if (script or {}).get("breath_style") == radio_breath_plan.STYLE:
         for line, left, right, extra in radio_breath_plan.plan(rows, lines, base, gaps):
