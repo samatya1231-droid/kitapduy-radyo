@@ -388,7 +388,14 @@ def arc(script, *, follow=True):
             else:
                 beat = _progress(line, memory.get(key), key not in memory, script, news)
             if not follow or line.get("action_frame") != "reported":
-                memory[key] = dict(beat, _line=number) if beat and beat["stage"] != "release" else None
+                # The initial sting belongs to this particular listener. An
+                # explicit sustained concern or separate loss still carries.
+                personal = (script.get("hurt_style") == radio_memory.HURT_STYLE
+                            and (line.get("hurt") or {}).get("phase") == "onset"
+                            and beat and beat["emotion"] == "sorrow"
+                            and beat["source"] in ("script", "direction")
+                            and not (beat.get("unresolved") or beat.get("emotional_memory")))
+                memory[key] = dict(beat, _line=number) if beat and beat["stage"] != "release" and not personal else None
             # Only this performance is masked. Don't turn private anger into an
             # audible outburst or require every subsequent reply to hide it.
             if (beat and script.get("mask_style") == MASK_STYLE and line.get("undertone") == beat["emotion"]

@@ -660,6 +660,8 @@ def _prepare_performances(script):
             line.pop("_yield_floor", None)
             line.pop("_rethink", None)
             line.pop("rethink", None)
+            line.pop("hurt", None)
+            line.pop("_hurt", None)
             line.pop("ambient_state", None)
             line.pop("_ambient", None)
             line.pop("sound_beat", None)

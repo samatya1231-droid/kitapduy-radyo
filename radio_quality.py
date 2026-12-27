@@ -25,6 +25,7 @@ import radio_genre
 import radio_physical
 import radio_distance
 import radio_listener
+import radio_hurt
 import radio_completion
 import radio_rejoin
 import radio_pacing
@@ -874,6 +875,31 @@ def knowledge_clips(rows, pauses):
                    f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def hurt_clips(rows, pauses):
+    """Hear the source and later replies on the final mix clock, in story order."""
+    seen = set()
+    for i, row in enumerate(rows):
+        mark = row.get("hurt") or {}
+        phase = mark.get("phase")
+        if phase not in radio_hurt.LABELS or (not mark.get("played") and phase not in ("onset", "declined", "accepted")):
+            continue
+        key = mark["origin"], phase
+        if key in seen:
+            continue
+        seen.add(key)
+        start = row["radio_start_ms"]
+        if i and phase in ("onset", "accepted", "declined"):
+            prev = rows[i-1]
+            if prev["scene"] == row["scene"] and prev["name"] == mark["name"] and start-prev["radio_start_ms"] <= 6500:
+                start = prev["radio_start_ms"]
+        end = clip_end(row, row["radio_start_ms"], 9000, pauses)
+        yield (f'<article><b>{escape(row["name"])} → {escape(mark["name"])}</b>'
+               f'<p>{row["scene"]}. sahne · {radio_hurt.LABELS[phase]}</p>'
+               f'<button data-start="{max(0, start-120)}" data-end="{end}">Repliği dinle</button></article>')
+        if len(seen) >= 12:
+            return
+
+
 def trust_clips(rows, pauses):
     """Compare turning points and the subsequent delivery in story order."""
     seen = {}
@@ -908,7 +934,7 @@ def address_clips(rows, pauses):
     groups = defaultdict(dict)
     for prev, row in pairwise(rows):
         address = row.get("address")
-        if address and not address.get("trust"):
+        if address and not address.get("trust") and not address.get("hurt"):
             groups[row["name"]].setdefault(radio_habits.address_label(address), (prev, row))
     shown = 0
     for name, forms in sorted(groups.items(), key=lambda item: -len(item[1])):
@@ -1346,6 +1372,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     tension = "".join(tension_clips(rows))
     addresses = "".join(address_clips(rows, pauses or {}))
     trust = "".join(trust_clips(rows, pauses or {}))
+    hurts = "".join(hurt_clips(rows, pauses or {}))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     focus = "".join(focus_clips(rows))
     line_arcs = "".join(line_arc_clips(rows))
@@ -1564,6 +1591,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + addresses if addresses else "")
         + ("<h2>Güvenin değişimi</h2><p>Güvenin değiştiği sözü ve ardından gelen cevapları sırayla dinle.</p>"
            + trust if trust else "")
+        + ("<h2>Kırgınlık ve barışma</h2><p>Kırıcı sözün ardından aynı kişiye nasıl seslendiğini "
+           "sonraki sahnelerle karşılaştır.</p>" + hurts if hurts else "")
         + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
            + knowledge if knowledge else "")
         + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "

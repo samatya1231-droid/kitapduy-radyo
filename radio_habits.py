@@ -137,6 +137,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Yalnız kaynakta açıkça desteklenen doğrudan cevapta word_reaction seç. Önceki söz incittiyse "
          "hurt, güzel bir sözle duygulandıysa moved, sıkıntısını anlatana destek veriyorsa support. "
          "Karşılığın niyetini direction içinde belirt. Şakada, sıradan itirazda ve belirsizse alanı atla. "
+         "Kırgınlığı sonraki sahnelerde yalnız o kişiye karşı hafifçe sezdir. Özrü kabul edilmiş sayma. "
+         "Kaynakta barışma varsa sesin yumuşadığı anı koru. "
          "Yalnız önemli bilgilerde knowledge kullan, diğer repliklerde null bırak. "
          "Beklenmedik gerçek bir itirafta söyleyenin direction alanına 'İtiraf et.' yaz. "
          "Yalnız itiraf dinleyenin hayatını veya ilişkisini sarsıyorsa bunun yerine "

@@ -5,6 +5,7 @@ import html
 import json
 
 import radio_habits
+import radio_hurt
 import radio_line_arc
 import radio_rethink
 import radio_listener
@@ -209,6 +210,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + acting_label(acting)
         if r.get("address"):
             label += f' → {r["address"]["name"]} · {radio_habits.address_label(r["address"])}'
+        hurt = r.get("hurt") or {}
+        if hurt.get("phase") in ("onset", "declined", "accepted") and not (r.get("address") or {}).get("hurt"):
+            label += f' → {hurt["name"]} · {radio_hurt.LABELS[hurt["phase"]]}'
         if r.get("word_focus"):
             label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'
         arc = (r.get("emotion_arc") or {}).get("kind")

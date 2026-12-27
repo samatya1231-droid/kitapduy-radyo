@@ -117,6 +117,7 @@ def prepare(scene="kapidaki"):
                   listening_style=pilot.radio_listener.STYLE,
                   news_reaction_style=pilot.radio_listener.NEWS_STYLE,
                   personal_style=pilot.radio_listener.PERSONAL_STYLE,
+                  hurt_style=pilot.radio_hurt.STYLE,
                   reaction_bed_style=pilot.radio_listener.REACTION_STYLE,
                   return_style=pilot.radio_rejoin.STYLE,
                   pace_style=pilot.radio_pacing.STYLE,
@@ -139,12 +140,14 @@ def prepare(scene="kapidaki"):
     pilot.radio_rejoin.prepare(script)
     pilot.radio_pacing.prepare(script)
     pilot.radio_listener.prepare_news(script)
+    pilot.radio_hurt.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
     pilot.radio_rethink.freeze(script, scenes)
+    pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
     return script, scenes
 

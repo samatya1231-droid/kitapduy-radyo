@@ -12,6 +12,7 @@ import radio_soundscape
 import radio_startle
 import radio_emotion
 import radio_habits
+import radio_hurt
 import radio_genre
 import radio_impulse
 import radio_outburst
@@ -314,6 +315,13 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         parts = base + [p for p in local if p not in base] + [cue]
         if len(" ".join(parts)) <= 250:
             return dict(line, direction=_direction(parts, voice), _expressive=True)
+    if (mode == "scene" and original.get("hurt") and not (body or carry or impulse or insight or undertone
+            or listening or address) and not any(intentional(p) for p in local)):
+        phase = radio_hurt.reading(script, original, line, previous, beat, heard, " ".join(local), members)
+        if phase:
+            parts = base + [p for p in local if p not in base] + [radio_address.HURT[phase].cue]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True, _hurt=phase)
     returning = radio_rejoin.reading(script, original)
     if (returning and previous and mode == "scene"
             and not (body or carry or impulse or insight or undertone or listening)

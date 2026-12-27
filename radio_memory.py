@@ -2,6 +2,7 @@
 
 STYLE = "actor-v1"
 SCENE_STYLE = "scene-feeling-v1"
+HURT_STYLE = "directed-hurt-v1"
 
 # Only direct news, a confirmed threat or a sustained, authored feeling may
 # start a second layer. Do not infer one from a word in the actor's dialogue.

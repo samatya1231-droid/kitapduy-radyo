@@ -14,6 +14,7 @@ import radio_startle
 import radio_tension
 import radio_address
 import radio_trust
+import radio_hurt
 import radio_knowledge
 from radio_profiles import THEMES, align_cast, name_key
 from radio_emotion import closing_moods
@@ -324,6 +325,11 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             brief += (" Önceki bilgileri kişi ve konu bazında koru. asked soru, suspects şüphe, known kesin bilgi. "
                       "Bir kişi zaten bildiği şeye ikinci kez şaşırmasın. Bilgi eksikse kaynağa bağlı kal.")
         _, current = radio_trust.track(history, trust_start or [])
+        hurts = radio_hurt.writer_context(history)
+        if hurts:
+            context["kırgınlıklar"] = hurts
+            brief += (" Kırgınlık yalnız belirtilen kişiye yöneliktir. Kaynak destekliyorsa doğal hitabı "
+                      "hafifçe mesafeli tut. Özür veya barışma uydurma, kırgınlığı sözle açıklatma.")
         if current:
             context["güven_durumu"] = current
             brief += (" Konuşanın dinleyene güvenindeki değişimi bu sahnede de gözet. "

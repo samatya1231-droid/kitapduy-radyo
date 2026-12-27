@@ -8,6 +8,7 @@ import radio_address
 import radio_knowledge
 import radio_genre
 import radio_habits
+import radio_hurt
 import radio_physical
 import radio_perception
 import radio_subtext
@@ -263,6 +264,11 @@ def identify(rows, lines, voice, *, script=None):
         if span is None:
             continue
         left, right = span
+        if (curr.get("address") or {}).get("hurt") and (
+                any(r.get("boundary") == "tahmini" and not r.get("_word_frames") for r in (prev, curr))
+                or (prev.get("_word_frames") and prev["start_frame"] + prev["_word_frames"][-1][1] > left)
+                or (curr.get("_word_frames") and curr["start_frame"] + curr["_word_frames"][0][0] < right)):
+            continue
         # Treat authored timing between independent takes as a lower bound.
         # Inside a joint take, timing is an estimate, not a hard splice point.
         kind = entry or classify(before, answer)
@@ -648,6 +654,8 @@ def arrange(base, rows, lines, meta, *, script=None):
     rethink = active and script.get("rethink_style") == radio_rethink.STYLE
     if rethink:
         radio_rethink.mark(script, rows, lines)
+    if active:
+        radio_hurt.mark(script, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)
     if active and (script.get("completion_style") == radio_completion.STYLE
                    or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE):

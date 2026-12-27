@@ -653,6 +653,14 @@ Senarist cevabın nedenini `word_reaction` alanında incinme (`hurt`), duygulanm
 
 Bu tepkiler aynı sahnede her oyuncuya en fazla bir kez uygulanır. Stüdyo uygun sessizlikte cevaba en fazla 145 ms daha tanır. Mevcut kısa soluğu veya duraksamayı algılarsa ek süre koymaz. Tepkiyi ve ölçülen süreleri aşağıdaki dinleme bölümünde kontrol edebilirsin.
 
+**Kırgınlık ve barışma** aynı bölümün sonraki sahnelerinde iki kişi arasındaki hitabı etkiler. Örneğin Can’ın sözüne kırılan Deniz, birkaç sahne sonra ona “Sabah gelirim” derken hafifçe mesafeli konuşabilir. Ece’ye aynı sözü söylerken olağan tavrını korur. İlk karşılaşmada mesafe biraz daha belirgindir. Sonrakilerde hafif bir iz kalır. Her sahnede aynı kişiye en fazla bir sıradan yanıtta bu ek yönlendirme verilir.
+
+İlk kırgınlık için doğrulanmış kişisel tepki veya “Sözlerin beni çok kırdı” gibi doğrudan bir ifade gerekir. Üç veya daha fazla kişinin olduğu sahnelerde kime seslenildiği isimden ya da kayıtlı hitaptan anlaşılmalıdır. Sistem alıntı, şaka, kılık değiştirme ve geçmişteki bir olayı anlatma gibi durumlarda yeni karar vermez. Uzun uyarlamalarda tamamlanmış sahnelerden çıkarılan kişi çiftleri senariste de iletilir. Taslaktan devam ederken bu bilgi yeniden hesaplanır.
+
+“Özür dilerim” tek başına kırgınlığı bitirmez. “Seni affediyorum” gibi açık bir kabul veya özrün hemen ardından aynı kişiye söylenen “Sorun değil” ile hitap yumuşar. Özür reddedilirse mesafe sürer. Güven kaybı ayrı izlenir. Kırgınlık kalıcı oyuncu kartına yazılmaz ve başka bölüme taşınmaz.
+
+`ses-kontrol.html` içindeki **Kırgınlık ve barışma** bölümünde ilk tepkiyi ve sonraki sahnelerden örnekleri dinleyebilirsin. `dinle.html` hitabı, `zamanlama.json` içindeki `hurt` alanı da kırgınlığın başladığı repliği ve muhatabı gösterir. Özel bir oyunculuk talimatı varsa o korunur. Uygun bir cevap arasında ek bekleme en fazla 85 ms olur. Belirsiz kelime sınırına veya nefese süre eklenmez.
+
 **Cevaba yer açan sessizlik** yeni uyarlamaların stüdyo miksinde otomatik çalışır. Bir karakter ağır bir gerçeği ilk kez duyduğunda, kırıcı bir sözle incindiğinde veya beklenmedik bir açıklamaya şaşırdığında, stüdyo iki kanalda da konuşmaya ara verildiğini kontrol eder. Uygun bir arada fon müziğinin olağan yükselişini engeller. Haber ağırlaştıkça müzik 4–7 dB, ortam sesi 2–4 dB kadar geri çekilir. Bunlar konuşma altındaki olağan seviyeye göre hedeflerdir. Oyuncunun nefesi, sözleri ve hareket efektleri korunur. Bu işlem fazladan duraklama eklemez.
 
 İlk sözcüklerle birlikte arka plan hafifçe duyulmaya başlar. Kısa cevabın ardından yeterli boşluk varsa geçiş 900 ms içinde tamamlanır. Uzun bir konuşmada ortam en geç ilk 3,2 saniye içinde olağan düzeyine döner. Sonraki oyuncu daha erken giriyorsa geçiş de erken biter. Stüdyo art arda iki geçiş arasında en az 7 saniye bırakır. Özel müzik işaretleri, sahne değişimleri ve önceden düzenlenmiş dramatik esler önceliklidir. Müzik kapalıysa yalnızca mevcut ortam sesi değişebilir.

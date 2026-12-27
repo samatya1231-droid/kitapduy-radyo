@@ -24,6 +24,7 @@ import radio_disclosure
 import radio_focus
 import radio_line_arc
 import radio_rethink
+import radio_hurt
 import radio_dialogue
 import radio_completion
 import radio_delivery
@@ -904,6 +905,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["listening_style"] = radio_listener.STYLE
             script["news_reaction_style"] = radio_listener.NEWS_STYLE
             script["personal_style"] = radio_listener.PERSONAL_STYLE
+            script["hurt_style"] = radio_hurt.STYLE
             script["reaction_bed_style"] = radio_listener.REACTION_STYLE
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE
@@ -965,6 +967,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_rejoin.prepare(script)
             radio_pacing.prepare(script)
             radio_listener.prepare_news(script)
+            radio_hurt.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES
@@ -984,6 +987,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
         radio_rethink.freeze(script, scenes)
+        radio_hurt.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())

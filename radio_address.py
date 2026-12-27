@@ -6,6 +6,7 @@ from typing import NamedTuple
 import radio_dialogue
 import radio_emotion
 import radio_habits
+import radio_memory
 import radio_turns
 from radio_profiles import plain as name_key
 from radio_reaction import classify, plain
@@ -33,6 +34,17 @@ TRANSITIONS = {
     "yumuşayan": Manner("Temkini yavaşça bırak. Son sözü daha rahat söyle.", 20, (-.35, .2)),
 }
 
+# Only a temporary change in how one actor addresses another. These forms
+# never go into the cast's permanent speech habits or trust ledger.
+HURT = {
+    "onset": Manner("O söz canını acıttı. Kırgınlığı ilk vurguda duyur, sesini kısma.", 85, (-.45, -.10)),
+    "distance": Manner("O söz hâlâ aklında. İlk kelimede azıcık mesafe duyulsun, sertleşme.", 85, (-.35, -.10)),
+    "trace": Manner("Rahat konuş. Aranızdaki mesafe son vurguda çok hafif sezilsin.", 30, (0., -.20)),
+    "declined": Manner("Özrü duydun, hâlâ kırgınsın. Yükselmeden kararlı bitir.", 65, (-.15, .20)),
+    "accepted": Manner("Barışırken ilk sözü ölçülü tut, sonuna doğru içtenlikle yumuşa.", 60, (-.30, .15)),
+    "ease": Manner("Söze daha rahat gir. Onunla her zamanki konuşma biçimine dön.", 0, (-.10, .10)),
+}
+
 
 # One reading per reply, replacing (never adding to) the generic contour. A
 # family tie alone says nothing about closeness. Only refine compatible forms.
@@ -57,6 +69,8 @@ def manner(form, relation=None):
 
 
 def performance(contact):
+    if contact.get("hurt") in HURT:
+        return HURT[contact["hurt"]]
     return manner(contact["form"], contact.get("relation"))
 
 
@@ -136,6 +150,9 @@ def choose(before, line, beat, script, members, *, heard=None):
             return None
         return {"name": role["name"], "form": shift["form"], "reply": target == before["speaker"],
                 "trust": True}
+    if script.get("hurt_style") == radio_memory.HURT_STYLE and line.get("hurt"):
+        # Do not restore a familiar, cheerful delivery in the middle of a rift.
+        return None
     if radio_habits.in_disguise(script, before, line):
         return None
     reply = target == before["speaker"]
