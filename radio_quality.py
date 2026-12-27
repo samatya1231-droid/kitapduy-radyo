@@ -15,6 +15,7 @@ import radio_interplay
 import radio_habits
 import radio_focus
 import radio_line_arc
+import radio_rethink
 import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
@@ -780,6 +781,29 @@ def perception_clips(rows, pauses):
             return
 
 
+def rethink_clips(rows):
+    """Audition the whole line, with the actual pause on the final programme clock."""
+    seen = set()
+    for row in rows:
+        info = row.get("rethink") or {}
+        kind = info.get("kind")
+        if kind not in radio_rethink.READINGS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        detail = "Oyuncuya yönerge verildi. Kaydın doğal ritmi korundu."
+        if "duration_ms" in info:
+            detail = (f'Ara {info["recorded_ms"]} ms → {info["duration_ms"]} ms.' if info["added_ms"]
+                      else f'Kayıttaki {info["duration_ms"]} ms ara korundu.')
+            if info["status"] == "shaped":
+                detail += " Aranın iki yanındaki vurgu dengelendi."
+        start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
+        yield (f'<article><b>{escape(row["name"])} · {radio_rethink.READINGS[kind].label}</b>'
+               f'<p>{row["line"]}. replik · {detail}</p>'
+               f'<button data-start="{start}" data-end="{end}">Repliği dinle</button></article>')
+        if len(seen) >= 10:
+            break
+
+
 def line_arc_clips(rows):
     """Keep the full performance together, including the quiet ending."""
     seen = set()
@@ -1325,6 +1349,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     focus = "".join(focus_clips(rows))
     line_arcs = "".join(line_arc_clips(rows))
+    rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
     genres = "".join(genre_clips(rows, pauses or {}))
@@ -1339,7 +1364,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     heard = set()
     for i,row in enumerate(rows):
         kind = row.get("phrasing", {}).get("kind")
-        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext", "perception", "personal"):
+        if kind not in PHRASE_LABELS or kind in heard or kind in ("address", "insight", "subtext", "perception", "personal", "rethink"):
             continue
         heard.add(kind)
         start = max(0, row["radio_start_ms"]-150)
@@ -1543,6 +1568,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + knowledge if knowledge else "")
         + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "
            "ve duygu geçişini dinle.</p>" + line_arcs if line_arcs else "")
+        + ("<h2>Sözünü değiştirirken</h2><p>Oyuncunun duraksamasını ve sonraki söze nasıl girdiğini dinle.</p>"
+           + rethinks if rethinks else "")
         + ("<h2>Sözcük vurgusu</h2><p>Oyuncuya verilen vurgu hedefini konuşmanın içinde dinle. "
            "Sözcük zamanı doğrulandıysa kısa kesiti de dinleyebilirsin.</p>" + focus if focus else "")
         + ("<h2>Sözün altındaki duygu</h2><p>Oyunculuk notunu dinlediğin cevapla karşılaştır. "

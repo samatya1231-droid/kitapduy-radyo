@@ -1,11 +1,13 @@
 """Let phrases within a line carry different intentions. Never synthesize air or retime speech."""
 import re
+from itertools import pairwise
 
 from radio_address import performance
 from radio_knowledge import READINGS
 import radio_line_arc
 import radio_perception
 import radio_personal
+import radio_rethink
 from radio_reaction import plain
 import radio_subtext
 
@@ -32,6 +34,7 @@ LABELS = {
     "subtext": "Sözün altındaki duygu",
     "perception": "Sezilen duyguya karşılık",
     "personal": "Sözün uyandırdığı duygu",
+    "rethink": "Sözünü değiştirirken",
     "insight": "Bilgiye göre vurgu",
 }
 CUES = {
@@ -118,11 +121,34 @@ def _profile(kind, count, form=None):
     return [(-.85, -.35)] + [(0., .2)]*(count-2) + [(.25, .85)]
 
 
+def _rethink_edges(row, samples, sr):
+    """Only the neighbouring voiced phrases can follow the measured change of mind."""
+    info = row["rethink"]
+    if info["status"] != "measured":
+        return
+    before = round(info["start_ms"]*sr/1000)
+    after = before + round(info["duration_ms"]*sr/1000)
+    spans = _spans(samples, sr)
+    for (left, end), (start, right) in pairwise(spans):
+        if not (-.012*sr <= before-end <= .10*sr and -.012*sr <= start-after <= .10*sr):
+            continue
+        end, start = min(end, before), max(start, after)
+        if end <= left or start >= right:
+            continue
+        size = round(.48*sr)
+        return [(max(left, end-size), end), (start, min(right, start+size))]
+
+
 def mark(rows, lines, voice, sr):
     for row, line in zip(rows, lines, strict=True):
         if row["mode"] != "scene" or row.get("_overlap"):
             continue
         direction = line.get("direction", "")
+        if row.get("rethink"):
+            edges = _rethink_edges(row, voice[row["start_frame"]:row["end_frame"]], sr)
+            if edges:
+                row["_phrasing"] = "rethink", edges
+            continue
         if row.get("emotion_arc"):
             # Keep the take intact unless the pauses and verified words agree.
             row["_keep_air"] = True
@@ -196,7 +222,15 @@ def shape(samples, row, sr):
         form = row["perception"]["kind"]
     elif profile == "personal":
         form = row["listening"]["kind"]
-    if profile == "emotion_arc":
+    if profile == "rethink":
+        info = row["rethink"]
+        rms = [float(np.std(samples[a:b])) for a, b in spans]
+        if not all(np.isfinite(rms)) or min(rms) < .005 or max(rms) > 1.25*min(rms):
+            return samples
+        left, right = radio_rethink.READINGS[info["kind"]].edges_db
+        levels = [(0., left), (right, 0.)]
+        info["status"] = "shaped"
+    elif profile == "emotion_arc":
         mark = row["emotion_arc"]
         levels = radio_line_arc.levels(mark["kind"], spans, samples)
         if levels is None:

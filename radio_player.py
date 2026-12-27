@@ -6,6 +6,7 @@ import json
 
 import radio_habits
 import radio_line_arc
+import radio_rethink
 import radio_listener
 import radio_completion
 import radio_outburst
@@ -211,6 +212,11 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("word_focus"):
             label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'
         arc = (r.get("emotion_arc") or {}).get("kind")
+        if (r.get("rethink") or {}).get("kind") in radio_rethink.READINGS:
+            detail = r["rethink"]
+            label += " · " + radio_rethink.READINGS[detail["kind"]].label
+            if "duration_ms" in detail:
+                label += f' · {detail["duration_ms"]} ms ara'
         if arc in radio_line_arc.ARCS:
             label += " · " + radio_line_arc.ARCS[arc].label
         if reply := radio_outburst.REPLIES.get(r.get("outburst_reply")):

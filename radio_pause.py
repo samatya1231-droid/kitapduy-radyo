@@ -184,12 +184,85 @@ def hesitations(rows, lines, base, gaps):
             last = right
 
 
-def planned(rows, lines, voice, *, corrections=False):
+def _thought_break(row, text, audio):
+    """Locate one sustained break between the two words, never inside either one."""
+    cut = row["rethink"]["after_word"]
+    tokens = spoken_words(text).split()
+    if not 0 < cut < len(tokens) or len(audio) < 850*MS:
+        return
+    marks = row.get("_word_frames")
+    if marks is not None:
+        if not checked_frames(marks, len(tokens), len(audio)):
+            return
+        start, stop = marks[cut-1][1], marks[cut][0]
+    elif row.get("boundary") not in ("tek", "ayrı"):
+        return
+    spans = []
+    for channel in audio.T:
+        pauses = list(_pauses(channel, margin=36))
+        if marks:
+            pauses = [(a, b) for a, b in pauses if start <= a and b <= stop]
+        if len(pauses) != 1:
+            return
+        spans.append(pauses[0])
+    if any(abs(x-y) > 10*MS for x, y in zip(*spans, strict=True)):
+        return
+    left, right = max(s[0] for s in spans), min(s[1] for s in spans)
+    if not 150*MS <= right-left <= 650*MS or np.max(abs(audio[left:right])) >= .001:
+        return
+    if marks:
+        # Don't move a breath or add to a pause that was already played.
+        if max(left-start, stop-right) > 60*MS:
+            return
+    else:
+        weights = [max(1, len(re.findall("[aeiou]", word))) for word in tokens]
+        speech = len(audio)-(right-left)
+        guess = speech*(sum(weights[:cut])+1)/(sum(weights)+2)
+        if abs(left-guess) > min(350*MS, .12*speech):
+            return
+    for edge in (audio[left-150*MS:left], audio[right:right+150*MS]):
+        if np.min(np.mean(edge**2, axis=0)) < .009**2:
+            return
+    return left, right
+
+
+def reconsider(rows, lines, base, gaps):
+    """Leave a little time for a change of mind, only within an existing pause."""
+    last = -8*SR
+    for row, line in zip(rows, lines, strict=True):
+        info = row.get("rethink")
+        if not info:
+            continue
+        a, b = row["start_frame"], row["end_frame"]
+        if (a-last < 6*SR or row.get("action_frame") == "reported" or row.get("space") == "telephone"
+                or any(row.get(k) for k in ("_overlap", "_intentional", "_projected", "physical_beat",
+                                           "response", "handoff", "entrance", "listening", "reaction"))
+                or any(row.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
+                or any(g.left < b and g.right > a for g in gaps)):
+            continue
+        span = _thought_break(row, line["text"], base[a:b])
+        if not span:
+            continue
+        left, right = span
+        extra = min(145*MS, info["target_ms"]*MS-(right-left))
+        if extra < 50*MS:
+            extra = 0
+        info.update(status="measured", start_ms=round(left/MS), recorded_ms=round((right-left)/MS),
+                    added_ms=round(extra/MS), duration_ms=round((right-left+extra)/MS))
+        last = a+right
+        if extra:
+            yield row["line"], a+left, a+right, extra
+
+
+def planned(rows, lines, voice, *, corrections=False, repetitions_only=False):
     last = -12*SR
     for row, line in zip(rows, lines, strict=True):
         a, b = row["start_frame"], row["end_frame"]
+        if row.get("rethink"):
+            continue
         repair = (corrections and row["mode"] == "scene" and line.get("action_frame") != "reported"
-                  and row.get("response") in (None, "repair") and correction(line["text"]))
+                  and row.get("response") in (None, "repair")
+                  and correction(line["text"], repetitions_only=repetitions_only))
         if (row["mode"] not in ("scene", "narration") or row.get("boundary") not in ("tek", "ayrı")
                 or row.get("_overlap") or row.get("action_frame") == "reported"
                 or row.get("during", "none") != "none" or b-a < (1.4 if repair else 3)*SR

@@ -6,6 +6,7 @@ import radio_dialogue as dialogue
 import radio_disclosure
 import radio_emotion
 import radio_interplay
+import radio_rethink
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE
 from radio_reaction import EXCHANGE_STYLE as STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
@@ -20,7 +21,7 @@ _HESITATE = re.compile(r"\b(?:tereddut\w*|kararsiz\w*|duraksay\w*|cekine\w*|sozu
 _BREAK = re.compile(r"(?:…+|\.{3,}|[—–])")
 
 
-def correction(text):
+def correction(text, *, repetitions_only=False):
     """A change of mind inside a sentence. Never add an interjection or guess new words."""
     parts = _BREAK.split(text)
     if len(parts) != 2:
@@ -28,7 +29,7 @@ def correction(text):
     left, right = map(plain, parts)
     if not left or not right:
         return None
-    if (re.match(r"(?:hayir|yok yok|daha dogrusu|demek istedigim|yani|pardon)\b", right)
+    if ((not repetitions_only and re.match(r"(?:hayir|yok yok|daha dogrusu|demek istedigim|yani|pardon)\b", right))
             or (left in ("ben", "biz", "bunu", "o", "sey", "ama") and right.startswith(left+" "))):
         return left, right
     return None
@@ -49,6 +50,7 @@ def score(lines, beats, script, rows=None, *, space=None):
     entries = [None]*len(lines)
     hold = [False]*len(lines)
     last_cut = -5
+    rethink = script.get("rethink_style") == radio_rethink.STYLE
 
     def active(i):
         a, b = local[i-1:i+1]
@@ -107,7 +109,7 @@ def score(lines, beats, script, rows=None, *, space=None):
               and _LISTEN.fullmatch(plain(b["text"])) and (broken or _FLOOR.search(cue))
               and not radio_turns.CUT.search(plain(local[i+1]["direction"]))):
             replies[i] = dialogue.Reply("listen", i-1)
-        elif (not fast and correction(b["text"]) and b.get("emotion") != "neutral"
+        elif (not fast and correction(b["text"], repetitions_only=rethink) and b.get("emotion") != "neutral"
               and not radio_turns.CUT.search(cue)):
             replies[i] = dialogue.Reply("repair", i-1)
         elif (replies[i-1] and replies[i-1].kind == "listen"

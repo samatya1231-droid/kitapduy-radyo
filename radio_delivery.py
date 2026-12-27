@@ -17,6 +17,7 @@ import radio_impulse
 import radio_outburst
 import radio_listener
 import radio_line_arc
+import radio_rethink
 import radio_rejoin
 import radio_pacing
 import radio_disclosure
@@ -279,6 +280,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in parts and len(" ".join(parts+[part])) <= 250:
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
+    if (script.get("rethink_style") == radio_rethink.STYLE and mode == "scene"
+            and not (body or carry or impulse or insight or undertone or listening or address)
+            and not any(intentional(p) for p in local)
+            and not radio_habits.in_disguise(script, previous, original)):
+        reading = radio_rethink.direction(script, original, line, beat, " ".join(local), space, actor)
+        if reading:
+            cue = radio_rethink.READINGS[reading["kind"]].cue
+            parts = base + [p for p in local if p not in base] + [cue]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True, _rethink=reading)
     if (mode == "scene" and original.get("emotion_arc")
             and not (body or impulse or insight or undertone or listening or address)
             and not any(intentional(p) for p in local)

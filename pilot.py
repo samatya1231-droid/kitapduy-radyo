@@ -23,6 +23,7 @@ import radio_address
 import radio_disclosure
 import radio_focus
 import radio_line_arc
+import radio_rethink
 import radio_dialogue
 import radio_completion
 import radio_delivery
@@ -590,7 +591,7 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
             or turns[1].get("pace_turn")
-            or any(t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
+            or any(t.get("_rethink") or t.get("_response") in radio_reaction.SHORT_REPLIES for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
             and radio_reaction.PLAYS[turns[1]["_response"]].wait_ms > 250):
@@ -910,6 +911,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["admission_pause_style"] = radio_disclosure.PAUSE_STYLE
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
+            script["rethink_style"] = radio_rethink.STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["environment_style"] = radio_soundscape.ENVIRONMENT_STYLE
@@ -981,6 +983,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
     if not preview:
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
+        radio_rethink.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())

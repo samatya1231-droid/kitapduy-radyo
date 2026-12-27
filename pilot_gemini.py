@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import radio_habits
 import radio_line_arc
+import radio_rethink
 import radio_genre
 import radio_soundscape
 import radio_startle
@@ -52,7 +53,7 @@ _model_retry_at = {}
 _quota_models = set()
 _active_models = {}
 
-PHYSICAL_GUIDE = (
+PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "\nİki kişi tartışırken veya ani tehlikede, gerçekten gerekiyorsa bir kez ilk sözü — ile yarım bırak, "
     "yanıtın direction alanına 'sözünü kes' yaz. Ad, sayı ve olumsuzlukları asla yarıda kesme."
     "\nTam cümleye beklemeden verilen doğal karşılıkta sözü bölme. Kaynağa uygunsa direction alanında "
@@ -657,6 +658,8 @@ def _prepare_performances(script):
             line.pop("_entrance", None)
             line.pop("_quick_edge", None)
             line.pop("_yield_floor", None)
+            line.pop("_rethink", None)
+            line.pop("rethink", None)
             line.pop("ambient_state", None)
             line.pop("_ambient", None)
             line.pop("sound_beat", None)

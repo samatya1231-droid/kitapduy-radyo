@@ -124,6 +124,7 @@ def prepare(scene="kapidaki"):
                   admission_pause_style=pilot.radio_disclosure.PAUSE_STYLE,
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
+                  rethink_style=pilot.radio_rethink.STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     pilot.radio_trust.prepare(script)
@@ -143,6 +144,7 @@ def prepare(scene="kapidaki"):
     scenes = pilot.recording_scenes(script, model)
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
+    pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
     return script, scenes
 

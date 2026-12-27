@@ -24,6 +24,7 @@ import radio_exchange
 import radio_impulse
 import radio_outburst
 import radio_interplay
+import radio_rethink
 import radio_entry
 import radio_endings
 import radio_pause
@@ -154,7 +155,7 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
-        if type(pause) is not int or (active and hold[i]):
+        if type(pause) is not int or (active and hold[i]) or curr.get("rethink"):
             continue
         if pause < 0:
             if not active or not replies[i] or replies[i].kind != "finish":
@@ -396,7 +397,8 @@ def shorten(base, gaps):
             out[dest:dest+count] = base[cursor:pos]
             dest += count
             out[dest:dest-gap.trim] = 0
-            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause", "hesitate", "breath_space"):
+            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause", "hesitate",
+                                                                      "breath_space", "self_edit"):
                 # Blend only residual noise well inside the measured silence.
                 out[dest-fade:dest] *= 1-weight
                 fade_in.append(dest-gap.trim)
@@ -643,6 +645,9 @@ def _timed_replies(base, rows, lines, script, gaps):
 
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
+    rethink = active and script.get("rethink_style") == radio_rethink.STYLE
+    if rethink:
+        radio_rethink.mark(script, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)
     if active and (script.get("completion_style") == radio_completion.STYLE
                    or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE):
@@ -676,7 +681,11 @@ def arrange(base, rows, lines, meta, *, script=None):
     for n, kind, left, right, extra in radio_entry.plan(rows, lines, base[:, 0]):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
-    for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0], corrections=active):
+    if rethink:
+        for n, left, right, extra in radio_pause.reconsider(rows, lines, base, gaps):
+            gaps.append(Gap(n, "self_edit", left, right, -extra))
+    for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0], corrections=active,
+                                                         repetitions_only=rethink):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
     for n, left, right, extra in radio_startle.plan(rows, lines, base, gaps):
@@ -799,7 +808,7 @@ def events(gaps, offset):
             change["character_rhythm"] = g.rhythm
         dramatic = g.response in radio_pause.TARGET or g.response == "pace_grave_admission"
         when = "dramatic_pause" if dramatic else ("bridge" if g.trim < 0 else "reply")
-        if g.response in ("anger_tempo", "hidden_pause", "hesitate", "breath_space"):
+        if g.response in ("anger_tempo", "hidden_pause", "hesitate", "breath_space", "self_edit"):
             when = "clause_gap"
         yield dict(line=g.line, when=when, response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),

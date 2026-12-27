@@ -25,6 +25,22 @@ GitHub üretimlerinde `PILOT_ANNOUNCEMENTS=1` hazırdır. Yerel tam üretimde ay
 3. Denetimden geçen kayıtlar WAV ve jenerikli MP3 olarak bir gün saklanır. `-incele.wav` ile biten kayıtlar kelime denetimini geçmemiştir.
 4. Aynı kaydı yeniden kontrol etmek veya farklı müzikle dinlemek için arşiv süresi dolmadan **çalışma numarası** alanına önceki provanın GitHub Actions numarasını girin. Eseri, sunuşu ve bölümü aynı bırakın. Bu işlem yeni ses üretmez. Onaylanmış kayıtların dökümünü de tekrarlamaz. Eksik dosya ya da farklı metin varsa işlem durur.
 
+## Karakter konuşurken fikrini değiştirirse
+
+Yeni uyarlamalarda senarist, kaynakta zaten bulunan bir fikir değişikliğini aynı oyuncunun tek repliğinde tutar. Sistem üç durumu ayrı yorumlar.
+
+| Replik | Oyunculuk yönü |
+| --- | --- |
+| “Salı… hayır, çarşamba.” | Yanlışını fark eder, kısa bir aradan sonra düzeltmeyi net söyler. |
+| “Senin yüzünden! Bunu söylememeliydim.” | Söylediğine pişman olur, sesini kısmadan yumuşar. |
+| “Sana bir şey… neyse, boş ver.” | Söylemek üzere olduğu şeyden vazgeçer, son sözleri anlaşılır kalır. |
+
+Sistem repliğe kelime eklemez. Tek başına üç nokta veya özür dilemek yeterli değildir. Anlatım, aktarılan söz, açık bir bekleme talimatı ve başka bir oyunculuk önceliği varsa yeni yönlendirme devreye girmez. Eski senaryolar kendi ayarlarını korur.
+
+Stüdyo, iki kanalda da aynı yerde sessizlik bulursa mevcut arayı en fazla 145 ms uzatabilir. Karakterin temposuna göre hedef değişir. Oynanmış uzun aralar kısaltılmaz. Ortak kayıtta sözcük zamanları da gerekir. Nefes, başka bir ses veya çelişen sözcük zamanları varsa araya dokunulmaz. İki taraftaki konuşma seviyeleri zaten belirgin biçimde farklıysa oyuncunun vurgusu korunur. Aksi halde aranın her iki yanındaki en fazla 480 ms boyunca seviye değişimi 0,65 dB ile sınırlıdır.
+
+`ses-kontrol.html` içinde **Sözünü değiştirirken** başlığından örnek replikleri dinleyebilirsin. `dinle.html` oyunculuk türünü gösterir. `zamanlama.json` içindeki `rethink` alanı, oyuncuya verilen yönlendirmeyi ve ölçüm yapıldıysa kayıttaki, eklenen ve son ara sürelerini gösterir.
+
 ## Diyalogda araya girme
 
 Yeni uyarlamalarda senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Sesler kırpılmaz. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
