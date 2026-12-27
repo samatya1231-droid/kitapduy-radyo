@@ -467,10 +467,12 @@ Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili 
 | --- | --- | --- |
 | Koşudan sonra soluğu kesilmiş | `winded` | Sözü anlamına göre kısa parçalara ayırır, heceleri açık bırakır. |
 | Uykudan yeni uyanmış | `waking` | İlk söze biraz ağır girer, dikkati açıldıkça doğal hızına döner. |
-| Ağlamasını tutuyor | `holding_tears` | Sesi kısa süre hafifçe titrer, son heceyi belirgin söyler. |
+| Ağlamasını tutuyor | `holding_tears` | Kısa sözde ses bir an hafifçe titreyip durulur. Uzun sözde ilk vurgudan sonra oyuncu yavaşça toparlanır. |
 | Toparlanmış | `steady` | O kişinin geçici hâlini bitirir. |
 
 Sistem aynı sahnede, aynı oyuncunun en fazla bir sonraki yakın cevabına toparlanma notu verir. Araya iki replikten fazlası girdiğinde, konuşma uzadığında veya uzun bir es verildiğinde bu not düşer. İç ses, anlatım, alıntı ve aktarılan olaylar ayrı tutulur. Replikte koşmaktan söz edilmesi tek başına oyuncunun soluğunu değiştirmez.
+
+Yeni kayıtlarda ağlamasını tutan oyuncu bir sonraki cevabında hüznü sürse bile kendi ritmine döner. Araya giren konuşma 28 sözcüğü aşarsa bu bağ kesilir. İlk repliğin uzunluğu bu hesaba katılmaz. Senarist aynı anda tekrar işaret verse bile titreme peş peşe uygulanmaz. Yalnızca üzülmek, özlemek veya birinin ağladığını söylemek yeterli değildir. Bu yorum seslendirme sırasında istenir. Kayıt sonrasında yapay titreşim eklenmez.
 
 Stüdyo, işaretli replikteki doğal soluğu korur. Hazır nefes, esneme veya hıçkırık efekti eklemez. Bu kayıtları oyuncunun kalıcı sesine örnek seçmez. Eski kayıtlar ve yarım kalmış bölümlerin kayıtlı talimatları korunur.
 

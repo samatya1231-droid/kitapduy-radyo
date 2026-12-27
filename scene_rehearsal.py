@@ -105,6 +105,7 @@ def prepare(scene="kapidaki"):
                   mask_style=pilot.radio_subtext.MASK_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
+                  tears_style=pilot.radio_physical.TEARS_STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,
                   gesture_style=pilot.radio_physical.GESTURE_STYLE,
@@ -151,6 +152,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
+    pilot.radio_physical.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
     return script, scenes
 

@@ -197,6 +197,25 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         note = radio_articulation.cue(line["text"])
         if note and len(" ".join(base + [note])) <= 250:
             base.append(note)
+    if (body and script.get("tears_style") == radio_physical.TEARS_STYLE
+            and radio_physical.held_reading(original["physical_beat"])
+            and not line.get("_interrupted") and line.get("_handoff") not in ("cut_in", "pickup")
+            and not any(intentional(p) for p in local)):
+        # Place the acting note before optional diction notes. Never reissue
+        # an onset instruction copied by the writer onto the recovery.
+        recovery = original["physical_beat"]["stage"] == "recovery"
+        cue = body.recovery if recovery else body.onset
+        prefix = base[:base.index(voice)+1]
+        if len(" ".join(prefix + [cue])) > 250:
+            cue = ("Sesi yavaşça durult, ritmine dön." if recovery else
+                   "Sesin bir kez hafif titresin, sonra durulsun. Net söyle.")
+        parts = prefix + [cue]
+        if len(" ".join(parts)) <= 250:
+            for part in base[len(prefix):] + local:
+                if (part not in parts and not radio_physical.is_restraint(part)
+                        and len(" ".join(parts + [part])) <= 250):
+                    parts.append(part)
+            return dict(line, direction=" ".join(parts), _expressive=True, _held_tears=True)
     if (script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
             and mode == "scene" and not (body or carry or impulse or insight or undertone)
             and not any(intentional(p) for p in local)):

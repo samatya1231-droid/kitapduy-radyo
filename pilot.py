@@ -593,7 +593,8 @@ def tighten_dialogue_pauses(pcm: bytes, turns: list, *, sample_rate: int = 24_00
     if (turns[1].get("_wait") or turns[1].get("undertone") or turns[1].get("perception")
             or turns[1].get("listening") in radio_listener.BEATS or turns[1].get("turn_return")
             or turns[1].get("pace_turn")
-            or any(t.get("_rethink") or t.get("_affection") or t.get("_response") in radio_reaction.SHORT_REPLIES
+            or any(t.get("_rethink") or t.get("_affection") or t.get("_held_tears")
+                   or t.get("_response") in radio_reaction.SHORT_REPLIES
                    for t in turns)):
         return pcm
     if (turns[1].get("_response") in radio_reaction.PLAYS
@@ -896,6 +897,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["perception_style"] = radio_perception.STYLE
             script["genre_style"] = radio_genre.STYLE
             script["physical_style"] = radio_physical.STYLE
+            script["tears_style"] = radio_physical.TEARS_STYLE
             script["gesture_style"] = radio_physical.GESTURE_STYLE
             script["distance_style"] = radio_distance.STYLE
             script["facing_style"] = radio_distance.FACING_STYLE
@@ -993,6 +995,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)
         radio_affection.freeze(script, scenes)
+        radio_physical.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())

@@ -729,8 +729,9 @@ def physical_clips(rows, pauses):
                            f'{title} <time>{start//60000:02}:{start//1000%60:02}</time></button>')
         pair = ('<button class="pair" aria-pressed="false">İkisini sırayla dinle</button>'
                 if len(buttons) > 1 else "")
+        reading = radio_physical.held_reading(beat) or radio_physical.READINGS[beat["kind"]]
         yield (f'<article><b>{escape(row["name"])} · {radio_physical.label(beat)}</b>'
-               f'<p>{radio_physical.READINGS[beat["kind"]].onset}</p><div>{"".join(buttons)}</div>{pair}</article>')
+               f'<p>{reading.onset}</p><div>{"".join(buttons)}</div>{pair}</article>')
         if len(seen) >= 12:
             return
 
