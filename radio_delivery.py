@@ -7,6 +7,7 @@ from pilot_gemini import NARRATOR_DELIVERY, extract_local_direction
 import radio_address
 import radio_affection
 import radio_articulation
+import radio_attunement
 import radio_breath_plan
 import radio_completion
 import radio_distance
@@ -179,6 +180,17 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         insight = radio_knowledge.reading(original, script, beat)
         if not insight and modern_address and previous:
             address = radio_address.choose(previous, original, beat, script, members, heard=heard)
+    listening = radio_listener.reading(script, original)
+    attuned = None
+    responsive = script.get("attunement_style") == radio_attunement.STYLE and mode == "scene"
+    if (responsive and not (body or beat or insight or undertone or line.get("_response"))
+            and impulse in (None, "soothe") and listening in (None, "support", "reassure")
+            and previous and not intentional(previous.get("direction", ""))
+            and not any(intentional(p) for p in local)):
+        attuned = radio_attunement.choose(script, previous, original, line, heard, " ".join(local),
+                                           members, address, space=space)
+    if attuned or (responsive and radio_attunement.drops_humor(" ".join(local))):
+        base = radio_attunement.serious(base)
     optional_local = None
     if narration:
         base.append("Tınıyı koru, dinleyiciye dolgun, normal konuşma gücünde anlat.")
@@ -269,7 +281,6 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             base.pop(optional_local)
         if surprise and len(" ".join(base+[surprise])) <= 250:
             return dict(line, direction=" ".join(base+[surprise]), _expressive=True)
-    listening = radio_listener.reading(script, original)
     release = (listening == "release" and (beat or {}).get("stage") == "release"
                and not beat.get("unresolved"))
     if (listening and previous and mode == "scene" and not (body or undertone)
@@ -381,6 +392,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in base and len(" ".join(base + [part])) <= 250:
                     base.append(part)
             return dict(line, direction=" ".join(base))
+    if attuned and not (impulse or listening or change or line.get("_ambient")):
+        # A direct response replaces the stock familiar/formal cue. Preserve
+        # all local acting and pronunciation instructions or leave it out.
+        parts = base + [p for p in local if p not in base] + [radio_reaction.ATTUNED[attuned].cue]
+        if len(" ".join(parts)) <= 250:
+            return dict(line, direction=_direction(parts, voice), _expressive=True, _reply_shape=attuned)
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))

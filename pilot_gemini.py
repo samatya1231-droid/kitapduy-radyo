@@ -847,12 +847,14 @@ bir olayı açık, dolgun ve doğal konuşma sesiyle aktarır. Anlatımda sesini
 yönergesi verme. Gerilimi kısa bir durakla, cümlenin ritmiyle ve seçili kelime vurgusuyla kur.
 Anlatıcının temel söyleyişini kısık ya da soluklu bir ses üzerine kurma. Sözcük sonları net duyulsun.
 Yanıtta önceki sözün etkisi duyulsun. Sesin ritmi olayın havasına göre şekil alır.
+Oyuncu, karşısındakinin sesinde sezdiği duyguya tepki versin. Öfkeyi yatıştırırken ilk vurguyu hafifletsin.
+Üzüntüyü fark ettiğinde kaynak aksini gerektirmedikçe alayı bıraksın. Tepkiyi açıklayan söz ekleme.
 Araya başkası girse de duygu sürsün. Yalnız scene'de olay duyguyu değiştirince emotion yaz.
 Sürüyorsa null, çözülürken relief, bitince neutral seç. Geçici tepkiyi direction ile oynat.
 Nedeni süren kaygı, korku, öfke, utanç veya hüzün başlarken emotion_hold true, yoksa null.
 Bitmiş tartışmanın etkisi azalsın.
 Teselliyi rahatlama sayma. Karar almak acıyı silmez.
-İtiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
+Hızlı atışmada itiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
 Anlatıcı aynı anda kendi konuşmasına geçiyorsa "dedi" ekleme, pause_ms genellikle 300–550.
 Bir anı, ifade veya tutanak başka birinin sesiyle canlanıyorsa yeni konuşmacıyı son anlatı
 cümlesinde kaynaktaki adı veya göreviyle sezdir. Özellikle soruyu kimin sorduğu anlaşılsın.

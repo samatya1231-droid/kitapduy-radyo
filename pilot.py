@@ -57,6 +57,7 @@ import radio_startle
 import radio_context
 import radio_habits
 import radio_reaction
+import radio_attunement
 import radio_turns
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
@@ -877,6 +878,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["reply_style"] = radio_reaction.REPLY_STYLE
+            script["attunement_style"] = radio_attunement.STYLE
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
             script["spontaneous_style"] = radio_interplay.SPONTANEOUS_STYLE
             script["impulse_style"] = radio_impulse.STYLE

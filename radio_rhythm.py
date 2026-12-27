@@ -242,13 +242,17 @@ def identify(rows, lines, voice, *, script=None):
         hearing = (curr.get("insight", {}).get("source") == prev["line"]
                    and prev.get("insight", {}).get("kind") == "tell"
                    and not any(r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
+        shape = answer.get("reply_shape") if active and script.get("reply_style") == radio_reaction.REPLY_STYLE else None
+        if not isinstance(shape, str) or shape not in radio_reaction.READINGS:
+            shape = None
+        attuned = shape in radio_reaction.ATTUNED
         if (direct or hearing) and not entry and not intent and not curr.get("subtext") and not curr.get("perception"):
             reading = radio_knowledge.reading(answer, script, beats[i])
             if reading and curr.get("insight"):
                 curr["insight"]["active"] = True
                 if reading.wait_ms > 0 and not radio_disclosure.reading(script, answer):
                     curr["_keep_air"] = True
-            elif direct:
+            elif direct and not attuned:
                 address = radio_address.choose(before, answer, beats[i], script, members[curr["scene"]],
                                                heard=beats[i-1])
                 if address:
@@ -325,7 +329,7 @@ def identify(rows, lines, voice, *, script=None):
                       and kind != "certain")
         rhythm = ""
         masked = active and radio_habits.in_disguise(script, before, answer)
-        if active and not (masked or entry or intent or settle or curr.get("impulse") or curr.get("address")
+        if active and not (masked or attuned or entry or intent or settle or curr.get("impulse") or curr.get("address")
                            or curr.get("insight") or curr.get("subtext") or curr.get("perception")):
             rhythm = character_rhythm(script, prev, curr, answer, kind, left, right)
         if rhythm:
@@ -335,9 +339,6 @@ def identify(rows, lines, voice, *, script=None):
                 target = radio_exchange.timing(script, answer, kind, target)
             if kind in SHORT_REPLIES:
                 pause = min(pause, PLAYS[kind].wait_ms)
-        shape = answer.get("reply_shape") if active and script.get("reply_style") == radio_reaction.REPLY_STYLE else None
-        if not isinstance(shape, str) or shape not in radio_reaction.READINGS:
-            shape = None
         reply_room = 0
         # Turning to a third actor can change the delivery but not the previous actor's gap.
         address = curr.get("address")
@@ -382,7 +383,7 @@ def identify(rows, lines, voice, *, script=None):
             goal = radio_reaction.READINGS[shape].gap_ms
             # Retain some of the actor's own interval and measured cadence.
             target = round(.65*goal + .20*target + .15*min(600, (right-left)/MS))
-            if shape in ("defer", "counter", "personal", "reveal"):
+            if attuned or shape in ("defer", "counter", "personal", "reveal"):
                 reply_room = 125
             curr["reply_shape"] = shape
         if offset:

@@ -31,6 +31,13 @@ class Reading(NamedTuple):
     gap_ms: int
 
 
+ATTUNED = {
+    "composure": Reading("Öfkesini duy. İlk vurguyu hafiflet, sakin ve kararlı bitir.", 360),
+    "tact": Reading("İlk sözü yumuşat, son vurguyu bırak. Üsteleme.", 455),
+    "sympathy": Reading("Hüznünü duy. Sesini kısmadan yumuşak gir, son sözde sıcaklık bırak.", 425),
+}
+
+
 # These are directions, not dialogue. A turn gets only one reading. The
 # listener's answer should change what the speaker does with the next phrase.
 READINGS = {
@@ -43,6 +50,7 @@ READINGS = {
     "personal": Reading("İlk sözü yumuşat. Son sözü sadece ona söyle, sesini kısma.", 410),
     "reveal": Reading("İlk bilgiyi ver. Tepkisini sez, devamını ağırlaştır.", 345),
     "contrast": Reading("İtirazı duy. İki ayrıntı arasındaki farkı ona hissettir.", 295),
+    **ATTUNED,
 }
 
 

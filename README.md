@@ -114,6 +114,10 @@ Yeni replik her iki örnekten ve genel ses profilinden belirgin biçimde uzakla�
 
 ### Karşılıklı konuşma
 
+Yeni yapımlarda oyuncu, önceki replikte duyulabilen öfkeye veya üzüntüye kendi mizacına göre karşılık verir. Örneğin ölçülü bir karakter, karşısındaki öfkelendiğinde ilk vurgusunu hafifletip sakin ve kararlı bitirebilir. Üzüntüyü fark ettiğinde mizahını o cevapta bırakır. Yakın birine sıcaklık gösterebilir, mesafeli olduğu kişiyi üstelemeden dinleyebilir. Senaryo özellikle alay, itiraz veya çekinme istiyorsa bu seçim korunur.
+
+Bu karar için aynı sahnede kimin kime konuştuğu açık olmalıdır. Anlatılan bir anı, gizlenen duygu veya yalnızca metinde geçen “öfke” sözü tepkiyi tetiklemez. Stüdyo, 700 milisaniyeye kadar arayla söylenen replikleri birlikte yorumlar. 400 milisaniyeyi aşan arayı bu amaçla kısaltmaz. Uygulanan tepkiyi `senaryo.json` içinde `reply_shape` alanında görebilirsin.
+
 Yeni yapımlarda iki kişilik bir sahnedeki soru ve cevap birlikte yorumlanır. Örneğin “Sesimi duydun mu?” sorusuna “Duydum” diye hemen yanıt veren oyuncuya ayrıca durup düşünmesi söylenmez. Cevabı saklayan oyuncuya veya duygusal bir itirafta bulunan kişiye sözünü tartacak zaman bırakılır. Özel oyunculuk yönergeleri önceliklidir. Yeni notlar metne eklenmez. Kayıtlı senaryoyla devam ederken eski oyunculuk kararları korunur.
 
 Stüdyo, iki kanaldaki sessizliği ölçer. Sözcüğün sonuna veya nefese denk gelen arayı kesmez. Yalnız konuşma sırası değişti diye karakterlerin sağ ve sol konumları değişmez. Sahnede yürüyen veya kapıya yönelen oyuncunun hareketi korunur.
