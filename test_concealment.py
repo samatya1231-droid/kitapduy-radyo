@@ -103,6 +103,11 @@ class HearingTests(unittest.TestCase):
         self.assertEqual(turns[4]["perception"]["source"], 4)
         self.assertTrue(turns[4]["perception"]["played"])
         self.assertNotIn("perception", turns[2])
+        self.assertEqual([i for i, t in enumerate(turns) if t.get("_guarded_reply")], [5])
+        self.assertEqual(turns[5]["perception"], {"kind": "guarded_reply", "source": 5, "played": True})
+        self.assertEqual(record(s)[5]["direction"], turns[5]["direction"])
+        self.assertIn("son sözü net bitir", turns[5]["direction"])
+        self.assertIn("kendi tonuna dön", turns[5]["direction"])
 
     def test_no_reaction_when_source_or_listener_cue_cannot_fit(self):
         long_note = ("Sözcükleri tane tane aktar, " * 6).rstrip(", ") + "."
@@ -114,7 +119,7 @@ class HearingTests(unittest.TestCase):
             self.assertFalse(question["perception"]["played"])
             self.assertNotIn("_heard_denial", take)
 
-    def test_studio_preserves_alibi_frame_and_breath_and_marks_the_two_lines(self):
+    def test_studio_preserves_alibi_frame_and_breath_and_marks_the_exchange(self):
         for breath in (False, True):
             s, _ = scene_rehearsal.prepare("anahtar")
             lines = s["scenes"][0]["lines"]
@@ -127,17 +132,112 @@ class HearingTests(unittest.TestCase):
             base = np.column_stack((voice, voice))
             if breath:
                 base[8*SR-80:8*SR+80, 1] = .02
+                base[10*SR-80:10*SR+80, 1] = .02
             out, _, gaps = radio_rhythm.arrange(base, rows, lines, {"takes": [{"start": 0, "end": len(base)}]}, script=s)
             radio_phrasing.mark(rows, lines, out[:, 0], SR)
             self.assertEqual(rows[3]["action_frame"], "reported")
             self.assertEqual(rows[4]["_phrasing"][0], "perception")
             self.assertEqual([g.trim for g in gaps if g.line == 5], [] if breath else [-95*MS])
+            self.assertEqual(rows[5]["_phrasing"][0], "perception")
+            self.assertEqual([g.trim for g in gaps if g.line == 6], [] if breath else [-80*MS])
             np.testing.assert_array_equal(base[base != 0], out[out != 0])
             for row in rows:
                 row.update(radio_start_ms=row["start_ms"], radio_end_ms=row["end_ms"])
             html = "".join(radio_quality.perception_clips(rows, {}))
             self.assertIn("Murat → Ece", html)
             self.assertIn("Tereddüdü sezdi", html)
+            self.assertIn("Ece → Murat", html)
+            self.assertIn("Kuşkuyu sezdi, toparlandı", html)
+
+
+class GuardedReplyTests(unittest.TestCase):
+    @staticmethod
+    def stage(*scenes, conflict=None, modern=True):
+        script = direct(*scenes)
+        script["perception_style"] = sense.STYLE
+        if modern:
+            script["guard_style"] = sense.GUARD_STYLE
+        if conflict:
+            script["cast"]["B"]["speech"] = {"conflict": conflict}
+        sense.prepare(script, planner=radio_tension.plan)
+        takes = pilot.recording_scenes(script, "single")
+        sense.freeze(script, takes)
+        return script, takes[-1]["lines"][-1]
+
+    @staticmethod
+    def dialogue(**extra):
+        return exchange() + [line("A", "Öyleyse anahtar neden sende?", direction="Sor."),
+                             dict(line("B", "Beni dinle. Açıklayabilirim.", direction="Cevap ver."), **extra)]
+
+    def test_reply_reflects_actor_without_altering_words_or_knowledge(self):
+        for habit, kind in ((None, "guarded_reply"), ("çekinir", "hesitant_reply"),
+                            ("kendini savunur", "firm_reply"), ("yatıştırır", "calming_reply")):
+            with self.subTest(habit=habit):
+                lines = self.dialogue()
+                s, take = self.stage([line("N", "Ertesi gün.")], lines, conflict=habit)
+                self.assertEqual(lines[-1]["perception"], {"kind": kind, "source": 4, "played": True})
+                self.assertEqual(take["text"], "Beni dinle. Açıklayabilirim.")
+                self.assertIn(sense.GUARDED[kind].cue, take["direction"])
+                self.assertEqual(sense.GUARDED[kind].edges_db[1], 0.)
+                self.assertIn("Yaşın ve aksanın aynı", take["direction"])
+                self.assertNotIn(TOPIC, take["direction"])
+                self.assertNotIn("trust_end", s)
+                self.assertEqual({x["name"]: x["state"] for x in s["knowledge_end"]},
+                                 {"Can": "known", "Deniz": "asked"})
+
+    def test_clear_defence_or_writer_supported_answer(self):
+        for change in ({"text": "Bunu ben yapmadım."}, {"text": "Beni yanlış anladın."},
+                       {"text": "Sandığınız gibi değil."}, {"text": "Size her şeyi anlatacağım."},
+                       {"text": "Sözümü bitireyim.", "direction": "Sorgulandığını sez."}):
+            with self.subTest(change=change):
+                _, take = self.stage(self.dialogue(**change))
+                self.assertTrue(take.get("_guarded_reply"))
+
+    def test_no_pressure_from_neutral_words_or_overriding_direction(self):
+        for change in ({"text": "Birazdan gelirim."}, {"text": "Beni dinle demek kolay."},
+                       {"text": "Ben yapmadım mı?"}, {"text": "“Beni dinle.” diye okudu."},
+                       {"direction": "Hemen cevap ver."}, {"direction": "Soğukkanlılığını koru."},
+                       {"direction": "Hiç etkilenme."}, {"direction": "Kendini savunma."},
+                       {"direction": "Ağır bir gerçeği itiraf et."}, {"direction": "Kılığını koru."},
+                       {"notices": "miss"}, {"trust_change": "lost"}, {"action_frame": "reported"},
+                       {"perspective": "inner"}, {"space": "telephone"}, {"before": "knock"},
+                       {"pause_ms": -100}, {"emotion": "anger"}, {"subtext": "fear"}):
+            with self.subTest(change=change):
+                lines = self.dialogue(**change)
+                _, take = self.stage(lines)
+                self.assertNotIn("perception", lines[-1])
+                self.assertNotIn("_guarded_reply", take)
+
+    def test_only_immediate_accepted_question_in_new_scripts(self):
+        for mode in ("legacy", "narrator", "scene", "different", "rejected", "ordinary", "no_secret"):
+            with self.subTest(mode=mode):
+                lines = self.dialogue()
+                if mode == "narrator":
+                    lines.insert(-1, line("N", "Bir süre geçti."))
+                if mode == "different":
+                    lines[-1] = line("C", "Beni dinle.")
+                if mode == "rejected":
+                    lines[-2]["direction"] = "Hiç kuşkulanmadan sor."
+                if mode == "ordinary":
+                    lines[-2]["text"] = "Saat kaç?"
+                if mode == "no_secret":
+                    lines[1].pop("subtext")
+                scenes = [lines[:-1], lines[-1:]] if mode == "scene" else [lines]
+                _, take = self.stage(*scenes, modern=mode != "legacy")
+                if mode in ("legacy", "scene"):
+                    self.assertTrue(lines[-2]["perception"]["played"])
+                self.assertNotIn("perception", lines[-1])
+                self.assertNotIn("_guarded_reply", take)
+
+    def test_every_cue_must_fit_before_applying_the_contour(self):
+        for i in (1, 2, 3):
+            with self.subTest(i=i):
+                lines = self.dialogue()
+                lines[i]["direction"] = ("Sözcükleri tane tane aktar, " * 6).rstrip(", ") + "."
+                s, take = self.stage(lines)
+                self.assertFalse(lines[-1]["perception"]["played"])
+                self.assertNotIn("_guarded_reply", take)
+                self.assertIsNone(sense.reading(lines[-1], s, studio=True))
 
 
 class ConcealmentTests(unittest.TestCase):

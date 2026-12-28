@@ -732,6 +732,7 @@ def _prepare_performances(script):
             line.pop("concealment", None)
             line.pop("_concealed", None)
             line.pop("_heard_denial", None)
+            line.pop("_guarded_reply", None)
             line.pop("_possible_denial", None)
             line.pop("listening", None)
             if (line.get("word_reaction") not in WORD_REACTIONS or line.get("perspective") != "scene"

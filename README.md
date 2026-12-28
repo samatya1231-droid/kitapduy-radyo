@@ -412,6 +412,10 @@ Yeni uyarlamalarda bu tepki yalnızca ilk soruyu soran kişi hemen ardından bir
 
 İki oyuncunun yorumu kayıttan önce birlikte planlanır. Ses modeli tereddüdü her kayıtta aynı ölçüde duyurmayabilir. Stüdyo yalnızca iki oyuncuya da ilgili talimat iletilmişse soruya ek vurgu verir. Yeni bir model isteği gerekmez.
 
+**Kuşkuyu sezdi, toparlandı** yorumunu aynı provanın son cevabında dinleyebilirsin. Murat’ın “Kapıyı kapat” derken biraz gerilmesi, “Sana her şeyi anlatacağım” derken kendi tonuna dönmesi istenir. Yeni kitaplarda da ilk soruyu soran kişi kaçamak cevabı sorguladığında ve muhatabı hemen kendini savunmaya veya açıklamaya geçtiğinde bu yorum kullanılabilir. Senarist, kaynak destekliyorsa cevabın oyunculuk notuna “Sorgulandığını sez.” yazabilir.
+
+Oyuncu kartındaki `speech.conflict` özelliğine göre karakter ilk anda çekinebilir, daha kararlı konuşabilir veya karşısındakini yatıştırabilir. Bu tepki karakterin bildiklerini, ilişkisini veya repliğini değiştirmez. Araya başka bir ses girerse, sahne değişirse ya da önceki oyunculuk talimatlarından biri kayda sığmazsa ek yorum uygulanmaz. Stüdyo uygun sessizlik bulursa cevaba en fazla 105 milisaniye daha zaman tanır. Önceden kaydedilmiş senaryolar kendi ayarlarıyla kalır.
+
 ### Kim neyi biliyor?
 
 Yeni uyarlamalarda senarist önemli bilgileri konuşan kişiye ve konuya göre işaretler. Örneğin Can “Mektubu kim yazdı?” diye sorduğunda Deniz’in cevabı bildiğini önceden öğrenmiş olabiliriz. Can bu cevabı ilk kez duyuyorsa kısa bir şaşkınlıkla karşılık verebilir. Zaten biliyorsa aynı soruyu bu kez Deniz’in tepkisini yoklayarak sorabilir. Tahmini varsa duyduğunu tartar. Bir karakterin içinden geçirdiği bilgi başkalarına aktarılmaz.

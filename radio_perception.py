@@ -15,7 +15,20 @@ from radio_reaction import plain, play
 from radio_subtext import Reading
 
 HEARD_DENIAL = radio_exchange.HEARD_DENIAL
+GUARD_STYLE = "questioned-v1"
+GUARDED = {
+    "guarded_reply": Reading("Kuşkuyu sezdi, toparlandı",
+                             "Kuşkuyu duy. İlk sözde hafif geril, sonra toparlanıp kendi tonuna dön.", 80, (.3, 0.)),
+    "hesitant_reply": Reading("Önce çekindi, toparlandı",
+                              "Kuşkuyu duy. İlk sözde hafif çekin, sonra sesini kısmadan toparlan.", 105, (-.35, 0.)),
+    "firm_reply": Reading("Savunmaya geçti, sakinleşti",
+                          "Kuşkuyu duy. İlk vurguyu biraz sıkı tut, sesini yükseltmeden gevşe.", 55, (.4, 0.)),
+    "calming_reply": Reading("Gerildi, sonra yatıştırdı",
+                             "Kuşkuyu duy. Önce hafif geril, sonra yatıştırırken kendi tonuna dön.", 75, (-.2, 0.)),
+}
+_BY_CONFLICT = {"çekinir": "hesitant_reply", "kendini savunur": "firm_reply", "yatıştırır": "calming_reply"}
 READINGS = {
+    **GUARDED,
     HEARD_DENIAL: Reading("Tereddüdü sezdi",
                           "O duraksamayı duy. Soruyu hafif kuşkuyla aç, suçlamadan bitir.", 95, (-.3, .25)),
     "probe": Reading("Tereddüdü yokluyor", "Bir an tart. Hafif kuşkuyla sor, cevabı bekle.", 105, (-.4, .4)),
@@ -48,6 +61,13 @@ _CONTRADICTION = re.compile(
 _DISMISS = re.compile(r"\b(?:inan|inanmis gibi|ikna ol\w*|kusku duyma\w*|suphe duyma\w*|"
                       r"sorgulama\w*|sucla\w*|hesap sor\w*|baski kur\w*|sikistir\w*|"
                       r"duraksamayi duyma\w*|tereddudu duyma\w*)\b")
+_DEFENCE = re.compile(
+    r"(?:hayir |lutfen |dur |sadece )?(?:(?:sana |size )?(?:(?:her seyi|bunu) )?"
+    r"(?:anlatacagim|anlatayim|aciklayacagim|aciklayabilirim|aciklayayim)|"
+    r"beni (?:bir )?dinle(?:yin)?|beni yanlis anladi(?:n|niz)|(?:bunu )?ben yapmadim|"
+    r"(?:bu )?benim sucum degil|(?:o )?ben degildim|(?:sandigin|sandiginiz) gibi degil)")
+_UNMOVED = re.compile(r"\b(?:umursama\w*|etkilenme\w*|sogukkanli\w*|rahat\w*|gerilme\w*|"
+                      r"savunma\w* gecme\w*|kendini savunma\w*|itiraf et|sakin kal|hic bozma\w*)\b")
 
 
 def _words(line, speaker):
@@ -120,6 +140,30 @@ def _pair(a, b, cast, members, beat):
     return not radio_turns.FAST.search(plain(b["direction"]))
 
 
+def _guarded_reply(script, question, answer, members, beat):
+    """Only a direct defence or explanation, never an inference of guilt."""
+    cast = script["cast"]
+    if (any(answer.get(k) for k in ("notices", "knowledge", "insight", "trust", "trust_change",
+                                    "word_reaction", "affection_hint", "physical_beat", "listening"))
+            or radio_habits.in_disguise(script, question, answer)
+            or not _pair(dict(question, action_frame="present"), answer, cast, members, beat)):
+        return None
+    cue = plain(answer["direction"])
+    if _UNMOVED.search(cue) or answer["text"].rstrip().endswith(("…", "...", "—", "–")):
+        return None
+    # A short request may precede the explanation. Don't match a fragment
+    # inside a longer thought, quotation or conditional.
+    thoughts = [t for t in re.split(r"[.!?…]+", answer["text"]) if t.strip()]
+    if not thoughts or len(thoughts) > 2:
+        return None
+    words = _words(dict(answer, text=thoughts[-1]), cast[question["speaker"]])
+    explicit = re.search(r"\bsorgulandigini sez\b", cue) and len(words.split()) >= 2
+    if not explicit and ("?" in answer["text"] or not _DEFENCE.fullmatch(words)):
+        return None
+    habits = radio_habits.clean(cast[answer["speaker"]].get("speech"))
+    return _BY_CONFLICT.get(habits.get("conflict"), "guarded_reply")
+
+
 def _responses(lines, replies, beats):
     for j, reply in enumerate(replies):
         if reply:
@@ -160,6 +204,17 @@ def prepare(script, *, planner, sources=None):
         responses = list(_responses(local, replies, beats))
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            # Use the accepted question, not a provisional candidate from score().
+            question = scene["lines"][i-1].get("perception") or {}
+            if (sources is None and script.get("guard_style") == GUARD_STYLE and i >= 3
+                    and question.get("kind") == HEARD_DENIAL and question.get("source") == first+i-1
+                    and b.get("speaker") == local[i-2].get("speaker")
+                    and not (waits[i] or entries[i] or responses[i])
+                    and not (i+1 < len(lines) and entries[i+1] == "cut_in")):
+                kind = _guarded_reply(script, a, b, members, beats[i])
+                if kind:
+                    scene["lines"][i]["perception"] = {"kind": kind, "source": first+i}
+                    continue
             if i in candidates:
                 a, b = (dict(t, action_frame="present") for t in (a, b))
             elif a.get("concealment") and b.get("notices") != "tact":
@@ -188,11 +243,14 @@ def freeze(script, scenes):
         return
     for scene, directed in zip(script["scenes"], scenes, strict=True):
         turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
-        heard = False
+        heard = questioned = False
         for line, turn in zip(scene["lines"], turns, strict=True):
             mark = line.get("perception") or {}
             if mark.get("kind") == HEARD_DENIAL:
                 mark["played"] = heard and bool(turn.get("_heard_denial"))
+            elif mark.get("kind") in GUARDED:
+                mark["played"] = questioned and bool(turn.get("_guarded_reply"))
+            questioned = mark.get("kind") == HEARD_DENIAL and bool(mark.get("played"))
             heard = bool(turn.get("_concealed"))
 
 
@@ -204,10 +262,24 @@ def heard_alibi(before, answer, prev, curr):
             and not any(r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
 
 
+def linked(before, answer, prev, curr, direct):
+    """The guarded answer depends on the question actually receiving its cue."""
+    if (answer.get("perception") or {}).get("kind") in GUARDED:
+        question = before.get("perception") or {}
+        return (question.get("kind") == HEARD_DENIAL and question.get("played")
+                and question.get("source") == prev["line"]-1
+                and before.get("action_frame") != "reported" and curr.get("action_frame") != "reported"
+                and not any(r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
+    return before.get("undertone") and (direct or heard_alibi(before, answer, prev, curr))
+
+
 def reading(line, script, *, studio=False):
     if script.get("perception_style") == STYLE:
         mark = line.get("perception") or {}
-        if mark.get("kind") == HEARD_DENIAL and (script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
-                                                or (studio and not mark.get("played"))):
+        kind = mark.get("kind")
+        if kind in GUARDED and script.get("guard_style") != GUARD_STYLE:
             return None
-        return READINGS.get(mark.get("kind"))
+        if kind == HEARD_DENIAL or kind in GUARDED:
+            if script.get("conceal_style") != radio_subtext.CONCEAL_STYLE or (studio and not mark.get("played")):
+                return None
+        return READINGS.get(kind)

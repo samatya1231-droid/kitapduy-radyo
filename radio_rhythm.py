@@ -230,8 +230,8 @@ def identify(rows, lines, voice, *, script=None):
             radio_subtext.mark(curr, answer, script)
             curr.pop("response", None)
             intent = None
-        elif ((direct or radio_perception.heard_alibi(before, answer, prev, curr))
-              and before.get("undertone") and not prev.get("impulse") and not curr.get("impulse") and not entry
+        elif (radio_perception.linked(before, answer, prev, curr, direct)
+              and not prev.get("impulse") and not curr.get("impulse") and not entry
               and radio_perception.reading(answer, script, studio=True) and answer["perception"]["source"] == prev["line"]):
             # An aside before the hidden line can rule out a gap edit there, but the listener still heard it.
             curr["perception"] = dict(answer["perception"])

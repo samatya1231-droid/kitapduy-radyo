@@ -466,12 +466,19 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 return dict(line, direction=_direction(parts, voice), _expressive=True, _outburst_reply=reply)
         if undertone:
             cue = undertone.cue
-            reacting = undertone is radio_perception.READINGS[radio_perception.HEARD_DENIAL]
-            if reacting or original.get("undertone_manner") == radio_subtext.CONCEALED:
+            kind = (original.get("perception") or {}).get("kind")
+            tag = None
+            if undertone is radio_perception.READINGS[radio_perception.HEARD_DENIAL]:
+                tag = "_heard_denial"
+            elif undertone is radio_perception.GUARDED.get(kind):
+                tag = "_guarded_reply"
+            elif original.get("undertone_manner") == radio_subtext.CONCEALED:
+                tag = "_concealed"
+            if tag:
                 parts = base + [p for p in local if p not in base]
                 if len(" ".join(parts + [cue])) <= 250:
                     result = dict(line, direction=_direction(parts + [cue], voice), _expressive=True)
-                    result["_heard_denial" if reacting else "_concealed"] = True
+                    result[tag] = True
                     return result
                 if len(" ".join(parts)) <= 250:
                     return dict(line, direction=_direction(parts, voice))

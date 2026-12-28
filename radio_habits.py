@@ -142,6 +142,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Bilmezden gelen kişinin tereddüdünü sezip bir ayrıntıyı sorguluyorsa soruya probe koy. "
          "Sözüne inanırsa miss koy. Sırf dinleyici biliyor diye karakteri kuşkulandırma. "
          "Diğer yerlerde null bırak. Sezgiyi kesin bilgiye çevirme, açıklama veya yeni söz ekleme. "
+         "Yalnız kaynakta kişi bu kuşkuyu fark edip kendini savunuyorsa cevabın direction alanına "
+         "'Sorgulandığını sez.' yaz. Suçluluk veya itiraf uydurma. "
          "Yalnız kaynakta açıkça desteklenen doğrudan cevapta word_reaction seç. Önceki söz incittiyse "
          "hurt, güzel bir sözle duygulandıysa moved, sıkıntısını anlatana destek veriyorsa support. "
          "Karşılığın niyetini direction içinde belirt. Şakada, sıradan itirazda ve belirsizse alanı atla. "
