@@ -1,6 +1,8 @@
 # Radyo tiyatrosunun ses kayıtları
 
-Aşağıdaki tablodaki kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
+Aşağıdaki tablodaki kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Tablodaki dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
+
+`platform.flac` bu proje için OpenAI Sound ile üretilmiş, anons ve müzik içermeyen 24 saniyelik stereo peron ortamıdır. Alt ve üst frekansları süzüldü ve 24 kHz’e dönüştürüldü. Açık peron sahnelerinde `station.flac` ile birlikte duyulur. Başlangıç ve bitiş miks sırasında bir saniyelik geçişle birleştirilir.
 
 `intakes/quick.wav` ve `intakes/soft.wav` bu proje için OpenAI Sound ile üretilen sözsüz soluk efektleridir. İki kısa soluk kesildi, dip gürültüsü filtrelendi ve kayıtların başı ile sonu yumuşatıldı. Oyuncunun kendi nefesi duyulduğunda kullanılmazlar.
 

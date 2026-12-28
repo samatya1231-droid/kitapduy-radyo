@@ -15,6 +15,28 @@ _DISTANCE = {"small_cabin": .09, "wood_room": .15, "hearing_room": .17, "stone_c
 _SEPARATED = {"behind_door", "next_room", "enter_room", "leave_room"}
 
 
+def position(rows, resolve_space):
+    """Give static scene voices a common listening distance, including shared takes."""
+    for i, row in enumerate(rows):
+        row.pop("location_mic", None)
+        space = resolve_space(row)
+        if row.get("boundary") == "tahmini" and not row.get("_word_frames"):
+            # Avoid bouncing the voice between seats on a text-length guess.
+            if ((i and rows[i-1]["group"] == row["group"] and not row.get("_dialogue_pause"))
+                    or (i+1 < len(rows) and rows[i+1]["group"] == row["group"]
+                        and not rows[i+1].get("_dialogue_pause"))):
+                continue
+        if (space not in (*_DISTANCE, "exterior_open", "harbor_open")
+                or row.get("mode") != "scene" or row.get("_overlap") or row.get("motion")
+                or row.get("_directed_motion") or row.get("_attention") or row.get("_projected")
+                or row.get("projection") or row.get("action_frame") == "reported"
+                or row.get("reply_alignment") == "uncertain" or "_seat" not in row):
+            continue
+        # No invented walk or change of distance mid-line. The seat belongs
+        # to the actor and follows the existing room and continuity plan.
+        row["location_mic"] = {"space": space, "depth": _DISTANCE.get(space, .22)}
+
+
 @lru_cache(maxsize=len(radio_space.ROOMS))
 def _power_response(space):
     """Average the stereo room response into the analysis bands once per room."""
@@ -106,8 +128,13 @@ def bridge(active, target, rows, hop):
     """Hold the room under short handoffs. Never fill an intentional dramatic rest."""
     for left, right in pairwise(rows):
         info = right.get("shared_room")
-        if (not info or (left.get("shared_room") or {}).get("first_line") != info["first_line"]
-                or left["group"] == right["group"] or left["name"] == right["name"]
+        onsite = (right.get("location_mic") and left.get("location_mic")
+                  and left["scene"] == right["scene"]
+                  and left["location_mic"]["space"] == right["location_mic"]["space"])
+        if onsite and not info:
+            info = right["location_mic"]
+        if ((not onsite and (not info or (left.get("shared_room") or {}).get("first_line") != info["first_line"]
+                             or left["group"] == right["group"])) or left["name"] == right["name"]
                 or left.get("after", "none") != "none" or right.get("before", "none") != "none"
                 or any(r.get("_holds") or r.get("reaction") or r.get("rest")
                        or r.get("music_cue", "none") != "none" for r in (left, right))):
@@ -120,7 +147,7 @@ def bridge(active, target, rows, hop):
         if not len(prior) or not len(reply):
             continue
         u, v = a+int(prior[-1]), start+int(reply[0])
-        if not 80*MS <= (v-u-1)*hop <= 720*MS or np.any(active[u+1:v]):
+        if not 80*MS <= (v-u-1)*hop <= (950 if onsite else 720)*MS or np.any(active[u+1:v]):
             continue
         # The room can breathe a little. A full release followed by a second
         # fast duck sounds like a change of recording at the first syllable.

@@ -422,6 +422,10 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Bir Cümle** aynı karşılaşmanın devamı. Kerem önce Elif’i yıllarca beklettiğini kabul eder. Elif istasyonda beklediği günleri anlatınca Kerem özür diler. “Ben…” derken nasıl duraksadığını ve Elif’in yanıtından önceki sessizliği dinle.
 - **Bu Kez Ben** sahnesinde Kerem özür diler. Elif’in “Seni affetmek istiyorum” derken sesinin nasıl yumuşadığını, “ama hâlâ kırgınım” derken kendini nasıl topladığını ve Kerem’in cevaptan önce ne kadar beklediğini dinle.
 
+**Mekânı dinlemek için** yeni bir bölümde veya provada `radyo.mp3` dosyasını aç. Oyuncuların konumu, yönü ve sesin çevreden dönüşü sahneye göre işlenir. Örneğin açık peronda (`ambience=station`, `space=exterior_open`) uzaktaki trenin sesi konuşma aralarında sürer. Kapalı gar salonunda (`stone_corridor`) taş duvarların yansımaları duyulur. Telefon, iç ses ve anlatıcının kendi ses ayarları korunur. Sahne içinde belirtilen hareketler sabit konumdan önceliklidir.
+
+Bu ayar yeni diyaloglarda kendiliğinden açılır. Daha önce kaydedilmiş senaryolar kendi ayarlarını korur. İki oyuncunun sözleri güvenle ayrılabiliyorsa ve ayrı bir hareket efekti gerekmiyorsa, kelime kontrolünü bekleyen kısa provanın MP3 dosyasında da mekânı duyabilirsin. Bu önizleme kayıt onayı vermez. WAV dosyası her zaman ham kayıttır.
+
 API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene bu-kez-ben` çalıştır. Diğer seçenekler `bir-cumle`, `yillar-sonra`, `peron`, `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.

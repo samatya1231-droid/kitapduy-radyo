@@ -7,6 +7,7 @@ import radio_context
 from radio_reaction import plain
 
 STYLE = "soundscape-v1"
+LOCATION_STYLE = "location-dialogue-v1"
 WINDOW_STYLE = "window-v1"
 ENVIRONMENT_STYLE = "environment-motion-v1"
 INTERIORS = ("wood_room", "stone_corridor", "small_cabin")
@@ -17,7 +18,10 @@ GUIDE = (
     "\nSahne başında gerçekten duyulan özel koşulu soundscape ile işaretle. Sessiz kütüphane gibi "
     "yerlerde quiet, kalabalık garda crowd ve ambience=station, açıkta sağanakta downpour ve "
     "ambience=rain kullan. Replikte sound_change yalnız ortam o anda değişirse kullanılır. "
-    "Koşul bitince normal seç. Belirsizse null bırak. Anı, benzetme ve iç ses ortamı değiştirmez."
+    "Koşul bitince normal seç. Belirsizse null bırak. Anı, benzetme ve iç ses ortamı değiştirmez. "
+    "Diyalogda aynı yerde iki insanın birbirine ne uzaklıkta olduğunu düşün. Oyuncuya karşısındakinin "
+    "son sözünü ve bulunduğu yeri dikkate alan tek bir niyet ver. Ortamı replikle tarif ettirme. "
+    "Açık peronda space=exterior_open, kapalı gar salonunda stone_corridor seç."
 )
 WINDOW_GUIDE = (
     "\nİçeride oyuncu pencereye yürürse movement=to_window, oradan uzaklaşırsa away yaz. "
@@ -104,6 +108,32 @@ def prepare(script):
                 line["ambient_state"] = state
 
 
+def in_place(turn, original, scene):
+    """Give a present speaker a listener, keeping the original acting and diction priorities."""
+    space = original.get("space") or scene.get("space")
+    bed = scene.get("ambience")
+    if (original.get("speaker") == "N" or original.get("perspective", "scene") != "scene"
+            or original.get("action_frame") == "reported" or original.get("projection")
+            or original.get("movement") not in (None, "still", "none")
+            or original.get("ambient_state") not in (None, "normal")
+            or any(turn.get(k) for k in ("_ambient", "_interrupted", "_effort", "_wait"))
+            or _FIXED.search(plain(original.get("direction", "")))):
+        return turn
+    if not space:
+        space = {"room": "wood_room", "station": "stone_corridor", "rain": "exterior_open",
+                 "harbor": "harbor_open"}.get(bed)
+    cue = {"wood_room": "Odada karşındakine söyle.",
+           "small_cabin": "Dar yerde hemen yanındakine söyle.",
+           "stone_corridor": "Taş mekânda karşındakine söyle.",
+           "exterior_open": "Açık havada karşındakine söyle.",
+           "harbor_open": "Kıyıda karşındakine söyle."}.get(space)
+    if space == "exterior_open" and bed == "station":
+        cue = "Peronda karşındakine söyle."
+    if cue and len(turn["direction"])+len(cue)+1 <= 250:
+        return dict(turn, direction=turn["direction"]+" "+cue)
+    return turn
+
+
 def voice(line, original, script):
     """The normal timbre and the actor's primary dramatic intention take precedence."""
     kind = original.get("ambient_state")
@@ -156,13 +186,17 @@ def depth(row, bed, rms, default):
     """Keep a soft line clear. One target per line avoids syllable-by-syllable pumping."""
     import numpy as np
 
-    if not row.get("_window_bed") and row.get("ambient_state") not in ("crowd", "downpour"):
+    platform = (row.get("location_mic") and row.get("ambience") == "station"
+                and row.get("space") == "exterior_open")
+    if not platform and not row.get("_window_bed") and row.get("ambient_state") not in ("crowd", "downpour"):
         return default
     active = rms[rms > .006]
     if not len(active) or not len(bed):
         return default
     reference = float(np.percentile(active, 60))
     noise = max(1e-6, float(np.sqrt(np.mean(bed**2))))
+    if platform:
+        noise = (noise**2 + .010**2)**.5
     target = max(-15., 20*np.log10(reference/noise) - 17.)
     return min(default, float(target))
 

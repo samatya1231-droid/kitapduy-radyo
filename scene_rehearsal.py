@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import subprocess
 import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -269,6 +270,7 @@ def prepare(scene="kapidaki"):
                   window_style=pilot.radio_soundscape.WINDOW_STYLE,
                   environment_style=pilot.radio_soundscape.ENVIRONMENT_STYLE,
                   room_style=pilot.radio_distance.ROOM_STYLE,
+                  location_style=pilot.radio_soundscape.LOCATION_STYLE,
                   room_tracking_style=pilot.radio_distance.TRACKING_STYLE,
                   declick_style=pilot.radio_declick.STYLE,
                   deesser_style=pilot.radio_deesser.STYLE,
@@ -334,6 +336,36 @@ def prepare(scene="kapidaki"):
     return script, scenes
 
 
+def location_preview(script, pcm):
+    """Listen to the rejected *whole* performance in place, without granting studio approval."""
+    import numpy as np
+    import radio_shared_room
+
+    if script.get("location_style") != pilot.radio_soundscape.LOCATION_STYLE or len(script["scenes"]) != 1:
+        return
+    scene = script["scenes"][0]
+    lines = scene["lines"]
+    if any(t.get(k, "none") != "none" for t in lines for k in ("before", "during", "after")):
+        return
+    dry = np.frombuffer(pcm, "<i2").astype(np.float32)/32768
+    # With no transcript never force a change of actor at a guessed syllable.
+    if len(dry) < radio_studio.SR:
+        return
+    lead = radio_studio.SR
+    voice = np.pad(dry, (lead, lead))
+    meta = dict(sample_rate=lead, takes=[dict(scene=1, start=lead, end=lead+len(dry),
+                                               count=len(lines), bounds=[])])
+    rows = radio_studio.timeline(script, meta, voice)
+    if not all(row.get("_dialogue_pause") for row in rows[1:]):
+        return
+    pilot.radio_distance.stage(script, rows, voice, radio_studio.find_speech_valleys, ())
+    radio_shared_room.position(rows, radio_studio.resolve_space)
+    stereo = np.column_stack([voice, voice])
+    radio_studio.direct(stereo, rows, {}, dry=True)
+    radio_studio._mix_dry_scene_world(stereo, script, meta, rows, voice)
+    return stereo
+
+
 def rehearse(output, *, live=False, scene="kapidaki"):
     script, scenes = prepare(scene)
     take, = scenes[0]["lines"]
@@ -361,7 +393,16 @@ def rehearse(output, *, live=False, scene="kapidaki"):
             with wave.open(str(output / "kontrol-bekleyen-ses.wav"), "wb") as stream:
                 stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
                 stream.writeframes(pcm)
-            pilot_mix.render(scenes, work, work).replace(output / "kontrol-bekleyen-prova.mp3")
+            target = output / "kontrol-bekleyen-prova.mp3"
+            try:
+                preview = location_preview(script, pcm)
+                if preview is not None:
+                    radio_studio.export(target, preview)
+            except (ValueError, OSError, subprocess.CalledProcessError):
+                print("Mekânlı önizleme hazırlanamadı. İlk miks korunuyor.", flush=True)
+                preview = None
+            if preview is None:
+                pilot_mix.render(scenes, work, work).replace(target)
             rate = radio_speech_check.rehearsal_rate(pcm, take["text"])
             if rate is not None:
                 print(f"Ortak prova · taslak metne göre yaklaşık {rate:.1f} hece/sn. "

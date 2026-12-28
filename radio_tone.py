@@ -408,6 +408,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                    "_seat" in row and not row.get("_overlap"))
         pan = 0.
         room = row.get("shared_room") if dry else None
+        location = row.get("location_mic") if dry and located else None
         if mode == "scene" and (row.get("motion") or room) and space not in ("none", "telephone") and not row.get("_overlap"):
             if row.get("motion"):
                 pan, depth, off = radio_motion.voice_curve(row, t)
@@ -444,8 +445,18 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                 if row.get("projection"):
                     dry_gain *= 10**(-2.7*wall/20.)
                     wet_gain *= (1.-.23*wall)*(1.-.44*np.maximum(-depth, 0.))
+        elif location:
+            pan = row["_seat"]
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
+        if location:
+            # Actors face each other slightly off the microphone axis. Leave
+            # the room send bright and keep the existing distance on shared rooms.
+            reflected = shaped
+            depth = 0. if room else location["depth"]
+            shaped, gain, send = _moving_voice(shaped, depth, .34, 0.)
+            dry_gain *= gain
+            wet_gain *= send
         if (dry and "_attention" in row and not row.get("_overlap") and not row.get("_directed_motion")
                 and (row.get("motion") or {}).get("kind") in (None, "still") and row["boundary"] != "tahmini"):
             pan, facing = radio_startle.turn(row, t, pan)
@@ -475,7 +486,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                 break
         motion = (row.get("motion") or {}) if dry and located else {}
         room_voice = shaped if reflected is None else reflected
-        bounded = row.get("_limit_room") and space in radio_space.ROOMS
+        bounded = (row.get("_limit_room") and space in radio_space.ROOMS) or location is not None
         if bounded:
             # One temporary stereo return per line. Keep earlier tails, music,
             # effects and the direct voice out of the limiter.
@@ -486,7 +497,14 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
         for acoustic, send in _room_sends(room_voice * env * wet_gain, space, motion, t):
             wet_source = _damp_reflections(send, SPACE_LPF_HZ.get(acoustic, 4200.0))
             radio_space.reflect(bus, start, wet_source, acoustic, stop=stop, shared_scale=room and room["return_scale"])
-            for index_tap, (delay_s, left_g, right_g) in enumerate(SPACE_TAPS.get(acoustic, SPACE_TAPS["wood_room"])):
+            taps = SPACE_TAPS.get(acoustic, SPACE_TAPS["wood_room"])
+            if location and acoustic in ("exterior_open", "harbor_open"):
+                # Short ground path, then a faint lateral arrival from the
+                # platform canopy. No long, enclosed-room tail outdoors.
+                taps = ((.005, .052, .048), (.012, -.013, .017))
+                if row.get("ambience") == "station":
+                    taps += ((.019, .019, .031), (.024, .017, -.009))
+            for index_tap, (delay_s, left_g, right_g) in enumerate(taps):
                 at = start + round(delay_s * SR)
                 if at >= len(bus):
                     continue

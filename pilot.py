@@ -402,6 +402,8 @@ def recording_scenes(script, model):
                 directed.append(turn)
             lines = directed
             lines = radio_focus.direct(script, scene, lines, beats, members)
+            if script.get("location_style") == radio_soundscape.LOCATION_STYLE and len(members) >= 2:
+                lines = [radio_soundscape.in_place(t, o, scene) for t, o in zip(lines, originals, strict=True)]
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
         takes = []
@@ -980,6 +982,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["recall_style"] = radio_rethink.RECALL_STYLE
             script["concession_style"] = radio_rethink.CONCESSION_STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
+            script["location_style"] = radio_soundscape.LOCATION_STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["environment_style"] = radio_soundscape.ENVIRONMENT_STYLE
             script["reaction_style"] = radio_startle.STYLE

@@ -252,21 +252,28 @@ def timeline(script, meta, signal):
         parts = split_turns(signal, take, group)
         seams = {}
         dialogue = None
+        onsite = script.get("location_style") == radio_soundscape.LOCATION_STYLE
         if (script.get("reunion_style") == radio_affection.REUNION_STYLE and count > 1
                 and not take.get("bounds") and "word_frames" not in take
                 and any((line.get("affection") or {}).get("moment") == "recognition" for line in group)):
             start, end = take["start"], take["end"]
             cuts = radio_joint.name_pauses(signal[start:end], group)
             if cuts:
+                if onsite:
+                    dialogue = cuts
                 edges = [start, *(start+cut for cut in cuts), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
-        elif (script.get("dialogue_timing_style") == radio_rethink.TIMING_STYLE and count > 1
+        elif (count > 1
               and not take.get("bounds") and "word_frames" not in take
-              and any((line.get("rethink") or {}).get("kind") in
-                      (*radio_rethink.REMORSE, *radio_rethink.APOLOGY_REPLIES) for line in group)):
+              and (onsite
+                   or (script.get("dialogue_timing_style") == radio_rethink.TIMING_STYLE
+                       and any((line.get("rethink") or {}).get("kind") in
+                               (*radio_rethink.REMORSE, *radio_rethink.APOLOGY_REPLIES) for line in group)))):
             start, end = take["start"], take["end"]
             dialogue = radio_joint.dialogue_pauses(signal[start:end], group)
-            if dialogue:
+            restart = onsite and any((line.get("rethink") or {}).get("kind") in radio_perception.WITHDRAWALS
+                                     for line in group)
+            if dialogue and not restart:
                 edges = [start, *(start+cut for cut in dialogue), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
         if script.get("unsaid_style") == radio_perception.UNSAID_STYLE:
@@ -315,8 +322,13 @@ def timeline(script, meta, signal):
             }
             if index in seams:
                 row["reply_alignment"] = seams[index]
-            elif dialogue and index and a == take["start"]+dialogue[index-1]:
-                row["_dialogue_pause"] = True
+            if dialogue and index and seams.get(index) != "uncertain":
+                # A restart has its own resolver. Keep its timeline and
+                # accept only edges in the same measured pause for staging.
+                center = take["start"]+dialogue[index-1]
+                low, high = sorted((a, center))
+                if a == center or (high-low <= .35*SR and np.max(np.abs(signal[low:high+1])) < .007):
+                    row["_dialogue_pause"] = True
             if scene_space:
                 row["space"] = scene_space
             entry_kind = (take.get("quick_entry") or {}).get("kind")
@@ -449,6 +461,43 @@ def _render_ambience_mono(locations):
     return mono[:total]
 
 
+def _platform_air(base, locations, scenes, rows, gain):
+    """Keep one stereo field through the whole platform conversation, including the pauses."""
+    ranges = []
+    start = 0
+    for (bed, count), scene in zip(locations, scenes, strict=True):
+        end = start+count
+        if bed == "station" and scene.get("space") == "exterior_open" and count:
+            if ranges and ranges[-1][1] == start:
+                ranges[-1] = ranges[-1][0], end
+            else:
+                ranges.append((start, end))
+        start = end
+    if not ranges:
+        return
+    path = AUDIO_DIR / "platform.flac"
+    if not path.is_file():
+        return
+    gain = gain.copy()
+    radio_space.quieten(gain, rows)
+    raw = audio(path)
+    if len(raw) < 3*SR:
+        return
+    # Equal-power join away from the beginning. Render in bounded blocks.
+    angle = np.linspace(0., np.pi/2, SR, dtype=np.float32)[:, None]
+    raw[-SR:] = raw[-SR:]*np.cos(angle) + raw[:SR]*np.sin(angle)
+    loop = raw[SR:]
+    for start, end in ranges:
+        for pos in range(start, end, SR):
+            stop = min(pos+SR, end)
+            at = np.arange(pos, stop)
+            ramp = np.minimum(1., np.minimum(at-start, end-1-at)/(.35*SR))
+            # A train remains outside the dialogue. Leave the centre clear
+            # and use the same ducking and staged silences as the station bed.
+            env = 1.13*np.sin(np.pi/2*ramp)**2*gain[pos:stop]
+            base[pos:stop] += loop[(at-start) % len(loop)]*env[:, None]
+
+
 def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
     """Mix ambience with the voices and stage opening cues for the separate effects bus."""
     total_frames = len(base)
@@ -531,6 +580,20 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
     radio_window.shape(amb_mono, script, rows, locations, _render_ambience_mono,
                        voice_mono, find_speech_valleys)
     radio_soundscape.shape(amb_mono, rows)
+    onsite = script.get("location_style") == radio_soundscape.LOCATION_STYLE
+    if onsite:
+        start = 0
+        for (bed, count), scene in zip(locations, script["scenes"], strict=True):
+            if bed == "station" and scene.get("space") == "exterior_open" and count:
+                # Let the rail bed establish the setting, then hold it well below speech.
+                ramp = min(SR//2, count//2)
+                track = amb_mono[start:start+count]
+                track *= 1.65
+                if ramp:
+                    fade = np.linspace(1./1.65, 1., ramp)
+                    track[:ramp] *= fade
+                    track[-ramp:] *= fade[::-1]
+            start += count
     if not np.any(amb_mono):
         return
 
@@ -546,7 +609,8 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
         h1 = min(n_hops, math.ceil(r["end_frame"] // hop) + 8)
         mode = r.get("mode", "scene")
         depth = -8.5 if mode == "inner" else (-4.8 if mode == "narration" else -3.8)
-        if r.get("ambient_state") or r.get("_window_bed"):
+        if (r.get("ambient_state") or r.get("_window_bed")
+                or (onsite and r.get("ambience") == "station" and r.get("space") == "exterior_open")):
             a, b = r["start_frame"], r["end_frame"]
             depth = radio_soundscape.depth(r, amb_mono[a:b], rms[a//hop:math.ceil(b/hop)], depth)
         duck_target_db[h0:h1] = np.minimum(duck_target_db[h0:h1], depth)
@@ -563,6 +627,8 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
     amb_gain = (10.0 ** (np.interp(np.arange(total_frames), np.arange(n_hops) * hop, env_db) / 20.0)).astype(
         np.float32
     )
+    if onsite:
+        _platform_air(base, locations, script["scenes"], rows, amb_gain)
     ducked = amb_mono * amb_gain
     radio_cinema.shape(ducked, moments, duck=amb_gain)
     radio_space.quieten(ducked, rows)
@@ -1745,6 +1811,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         delivery = radio_breath.apply(base, rows)
         if script.get("room_style") == radio_distance.ROOM_STYLE:
             report["shared_rooms"] = radio_shared_room.plan(base, rows, resolve_space, continuous)
+        if script.get("location_style") == radio_soundscape.LOCATION_STYLE:
+            radio_shared_room.position(rows, resolve_space)
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     checks = report.get("identity", {}).get("findings", ())
