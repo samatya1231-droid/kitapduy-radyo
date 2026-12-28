@@ -141,11 +141,15 @@ def _tea():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
-def _first_train():
-    cast = {
+def _train_cast():
+    return {
         "A": {"name": "Elif", "voice_type": "female", "delivery": "Genç yetişkin, sıcak ve berrak konuş."},
         "B": {"name": "Kerem", "voice_type": "male", "delivery": "Otuzlarında, tok ve doğal konuş."},
     }
+
+
+def _first_train():
+    cast = _train_cast()
     lines = [
         turn("Elif", "Açtın mı zarfı?", "Umutla sor. İlk sözü aceleye getirme."),
         turn("Kerem", "Kabul etmişler, Elif. Paris'e gidiyorum.", "Sevincini onunla paylaş."),
@@ -159,8 +163,22 @@ def _first_train():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _platform():
+    lines = [
+        turn("Elif", "Atkını unutmuşsun.", "Onu görünce gülümse."),
+        turn("Kerem", "Bunca yolu bunun için mi geldin?", "Yüzüne bakarak, sıcak bir sesle sor."),
+        turn("Elif", "Bir de seni uğurlamak istedim.", "Yalın söyle."),
+        turn("Kerem", "Tren kalkıyor.", "Gözlerini ondan ayırmadan söyle."),
+        turn("Elif", "Sana bir şey söyleyecektim… Hoşça kal, Kerem.", pilot.radio_rethink.FAREWELL_NOTE),
+        turn("Kerem", "Kendine iyi bak, Elif.", pilot.radio_rethink.FAREWELL_NOTE, pause_ms=800),
+    ]
+    return {"title": "Peron", "cast": _train_cast(),
+            "scenes": [{"id": "peron", "ambience": "station", "space": "exterior_open",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
-          "mektup": _letter, "cay": _tea, "ilk-tren": _first_train}
+          "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform}
 
 
 def prepare(scene="kapidaki"):
@@ -225,6 +243,7 @@ def prepare(scene="kapidaki"):
                   arc_style=pilot.radio_line_arc.STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
                   redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
+                  farewell_style=pilot.radio_rethink.FAREWELL_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)

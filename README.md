@@ -409,12 +409,20 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
 - **İlk Tren** sahnesinde Kerem kabul haberini verir ve sabah yola çıkacağını söyler. Elif’in “Senin adına çok sevindim” sözünde tebrikin sıcaklığını ve son kelimede duyulabilecek burukluğu dinle.
+- **Peron** sahnesinde aynı iki oyuncu vedalaşır. Elif’in “Sana bir şey söyleyecektim…” sözünden “Hoşça kal, Kerem”e nasıl geçtiğini, sonra Kerem’in yalnızca “Kendine iyi bak, Elif” derken kendini nasıl tuttuğunu dinle.
 
-API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene ilk-tren` çalıştır. Diğer seçenekler `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
+API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene peron` çalıştır. Diğer seçenekler `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
 
 Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısındaki “Emin misin?” diye sorarken duyduğu tereddüdü tartabilir. Bir başkası kırgınlığı sezince sesini yumuşatabilir veya konuyu üstelemeyebilir. Bu yorum yeni kısa ve uzun uyarlamalarda kendiliğinden çalışır. Ek bir model çağrısı gerekmez.
+
+**Vedada söylenemeyen sözler** yeni uyarlamalarda iki şekilde oynanır.
+
+- “Size söylemem gereken… İyi yolculuklar.” gibi açık bir vazgeçişte oyuncu son heceyi tamamlar, kısa bir an durur ve vedaya döner. Karakterin konuşma temposu ve gerilim karşısındaki alışkanlığı yorumu etkiler. Stüdyo yalnızca sözcük zamanları doğrulanmışsa ve iki kanalda da uygun sessizlik varsa arayı en fazla 90 ms uzatabilir.
+- Yalnızca “Hoşça kal” gibi bir veda duyuluyorsa kaynakta karakterin daha fazlasını söylemek isteyip sustuğu belirtilmelidir. Bu durumda senarist `direction` alanına “Vedada son sözün içinde kalsın.” notunu ekler. Oyuncu tereddüdü vurguyla verir. Stüdyo bu cümlenin içine yeni bir durak eklemez.
+
+Sistem duyulmamış bir itirafı metne eklemez ve diğer oyuncuya bilgi olarak aktarmaz. Tek başına üç nokta, bir ayrılık veya sıcak bir veda bu yorumu başlatmaz. Tanınan Türkçe ifade kalıpları sınırlıdır. Ses kontrolünde aynı sahnede hemen ardından uygun bir yanıt geliyorsa **Veda ve cevabı dinle** düğmesiyle iki repliği art arda dinleyebilirsin.
 
 **Aynı sözde iki duygu** duyulabilir. Yeni kitaplarda senarist, kaynakta dayanak varsa karakterin sakladığı duyguyu `subtext` alanına yazar. Replik de uygun bir ifade içeriyorsa oyuncuya sözlerini değiştirmeden kısa bir yönerge verilir.
 

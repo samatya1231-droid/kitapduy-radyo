@@ -220,11 +220,13 @@ def track(script, initial):
             # its immediate reply as a reveal/learn pair. Neither is evidence.
             if withheld and event == (withheld, "learn"):
                 continue
-            if (event and event[1] == "reveal" and mode == "scene"
-                    and script.get("redirect_style") == radio_rethink.REDIRECT_STYLE
-                    and radio_rethink.redirect(line["text"], plain(radio_emotion._parts(line, script)[1]))):
-                unsaid = event[0]
-                continue
+            if event and event[1] == "reveal" and mode == "scene":
+                cue = plain(radio_emotion._parts(line, script)[1])
+                if (radio_rethink.farewell(script, line["text"], cue, slot)
+                        or (script.get("redirect_style") == radio_rethink.REDIRECT_STYLE
+                            and radio_rethink.redirect(line["text"], cue))):
+                    unsaid = event[0]
+                    continue
             # A past action can be the answer to a question right now. Keep the
             # foley frame intact while crediting the person who heard this answer.
             if (mode == "scene" and line["action_frame"] == "reported"

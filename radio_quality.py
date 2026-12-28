@@ -839,6 +839,15 @@ def rethink_clips(rows):
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
         earlier = by_line.get(info.get("from_line"))
         context = ""
+        if kind in radio_rethink.FAREWELLS:
+            detail += (" Yarım kalan sözün vedaya nasıl bağlandığını dinle." if kind == "farewell"
+                       else " Son hece net kalırken oyuncunun kendini tuttuğu anı dinle.")
+            reply = by_line.get(row["line"]+1)
+            if (reply and reply["scene"] == row["scene"] and reply["name"] != row["name"]
+                    and reply.get("mode") == "scene" and end <= reply["radio_start_ms"] <= end+2000
+                    and end < reply["radio_end_ms"] <= end+9000):
+                context = (f'<button data-start="{start}" data-end="{reply["radio_end_ms"]}">'
+                           'Veda ve cevabı dinle</button>')
         if (earlier and earlier["scene"] == row["scene"] and earlier["name"] != row["name"]
                 and earlier["radio_start_ms"] < row["radio_start_ms"]):
             if kind in radio_rethink.CONCESSIONS:

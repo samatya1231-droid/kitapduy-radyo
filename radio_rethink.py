@@ -15,6 +15,9 @@ CONCESSION_STYLE = "concession-v1"
 CONCESSION_NOTE = "İtirazın konuşurken çözülsün."
 REDIRECT_STYLE = "unsaid-v1"
 REDIRECT_NOTE = "Söylemekten vazgeç, konuyu değiştir."
+FAREWELL_STYLE = "unsaid-farewell-v1"
+FAREWELL_NOTE = "Vedada son sözün içinde kalsın."
+FAREWELLS = ("farewell", "held_farewell")
 
 
 class Reading(NamedTuple):
@@ -26,6 +29,12 @@ class Reading(NamedTuple):
 
 
 THOUGHTS = {
+    "farewell": Reading("Söze başlayıp vedaya dönüyor",
+                        "Açılacak gibi başla. Son heceyi bitir, bir an dur. Sözü içine atıp sıcak ve net vedalaş.",
+                        390, (-.32, -.16)),
+    "held_farewell": Reading("Vedada söyleyemediği bir söz var",
+                             "Bir şey daha söylemek ister gibi vedalaş. Son vurguda kendini tut. Sesini kısmadan net bitir.",
+                             0, (0., 0.)),
     "redirect": Reading("Sözünü yarıda bırakıp konuyu değiştirme",
                         "Anlatacak gibi başla. Son heceyi tamamlayıp kısaca dur. Yeni konuya gündelik tonunla geç.",
                         360, (-.45, .15)),
@@ -69,6 +78,11 @@ GUIDE = (
     f"direction içine ‘{REDIRECT_NOTE}’ yaz. Son kelimeyi bitir, iki konuyu tek üç noktayla ayır. "
     "Yalnız kaynakta bu geçiş varsa kullan. Söylenmeyen şeyi metne veya nota yazma. "
     "Bu geçişte knowledge, emotion, emotion_arc ve subtext null olsun. "
+    "Veda sırasında konuşanın bir şey söylemek isteyip vazgeçtiği kaynakta açıksa "
+    f"yalnız o repliğin direction alanına ayrı cümle olarak ‘{FAREWELL_NOTE}’ yaz. "
+    "Söze başlamışsa yarım kalan düşünceyi ve vedayı aynı replikte tut. Yalnız vedası duyuluyorsa "
+    "sadece o sözleri koru. İtiraf, dolgu sözü veya sır ekleme. Bu durumda konuyu değiştirme notu verme, "
+    "knowledge, emotion, emotion_arc ve subtext null kalsın. Her ayrılığı böyle yorumlama. "
     "Kişi konuşurken doğru sözü buluyor, bir bağlantı kuruyor, emin oluyor veya karar değiştiriyorsa "
     "yalnız o dönüşü direction içinde belirt. Örneğin “İki olayı birleştir.” ya da “Sözü ara.” "
     "Düşünceyi repliğin içinde duyur. Başına bekleme, dolgu sesi veya fazladan üç nokta ekleme. "
@@ -117,6 +131,66 @@ _REDIRECT_VETO = re.compile(
     r"\b(?:konuyu degistirme\w*|vazgecme\w*|sozunu tamaml\w*|vazgecmeden|kendini duzelt\w*|"
     r"itiraf et\w*|yanildigini\w*|pisman\w*|sesini degistir\w*|fisilda\w*|bagir\w*|"
     r"sozunu bitir\w*|durmadan|tonunu degistirme\w*|surdur\w*|kesil\w*)\b")
+
+
+_GOODBYE = re.compile(
+    r"(?:hosca ?kal(?:in)?|gule gule(?: git| gidin)?|gorusuruz|gorusmek uzere|"
+    r"kendine iyi bak|kendinize iyi bakin|(?:sana |size )?iyi yolculuklar|"
+    r"yolun(?:uz)? acik olsun|saglicakla kal(?:in)?|elveda|allaha? ?ismarladik|"
+    r"allaha emanet ol(?:un)?|esen kal(?:in)?|hadi kal saglicakla)")
+_UNFINISHED = re.compile(
+    r"(?:(?:ben )?(?:sana|size) (?:bir sey (?:soyleyecektim|diyecektim|anlatacaktim|soylemek istiyordum)|"
+    r"(?:soylemem|anlatmam) gereken(?: bir sey)?|soylemek istedigim(?: bir sey)?)|"
+    r"(?:bir sey |sunu )(?:soyleyecektim|diyecektim|soylemek istiyordum))")
+_NO_PARTING = re.compile(
+    r"\b(?:veda etme|vedalasma|hic belli etme|sezdirme|hicbir sey hissettirme|"
+    r"soguk\w*|sitem\w*|alay\w*|kinaye\w*|kizgin\w*|ofke\w*|neseyle|sert\w*|"
+    r"kararli\w*|kesin konus|agla\w*|hickir\w*|itiraf\w*|icinde kalmasin|taklit\w*)\b")
+
+
+def _without_address(text, cast, speaker):
+    """Remove a single known vocative for matching only, never from the recording."""
+    from radio_address import named_roles
+
+    pieces = text.strip(" .!").split(",")
+    if len(pieces) == 2:
+        for i, part in enumerate(pieces):
+            names = named_roles([part], cast)
+            if len(names) == 1 and speaker not in names:
+                return plain(pieces[1-i])
+    return plain(text)
+
+
+def farewell(script, text, cue, speaker=None):
+    """An unsaid thought needs evidence beyond a goodbye or an ellipsis."""
+    if (script.get("farewell_style") != FAREWELL_STYLE or not text or speaker == "N"
+            or _SKIP.search(cue) or _FAST.search(cue) or _REDIRECT_VETO.search(cue)
+            or _NO_PARTING.search(cue) or _WORD.search(cue) or _REVISION.search(cue)
+            or _LINK.search(cue) or _REPORT.search(plain(text))
+            or re.search(r'[“”"«»‘?\d]|(?<!\w)[’\x27]|[’\x27](?!\w)', text)):
+        return
+    marked = re.search(r"\b"+re.escape(plain(FAREWELL_NOTE))+r"\b", cue)
+    parts = re.split(r"…|\.{3}|[—–]", text.strip())
+    if len(parts) > 2 or (len(parts) == 1 and not marked):
+        return
+    tail = parts[-1].strip()
+    if not tail or re.search(r"[.!;:]", tail[:-1]):
+        return
+    cast = script.get("cast") or {}
+    ending = _without_address(re.sub(r"^neyse\s*,\s*", "", tail, flags=re.I), cast, speaker)
+    if not _GOODBYE.fullmatch(ending):
+        return
+    if len(parts) == 1:
+        # No internal break. This is a direction only, not an edit point.
+        return "held_farewell", len(words(text).split())
+    before = parts[0].strip()
+    if re.search(r"[.!;:]", before):
+        return
+    opening = _without_address(before, cast, speaker)
+    if (_UNFINISHED.fullmatch(opening)
+            or (_UNSAID.fullmatch(opening) and (marked or re.match(r"^neyse\s*,", tail, re.I)))
+            or (marked and opening in ("ben", "aslinda", "ben seni", "ben sizi", "seni", "sizi"))):
+        return "farewell", len(words(before).split())
 
 
 def redirect(text, cue):
@@ -386,6 +460,18 @@ def redundant_note(part):
 def performance(kind, local, actor=None):
     """Use an existing directed stop instead of asking for a second one."""
     pause = re.search(r"\b(?:dur|durup|durakla|duraksayarak)\b", plain(local))
+    if kind in FAREWELLS:
+        cue = READINGS[kind].cue
+        if pause:
+            cue = cue.replace("Son heceyi bitir, bir an dur.", "Son heceyi net bırak.")
+        habit = ((actor or {}).get("speech") or {}).get("conflict")
+        if habit == "çekinir":
+            cue = cue.replace("Açılacak gibi başla.", "Söze hafifçe çekinerek gir.").replace(
+                "Son vurguda kendini tut.", "Son vurguda bir an çekin.")
+        if habit == "yatıştırır":
+            cue = cue.replace("sıcak ve net vedalaş.", "ona güven vererek vedalaş.").replace(
+                "Son vurguda kendini tut.", "Son vurgunda ona güven ver.")
+        return cue
     if kind == "redirect":
         cue = READINGS[kind].cue
         if pause:
@@ -439,7 +525,7 @@ def identify(text, cue):
         return matches[0]
 
 
-def _choice(script, text, cue, recall=None):
+def _choice(script, text, cue, recall=None, *, speaker=None):
     if (recall and recall.kind in CONCESSIONS and script.get("concession_style") == CONCESSION_STYLE
             and script.get("rethink_style") == STYLE):
         return recall.kind, recall.after_word
@@ -448,6 +534,8 @@ def _choice(script, text, cue, recall=None):
         return choice
     if recall and recall.kind == "reconsider" and script.get("recall_style") == RECALL_STYLE:
         return recall.kind, recall.after_word
+    if parting := farewell(script, text, cue, speaker):
+        return parting
     if script.get("redirect_style") == REDIRECT_STYLE and (change := redirect(text, cue)):
         return change
     return thought(text, cue)
@@ -466,13 +554,13 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
             or any(original.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
             or (beat and (beat.get("stage") in ("held", "peak") or beat.get("source") == "exchange"))):
         return
-    choice = _choice(script, original["text"], plain(local), recall)
+    choice = _choice(script, original["text"], plain(local), recall, speaker=original.get("speaker"))
     if not choice:
         return
     kind, cut = choice
-    if kind == "redirect" and (original.get("perspective", "scene") != "scene"
-                               or original.get("speaker") == "N" or space == "none"
-                               or any(original.get(k) for k in ("trust_change", "word_reaction", "notices"))):
+    if kind in ("redirect", *FAREWELLS) and (
+            original.get("perspective", "scene") != "scene" or original.get("speaker") == "N" or space == "none"
+            or any(original.get(k) for k in ("trust_change", "word_reaction", "notices"))):
         return
     if kind in THOUGHTS:
         # A mild trace of the earlier feeling can stay in the delivery. Don't
@@ -491,7 +579,9 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
         saved = original.get("rethink")
         return saved if valid(saved, choice, recall) else None
     pace = (actor.get("speech") or {}).get("pace")
-    target = READINGS[kind].wait_ms + {"atik": -30, "ölçülü": 35}.get(pace, 0)
+    target = READINGS[kind].wait_ms
+    if target:
+        target += {"atik": -30, "ölçülü": 35}.get(pace, 0)
     result = {"kind": kind, "after_word": cut, "target_ms": target}
     if recall and kind == recall.kind:
         result["heard_back"] = recall.heard_back
@@ -503,6 +593,7 @@ def valid(saved, choice, recall=None):
             and (choice[0] not in ("reconsider", *CONCESSIONS) or (recall and type(saved.get("heard_back")) is int
                                               and saved["heard_back"] == recall.heard_back))
             and type(saved["after_word"]) is int and type(saved.get("target_ms")) is int
+            and (choice[0] != "held_farewell" or saved["target_ms"] == 0)
             and saved["target_ms"]-READINGS[choice[0]].wait_ms in (-30, 0, 35))
 
 
@@ -534,7 +625,7 @@ def mark(script, rows, lines):
         recall = history.get(index)
         if not saved or row["mode"] != "scene":
             continue
-        choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall)
+        choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall, speaker=line.get("speaker"))
         if valid(saved, choice, recall):
             row["rethink"] = dict(saved, status="directed")
             if recall and saved["kind"] == recall.kind:

@@ -410,6 +410,14 @@ def identify(rows, lines, voice, *, script=None):
             curr["reply_shape"] = shape
         if offset:
             target = max(150, target + offset)
+        if ((prev.get("rethink") or {}).get("kind") in radio_rethink.FAREWELLS
+                and kind in ("reply", "answer", "certain", "follow_up") and not entry):
+            # Preserve some of the actor's farewell. Don't manufacture a
+            # second pause or edit a guessed break inside a shared take.
+            if (prev["group"] == curr["group"] and curr.get("boundary") == "tahmini"
+                    and not (prev.get("_word_frames") and curr.get("_word_frames"))):
+                continue
+            target = max(target, min(460, (right-left)//MS))
         if curr["boundary"] == "tahmini" and prev["group"] == curr["group"]:
             target = max(target, round((.30 if entry else .65)*pause))
         else:
