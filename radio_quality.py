@@ -986,6 +986,9 @@ def trust_clips(rows, pauses):
         elif address.get("trust"):
             label = address["form"].capitalize() + " cevap"
             listener = address["name"]
+        elif address.get("rapport") in radio_habits.RAPPORT_LABELS:
+            label = radio_habits.RAPPORT_LABELS[address["rapport"]]
+            listener = address["name"]
         else:
             continue
         pair = row["name"], listener
@@ -1007,7 +1010,7 @@ def address_clips(rows, pauses):
     groups = defaultdict(dict)
     for prev, row in pairwise(rows):
         address = row.get("address")
-        if address and not address.get("trust") and not address.get("hurt"):
+        if address and not address.get("trust") and not address.get("hurt") and not address.get("rapport"):
             groups[row["name"]].setdefault(radio_habits.address_label(address), (prev, row))
     shown = 0
     for name, forms in sorted(groups.items(), key=lambda item: -len(item[1])):

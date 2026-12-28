@@ -44,7 +44,8 @@ def opening(roster, episode):
             and item["speaker"] != item["listener"] and item["form"] in _PHASES]
 
 
-def _event(line, listener):
+def statement(line, listener):
+    """A complete, direct statement with only a known vocative removed."""
     text = line["text"].strip()
     if ("?" in text or "…" in text or "..." in text or address._QUOTED.search(text)
             or address._REPORT.search(plain(text))):
@@ -57,15 +58,19 @@ def _event(line, listener):
             if address._TITLE.sub("", name_key(parts[i])) in names:
                 text = parts[1-i]
                 break
-    statement = plain(text)
-    if _LOST.fullmatch(statement):
+    return plain(text)
+
+
+def _event(line, listener):
+    words = statement(line, listener) or ""
+    if _LOST.fullmatch(words):
         return "lost"
-    if _RESTORED.fullmatch(statement):
+    if _RESTORED.fullmatch(words):
         return "restored"
     hint = line.get("trust_change")
-    if hint == "lost" and _DISCOVERY.fullmatch(statement):
+    if hint == "lost" and _DISCOVERY.fullmatch(words):
         return "lost"
-    if hint == "restored" and _REPAIR.fullmatch(statement):
+    if hint == "restored" and _REPAIR.fullmatch(words):
         return "restored"
     return None
 

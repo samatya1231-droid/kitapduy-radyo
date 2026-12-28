@@ -331,13 +331,21 @@ Ayrı konuşma kanalıyla yapılan stüdyo kurgusunda, uygun cevaplarda iki kana
 
 ### Güvenin değişimi
 
-Yeni uyarlamalarda güven ilişkisi iki yönde ayrı izlenir. Deniz, Can’a “Bana yalan söyledin” derse Deniz’in Can’a vereceği ilk uygun cevap temkinli, sonrakiler mesafeli olur. Can’ın hitabı ve Deniz’in diğer kişilerle konuşması korunur. “Özrünü kabul ediyorum” tek başına bu durumu değiştirmez. Deniz “Sana yeniden güveniyorum” dediğinde ilk uygun cevabı yumuşar. Sonra kendi olağan hitabına döner.
+Yeni uyarlamalarda güven ilişkisi iki yönde ayrı izlenir. Deniz, Can’a “Bana yalan söyledin” derse Deniz’in Can’a vereceği ilk uygun cevap temkinli, sonrakiler mesafeli olur. Can’ın hitabı ve Deniz’in diğer kişilerle konuşması korunur. “Özrünü kabul ediyorum” tek başına bu durumu değiştirmez. Deniz “Sana yeniden güveniyorum” dediğinde ilk uygun cevabı yumuşar. Daha sonraki cevaplarda ikisinin arasındaki yakınlık da dikkate alınır.
 
 Sistem sınırlı bir Türkçe ifade listesi kullanır. “Bunu benden sakladın” gibi yoruma açık ifadelerde ayrıca senaristin `trust_change` işaretini arar. Tek başına model işareti, soru, alıntı veya belirsiz bir muhatap güven kaydını değiştirmez. Üç veya daha fazla konuşmacı varsa replikte ad ya da kayıtlı lakap gerekir. Üstü kapalı imalar ve bazı uzun cümleler gözden kaçabilir. Açık oyunculuk talimatı, duygu ve söz kesme önceliğini korur.
 
 Kararlar bölüm kaydında saklanır. Uzun senaryolarda önceki sahnelerin durumu sonraki sahneyi yazan modele iletilir. Normal üretimde tamamlanan MP3’ün bölüm notu aynı serinin hemen sonraki bölümüne aktarılır. Bölüm atlanırsa aktarım yapılmaz. Önizleme ve bağımsız denemeler serinin durumunu güncellemez. Önceden kaydedilmiş senaryoların oyunculuk kararları korunur. Ek model isteği gerekmez.
 
 Stüdyo çıktısındaki `ses-kontrol.html` dosyasında **Güvenin değişimi** başlığı görünürse dönüm noktasını ve ardından gelen örnekleri sırayla dinleyebilirsin. `dinle.html` içinde ilgili replikler de işaretlenir.
+
+### Yakınlık ses tonuna nasıl yansır?
+
+Deniz, Can’a önce mesafeli konuşuyor olsun. “Sana güveniyorum” dediğinde, oyunculuk talimatı izin veriyorsa son vurgusu biraz yumuşar. Başka bir sahnede “Beni hiç yalnız bırakmadın” diyerek Can’ın desteğini de kabul ederse artık “Sabah gelirim” gibi sıradan bir cevaba daha rahat girer. Aynı sözü tekrarlamak veya sahne sayısının artması bu geçişi sağlamaz. Can’ın Deniz’e ne kadar yakın hissettiği ayrıca izlenir.
+
+“Aramıza biraz mesafe koymak istiyorum” gibi doğrudan bir söz, daha önce samimi konuşan kişinin de tonunu ölçülü hâle getirebilir. Kırgınlık, güven kaybı, gizlenen duygu ve belirgin oyunculuk talimatları önceliklidir. Resmî hitap, oyuncunun sesi ve replikler korunur. Sistem sınırlı Türkçe kalıpları ve doğrulanmış duygusal tepkileri kullanır. Dolaylı anlatılan değişimleri kaçırabilir.
+
+Yeni üretimlerde **Güvenin değişimi** altında **İlk yumuşama**, **Yerleşen yakınlık** ve **Mesafe koyma** örneklerini dinleyebilirsin. Her etiket yalnızca seslendirme talimatına giren ve stüdyoda eşleşen bir cevap için gösterilir. İlişki aynı serinin hemen sonraki bölümüne tamamlanmış bölüm notuyla aktarılır. Eski kayıtlar değişmez ve ek ses isteği yapılmaz.
 
 ### Duygu değişirken karakterin sesi
 

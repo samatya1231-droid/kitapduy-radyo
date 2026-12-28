@@ -260,7 +260,7 @@ def identify(rows, lines, voice, *, script=None):
                     curr["_keep_air"] = True
             elif direct and not attuned:
                 address = radio_address.choose(before, answer, beats[i], script, members[curr["scene"]],
-                                               heard=beats[i-1])
+                                               heard=beats[i-1], studio=True)
                 if address:
                     curr["address"] = address
         # Let the stereo pass decide this pause once. Never pre-trim a breath

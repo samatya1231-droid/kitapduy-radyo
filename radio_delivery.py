@@ -470,9 +470,17 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             cue = insight.cue
         elif address:
             cue = radio_address.performance(address).cue
+            if address.get("rapport"):
+                # Never make room for optional warmth by losing a local direction.
+                parts = base + [p for p in local if p not in base]
+                if len(" ".join(parts + [cue])) <= 250:
+                    return dict(line, direction=_direction(parts + [cue], voice), _rapport=address["rapport"])
+                if len(" ".join(parts)) <= 250:
+                    return dict(line, direction=_direction(parts, voice))
+                cue = ""
         else:
             cue = radio_impulse.CUES[impulse] if impulse else radio_emotion.note(beat)
-        if len(" ".join(base+[cue])) <= 250:
+        if cue and len(" ".join(base+[cue])) <= 250:
             base.append(cue)
             for part in local:
                 if part not in base and len(" ".join(base+[part])) <= 250:

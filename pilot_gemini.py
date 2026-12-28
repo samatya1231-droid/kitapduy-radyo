@@ -684,6 +684,8 @@ def _prepare_performances(script):
             line.pop("rethink", None)
             line.pop("hurt", None)
             line.pop("_hurt", None)
+            line.pop("rapport", None)
+            line.pop("_rapport", None)
             line.pop("affection", None)
             line.pop("_affection", None)
             line.pop("ambient_state", None)

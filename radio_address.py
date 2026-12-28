@@ -29,6 +29,18 @@ MANNERS = {
     "şefkatli": Manner("Yumuşak gir. Son sözde güven ver, fısıldama.", 35, (-.75, .25)),
 }
 TRUST_STYLE = "trust-v1"
+RAPPORT_STYLE = "partner-warmth-v1"
+# Same actor and form of address. Ease the attack and release rather than changing pitch.
+RAPPORT = {
+    "reserved": Manner("Bir an tart. Aranıza mesafe koy, sesini sertleştirme.", 105, (-.2, -.35)),
+    "opening": Manner("İlk sözü ölçülü tut. Son vurguda azıcık ısın.", 70, (.05, -.3)),
+    "easy": Manner("Tanıdığın birine rahatça cevap ver. Sıcak ve sade bitir.", -25, (.25, -.1)),
+}
+FORMAL_RAPPORT = {
+    "reserved": Manner("Saygını koru. Cevabını kısa ve mesafeli bitir.", 105, (-.35, .15)),
+    "opening": Manner("Saygılı gir. Son sözde çok hafif yumuşa.", 55, (-.25, .35)),
+    "easy": Manner("Saygını koru. Ona rahatça, içten bir sesle karşılık ver.", 20, (-.1, .2)),
+}
 TRANSITIONS = {
     "temkinli": Manner("Sözü tartarak gir. İlk tereddüdü son söze taşıma.", 65, (-.4, -.15)),
     "yumuşayan": Manner("Temkini yavaşça bırak. Son sözü daha rahat söyle.", 20, (-.35, .2)),
@@ -71,6 +83,9 @@ def manner(form, relation=None):
 def performance(contact):
     if contact.get("hurt") in HURT:
         return HURT[contact["hurt"]]
+    if contact.get("rapport") in RAPPORT:
+        readings = FORMAL_RAPPORT if contact["form"] == "resmi" else RAPPORT
+        return readings[contact["rapport"]]
     return manner(contact["form"], contact.get("relation"))
 
 
@@ -118,14 +133,15 @@ def listener(line, cast, members):
     return named.pop()
 
 
-def choose(before, line, beat, script, members, *, heard=None):
+def choose(before, line, beat, script, members, *, heard=None, studio=False):
     """Called for ordinary replies after interruption and dramatic cues have priority."""
     cast = script.get("cast") or {}
     actor = cast.get(line.get("speaker")) or {}
     contacts = radio_habits.clean(actor.get("speech")).get("address", [])
     shift = line.get("trust") if script.get("trust_style") == TRUST_STYLE else None
+    warmth = line.get("rapport") if script.get("rapport_style") == RAPPORT_STYLE else None
     relational = script.get("relationship_style") == radio_habits.RELATION_STYLE
-    if (not (contacts or shift or relational) or not before or beat or (heard or {}).get("source") == "exchange"
+    if (not (contacts or shift or relational or warmth) or not before or beat or (heard or {}).get("source") == "exchange"
             or not radio_dialogue._pair(before, line) or before["pause_ms"] < 0
             or line.get("pause_ms", 0) < 0 or line.get("emotion") not in (None, "", "neutral")
             or any(t.get("action_frame") == "reported" or t.get("space") == "telephone"
@@ -164,9 +180,17 @@ def choose(before, line, beat, script, members, *, heard=None):
     aliases = {name_key(n) for n in (role["name"], *role.get("aliases", []))}
     matches = [c for c in contacts if name_key(c["name"]) in aliases]
     forms = {c["form"] for c in matches}
+    stage = None
+    if (warmth and warmth.get("name") == role["name"] and warmth.get("stage") in RAPPORT
+            and (not studio or warmth.get("played")) and not heard and not _CAUTION.search(cue)):
+        stage = warmth["stage"]
+    if stage and not forms:
+        return {"name": role["name"], "form": "doğal", "reply": reply, "rapport": stage}
     if len(forms) != 1:
         return None
     result = {"name": role["name"], "form": forms.pop(), "reply": reply}
+    if stage and (stage == "reserved" or result["form"] in ("mesafeli", "resmi")):
+        result["rapport"] = stage
     if relational:
         labels = {c["relation"] for c in matches if "relation" in c}
         if len(labels) == 1:

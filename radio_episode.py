@@ -14,6 +14,7 @@ import radio_startle
 import radio_tension
 import radio_address
 import radio_trust
+import radio_rapport
 import radio_hurt
 import radio_knowledge
 from radio_profiles import THEMES, align_cast, name_key
@@ -133,13 +134,15 @@ def select_episode(book, number, minutes, ending, *, auto_split=False):
     return text, continues
 
 
-def save_draft(path, plan, scenes, trust_start=None, knowledge_start=None):
+def save_draft(path, plan, scenes, trust_start=None, knowledge_start=None, rapport_start=None):
     if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
         raise ValueError("Senaryo müzik teması geçersiz.")
     tmp = path.with_suffix(".tmp")
     draft = {"plan": plan, "scenes": scenes, "trust_start": trust_start or []}
     if knowledge_start:
         draft["knowledge_start"] = knowledge_start
+    if rapport_start:
+        draft["rapport_start"] = rapport_start
     tmp.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
@@ -240,7 +243,7 @@ def scene_sources(source, count):
 
 @writing_session()
 def long_script(source, minutes, model, ending, draft_path, validate, cast_context="", narrator="", roster=None,
-                trust_start=None, knowledge_start=None):
+                trust_start=None, knowledge_start=None, rapport_start=None):
     count = LONG_SCENES[minutes]
     words = round(minutes * 110 / count)
     guide = (acting_guide(minutes, f"Tam {count} sahne kur.", count * 32, ending, narrator=narrator)
@@ -256,6 +259,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         draft = json.loads(draft_path.read_text(encoding="utf-8"))
         plan, scenes = draft["plan"], draft["scenes"]
         trust_start = draft.get("trust_start", [])
+        rapport_start = draft.get("rapport_start", [])
         knowledge_start = draft.get("knowledge_start", [])
         if isinstance(plan, dict) and "theme" in plan and plan.get("theme") not in THEMES:
             raise ValueError("Senaryo müzik teması geçersiz.")
@@ -279,7 +283,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         if narrator and name_key(narrator) not in {name_key(r["name"]) for r in plan["cast"].values()}:
             raise ValueError("Seçilen anlatıcı sahne planının oyuncu kadrosunda yok.")
         scenes = []
-        save_draft(draft_path, plan, scenes, trust_start, knowledge_start)
+        save_draft(draft_path, plan, scenes, trust_start, knowledge_start, rapport_start)
     schema = {"type": "object", "properties": deepcopy(_SCENE_FIELDS), "required": _SCENE_REQUIRED}
     if narrator:
         names = [role["name"] for role in plan["cast"].values()]
@@ -324,8 +328,16 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
             context["kişilerin_bilgisi"] = known
             brief += (" Önceki bilgileri kişi ve konu bazında koru. asked soru, suspects şüphe, known kesin bilgi. "
                       "Bir kişi zaten bildiği şeye ikinci kez şaşırmasın. Bilgi eksikse kaynağa bağlı kal.")
-        _, current = radio_trust.track(history, trust_start or [])
+        history["trust_start"] = trust_start or []
+        history["scenes"] = [dict(s, lines=[dict(t) for t in s["lines"]]) for s in scenes]
+        radio_trust.prepare(history)
+        current = history.get("trust_end", [])
         hurts = radio_hurt.writer_context(history)
+        rapport = radio_rapport.track(history, rapport_start or [], trust_start or [])
+        if rapport:
+            context["yakınlık"] = radio_rapport.writer_notes(rapport)
+            brief += (" Yakınlığı yalnız belirtilen yönde, olağan cevapların tonunda hissettir. "
+                      "Duygu ve olaylar öncelikli. Yeni bir itiraf veya hitap ekleme.")
         if hurts:
             context["kırgınlıklar"] = hurts
             brief += (" Kırgınlık yalnız belirtilen kişiye yöneliktir. Kaynak destekliyorsa doğal hitabı "
@@ -388,9 +400,10 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                 brief += f" Önceki taslağı düzelt. {exc}"
                 continue
             scenes.append(raw)
-            save_draft(draft_path, plan, scenes, trust_start, knowledge_start)
+            save_draft(draft_path, plan, scenes, trust_start, knowledge_start, rapport_start)
             print(f"{index + 1}/{count}. sahne hazır ({actual} sözcük).", flush=True)
             break
     return {**{key: plan[key] for key in _EDITOR if key in plan}, "title": plan["title"],
             "cast": plan["cast"], "scenes": scenes, "recording_format": "dialogue-v2",
-            "trust_start": trust_start or [], "knowledge_start": knowledge_start or []}
+            "trust_start": trust_start or [], "knowledge_start": knowledge_start or [],
+            "rapport_start": rapport_start or []}

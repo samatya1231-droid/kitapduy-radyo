@@ -123,6 +123,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Yalnız konuşanın muhatabına güveni o anda açıkça sarsılırsa trust_change=lost, "
          "yeniden güvendiği kesinleşirse restored yaz. Özür, söylenti, soru ve tahminde null bırak. "
          "Güven değişimini sonraki konuşmalara yansıt, göstermek için replik uydurma. "
+         "Yakınlık gelişirse yalnız o muhataba karşı tonu kademeli yumuşat. Unvanları ve hitap biçimini koru. "
+         "Sahne sayısını yakınlık sayma, tarafların aynı duyguyu paylaştığını varsayma. "
          "Kaynakta yoksa barışma veya yeni bir tartışma ekleme. "
          "Yalnız kaynakta açık dayanağı olan gizleme anında subtext seç. Korkuyu örterse fear, "
          "kaygısını gizlerse worry, hüznünü saklarsa sorrow, öfkesini yutarsa anger, "
@@ -298,6 +300,11 @@ def describe(speech):
     return fields + [(f"Hitap · {item['name']}", address_label(item)) for item in data.get("address", ())]
 
 
+RAPPORT_LABELS = {"opening": "İlk yumuşama", "easy": "Yerleşen yakınlık", "reserved": "Mesafe koyma"}
+
+
 def address_label(contact):
     relation = contact.get("relation")
-    return contact["form"] + (f" · {relation}" if relation else "")
+    label = contact["form"] + (f" · {relation}" if relation else "")
+    stage = RAPPORT_LABELS.get(contact.get("rapport"))
+    return (stage + (f" · {relation}" if relation else "")) if stage else label

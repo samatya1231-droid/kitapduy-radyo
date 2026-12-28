@@ -37,7 +37,8 @@ _PRIORITY = ("listening", "knowledge", "insight", "trust", "trust_change", "phys
              "hesitation_after", "sound_beat", "sound_reply", "pace_turn", "turn_return")
 
 
-def _direct(script, scene, line, members, frame):
+def direct_pair(script, scene, line, members, frame):
+    """Resolve a live, unambiguous exchange for the relationship passes."""
     speaker = line.get("speaker")
     if (frame != "present" or speaker not in members or line.get("perspective", "scene") != "scene"
             or scene.get("space") == "telephone" or line.get("space") == "telephone"
@@ -69,7 +70,7 @@ def prepare(script):
         for line in scene["lines"]:
             number += 1
             line.pop("hurt", None)
-            key = _direct(script, scene, line, members, next(frames))
+            key = direct_pair(script, scene, line, members, next(frames))
             before, previous = previous, key
             heard, apology = apology, None
             if not key:
@@ -117,14 +118,13 @@ def prepare(script):
 
 
 def writer_context(history):
-    """Derive the same pairs from completed scenes on a fresh or resumed draft."""
+    """Mark the writer's private history copy for this and subsequent relationship passes."""
+    history.update(hurt_style=STYLE, relationship_style=radio_habits.RELATION_STYLE,
+                   listening_style=radio_listener.STYLE, personal_style=radio_listener.PERSONAL_STYLE)
     if not history["scenes"]:
         return []
-    draft = dict(history, hurt_style=STYLE, relationship_style=radio_habits.RELATION_STYLE,
-                 listening_style=radio_listener.STYLE, personal_style=radio_listener.PERSONAL_STYLE,
-                 scenes=[dict(s, lines=[dict(t) for t in s["lines"]]) for s in history["scenes"]])
-    radio_listener.prepare(draft)
-    return prepare(draft)
+    radio_listener.prepare(history)
+    return prepare(history)
 
 
 def prepare_for_recording(script):
@@ -160,7 +160,7 @@ def prepare_for_recording(script):
             if (origin.get("phase") != "onset" or origin.get("name") != held["name"]
                     or start["speaker"] != pair[0] or not question["text"].strip().endswith("?")
                     or not _CHECK_IN.fullmatch(plain(question["text"]))
-                    or _direct(script, scene, question, members, live[i-1]) != pair[::-1]
+                    or direct_pair(script, scene, question, members, live[i-1]) != pair[::-1]
                     or any(radio_emotion._time_cut(t) or t.get("pause_ms", 0) < 0 for t in (start, question, line))
                     or radio_turns.protected(start, question) or radio_turns.protected(question, line)
                     or question.get("emotion") in ("anger", "joy") or question.get("undertone")):

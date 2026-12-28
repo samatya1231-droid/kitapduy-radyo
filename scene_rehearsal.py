@@ -104,6 +104,7 @@ def prepare(scene="kapidaki"):
                   address_priority=pilot.radio_address.PRIORITY,
                   relationship_style=pilot.radio_habits.RELATION_STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
+                  rapport_style=pilot.radio_address.RAPPORT_STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   mask_style=pilot.radio_subtext.MASK_STYLE,
                   restraint_style=pilot.radio_subtext.RESTRAINT_STYLE,
@@ -155,6 +156,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_hurt.prepare_for_recording(script)
     pilot.radio_affection.prepare(script)
     pilot.radio_listener.prepare_reactions(script)
+    pilot.radio_rapport.prepare(script, [])
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
@@ -162,6 +164,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_line_arc.freeze(script, scenes)
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
+    pilot.radio_rapport.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
