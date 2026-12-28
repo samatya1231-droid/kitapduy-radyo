@@ -7,6 +7,7 @@ import radio_emotion
 import radio_habits
 import radio_listener
 import radio_memory
+import radio_perception
 import radio_personal
 import radio_subtext
 import radio_tension
@@ -25,6 +26,9 @@ _WOUND = re.compile(r"(?:(?:bu |o )?(?:sozun|sozlerin|soylediklerin)(?:iz)? (?:b
                     r"(?:(?:sen|siz) )?beni (?:cok )?kirdin(?:iz)?)")
 _CLEAR = re.compile(r"(?:seni affettim|sizi affettim|ozrunu kabul ettim|"
                     r"(?:artik )?(?:sana |size )?(?:artik )?kirgin degilim|sana kirginligim kalmadi)")
+_CHECK_IN = re.compile(r"(?:(?:simdi |gercekten )?iyi mi(?:sin|siniz)|bir seyin(?:iz)? mi var|"
+                       r"(?:seni |sizi )?(?:(?:kirdim|incittim) mi|uzdum mu)|"
+                       r"(?:bana )?(?:(?:kirildin|gucendin|alindin)(?:iz)? mi|uzuldun(?:uz)? mu))")
 _PRETEND = re.compile(r"\b(?:alay\w*|saka\w*|ironi\w*|rol yap\w*|taklit\w*|numara\w*|"
                       r"mis gibi|gibi davran\w*|yapmacik\w*|inanmis gibi|yalan soyle\w*|kandir\w*|"
                       r"icinden|hayal et\w*)\b")
@@ -121,6 +125,53 @@ def writer_context(history):
                  scenes=[dict(s, lines=[dict(t) for t in s["lines"]]) for s in history["scenes"]])
     radio_listener.prepare(draft)
     return prepare(draft)
+
+
+def prepare_for_recording(script):
+    """A hurt reply may be followed by a private check-in and a brave face."""
+    prepare(script)
+    if (script.get("hurt_style") != STYLE or script.get("restraint_style") != radio_subtext.RESTRAINT_STYLE
+            or script.get("subtext_style") != radio_subtext.STYLE or script.get("mask_style") != radio_subtext.MASK_STYLE):
+        return
+    # The listening and hurt passes have now established who was affected.
+    # Never infer a wound from the other person's question alone.
+    if not any((t.get("hurt") or {}).get("phase") == "held" for s in script["scenes"] for t in s["lines"]):
+        return
+    cast = script["cast"]
+    frames = radio_context.frames(script)
+    changed = set()
+    offset = 0
+    for scene, beats in zip(script["scenes"], radio_tension.plan(script), strict=True):
+        lines = scene["lines"]
+        members = {t["speaker"] for t in lines if t.get("speaker") in cast
+                   and t.get("perspective", "scene") == "scene"}
+        live = [next(frames) for _ in lines]
+        for i, line in enumerate(lines):
+            held = line.get("hurt") or {}
+            number = offset + i + 1
+            if (i < 2 or held.get("phase") != "held" or held.get("origin") != number-2
+                    or any(line.get(k) for k in ("listening", "perception", "projection", "physical_beat",
+                                                 "emotion_arc", "trust_change", "knowledge", "sound_reply",
+                                                 "sound_beat", "pace_turn", "turn_return", "insight"))):
+                continue
+            start, question = lines[i-2:i]
+            pair = line["speaker"], question["speaker"]
+            origin = start.get("hurt") or {}
+            if (origin.get("phase") != "onset" or origin.get("name") != held["name"]
+                    or start["speaker"] != pair[0] or not question["text"].strip().endswith("?")
+                    or not _CHECK_IN.fullmatch(plain(question["text"]))
+                    or _direct(script, scene, question, members, live[i-1]) != pair[::-1]
+                    or any(radio_emotion._time_cut(t) or t.get("pause_ms", 0) < 0 for t in (start, question, line))
+                    or radio_turns.protected(start, question) or radio_turns.protected(question, line)
+                    or question.get("emotion") in ("anger", "joy") or question.get("undertone")):
+                continue
+            cue = plain(radio_emotion._parts(line, script)[1])
+            if radio_subtext.after_hurt(line, cue, cast[pair[0]], beats[i] or {}):
+                changed.add(number)
+        offset += len(lines)
+    if changed:
+        radio_subtext.prepare_hesitations(script)
+        radio_perception.prepare(script, planner=radio_tension.plan, sources=changed)
 
 
 def _ordinary(line, cue):

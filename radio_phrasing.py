@@ -282,7 +282,16 @@ def shape(samples, row, sr):
     if row.get("listening"):
         # Leave a caught breath or an already emphatic first thought alone.
         levels[0] = tuple(min(0., db) for db in levels[0])
-    if profile == "subtext" and (pause := row.get("hesitation")):
+    if profile == "subtext" and radio_subtext.restrained(form, row.get("subtext_manner")):
+        # One brief shift, then back to the actor's natural level. A recorded
+        # silence need not have been extended to place this contour.
+        first, last = radio_subtext.performance(form, row["subtext_manner"]).edges_db
+        levels = [(0., 0.)] * len(spans)
+        if row["subtext_manner"] == "son vurgu":
+            levels[-1] = first, last
+        else:
+            levels[0] = first, last
+    elif profile == "subtext" and (pause := row.get("hesitation")):
         # Shape just the two voiced edges that enclose the verified break.
         # Replace the neutral endpoints of the usual contour, never stack boosts.
         before = pause["start_ms"]*sr/1000

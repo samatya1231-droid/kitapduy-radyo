@@ -594,7 +594,8 @@ def tension_clips(rows):
 def subtext_clips(rows, pauses):
     """Keep a short lead-in to hear the contrast with the line being answered."""
     seen = set()
-    for i, row in sorted(enumerate(rows), key=lambda item: not item[1].get("hesitation")):
+    for i, row in sorted(enumerate(rows), key=lambda item: (not item[1].get("subtext_from"),
+                                                           not item[1].get("hesitation"))):
         kind = row.get("subtext")
         if kind not in radio_subtext.READINGS or (row["name"], kind) in seen:
             continue
@@ -602,6 +603,13 @@ def subtext_clips(rows, pauses):
         start = row["radio_start_ms"]
         if i and rows[i-1]["scene"] == row["scene"] and start - rows[i-1]["radio_start_ms"] <= 8500:
             start = rows[i-1]["radio_start_ms"]
+        if i >= 2 and row.get("subtext_from") == i-1:
+            # Include the remark and the injured actor's first response when
+            # both are still close enough to hear this as one exchange.
+            for prior in reversed(rows[max(0, i-3):i-1]):
+                if prior["scene"] != row["scene"] or row["radio_start_ms"] - prior["radio_start_ms"] > 8500:
+                    break
+                start = prior["radio_start_ms"]
         manner = row.get("subtext_manner")
         reading = radio_subtext.performance(kind, manner)
         cue = radio_subtext.inner_cue(kind, manner) if row.get("hesitation_after") else reading.cue

@@ -106,6 +106,7 @@ def prepare(scene="kapidaki"):
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   mask_style=pilot.radio_subtext.MASK_STYLE,
+                  restraint_style=pilot.radio_subtext.RESTRAINT_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
                   effort_style=pilot.radio_physical.EFFORT_STYLE,
@@ -150,7 +151,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_rejoin.prepare(script)
     pilot.radio_pacing.prepare(script)
     pilot.radio_listener.prepare_news(script)
-    pilot.radio_hurt.prepare(script)
+    pilot.radio_hurt.prepare_for_recording(script)
     pilot.radio_affection.prepare(script)
     pilot.radio_listener.prepare_reactions(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL

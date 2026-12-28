@@ -96,7 +96,7 @@ def _responses(lines, replies, beats):
             yield None
 
 
-def prepare(script, *, planner):
+def prepare(script, *, planner, sources=None):
     """Freeze a local acting choice after the story, trust and knowledge passes."""
     if script.get("perception_style") != STYLE or script.get("subtext_style") != radio_subtext.STYLE:
         return
@@ -104,8 +104,9 @@ def prepare(script, *, planner):
     frames = radio_context.frames(script)
     count = 0
     for scene, beats in zip(script["scenes"], planner(script), strict=True):
-        for line in scene["lines"]:
-            line.pop("perception", None)
+        if sources is None:
+            for line in scene["lines"]:
+                line.pop("perception", None)
         lines = [dict(t, action_frame=next(frames)) for t in scene["lines"]]
         first = count
         count += len(lines)
@@ -117,6 +118,12 @@ def prepare(script, *, planner):
         responses = list(_responses(local, replies, beats))
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            # A late check-in only updates its immediate listener. Leave
+            # existing staging and unrelated conversations intact.
+            if sources is not None and (first+i not in sources or any(
+                    b.get(k) for k in ("perception", "physical_beat", "listening", "sound_reply",
+                                       "sound_beat", "projection", "pace_turn", "turn_return", "hurt"))):
+                continue
             if (not a.get("undertone") or waits[i-1] or waits[i] or entries[i] not in (None, "press")
                     or (i+1 < len(lines) and entries[i+1] == "cut_in")
                     or not _pair(a, b, cast, members, beats[i])

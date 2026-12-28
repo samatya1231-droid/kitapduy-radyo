@@ -918,6 +918,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["knowledge_style"] = radio_knowledge.STYLE
             script["subtext_style"] = radio_subtext.STYLE
             script["mask_style"] = radio_subtext.MASK_STYLE
+            script["restraint_style"] = radio_subtext.RESTRAINT_STYLE
             script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
             script["genre_style"] = radio_genre.STYLE
@@ -1002,7 +1003,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_rejoin.prepare(script)
             radio_pacing.prepare(script)
             radio_listener.prepare_news(script)
-            radio_hurt.prepare(script)
+            radio_hurt.prepare_for_recording(script)
             radio_affection.prepare(script)
             radio_listener.prepare_reactions(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):

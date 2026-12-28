@@ -245,7 +245,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("reply_space_ms"):
             label += f' · Cevaba {r["reply_space_ms"]} ms alan açıldı'
         if r.get("subtext") in radio_subtext.READINGS:
-            label += " · " + radio_subtext.READINGS[r["subtext"]].label
+            label += " · " + radio_subtext.performance(r["subtext"], r.get("subtext_manner")).label
             if pause := r.get("hesitation"):
                 label += f' · Kısa tereddüt ({pause["duration_ms"]} ms)'
         if r.get("perception", {}).get("kind") in radio_perception.READINGS:

@@ -6,12 +6,14 @@ from typing import NamedTuple
 import radio_address
 import radio_context
 import radio_emotion
+import radio_habits
 import radio_turns
 from radio_profiles import MASK_STYLE
 from radio_reaction import plain
 
 STYLE = "subtext-v1"
 HESITATION_STYLE = "hidden-pause-v1"
+RESTRAINT_STYLE = "restraint-v1"
 
 
 class Reading(NamedTuple):
@@ -68,6 +70,31 @@ _REASSURE = {
     "fear": ("Güven ver. Nefesindeki bir anlık çekinmeyi toparla.",
              "Rahat görün. İlk sözden sonra nefesini toplayıp güven ver."),
 }
+# Keep sorrow as the underlying feeling. How the speaker covers a personal
+# injury depends on their own way of handling conflict, not the other voice.
+_HURT = {
+    "incinme": Reading("Kırgınlığını gizliyor",
+                       "İyi görünmek istiyorsun. Kırgınlığın ilk sözde sezilsin, sonra doğal tonuna dön.",
+                       75, (-.42, .08)),
+    "incinme-flinch": Reading("Kırgınlığını gizleyip toparlanıyor",
+                              "İlk sözü hafifçe zorlanarak söyle. Sesini kısmadan toparlan, net bitir.",
+                              90, (-.55, .08)),
+    "incinme-defend": Reading("Kırgınlığını kararlılıkla örtüyor",
+                              "Kırgınlığın ilk vurgudaki sertlikten sezilsin. Hemen ölçülü tonuna dön.",
+                              55, (.42, -.15)),
+    "incinme-soothe": Reading("Kırıldığı hâlde güven veriyor",
+                              "Kırgınlığın ilk vurguda bir an sezilsin. Devamında ona sıcaklıkla güven ver.",
+                              65, (-.34, .15)),
+}
+# “Merak etme, iyiyim” puts the denial last. Avoid breaking the initial
+# reassurance or asking the actor to hesitate twice.
+_LAST = {
+    "sorrow": ("Güvenle başla. Son sözde üzüntün bir an sezilsin, net bitir.", -.47),
+    "fear": ("Önce güven ver. Son sözde korkun bir an sezilsin, sesini kısmadan toparlan.", -.35),
+    "worry": ("Onu rahatlat. Son sözde hafif bir tereddüt duyulsun, heceler açık kalsın.", -.30),
+    "anger": ("Sakin gir. Son vurgun bir an sert kaçsın, bağırmadan bitir.", .40),
+    "shame": ("Rahat başla. Son söze girerken biraz çekin, heceleri net tamamla.", -.32),
+}
 _HIDDEN_FEAR = {
     "kontrollü": "Sakin kal. İlk düşünceden sonra çok kısa durup akıcı sürdür.",
     "tutuk": "İlk düşünceden sonra bir an çekin, devamında sesini toparla.",
@@ -112,6 +139,13 @@ _DISAVOW = {
     "sorrow": {"uzulmedim", "hic uzulmedim", "kirilmadim", "kirgin degilim"},
 }
 _REASSURANCE = re.compile(r" (?:sen |siz )?(?:merak etme|merak etmeyin|endise etme|endise etmeyin)$")
+_LEADING = re.compile(r"^(?:sen |siz )?(?:merak etme|merak etmeyin|endise etme|endise etmeyin) ")
+_INJURY = re.compile(r"\b(?:kirginligini|incindigini|kirildigini|gucendigini)" + _HIDE + r"\b")
+_OVERRIDE = re.compile(r"\b(?:sesini (?:yukselt|alcalt|kis|degistir)\w*|alay\w*|saka\w*|"
+                       r"duygusuz\w*|hic (?:sezdirme|hissettirme)|bastirma|bastirmadan|"
+                       r"sert\w*|haykir\w*|cilgin\w*|ictenlikle|kaskati|coskuyla)\b")
+_COVER = re.compile(r"(?:hayir )?(?:ben )?(?:(?:(?:gayet|cok) )?iyiyim|bir seyim yok|yok bir sey|"
+                    r"her sey yolunda|(?:hic )?(?:kirilmadim(?: ki)?|gucenmedim|uzulmedim|incinmedim))")
 _PLAIN = re.compile(r"\b(?:rahatlamis|artik iyi|hic belli etmeden|itiraf et|itiraf ederken|"
                     r"belli olmasin|sezdirmeden|duygunu ac|saklamadan|gizlemeden)\b")
 
@@ -124,14 +158,18 @@ def deceptive(line, script):
     return bool(_DIRECTIONS["deception"].search(cue) and not _VETO.search(cue))
 
 
-def _choose(line, cue, beat, recent, *, subtle=False):
+def _blocked(line, cue, beat, subtle):
     if (line.get("emotion") in ("neutral", "relief") or beat.get("stage") in ("release", "peak")
             or beat.get("source") in ("news", "warning") or _VETO.search(cue)
             or radio_emotion.RELEASE.search(cue) or radio_turns.CUT.search(cue)
             or radio_turns.WAIT.search(cue) or radio_turns.FAST.search(cue)):
-        return None
-    if subtle and (_PLAIN.search(cue)
-                   or re.match(r"(?:itiraf ediyorum|benim sucum|bendim)\b", plain(line["text"]))):
+        return True
+    return subtle and bool(_PLAIN.search(cue)
+                           or re.match(r"(?:itiraf ediyorum|benim sucum|bendim)\b", plain(line["text"])))
+
+
+def _choose(line, cue, beat, recent, *, subtle=False, restraint=False):
+    if _blocked(line, cue, beat, subtle) or (restraint and _OVERRIDE.search(cue)):
         return None
     if subtle and beat.get("source") == "exchange":
         # Only the person who just lost their temper can cover it up here.
@@ -142,6 +180,8 @@ def _choose(line, cue, beat, recent, *, subtle=False):
         beat = dict(beat, source="memory", emotion="anger")
     directions = _MASK_DIRECTIONS if subtle else _DIRECTIONS
     kinds = {k for k, pattern in directions.items() if pattern.search(cue)}
+    if restraint and _INJURY.search(cue):
+        kinds.add("sorrow")
     tag = line.get("subtext")
     if isinstance(tag, str) and tag in READINGS:
         kinds.add(tag)
@@ -171,12 +211,42 @@ def _choose(line, cue, beat, recent, *, subtle=False):
         # arc. A repeated denial or a fresh time cut cannot revive a feeling.
         carry = carry or (recent and beat.get("source") == "previous_scene" and beat.get("replies") == 1)
         statement = _REASSURANCE.sub("", words)
+        if restraint:
+            statement = _LEADING.sub("", statement)
         denial = _DENIAL.fullmatch(statement) or statement in _DISAVOW[kind]
+        if restraint and kind == "sorrow" and _COVER.fullmatch(statement):
+            denial = True
     else:
         denial = _DENIAL.fullmatch(words) or (kind == "fear" and words in ("korkmuyorum", "hic korkmuyorum"))
     if denial and (carry or explicit) and not beat.get("from_emotion"):
         return kind
     return None
+
+
+def _restrained_manner(kind, words, cue, actor, *, injured=False):
+    tail = _LEADING.sub("", words)
+    if kind in _LAST and tail != words and (_DENIAL.fullmatch(tail) or tail in _DISAVOW[kind]
+                                            or (kind == "sorrow" and _COVER.fullmatch(tail))):
+        return "son vurgu"
+    if kind == "sorrow" and (injured or _INJURY.search(cue)):
+        habit = radio_habits.CONFLICT.get(radio_habits.clean(actor.get("speech")).get("conflict"))
+        return "incinme-" + habit if habit else "incinme"
+
+
+def after_hurt(line, cue, actor, beat):
+    """A newly verified wound can explain one unqualified reassurance."""
+    words = plain(line["text"])
+    denial = _REASSURANCE.sub("", _LEADING.sub("", words))
+    if (line.get("emotion") not in (None, "sorrow") or line.get("subtext") not in (None, "sorrow")
+            or line.get("undertone") not in (None, "sorrow") or not _COVER.fullmatch(denial)
+            or any(c in line["text"] for c in "?!…") or "..." in line["text"]
+            or _blocked(line, cue, beat, True) or _UNBROKEN.search(cue) or _OVERRIDE.search(cue)
+            or any(k != "sorrow" and pattern.search(cue) for k, pattern in _MASK_DIRECTIONS.items())
+            or beat.get("emotion") not in (None, "sorrow")):
+        return False
+    line["undertone"] = "sorrow"
+    line["undertone_manner"] = _restrained_manner("sorrow", words, cue, actor, injured=True)
+    return True
 
 
 def prepare(script, *, planner=radio_emotion.arc):
@@ -186,6 +256,7 @@ def prepare(script, *, planner=radio_emotion.arc):
     frames = radio_context.frames(script)
     number = 0
     subtle = script.get("mask_style") == MASK_STYLE
+    restraint = subtle and script.get("restraint_style") == RESTRAINT_STYLE
     recent = set()
     # Don't let the previous pass's staging influence a new reading.
     for scene in script["scenes"]:
@@ -208,7 +279,8 @@ def prepare(script, *, planner=radio_emotion.arc):
                 continue
             cue = plain(radio_emotion._parts(line, script)[1])
             prior = (beat or {}).get("from_line")
-            kind = _choose(line, cue, beat or {}, prior in recent and number-prior <= 3, subtle=subtle)
+            kind = _choose(line, cue, beat or {}, prior in recent and number-prior <= 3,
+                           subtle=subtle, restraint=restraint)
             if script.get("hesitation_style") == HESITATION_STYLE and _UNBROKEN.search(cue):
                 kind = None
             if kind:
@@ -216,7 +288,10 @@ def prepare(script, *, planner=radio_emotion.arc):
                 actor = (script.get("cast") or {}).get(line["speaker"]) or {}
                 manner = (actor.get("speech") or {}).get(kind)
                 choices = _FEAR if kind == "fear" else _ANGER if subtle and kind == "anger" else {}
-                if isinstance(manner, str) and manner in choices:
+                cover = restraint and _restrained_manner(kind, plain(line["text"]), cue, actor)
+                if cover:
+                    line["undertone_manner"] = cover
+                elif isinstance(manner, str) and manner in choices:
                     line["undertone_manner"] = manner
                 elif subtle and kind in _REASSURE and _REASSURANCE.search(plain(line["text"])):
                     line["undertone_manner"] = "teselli"
@@ -225,6 +300,11 @@ def prepare(script, *, planner=radio_emotion.arc):
 
 
 def performance(kind, manner):
+    if kind == "sorrow" and manner in _HURT:
+        return _HURT[manner]
+    if kind in _LAST and manner == "son vurgu":
+        cue, end = _LAST[kind]
+        return READINGS[kind]._replace(cue=cue, wait_ms=60, edges_db=(0., end))
     if kind == "fear" and manner in _FEAR:
         cue, wait = _FEAR[manner]
         return READINGS[kind]._replace(cue=cue, wait_ms=wait)
@@ -280,6 +360,8 @@ def prepare_hesitations(script):
 
 
 def inner_cue(kind, manner):
+    if restrained(kind, manner):
+        return performance(kind, manner).cue
     if kind == "fear" and manner in _HIDDEN_FEAR:
         return _HIDDEN_FEAR[manner]
     if kind == "anger" and manner in _HIDDEN_ANGER:
@@ -306,6 +388,10 @@ def inflection(kind, manner):
     return {"sorrow": (-.4, -.55), "jealousy": (-.35, .2), "deception": (-.2, .4)}[kind]
 
 
+def restrained(kind, manner):
+    return (kind == "sorrow" and manner in _HURT) or (kind in _LAST and manner == "son vurgu")
+
+
 def reading(line, script, beat, *, response=None, entry=None):
     if (script.get("subtext_style") != STYLE or entry or response not in (None, "steady")
             or line.get("action_frame") == "reported" or (beat or {}).get("source") == "exchange"):
@@ -323,4 +409,9 @@ def mark(row, line, script):
         row["hesitation_after"] = line["hesitation_after"]
     if "undertone_manner" in line:
         row["subtext_manner"] = line["undertone_manner"]
+    wound = line.get("hurt") or {}
+    if (script.get("restraint_style") == RESTRAINT_STYLE and wound.get("phase") == "held"
+            and row["subtext"] == "sorrow" and restrained("sorrow", row.get("subtext_manner"))
+            and wound.get("origin") == row["line"] - 2):
+        row["subtext_from"] = wound["origin"]
     row["_keep_air"] = True
