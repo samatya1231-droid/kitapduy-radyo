@@ -230,7 +230,7 @@ def _two_glasses():
         turn("Kerem", "Son otobüse yetişirim.", "Saate bakıp kendini ikna et."),
         turn("Elif", "İki bardak çıkarmıştım.", "İki derken azıcık yavaşla.", action_frame="present"),
         turn("Kerem", "O zaman bir çay daha içeyim.", "Paltonu yerine as.", reply_intent="stay"),
-        turn("Elif", "Şekersizdi, değil mi?", "Gülümsemeyi saklayarak sor.", pause_ms=800),
+        turn("Elif", "Hâlâ şekersiz mi içiyorsun?", "Gülümsemeyi saklayarak sor.", pause_ms=800),
     ]
     return {"title": "İki Bardak", "cast": _train_cast(),
             "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",

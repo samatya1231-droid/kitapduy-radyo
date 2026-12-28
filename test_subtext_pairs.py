@@ -50,6 +50,8 @@ class Listening(unittest.TestCase):
         self.assertIn("Paltonu yerine as.", turns[4]["direction"])
         self.assertIn("Daveti fark et", turns[4]["direction"])
         self.assertEqual(len(turns), 6)
+        self.assertEqual(turns[-1]["text"], "Hâlâ şekersiz mi içiyorsun?")
+        self.assertLessEqual(len(take["text"]), 450)
         solo = record(json.loads(json.dumps(s)))
         for a, b in zip(turns, solo, strict=True):
             self.assertNotIn("_pair_option", a)
