@@ -139,6 +139,9 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         local = [p for p in local if plain(p) != plain(radio_rethink.REDIRECT_NOTE)]
     if script.get("farewell_style") == radio_rethink.FAREWELL_STYLE:
         local = [p for p in local if plain(p) != plain(radio_rethink.FAREWELL_NOTE)]
+    if script.get("apology_style") == radio_rethink.APOLOGY_STYLE:
+        local = [p for p in local if plain(p) not in (plain(radio_rethink.FAULT_NOTE),
+                                                      plain(radio_rethink.APOLOGY_NOTE))]
     if script.get("reunion_style") == radio_affection.REUNION_STYLE:
         local = [p for p in local if plain(p) not in (plain(radio_affection.RECOGNITION_NOTE),
                                                       plain(radio_affection.GRIEVANCE_NOTE))]
@@ -388,6 +391,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 # Keep the character's full voice reminder. A whole-line
                 # anger cue would fight the softer end of the same take.
                 parts = [_VOICE if p == voice else p for p in parts if not radio_rethink.redundant_note(p)]
+            elif reading["kind"] in radio_rethink.REMORSE:
+                parts = [_VOICE if p == voice else p for p in radio_attunement.serious(parts)]
             elif thinking and beat and reading["kind"] != "reconsider":
                 parts.append(radio_emotion.note(beat))
             parts.append(cue)

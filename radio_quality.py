@@ -839,15 +839,23 @@ def rethink_clips(rows):
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
         earlier = by_line.get(info.get("from_line"))
         context = ""
-        if kind in radio_rethink.FAREWELLS:
-            detail += (" Yarım kalan sözün vedaya nasıl bağlandığını dinle." if kind == "farewell"
-                       else " Son hece net kalırken oyuncunun kendini tuttuğu anı dinle.")
+        if kind in (*radio_rethink.FAREWELLS, *radio_rethink.APOLOGIES):
+            apology = kind in radio_rethink.APOLOGIES
+            if apology:
+                detail += " Özrün son hecesini ve cevap gelene kadar süren gerginliği dinle."
+            else:
+                detail += (" Yarım kalan sözün vedaya nasıl bağlandığını dinle." if kind == "farewell"
+                           else " Son hece net kalırken oyuncunun kendini tuttuğu anı dinle.")
             reply = by_line.get(row["line"]+1)
             if (reply and reply["scene"] == row["scene"] and reply["name"] != row["name"]
+                    and (not apology or (reply["name"] == info.get("listener")
+                                         and reply.get("action_frame") != "reported"
+                                         and reply.get("space") != "telephone"))
                     and reply.get("mode") == "scene" and end <= reply["radio_start_ms"] <= end+2000
                     and end < reply["radio_end_ms"] <= end+9000):
+                label = "Özrü ve cevabı dinle" if apology else "Veda ve cevabı dinle"
                 context = (f'<button data-start="{start}" data-end="{reply["radio_end_ms"]}">'
-                           'Veda ve cevabı dinle</button>')
+                           f'{label}</button>')
         if (earlier and earlier["scene"] == row["scene"] and earlier["name"] != row["name"]
                 and earlier["radio_start_ms"] < row["radio_start_ms"]):
             if kind in radio_rethink.CONCESSIONS:
@@ -1715,7 +1723,7 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + knowledge if knowledge else "")
         + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "
            "ve duygu geçişini dinle.</p>" + line_arcs if line_arcs else "")
-        + ("<h2>Sözünü değiştirirken</h2><p>Oyuncunun duraksamasını ve sonraki söze nasıl girdiğini dinle.</p>"
+        + ("<h2>Duraksamalar ve söz değişiklikleri</h2><p>Oyuncunun duraksamasını ve sonraki söze nasıl girdiğini dinle.</p>"
            + rethinks if rethinks else "")
         + ("<h2>Sözcük vurgusu</h2><p>Oyuncuya verilen vurgu hedefini konuşmanın içinde dinle. "
            "Sözcük zamanı doğrulandıysa kısa kesiti de dinleyebilirsin.</p>" + focus if focus else "")

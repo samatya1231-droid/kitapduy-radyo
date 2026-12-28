@@ -192,9 +192,23 @@ def _years_later():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _apology():
+    lines = [
+        turn("Elif", "Bir cümle yeterdi, Kerem.", "Sade, hafif kırgın söyle."),
+        turn("Kerem", "Haklısın. Seni yıllarca beklettim.", pilot.radio_rethink.FAULT_NOTE),
+        turn("Elif", "Her tren geldiğinde gözüm o kapıdaydı.", "Kapıya bakıp ona dön. Sonunu net söyle."),
+        turn("Kerem", "Ben… Senden özür dilerim, Elif.", pilot.radio_rethink.APOLOGY_NOTE),
+        turn("Elif", "Bana biraz zaman ver.", "Sözünü tart. Kararını sakince söyle."),
+        turn("Kerem", "Olur. Ben buradayım.", "Üstelemeden, yanında kalacağını hissettir.", pause_ms=800),
+    ]
+    return {"title": "Bir Cümle", "cast": _train_cast(),
+            "scenes": [{"id": "istasyon", "ambience": "station", "space": "exterior_open",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
           "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform,
-          "yillar-sonra": _years_later}
+          "yillar-sonra": _years_later, "bir-cumle": _apology}
 
 
 def prepare(scene="kapidaki"):
@@ -261,6 +275,7 @@ def prepare(scene="kapidaki"):
                   rethink_style=pilot.radio_rethink.STYLE,
                   redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
                   farewell_style=pilot.radio_rethink.FAREWELL_STYLE,
+                  apology_style=pilot.radio_rethink.APOLOGY_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)

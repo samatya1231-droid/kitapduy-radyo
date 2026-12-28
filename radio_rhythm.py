@@ -410,6 +410,23 @@ def identify(rows, lines, voice, *, script=None):
             curr["reply_shape"] = shape
         if offset:
             target = max(150, target + offset)
+        apology = prev.get("rethink") or {}
+        if (apology.get("kind") in radio_rethink.APOLOGIES and apology.get("listener") == curr["name"]
+                and kind in ("reply", "answer", "certain", "follow_up") and not (entry or intent or reply)
+                and not any(r.get("action_frame") == "reported" or r.get("space") == "telephone"
+                            or r.get("_intentional") or r.get("_overlap") for r in (prev, curr))):
+            # Leave the wait unresolved. Only pad a measured, silent break
+            # between independent takes. Keep the actors' own pause intact.
+            extra = min(105*MS, 475*MS-(right-left))
+            if (prev["group"] != curr["group"] and right-left >= 120*MS and extra >= 55*MS
+                    and not any(curr.get(k) for k in ("insight", "subtext", "listening", "physical_beat"))
+                    and not radio_turns.protected(before, answer)
+                    and not (prev.get("_word_frames") and prev["start_frame"] + prev["_word_frames"][-1][1] > left)
+                    and not (curr.get("_word_frames") and curr["start_frame"] + curr["_word_frames"][0][0] < right)
+                    and prev.get("boundary") != "tahmini" and curr.get("boundary") != "tahmini"
+                    and np.max(abs(voice[left:right])) < .0001 and (not gaps or left > gaps[-1].right)):
+                gaps.append(Gap(curr["line"], "after_apology", left, right, -extra))
+            continue
         if ((prev.get("rethink") or {}).get("kind") in radio_rethink.FAREWELLS
                 and kind in ("reply", "answer", "certain", "follow_up") and not entry):
             # Preserve some of the actor's farewell. Don't manufacture a
@@ -782,6 +799,8 @@ def arrange(base, rows, lines, meta, *, script=None):
                 and (row.get("acting") or {}).get("source") != "exchange"):
             return True
         samples = base[g.left:g.right, 1]
+        if g.response == "after_apology":
+            return np.max(abs(samples)) < .0001
         # Gaps between independent recordings need not span whole analysis frames.
         if len(samples) % (5*MS):
             return np.max(abs(samples)) < .0001

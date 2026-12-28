@@ -419,12 +419,19 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İlk Tren** sahnesinde Kerem kabul haberini verir ve sabah yola çıkacağını söyler. Elif’in “Senin adına çok sevindim” sözünde tebrikin sıcaklığını ve son kelimede duyulabilecek burukluğu dinle.
 - **Peron** sahnesinde aynı iki oyuncu vedalaşır. Elif’in “Sana bir şey söyleyecektim…” sözünden “Hoşça kal, Kerem”e nasıl geçtiğini, sonra Kerem’in yalnızca “Kendine iyi bak, Elif” derken kendini nasıl tuttuğunu dinle.
 - **Yıllar Sonra** sahnesinde Elif ve Kerem on yıl sonra istasyonda karşılaşır. Elif’in Kerem’i tanıdığı anı, sesini özlediğini söyleyişini ve atkıdan söz açıldıktan sonra gelen sitemi dinle.
+- **Bir Cümle** aynı karşılaşmanın devamı. Kerem önce Elif’i yıllarca beklettiğini kabul eder. Elif istasyonda beklediği günleri anlatınca Kerem özür diler. “Ben…” derken nasıl duraksadığını ve Elif’in yanıtından önceki sessizliği dinle.
 
-API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene yillar-sonra` çalıştır. Diğer seçenekler `peron`, `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
+API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene bir-cumle` çalıştır. Diğer seçenekler `yillar-sonra`, `peron`, `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
 
 Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısındaki “Emin misin?” diye sorarken duyduğu tereddüdü tartabilir. Bir başkası kırgınlığı sezince sesini yumuşatabilir veya konuyu üstelemeyebilir. Bu yorum yeni kısa ve uzun uyarlamalarda kendiliğinden çalışır. Ek bir model çağrısı gerekmez.
+
+**Pişmanlık ve özür.** Yeni kısa ve uzun uyarlamalarda “Seni kırdım. Özür dilerim.” gibi açık bir sorumluluk ve özür aynı replikteyse oyuncu ilk sözden sonra hafifçe çekinir, özrünü net bitirir. Senarist kaynakta dayanağı varsa `direction` alanına “Hatanı üstlen.” veya “Özrü zorlanarak dile.” yazabilir. Sistem bu notları replikle ve muhatapla birlikte değerlendirir. Tek başına nezaket özrüne mahcubiyet eklemez.
+
+Aynı kişi hatasını üstlendikten sonra araya karşısındakinin tek cevabı girse de özrü önceki sözle ilişkilendirebilir. Yeni sahnede veya muhatap değişince bu ilişki kesilir. Özür dilemek karşı tarafın affettiği anlamına gelmez. Ses kontrolünde **Özrü ve cevabı dinle** düğmesiyle konuşmayı birlikte dinleyebilirsin.
+
+Stüdyo iki bağımsız kayıt arasındaki kısa sessizliği ancak iki kanalda da yeterli boşluk varsa en fazla 105 ms uzatır. Ortak kayıtta özrü izleyen olağan yanıt için fazladan sessizlik eklemez. Replik içinde duraksama yalnız doğrulanmış sözcük sınırlarında ve uygun bir sessizlik varsa en fazla 90 ms uzatılabilir.
 
 **Vedada söylenemeyen sözler** yeni uyarlamalarda iki şekilde oynanır.
 

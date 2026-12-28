@@ -18,6 +18,11 @@ REDIRECT_NOTE = "Söylemekten vazgeç, konuyu değiştir."
 FAREWELL_STYLE = "unsaid-farewell-v1"
 FAREWELL_NOTE = "Vedada son sözün içinde kalsın."
 FAREWELLS = ("farewell", "held_farewell")
+APOLOGY_STYLE = "apology-v1"
+FAULT_NOTE = "Hatanı üstlen."
+APOLOGY_NOTE = "Özrü zorlanarak dile."
+APOLOGIES = ("apology", "halting_apology")
+REMORSE = ("own_fault", *APOLOGIES)
 
 
 class Reading(NamedTuple):
@@ -29,6 +34,15 @@ class Reading(NamedTuple):
 
 
 THOUGHTS = {
+    "own_fault": Reading("Hatasını üstleniyor",
+                         "Söze mahcup gir. Mazeret aramayı bırakıp kendi payını açıkça söyle. Sesini kısma.",
+                         0, (0., 0.)),
+    "apology": Reading("Özür dileyip karşılık bekliyor",
+                       "Özrü güçlükle ama net söyle. Son hecede rahatlama, cevabını tedirginlikle bekle.",
+                       0, (0., 0.)),
+    "halting_apology": Reading("Özür dilemekte zorlanıyor",
+                               "İlk sözden sonra bir an çekin. Özrü açıkça söyle. Sonunda cevabı kaygıyla bekle.",
+                               340, (-.22, .12)),
     "farewell": Reading("Söze başlayıp vedaya dönüyor",
                         "Açılacak gibi başla. Son heceyi bitir, bir an dur. Sözü içine atıp sıcak ve net vedalaş.",
                         390, (-.32, -.16)),
@@ -83,6 +97,9 @@ GUIDE = (
     "Söze başlamışsa yarım kalan düşünceyi ve vedayı aynı replikte tut. Yalnız vedası duyuluyorsa "
     "sadece o sözleri koru. İtiraf, dolgu sözü veya sır ekleme. Bu durumda konuyu değiştirme notu verme, "
     "knowledge, emotion, emotion_arc ve subtext null kalsın. Her ayrılığı böyle yorumlama. "
+    "Geçmişteki bir hatasından pişman olduğu kaynakta açıksa sorumluluğu aldığı sözün direction alanına "
+    f"‘{FAULT_NOTE}’ yaz. Özür dilemekte zorlanıyorsa yalnız o replikte ‘{APOLOGY_NOTE}’ kullan. "
+    "Nezaket özründe kullanma. Dolgu sesi, üç nokta, suç, özür veya bağışlama uydurma. "
     "Kişi konuşurken doğru sözü buluyor, bir bağlantı kuruyor, emin oluyor veya karar değiştiriyorsa "
     "yalnız o dönüşü direction içinde belirt. Örneğin “İki olayı birleştir.” ya da “Sözü ara.” "
     "Düşünceyi repliğin içinde duyur. Başına bekleme, dolgu sesi veya fazladan üç nokta ekleme. "
@@ -273,6 +290,65 @@ class Recall(NamedTuple):
     after_word: int
     heard_back: int
     kind: str = "reconsider"
+    listener: str = ""
+
+
+_FAULT = re.compile(
+    r"(?:(?:evet|haklisin|haklisiniz|ben) )?(?:"
+    r"(?:seni|sizi) (?:(?:cok|orada|o gun|yillarca|bunca yil) )?"
+    r"(?:kirdim|incittim|uzdum|beklettim|yalniz biraktim|yuzustu biraktim|hayal kirikligina ugrattim)|"
+    r"(?:sana|size) (?:(?:o gun|dun) )?(?:haksizlik ettim|yalan soyledim|verdigim sozu tutmadim)|"
+    r"(?:(?:yaptigimdan|yaptiklarimdan|yaptigima|soylediklerime|yaptiklarima) )?(?:cok )?pismanim|"
+    r"(?:bu )?(?:benim hatamdi|benim sucumdu|hata yaptim|sozumu tutmadim|haksizdim)|"
+    r"(?:seni|sizi) (?:aramaliydim|bekletmemeliydim|yalniz birakmamaliydim))")
+_SORRY = re.compile(r"(?:(?:senden|sizden) )?(?:(?:cok|gercekten) )?ozur (?:dilerim|diliyorum)|"
+                    r"(?:lutfen )?(?:beni (?:affet(?:in)?|bagisla(?:yin)?)|(?:affet(?:in)?|bagisla(?:yin)?) beni)")
+_REASON = re.compile(r"(?:(?:seni|sizi) (?:kirdigim|incittigim|uzdugum|yalniz biraktigim|beklettigim)|"
+                     r"(?:sana|size) (?:yalan soyledigim|haksizlik ettigim)|sozumu tutmadigim|"
+                     r"yaptiklarim|soylediklerim)")
+_FORGIVENESS = re.compile(r"beni (?:affeder|affedebilir|bagislar|bagislayabilir) mi(?:sin|siniz)")
+_INSINCERE = re.compile(r"\b(?:sahte\w*|yapmacik\w*|iron\w*|kinaye\w*|gizle\w*|sakla\w*|"
+                        r"ofke\w*|kizgin\w*|kaba\w*|bagir\w*|fisild\w*|alay\w*|"
+                        r"belli etme\w*|rol yap\w*|numara\w*|nezaket\w*|gecistir\w*|"
+                        r"umursama\w*|pismanlik yok|ozur dileme\w*|soguk\w*|tekduze\w*)\b")
+
+
+def _remorse(line, cue, target, prior):
+    """A social apology is not evidence of guilt. Match the complete addressed thought."""
+    from radio_personal import _words
+
+    text = line["text"].strip()
+    if (line.get("emotion") not in (None, "shame", "sorrow") or re.search(r"[!—–\d]", text)
+            or text.endswith(("…", "...")) or _FAST.search(cue) or _SKIP.search(cue)
+            or any(line.get(k) for k in ("trust_change", "word_reaction", "notices", "emotion_hold",
+                                         "subtext", "undertone", "physical_state", "affection_hint", "hurt",
+                                         "insight", "affection", "knowledge", "listening", "emotion_arc"))
+            or any(line.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))):
+        return
+    phrase = _words(text, target)
+    length = len(words(text).split())
+    tagged = cue == plain(APOLOGY_NOTE)
+    if "?" in text:
+        if prior and text.endswith("?") and text.count("?") == 1 and _FORGIVENESS.fullmatch(phrase):
+            return Recall(length, 0, "apology", target["name"])
+        return
+    if _FAULT.fullmatch(phrase) and (cue in (plain(FAULT_NOTE), "pismanlikla soyle", "mahcup soyle")
+                                    or phrase.endswith("pismanim") or line.get("emotion") == "shame"):
+        return Recall(length, 0, "own_fault", target["name"])
+    # Keep the reason connected to the verb. No inserted hesitation at “için”.
+    reason, _, apology = phrase.partition(" icin ")
+    if apology and _REASON.fullmatch(reason) and _SORRY.fullmatch(apology):
+        return Recall(length, 0, "apology", target["name"])
+    if _SORRY.fullmatch(phrase) and (tagged or prior or line.get("emotion") == "shame"):
+        return Recall(length, 0, "apology", target["name"])
+    for point in _BREAK.finditer(text):
+        lead = _words(text[:point.start()], target)
+        tail = _words(text[point.end():], target)
+        if not _SORRY.fullmatch(tail):
+            continue
+        if (_FAULT.fullmatch(lead) or (lead in ("ben", "ben sana", "ben size", "nasil soylesem")
+                and point.group().strip() in ("…", "...") and (tagged or prior))):
+            return Recall(len(words(text[:point.start()]).split()), 0, "halting_apology", target["name"])
 
 
 def _concession(line, cue):
@@ -366,17 +442,20 @@ def recalls(script, scene):
     """Index the earlier speaker's line only inside an unbroken, addressed conversation."""
     enabled = script.get("concession_style") == CONCESSION_STYLE
     recall = script.get("recall_style") == RECALL_STYLE
-    if not (enabled or recall) or script.get("rethink_style") != STYLE:
+    apologies = script.get("apology_style") == APOLOGY_STYLE
+    if not (enabled or recall or apologies) or script.get("rethink_style") != STYLE:
         return {}
     import radio_address
     import radio_context
     import radio_emotion
     import radio_habits
+    import radio_subtext
 
     cast = script.get("cast") or {}
     lines = scene["lines"]
     members = {t["speaker"] for t in lines if t.get("speaker") != "N" and t.get("perspective", "scene") == "scene"}
     history, decisions = [], {}
+    pending = None
     last = -4
     frames = radio_context.frames({"scenes": [scene]})
     for i, (line, frame) in enumerate(zip(lines, frames, strict=True)):
@@ -390,7 +469,25 @@ def recalls(script, scene):
                 or line.get("projection") or line.get("movement") not in (None, "none", "still", "near")
                 or radio_address._QUOTED.search(text) or _REPORT.search(plain(text))):
             history.clear()
+            pending = None
             continue
+        if apologies:
+            # Allow one intervening reply by the addressee, never an unrelated exchange.
+            pair = actor, other
+            target = cast.get(other) or {}
+            if (scene.get("space") == "telephone" or not target.get("name") or not (cast.get(actor) or {}).get("name")
+                    or cast[actor]["name"] == target["name"] or radio_emotion._time_cut(line)
+                    or _INSINCERE.search(cue) or radio_subtext.deceptive(line, script)):
+                pending = None
+            else:
+                prior = pending and pending[0] == pair and i-pending[1] <= 2
+                moment = _remorse(line, cue, target, prior)
+                if moment:
+                    decisions[i] = moment
+                    pending = (pair, i) if moment.kind == "own_fault" and line.get("pause_ms", 0) <= 900 else None
+                elif (pending and (pair != pending[0][::-1] or i != pending[1]+1
+                                   or line.get("pause_ms", 0) > 900 or line.get("emotion") == "anger")):
+                    pending = None
         if (enabled and history and history[-1][1:3] == (other, actor) and i-last >= 4
                 and not history[-1][3].rstrip().endswith(("…", "...", "—", "–"))
                 and not radio_emotion._time_cut(line) and not radio_emotion._time_cut(lines[i-1])
@@ -460,6 +557,13 @@ def redundant_note(part):
 def performance(kind, local, actor=None):
     """Use an existing directed stop instead of asking for a second one."""
     pause = re.search(r"\b(?:dur|durup|durakla|duraksayarak)\b", plain(local))
+    if kind in REMORSE:
+        cue = READINGS[kind].cue
+        if pause:
+            cue = cue.replace("İlk sözden sonra bir an çekin.", "İlk sözde mahcubiyetin sezilsin.")
+        if ((actor or {}).get("speech") or {}).get("conflict") == "çekinir":
+            cue = cue.replace("Özrü açıkça söyle.", "Çekinerek de olsa özrü net söyle.")
+        return cue
     if kind in FAREWELLS:
         cue = READINGS[kind].cue
         if pause:
@@ -526,6 +630,8 @@ def identify(text, cue):
 
 
 def _choice(script, text, cue, recall=None, *, speaker=None):
+    if recall and recall.kind in REMORSE and script.get("apology_style") == APOLOGY_STYLE:
+        return recall.kind, recall.after_word
     if (recall and recall.kind in CONCESSIONS and script.get("concession_style") == CONCESSION_STYLE
             and script.get("rethink_style") == STYLE):
         return recall.kind, recall.after_word
@@ -558,7 +664,7 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
     if not choice:
         return
     kind, cut = choice
-    if kind in ("redirect", *FAREWELLS) and (
+    if kind in ("redirect", *FAREWELLS, *REMORSE) and (
             original.get("perspective", "scene") != "scene" or original.get("speaker") == "N" or space == "none"
             or any(original.get(k) for k in ("trust_change", "word_reaction", "notices"))):
         return
@@ -567,11 +673,15 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
         # flatten active emotion, a trust change or a response to another actor.
         local_doubt = (kind in ("reconsider", "consider") and beat and beat.get("emotion") == "doubt"
                        and beat.get("stage") == "begin" and beat.get("source") in ("script", "direction"))
+        local_shame = (kind in REMORSE and beat and beat.get("emotion") in ("shame", "sorrow")
+                       and beat.get("source") in ("script", "direction", "memory")
+                       and beat.get("stage") in ("begin", "rise", "carry"))
         if (turn.get("_response") == "repair"
                 or (address and (not address["reply"] or address.get("trust") or address.get("relation") == "kuşku"))
                 or any(original.get(k) for k in ("hurt", "affection", "undertone", "insight", "physical_state"))
-                or (beat and not local_doubt and not (beat.get("source") == "memory" and beat.get("stage") == "carry"
-                                   and beat.get("strength", 1) <= .5 and not beat.get("unresolved")))):
+                or (beat and not local_doubt and not local_shame and not (
+                    beat.get("source") == "memory" and beat.get("stage") == "carry"
+                    and beat.get("strength", 1) <= .5 and not beat.get("unresolved")))):
             return
     elif address or turn.get("_response") == "search":
         return
@@ -583,7 +693,9 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
     if target:
         target += {"atik": -30, "ölçülü": 35}.get(pace, 0)
     result = {"kind": kind, "after_word": cut, "target_ms": target}
-    if recall and kind == recall.kind:
+    if kind in REMORSE:
+        result["listener"] = recall.listener
+    elif recall and kind == recall.kind:
         result["heard_back"] = recall.heard_back
     return result
 
@@ -593,7 +705,8 @@ def valid(saved, choice, recall=None):
             and (choice[0] not in ("reconsider", *CONCESSIONS) or (recall and type(saved.get("heard_back")) is int
                                               and saved["heard_back"] == recall.heard_back))
             and type(saved["after_word"]) is int and type(saved.get("target_ms")) is int
-            and (choice[0] != "held_farewell" or saved["target_ms"] == 0)
+            and (choice[0] not in REMORSE or (recall and saved.get("listener") == recall.listener))
+            and (READINGS[choice[0]].wait_ms or saved["target_ms"] == 0)
             and saved["target_ms"]-READINGS[choice[0]].wait_ms in (-30, 0, 35))
 
 
@@ -628,6 +741,6 @@ def mark(script, rows, lines):
         choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall, speaker=line.get("speaker"))
         if valid(saved, choice, recall):
             row["rethink"] = dict(saved, status="directed")
-            if recall and saved["kind"] == recall.kind:
+            if recall and recall.heard_back and saved["kind"] == recall.kind:
                 row["rethink"]["from_line"] = row["line"]-recall.heard_back
             row["_keep_air"] = True
