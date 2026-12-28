@@ -139,6 +139,9 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         local = [p for p in local if plain(p) != plain(radio_rethink.REDIRECT_NOTE)]
     if script.get("farewell_style") == radio_rethink.FAREWELL_STYLE:
         local = [p for p in local if plain(p) != plain(radio_rethink.FAREWELL_NOTE)]
+    if script.get("reunion_style") == radio_affection.REUNION_STYLE:
+        local = [p for p in local if plain(p) not in (plain(radio_affection.RECOGNITION_NOTE),
+                                                      plain(radio_affection.GRIEVANCE_NOTE))]
     body = radio_physical.reading(original, script)
     effort = (body and script.get("effort_style") == radio_physical.EFFORT_STYLE
               and radio_physical.effort_reading(original["physical_beat"]))

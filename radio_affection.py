@@ -12,6 +12,10 @@ from radio_profiles import plain as name_key
 from radio_reaction import plain
 
 STYLE = "affection-v1"
+REUNION_STYLE = "reunion-v1"
+ENCOUNTER_LIMIT = 8
+RECOGNITION_NOTE = "Yıllar sonra tanı."
+GRIEVANCE_NOTE = "Eski kırgınlığını sezdir."
 
 
 class Reading(NamedTuple):
@@ -31,6 +35,24 @@ READINGS = {
     "reunion": Reading("Kavuşma", "İlk sözcükte onu yeniden görmenin sevinci duyulsun. Sonra sıcak ve rahat konuş.",
                        "İlk sözde kavuşma sevincin sezilsin. Sonra ölçülü ve sıcak konuş.", (.52, -.12)),
 }
+MOMENTS = {
+    "recognition": Reading("Yıllar sonra tanıma", "İlk sözde hafifçe şaşır. Onu tanıdıkça sesin açılsın, ünlem ekleme.",
+                           "Tanıdığın anda hafifçe şaşır, sonra ölçünü koru.", (.24, .08)),
+    "elapsed": Reading("Aradan geçen zaman", "Geçen süreyi şimdi fark etmiş gibi, son söze doğru yavaşça yumuşa.",
+                       "Geçen yılları tek bir ölçülü vurguyla hissettir.", (.08, -.15)),
+    "missed": Reading("Kavuşmada özlem", "Şimdi yüzüne bak. Özlemin sesine usulca yayılsın, son heceyi net bırak.",
+                      "Özlemini tek sıcak vurguyla sezdir, mesafeni koru.", (-.14, .24)),
+    "grievance": Reading("Eski kırgınlık", "İlk sözün yumuşak kalsın. Eski kırgınlık son vurguna hafifçe takılsın, çıkışma.",
+                         "Eski kırgınlığın tek bir vurguda sezilsin. Ölçülü ve net kal.", (.08, -.22)),
+    "mixed": Reading("Özlemden siteme", "Özlemini içten söyle. Siteme geçerken gülümsemen silinsin, sesini yükseltme.",
+                     "İlk sıcaklığı siteme geçerken hafifçe geri çek. Net kal.", (.18, -.18)),
+}
+
+
+def entry(note):
+    return MOMENTS.get(note.get("moment"), READINGS[note["kind"]])
+
+
 _ECHO = {
     "love": "Sözü sana dokunsun. Cevabının sonuna sıcak bir gülümseme kat.",
     "longing": "Onun özlemini duy. Cevabına yumuşak gir, son heceyi net tut.",
@@ -123,9 +145,9 @@ def _contacts(actor, role):
     return [a for a in style.get("address", ()) if name_key(a["name"]) in names]
 
 
-def _target(line, cast, members):
+def _target(line, cast, members, *, encounter=False):
     # A name exclaimed at the beginning counts as an explicit vocative too.
-    text = re.sub(r"!\s+", ", ", line["text"].strip())
+    text = re.sub(r"[!?.]\s+" if encounter else r"!\s+", ", ", line["text"].strip())
     target = radio_address.listener(dict(line, text=text), cast, members)
     role = cast.get(target) or {}
     if not role.get("name"):
@@ -145,6 +167,101 @@ def _target(line, cast, members):
     return target, plain(" ".join(parts))
 
 
+_YEARS = (r"(?:(?:tam |neredeyse )?(?:(?:on|yirmi|otuz|kirk|elli) )?(?:bir|iki|uc|dort|bes|alti|yedi|sekiz|"
+          r"dokuz|on|yirmi|otuz|kirk|elli|altmis|\d{1,2}) (?:yil|sene)|bunca (?:yil|sene|zaman)|"
+          r"yillar|seneler|uzun (?:yillar|zaman))")
+_ELAPSED = re.compile(rf"{_YEARS} (?:sonra|oldu|olmus|gecmis|gecmis aradan)|"
+                      rf"aradan {_YEARS} gecmis|(?:seni |sizi )?(?:yillardir|senelerdir) gormedim")
+_FACE = re.compile(rf"(?:{_YEARS} sonra )?(?:(?:gercekten |bu )?(?:sen misin|siz misiniz|sen ha|sen burada|"
+                   r"siz burada)|gozlerime inanamiyorum|yeniden karsimdasin|sonunda dondun)")
+_GRIEVANCE = re.compile(r"(?:bunca (?:yil|zaman) |yillardir |senelerdir )?(?:bana |beni )?"
+                        r"(?:(?:neden |niye )?(?:hic |bir kez bile |bir kere bile |bir defa bile )?"
+                        r"(?:aramadin|yazmadin|haber vermedin|donmedin)(?:iz)?|"
+                        r"(?:bir kez |bir kere |bir defa )(?:olsun )?(?:arayabilirdin|yazabilirdin)(?:iz)?|"
+                        r"(?:bir mektup|bir satir|tek satir|iki satir) (?:bile )?yazmadin(?:iz)?)|"
+                        r"(?:sana |size )?hala (?:sana |size )?kirginim|beni (?:orada )?birakip gittin(?:iz)?")
+_REUNION_FEELINGS = {"recognition": (None, "surprise", "joy"), "elapsed": (None, "surprise", "sorrow"),
+                      "missed": _EMOTIONS["longing"], "grievance": (None, "sorrow"), "mixed": (None, "sorrow")}
+
+
+class _Turn(NamedTuple):
+    pair: tuple[str, str]
+    words: str
+    face: bool
+    years: bool
+    cue: str
+
+
+def _encounter_turn(script, line, members, cue):
+    cast = script["cast"]
+    actor = line.get("speaker")
+    text = line["text"]
+    if (radio_address._REPORT.search(plain(text)) or line.get("emotion") not in (None, "joy", "sorrow", "surprise")
+            or line.get("affection_hint") not in (None, "reunion", "longing")):
+        return
+    target, words = _target(line, cast, members, encounter=True)
+    if not target or cast[target]["name"] == cast[actor]["name"]:
+        return
+    named = radio_address.named_roles([text.strip(" .!?")], cast) == {target}
+    tagged = line.get("affection_hint") == "reunion" and cue == plain(RECOGNITION_NOTE)
+    greeting = words in ("hos geldin", "hos geldiniz") and tagged
+    called = (re.fullmatch(rf"{_YEARS} sonra", words)
+              and radio_address.named_roles(re.split(r"[,.!?]", text), cast) == {target})
+    face = bool((_FACE.fullmatch(words) or named or greeting or called)
+                and line.get("emotion") in _REUNION_FEELINGS["recognition"]
+                and line.get("affection_hint") != "longing")
+    years = bool(_ELAPSED.fullmatch(words) or (face and re.match(rf"{_YEARS} sonra ", words)) or tagged)
+    return _Turn((actor, target), words, face, years, cue)
+
+
+def _encounters(script, lines, turns):
+    """A recognition and a long absence must coincide or be exchanged by the same pair."""
+    seen = set()
+    for start, first in enumerate(turns):
+        if not first or not first.face or first.pair in seen:
+            continue
+        actor, target = first.pair
+        reply = turns[start+1] if start+1 < len(turns) else None
+        if not first.years and not (reply and reply.pair == (target, actor) and _ELAPSED.fullmatch(reply.words)):
+            continue
+        pairs = {first.pair, (target, actor)}
+        seen.update(pairs)
+        played = set()
+        for i in range(start, min(start+ENCOUNTER_LIMIT, len(lines))):
+            current = turns[i]
+            if not current or current.pair not in pairs:
+                break
+            (who, to), words, face, years, cue = current
+            line = lines[i]
+            note = line.get("affection") or {}
+            left, _, right = words.partition(" ama ")
+            if i == start or (i == start+1 and face and who == target):
+                moment = "recognition"
+            elif i == start+1 and years and _ELAPSED.fullmatch(words):
+                moment = "elapsed"
+            elif _MISS.fullmatch(left) and _GRIEVANCE.fullmatch(right) and "?" not in line["text"]:
+                moment = "mixed"
+            elif _GRIEVANCE.fullmatch(words) and (
+                    cue == plain(GRIEVANCE_NOTE) or re.search(r"\b(?:bile|olsun|hala|hic|birakip)\b", words)):
+                moment = "grievance"
+            elif note.get("kind") == "longing" and note["name"] == script["cast"][to]["name"]:
+                moment = "missed"
+            else:
+                continue
+            kind = "longing" if moment == "missed" else "reunion"
+            if ((who, moment) in played or line.get("emotion") not in _REUNION_FEELINGS[moment]
+                    or line.get("affection_hint") not in (None, kind)):
+                continue
+            played.add((who, moment))
+            role = script["cast"][to]
+            forms = {a["form"] for a in _contacts(script["cast"][who], role)}
+            reserved = bool(forms & {"resmi", "mesafeli"} or re.search(r"\b(?:siz|sizi|size|sesinizi|sizinle)\b", words))
+            line["affection"] = dict(note, kind=kind, name=role["name"], reserved=reserved,
+                                     moment=moment, encounter=start+1)
+            if moment in ("mixed", "grievance"):
+                break
+
+
 def prepare(script):
     if script.get("affection_style") != STYLE:
         return
@@ -155,20 +272,25 @@ def prepare(script):
                    and t.get("perspective", "scene") == "scene"}
         seen = set()
         previous = None
-        for line in scene["lines"]:
+        turns = [None] * len(scene["lines"]) if script.get("reunion_style") == REUNION_STYLE else []
+        for i, line in enumerate(scene["lines"]):
             line.pop("affection", None)
             last, previous = previous, None
             actor = line.get("speaker")
             if (next(frames) != "present" or actor not in members or line.get("perspective") != "scene"
                     or not (cast.get(actor) or {}).get("name") or scene.get("space") == "telephone"
                     or line.get("space") == "telephone" or line.get("pause_ms", 0) < 0
-                    or any(line.get(k) for k in _BUSY) or any(p in line["text"] for p in ("?", "…", "...", "—", "–"))
+                    or any(line.get(k) for k in _BUSY) or any(p in line["text"] for p in ("…", "...", "—", "–"))
                     or radio_address._QUOTED.search(line["text"]) or radio_habits.in_disguise(script, line)
                     or radio_subtext.deceptive(line, script)):
                 continue
             cue = plain(radio_emotion._parts(line, script)[1])
-            if (_SKIP.search(cue) or radio_turns.CUT.search(cue) or radio_turns.WAIT.search(cue)
-                    or radio_turns.FAST.search(cue)):
+            if radio_turns.CUT.search(cue) or radio_turns.WAIT.search(cue) or radio_turns.FAST.search(cue):
+                continue
+            skip = _SKIP.search(cue)
+            if turns and (not skip or cue == plain(GRIEVANCE_NOTE)):
+                turns[i] = _encounter_turn(script, line, members, cue)
+            if skip or "?" in line["text"]:
                 continue
             target, words = _target(line, cast, members)
             if not target or cast[target]["name"] == cast[actor]["name"]:
@@ -189,6 +311,8 @@ def prepare(script):
             line["affection"] = {"kind": kind, "name": cast[target]["name"], "reserved": reserved}
             if reply == kind and words in ("ben de seni", "ben de sizi"):
                 line["affection"]["answer"] = True
+        if turns:
+            _encounters(script, scene["lines"], turns)
 
 
 def reading(script, original, turn, previous, beat, members):
@@ -199,17 +323,21 @@ def reading(script, original, turn, previous, beat, members):
                                          "_yield_floor", "_offer_sentence", "_finish_sentence"))
             or radio_habits.in_disguise(script, previous, original)):
         return
+    moment = note.get("moment")
+    if moment and (script.get("reunion_style") != REUNION_STYLE or moment not in MOMENTS):
+        return
+    emotions = _REUNION_FEELINGS[moment] if moment else _EMOTIONS[note["kind"]]
     if beat and (beat.get("source") not in ("script", "direction") or beat.get("stage") in ("held", "peak", "release")
-                 or beat.get("emotion") not in _EMOTIONS[note["kind"]]):
+                 or beat.get("emotion") not in emotions):
         return
     cast = script.get("cast") or {}
-    target, _ = _target(original, cast, members)
+    target, _ = _target(original, cast, members, encounter=bool(moment))
     if not target or cast[target]["name"] != note["name"]:
         return
-    entry = READINGS[note["kind"]]
+    choice = entry(note)
     if note.get("answer") and not note["reserved"]:
-        return _ECHO.get(note["kind"], entry.cue)
-    return entry.reserved if note["reserved"] else entry.cue
+        return _ECHO.get(note["kind"], choice.cue)
+    return choice.reserved if note["reserved"] else choice.cue
 
 
 def freeze(script, scenes):

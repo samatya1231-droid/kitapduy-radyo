@@ -42,6 +42,12 @@ Açık örnekler yerel olarak tanınır. Dolaylı ifadelerde senaristin isteğe 
 
 Stüdyo doğrulanmış sözcük zamanları varsa ilk ve son sözcükte en fazla 0,52 dB ek vurgu uygulayabilir. Belirsiz zamanlamada, sesler örtüştüğünde veya oyuncunun kendi vurgusu zaten belirginse bu işlem atlanır. Bu replikler karakterin olağan sesine örnek alınmaz. Kavuşmada “özledim” sözü kayıp anları için kullanılan uzun duraklamayı tetiklemez.
 
+**Yıllar sonra karşılaşma.** Yeni uyarlamalarda “Can, sen misin?” sorusunu izleyen “On yıl olmuş” cevabı gibi bir konuşma, oyuncuya ilk anda hafifçe şaşırıp tanıdıkça sesini açması için işaret verir. Süre yalnız kaynakta anlatılmışsa senarist tanıma repliğinde `affection_hint=reunion` ile `Yıllar sonra tanı.` notunu birlikte kullanabilir. Tek başına “Hoş geldin” bu etkiyi başlatmaz.
+
+Sistem aynı iki kişinin en fazla sekiz repliğini birlikte değerlendirir. “Sesini özlemişim” diyen kişinin sesine sıcaklık gelir. “Bir kez olsun arayabilirdin” sözündeki kırgınlık son vurguda duyulur. “Seni özledim ama bana hiç yazmadın” gibi sözlerde sıcaklık cümlenin içinde geri çekilir. Daha belirsiz bir sitem için senarist ancak kaynak destekliyorsa `Eski kırgınlığını sezdir.` notunu verebilir. Karşı tarafın da özlediği veya ikisinin barıştığı varsayılmaz. Telefon, aktarılan konuşma, muhatap değişikliği veya yeni sahne bu takibi keser.
+
+Ses kontrolünde **Karşılaşmayı dinle** ile tanıma anından son işaretli repliğe kadar olan geçişi dinleyebilirsin. Düğme aynı konuşmada birden fazla uygun replik varsa görünür. Kayıtlı bölümler kaldıkları yerden önceki oyunculuk planıyla devam eder.
+
 Örnekleri `ses-kontrol.html` içindeki **Sevgi, özlem ve hayranlık** bölümünde dinleyebilirsin. `dinle.html` kime seslenildiğini gösterir. `zamanlama.json` içindeki `affection` alanında oyunculuk türü ve ek vurgu durumu bulunur.
 
 ## Karakter konuşurken fikrini değiştirirse
@@ -410,8 +416,9 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 
 - **İlk Tren** sahnesinde Kerem kabul haberini verir ve sabah yola çıkacağını söyler. Elif’in “Senin adına çok sevindim” sözünde tebrikin sıcaklığını ve son kelimede duyulabilecek burukluğu dinle.
 - **Peron** sahnesinde aynı iki oyuncu vedalaşır. Elif’in “Sana bir şey söyleyecektim…” sözünden “Hoşça kal, Kerem”e nasıl geçtiğini, sonra Kerem’in yalnızca “Kendine iyi bak, Elif” derken kendini nasıl tuttuğunu dinle.
+- **Yıllar Sonra** sahnesinde Elif ve Kerem on yıl sonra istasyonda karşılaşır. Elif’in Kerem’i tanıdığı anı, sesini özlediğini söyleyişini ve atkıdan söz açıldıktan sonra gelen sitemi dinle.
 
-API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene peron` çalıştır. Diğer seçenekler `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
+API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene yillar-sonra` çalıştır. Diğer seçenekler `peron`, `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
 

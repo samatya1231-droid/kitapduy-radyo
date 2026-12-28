@@ -943,7 +943,7 @@ def affection_clips(rows):
         kind = note.get("kind")
         if kind not in radio_affection.READINGS:
             continue
-        key = row["name"], note["name"], kind
+        key = row["name"], note["name"], note.get("moment", kind)
         if key in seen:
             continue
         seen.add(key)
@@ -952,9 +952,22 @@ def affection_clips(rows):
             start = rows[i-1]["radio_start_ms"]
         detail = ("İlk ve son sözcüğün vurgusu dengelendi." if note.get("status") == "shaped"
                   else "Oyuncunun kayıttaki vurgusu korundu.")
+        exchange = ""
+        if note.get("moment") == "recognition" and note.get("encounter"):
+            pair = {row["name"], note["name"]}
+            stop = end
+            for other in rows[i+1:i+radio_affection.ENCOUNTER_LIMIT]:
+                if (other["scene"] != row["scene"] or other["name"] not in pair
+                        or other["radio_end_ms"] - start > 28000):
+                    break
+                if (other.get("affection") or {}).get("encounter") == note["encounter"]:
+                    stop = other["radio_end_ms"]
+            if stop > end:
+                exchange = (f'<button data-start="{max(0,start-120)}" data-end="{stop}">'
+                            'Karşılaşmayı dinle</button>')
         yield (f'<article><b>{escape(row["name"])} → {escape(note["name"])}</b>'
-               f'<p>{row["scene"]}. sahne · {radio_affection.READINGS[kind].label} · {detail}</p>'
-               f'<button data-start="{max(0,start-120)}" data-end="{end}">Dinle</button></article>')
+               f'<p>{row["scene"]}. sahne · {radio_affection.entry(note).label} · {detail}</p>'
+               f'<button data-start="{max(0,start-120)}" data-end="{end}">Dinle</button>{exchange}</article>')
         if len(seen) >= 12:
             return
 

@@ -963,6 +963,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["personal_style"] = radio_listener.PERSONAL_STYLE
             script["hurt_style"] = radio_hurt.STYLE
             script["affection_style"] = radio_affection.STYLE
+            script["reunion_style"] = radio_affection.REUNION_STYLE
             script["reaction_bed_style"] = radio_listener.REACTION_STYLE
             script["return_style"] = radio_rejoin.STYLE
             script["pace_style"] = radio_pacing.STYLE

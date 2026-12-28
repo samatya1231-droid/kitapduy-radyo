@@ -262,7 +262,7 @@ def shape(samples, row, sr):
         if not all(np.isfinite(rms)) or min(rms) < .005 or max(rms) > 1.25*min(rms):
             return samples
         if profile == "affection":
-            first, last = radio_affection.READINGS[info["kind"]].edges_db
+            first, last = radio_affection.entry(info).edges_db
             if info.get("reserved") or info.get("answer"):
                 scale *= .6
             levels = [(first, 0.), (0., last)]

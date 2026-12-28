@@ -213,7 +213,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += f' → {r["address"]["name"]} · {radio_habits.address_label(r["address"])}'
         feeling = r.get("affection") or {}
         if feeling.get("kind") in radio_affection.READINGS:
-            label += f' → {feeling["name"]} · {radio_affection.READINGS[feeling["kind"]].label}'
+            label += f' → {feeling["name"]} · {radio_affection.entry(feeling).label}'
         hurt = r.get("hurt") or {}
         if hurt.get("phase") in ("onset", "declined", "accepted") and not (r.get("address") or {}).get("hurt"):
             label += f' → {hurt["name"]} · {radio_hurt.LABELS[hurt["phase"]]}'

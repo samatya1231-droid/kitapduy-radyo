@@ -177,8 +177,24 @@ def _platform():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _years_later():
+    lines = [
+        turn("Elif", "Kerem, sen misin?", pilot.radio_affection.RECOGNITION_NOTE, affection_hint="reunion"),
+        turn("Kerem", "Elif. On yıl olmuş.", "Gözlerini ondan ayırma."),
+        turn("Elif", "Sesini ne kadar özlemişim.", "Ona söyle.", affection_hint="longing"),
+        turn("Kerem", "Bak, hâlâ o atkıyı takıyorum.", "Atkının ucunu gösterirken hafifçe gülümse."),
+        turn("Elif", "Bir kez olsun arayabilirdin.", pilot.radio_affection.GRIEVANCE_NOTE),
+        turn("Kerem", "Numaranı her çevirdiğimde ne diyeceğimi unuttum.",
+             "Sözünü içine sindirip açıkça söyle. Sonunu aceleye getirme.", pause_ms=800),
+    ]
+    return {"title": "Yıllar Sonra", "cast": _train_cast(),
+            "scenes": [{"id": "istasyon", "ambience": "station", "space": "exterior_open",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
-          "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform}
+          "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform,
+          "yillar-sonra": _years_later}
 
 
 def prepare(scene="kapidaki"):
@@ -234,6 +250,7 @@ def prepare(scene="kapidaki"):
                   personal_style=pilot.radio_listener.PERSONAL_STYLE,
                   hurt_style=pilot.radio_hurt.STYLE,
                   affection_style=pilot.radio_affection.STYLE,
+                  reunion_style=pilot.radio_affection.REUNION_STYLE,
                   reaction_bed_style=pilot.radio_listener.REACTION_STYLE,
                   return_style=pilot.radio_rejoin.STYLE,
                   pace_style=pilot.radio_pacing.STYLE,
