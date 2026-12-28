@@ -379,6 +379,8 @@ def recording_scenes(script, model):
                 perception = (original.get("perception") or {}).get("kind")
                 preceding = directed[-1] if directed else {}
                 if ((perception == radio_perception.HEARD_DENIAL and not preceding.get("_concealed"))
+                        or (perception and i and radio_subtext.mixed(originals[i-1].get("undertone"),
+                            originals[i-1].get("undertone_manner")) and not preceding.get("_mixed"))
                         or (perception in radio_perception.UNSAID
                             and (preceding.get("_rethink") or {}).get("kind") not in radio_perception.WITHDRAWALS)
                         or (perception in radio_perception.GUARDED and not preceding.get("_heard_denial"))):
@@ -935,6 +937,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["subtext_style"] = radio_subtext.STYLE
             script["mask_style"] = radio_subtext.MASK_STYLE
             script["restraint_style"] = radio_subtext.RESTRAINT_STYLE
+            script["mixed_style"] = radio_subtext.MIXED_STYLE
             script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
             script["guard_style"] = radio_perception.GUARD_STYLE
@@ -1054,6 +1057,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_rapport.freeze(script, scenes)
         radio_knowledge.freeze(script, scenes)
         radio_listener.freeze_intakes(script, scenes)
+        radio_subtext.freeze_mixed(script, scenes)
         radio_perception.freeze(script, scenes)
         radio_affection.freeze(script, scenes)
         radio_physical.freeze(script, scenes)

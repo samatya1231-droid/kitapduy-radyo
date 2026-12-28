@@ -348,6 +348,8 @@ def heard_alibi(before, answer, prev, curr):
 
 def linked(before, answer, prev, curr, direct):
     """Link the reply only to an acting choice that survived recording."""
+    if radio_subtext.mixed(before.get("undertone"), before.get("undertone_manner")):
+        return direct and before.get("mixed_played") and prev.get("subtext_manner") == before["undertone_manner"]
     if (answer.get("perception") or {}).get("kind") in UNSAID:
         return direct and (prev.get("rethink") or {}).get("kind") in WITHDRAWALS
     if (answer.get("perception") or {}).get("kind") in GUARDED:

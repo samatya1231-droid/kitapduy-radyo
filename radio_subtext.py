@@ -15,6 +15,7 @@ STYLE = "subtext-v1"
 HESITATION_STYLE = "hidden-pause-v1"
 RESTRAINT_STYLE = "restraint-v1"
 CONCEAL_STYLE = "private-answer-v1"
+MIXED_STYLE = "mixed-feelings-v1"
 CONCEALED = "bilmezden gelme"
 
 
@@ -39,6 +40,54 @@ READINGS = {
     "jealousy": Reading("Kıskançlığı gizleme", "Nazik başla. Son sözde gülümsemen bir an donsun.", 65, (.45, -.4)),
     "deception": Reading("İnandırmaya çalışma", "Gündelik konuş. Son sözü biraz fazla özenle bitir.", 80, (-.15, .55)),
 }
+
+# The words express one intention, the writer supplies the other feeling.
+# Do not infer the latter from a farewell, a congratulation or a past scene.
+_MIXED = {
+    ("sorrow", "buruk sevinç"): Reading(
+        "Sevincine ortak oluyor, içi buruk",
+        "Onun için içtenlikle sevin. Son kelimede gülümsemen biraz sönsün, burukluğun sezilsin. Net bitir.",
+        85, (.18, -.25)),
+    ("sorrow", "buruk veda"): Reading(
+        "Sıcak uğurluyor, ayrılık ağır geliyor",
+        "Sıcak bir gülümsemeyle uğurla. Son vurguda ayrılık bir an ağır gelsin. Sesini kısmadan bitir.",
+        95, (.12, -.28)),
+    ("worry", "kaygılı destek"): Reading(
+        "Kaygısına rağmen güven veriyor",
+        "İlk vurguda sesine azıcık kaygı karışsın. Onu rahatlatırken sesin sağlamlaşsın.",
+        65, (-.23, .12)),
+    ("anger", "zoraki nezaket"): Reading(
+        "Öfkesine rağmen nezaketini koruyor",
+        "Kibar konuş. İlk vurgudaki gerginliği hemen bırak, alaya kaçmadan nazikçe bitir.",
+        55, (.25, -.12)),
+}
+_SURFACE = {
+    "buruk sevinç": re.compile(
+        r"(?:(?:senin adina|sizin adiniza|senin icin|sizin icin) (?:gercekten )?(?:cok )?"
+        r"(?:sevindim|mutluyum)|(?:seni |sizi )?(?:gonulden |yurekten )?(?:tebrik ederim|kutlarim)|"
+        r"(?:bunu )?(?:cok )?hak etti(?:n|niz)|tebrikler|mutluluklar dilerim)"),
+    "buruk veda": re.compile(
+        r"(?:(?:yolun|yolunuz) acik olsun|(?:sana |size )?iyi yolculuklar|"
+        r"gule gule(?: git| gidin)?|kendine iyi bak|kendinize iyi bakin)"),
+    "kaygılı destek": re.compile(
+        r"(?:(?:merak etme|merak etmeyin|korkma|korkmayin) )?"
+        r"(?:her sey (?:yoluna girecek|guzel olacak|iyi olacak)|yanindayim|yaninizdayim|ustesinden gelecegiz)"),
+    "zoraki nezaket": re.compile(
+        r"(?:(?:size |sana )?(?:cok )?tesekkur ederim|rica ederim|nezaketiniz icin tesekkur ederim|"
+        r"cok naziksiniz|ne kadar naziksiniz)"),
+}
+_GOOD_NEWS = re.compile(r"\bsevincine ortak ol\b")
+_SINCERE = re.compile(r"\b(?:icten|ictenlikle|samimi|samimiyetle|gercekten)\b")
+_INCOMPATIBLE = re.compile(
+    r"\b(?:alay\w*|kinaye\w*|ignele\w*|iron\w*|sahte\w*|yapmacik\w*|hic uzul\w*|"
+    r"burukluk yok|huzun yok|hicbir sey sezdirme|en ufak\w*|sadece sevin\w*|"
+    r"burukluk olmasin|sadece neseli|neseyle|tanimazdan gel|soguk\w*|hic hissettirme|"
+    r"yalnizca sevin\w*|zoraki\w*|yalan\w*|supheyle|coskulu\w*)\b")
+
+
+def mixed(kind, manner):
+    return _MIXED.get((kind, manner))
+
 
 # Use the actor's established stress response, softened because they are trying to hide it.
 _FEAR = {
@@ -230,6 +279,48 @@ def _choose(line, cue, beat, recent, *, subtle=False, restraint=False):
     return None
 
 
+def _mixed_manner(line, cue, beat, cast):
+    """Reserve a single, source-backed double reading for an unambiguous spoken line."""
+    kind = line.get("subtext")
+    if (kind not in ("sorrow", "worry", "anger") or _INCOMPATIBLE.search(cue)
+            or re.search(r"[?…—–]|\.{2,}|[.!]\s+\S", line["text"].strip())
+            or any(line.get(k) for k in ("emotion_arc", "knowledge", "trust_change", "word_reaction",
+                                         "physical_state", "affection_hint", "notices", "focus_word"))
+            or any(line.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
+            or beat.get("source") == "exchange" or _UNBROKEN.search(cue)):
+        return
+    text = line["text"]
+    # Preserve the wording of a named address but leave the name outside
+    # the phrase match. Never remove an unrecognised qualification.
+    parts = text.strip(".! ").split(",")
+    if len(parts) == 2:
+        for i, part in enumerate(parts):
+            named = radio_address.named_roles([part], cast)
+            if len(named) == 1 and line["speaker"] not in named:
+                text = parts[1-i]
+                break
+    words = plain(text)
+    manner = next((name for k, name in _MIXED if k == kind and _SURFACE[name].fullmatch(words)), None)
+    # The source may express congratulations in different words. Require a
+    # specific local direction as well as the independently supplied subtext.
+    if (not manner and kind == "sorrow" and _GOOD_NEWS.search(cue)
+            and re.fullmatch(r"(?:(?:sonunda |yine )?basardi(?:n|niz)|(?:seninle|sizinle) gurur duyuyorum|"
+                             r"(?:buna )?(?:cok )?sevindim|(?:yeni )?\w+ kutlu olsun)", words)):
+        manner = "buruk sevinç"
+    if not manner:
+        return
+    happy = manner == "buruk sevinç"
+    if line.get("emotion") not in (None, kind) and not (happy and line["emotion"] == "joy"):
+        return
+    # A sincere good wish can coexist with personal sadness. Keep the
+    # original sincerity veto for denials, bluffs and every other reading.
+    acting = _SINCERE.sub("", cue) if kind == "sorrow" else cue
+    if (_blocked(line, acting, beat, True) or _OVERRIDE.search(acting)
+            or any(k != kind and pattern.search(cue) for k, pattern in _MASK_DIRECTIONS.items())):
+        return
+    return manner
+
+
 def _restrained_manner(kind, words, cue, actor, *, injured=False):
     tail = _LEADING.sub("", words)
     if kind in _LAST and tail != words and (_DENIAL.fullmatch(tail) or tail in _DISAVOW[kind]
@@ -264,12 +355,14 @@ def prepare(script, *, planner=radio_emotion.arc):
     number = 0
     subtle = script.get("mask_style") == MASK_STYLE
     restraint = subtle and script.get("restraint_style") == RESTRAINT_STYLE
+    mixed_style = restraint and script.get("mixed_style") == MIXED_STYLE
     recent = set()
     # Don't let the previous pass's staging influence a new reading.
     for scene in script["scenes"]:
         for line in scene["lines"]:
             line.pop("undertone", None)
             line.pop("undertone_manner", None)
+            line.pop("mixed_played", None)
             line.pop("_possible_denial", None)
     arc = planner if subtle else radio_emotion.arc
     for scene, beats in zip(script["scenes"], arc(script), strict=True):
@@ -300,7 +393,11 @@ def prepare(script, *, planner=radio_emotion.arc):
                 if kind == "deception":
                     line["_possible_denial"] = True
                 continue
-            if kind:
+            special = _mixed_manner(line, cue, beat or {}, script.get("cast") or {}) if mixed_style else None
+            if special:
+                line["undertone"] = line["subtext"]
+                line["undertone_manner"] = special
+            elif kind:
                 line["undertone"] = kind
                 actor = (script.get("cast") or {}).get(line["speaker"]) or {}
                 manner = (actor.get("speech") or {}).get(kind)
@@ -317,6 +414,8 @@ def prepare(script, *, planner=radio_emotion.arc):
 
 
 def performance(kind, manner):
+    if note := mixed(kind, manner):
+        return note
     if kind == "deception" and manner == CONCEALED:
         return _PRIVATE_ANSWER
     if kind == "sorrow" and manner in _HURT:
@@ -357,7 +456,7 @@ def prepare_hesitations(script):
         for i, line in enumerate(scene["lines"]):
             line.pop("hesitation_after", None)
             kind, actor = line.get("undertone"), line.get("speaker")
-            if (kind not in _INSIDE or i-last.get(actor, -4) < 4
+            if (kind not in _INSIDE or mixed(kind, line.get("undertone_manner")) or i-last.get(actor, -4) < 4
                     or any(line.get(k) for k in ("physical_beat", "projection", "sound_beat", "sound_reply"))
                     or any(line.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
                     or (i and scene["lines"][i-1].get("pause_ms", 0) < 0)):
@@ -421,12 +520,26 @@ def reading(line, script, beat, *, response=None, entry=None, studio=False):
             or (line.get("action_frame") == "reported" and not denial) or (beat or {}).get("source") == "exchange"):
         return None
     kind, manner = line.get("undertone"), line.get("undertone_manner")
+    if mixed(kind, manner) and (script.get("mixed_style") != MIXED_STYLE
+                                or (studio and not line.get("mixed_played"))):
+        return None
     if manner == CONCEALED and (not denial or (studio and not line["concealment"].get("played"))):
         return None
     note = performance(kind, manner)
     if note and script.get("hesitation_style") == HESITATION_STYLE and line.get("hesitation_after"):
         return note._replace(cue=inner_cue(kind, manner))
     return note
+
+
+def freeze_mixed(script, scenes):
+    """The studio must not underscore a direction that didn't fit in the take."""
+    if script.get("mixed_style") != MIXED_STYLE:
+        return
+    for scene, directed in zip(script["scenes"], scenes, strict=True):
+        turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            if mixed(line.get("undertone"), line.get("undertone_manner")):
+                line["mixed_played"] = bool(turn.get("_mixed"))
 
 
 def mark(row, line, script):

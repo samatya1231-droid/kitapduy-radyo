@@ -141,8 +141,26 @@ def _tea():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _first_train():
+    cast = {
+        "A": {"name": "Elif", "voice_type": "female", "delivery": "Genç yetişkin, sıcak ve berrak konuş."},
+        "B": {"name": "Kerem", "voice_type": "male", "delivery": "Otuzlarında, tok ve doğal konuş."},
+    }
+    lines = [
+        turn("Elif", "Sonuç geldi mi?", "Umudunu sesinde duyur."),
+        turn("Kerem", "Paris'e kabul edildim.", "Sevincini onunla paylaş."),
+        turn("Elif", "Ne zaman gidiyorsun?", "Cevabı merakla bekle."),
+        turn("Kerem", "Sabah ilk trenle.", "Ona bakarak sade söyle."),
+        turn("Elif", "Senin adına çok sevindim.", "Sevincine ortak ol.", subtext="sorrow"),
+        turn("Kerem", "Keşke sen de gelsen.", "Özlemini sakince duyur.", pause_ms=800),
+    ]
+    return {"title": "İlk Tren", "cast": cast,
+            "scenes": [{"id": "oda", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
-          "mektup": _letter, "cay": _tea}
+          "mektup": _letter, "cay": _tea, "ilk-tren": _first_train}
 
 
 def prepare(scene="kapidaki"):
@@ -173,6 +191,7 @@ def prepare(scene="kapidaki"):
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   mask_style=pilot.radio_subtext.MASK_STYLE,
                   restraint_style=pilot.radio_subtext.RESTRAINT_STYLE,
+                  mixed_style=pilot.radio_subtext.MIXED_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   guard_style=pilot.radio_perception.GUARD_STYLE,
                   unsaid_style=pilot.radio_perception.UNSAID_STYLE,
@@ -237,6 +256,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_rapport.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
     pilot.radio_listener.freeze_intakes(script, scenes)
+    pilot.radio_subtext.freeze_mixed(script, scenes)
     pilot.radio_perception.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)

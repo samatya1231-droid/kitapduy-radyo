@@ -282,7 +282,16 @@ def shape(samples, row, sr):
     if row.get("listening"):
         # Leave a caught breath or an already emphatic first thought alone.
         levels[0] = tuple(min(0., db) for db in levels[0])
-    if profile == "subtext" and radio_subtext.restrained(form, row.get("subtext_manner")):
+    if profile == "subtext" and (note := radio_subtext.mixed(form, row.get("subtext_manner"))):
+        # Preserve the actor's own contrast. Don't add a performance to
+        # somebody else's words when a shared boundary is only an estimate.
+        if row.get("boundary") == "tahmini" and not row.get("_clock"):
+            return samples
+        first, last = note.edges_db
+        levels = [(0., 0.)] * len(spans)
+        levels[0] = first, 0.
+        levels[-1] = levels[-1][0], last
+    elif profile == "subtext" and radio_subtext.restrained(form, row.get("subtext_manner")):
         # One brief shift, then back to the actor's natural level. A recorded
         # silence need not have been extended to place this contour.
         first, last = radio_subtext.performance(form, row["subtext_manner"]).edges_db

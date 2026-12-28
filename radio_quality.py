@@ -597,7 +597,8 @@ def subtext_clips(rows, pauses):
     for i, row in sorted(enumerate(rows), key=lambda item: (not item[1].get("subtext_from"),
                                                            not item[1].get("hesitation"))):
         kind = row.get("subtext")
-        key = row["name"], kind, row.get("subtext_manner") == radio_subtext.CONCEALED
+        manner = row.get("subtext_manner")
+        key = row["name"], kind, manner if radio_subtext.mixed(kind, manner) else manner == radio_subtext.CONCEALED
         if kind not in radio_subtext.READINGS or key in seen:
             continue
         seen.add(key)
@@ -611,7 +612,6 @@ def subtext_clips(rows, pauses):
                 if prior["scene"] != row["scene"] or row["radio_start_ms"] - prior["radio_start_ms"] > 8500:
                     break
                 start = prior["radio_start_ms"]
-        manner = row.get("subtext_manner")
         reading = radio_subtext.performance(kind, manner)
         cue = radio_subtext.inner_cue(kind, manner) if row.get("hesitation_after") else reading.cue
         focus = row["radio_start_ms"]

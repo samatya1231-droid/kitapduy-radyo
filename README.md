@@ -408,11 +408,24 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
-API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene cay` çalıştır. Diğer seçenekler `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
+- **İlk Tren** sahnesinde Kerem kabul haberini verir ve sabah yola çıkacağını söyler. Elif’in “Senin adına çok sevindim” sözünde tebrikin sıcaklığını ve son kelimede duyulabilecek burukluğu dinle.
+
+API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene ilk-tren` çalıştır. Diğer seçenekler `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
 
 Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısındaki “Emin misin?” diye sorarken duyduğu tereddüdü tartabilir. Bir başkası kırgınlığı sezince sesini yumuşatabilir veya konuyu üstelemeyebilir. Bu yorum yeni kısa ve uzun uyarlamalarda kendiliğinden çalışır. Ek bir model çağrısı gerekmez.
+
+**Aynı sözde iki duygu** duyulabilir. Yeni kitaplarda senarist, kaynakta dayanak varsa karakterin sakladığı duyguyu `subtext` alanına yazar. Replik de uygun bir ifade içeriyorsa oyuncuya sözlerini değiştirmeden kısa bir yönerge verilir.
+
+| Replik örneği | Saklanan duygu | Oyunculuk |
+| --- | --- | --- |
+| Senin adına çok sevindim. | Hüzün (`sorrow`) | İçten kutlarken son kelimede gülümsemesi hafifçe söner. |
+| Yolun açık olsun. | Hüzün (`sorrow`) | Sıcak uğurlar, son vurguda ayrılığın ağırlığı sezilir. |
+| Merak etme, her şey yoluna girecek. | Kaygı (`worry`) | İlk vurgudaki kaygıdan güven veren bir tona geçer. |
+| Teşekkür ederim. | Öfke (`anger`) | İlk vurgudaki gerginliği bırakıp nezaketini korur. |
+
+Tek başına bir tebrik veya veda bu yorumu başlatmaz. Sistem sınırlı sayıda Türkçe ifade tanır. Alıntı, alay ve açık oyunculuk talimatları önceliklidir. Yönerge ses kimliği ve sahne notlarıyla birlikte sığmazsa stüdyo bu ek vurguyu uygulamaz. Ortak kayıtlarda sözcük zamanları belirsizse kayıttaki vurgu korunur. Yorumun seçildiği anları `ses-kontrol.html` içinde önceki replikle birlikte dinleyebilirsin. Eski senaryolar kendi ayarlarıyla sürer.
 
 Senarist, kaynakta dayanağı varsa hemen sonraki cevaba `notices` ekleyebilir. `probe` soruyla yoklamayı, `comfort` destek vermeyi, `tact` üstelememeyi, `miss` karakterin ipucunu kaçırdığını belirtir. İşaret yoksa sistem “Gerçekten iyi misin?” veya “İstersen konuşabiliriz” gibi sınırlı sayıda Türkçe ifadeyi tanır. `miss` bu çıkarımı kapatır. Sezgi, kendi başına bilgi veya güven kayıtlarını değiştirmez.
 

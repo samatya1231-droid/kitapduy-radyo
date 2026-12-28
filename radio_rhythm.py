@@ -374,6 +374,12 @@ def identify(rows, lines, voice, *, script=None):
                 # Keep the entrance natural. One hesitation inside the line
                 # replaces the usual subtext delay before the reply.
                 continue
+            if (radio_subtext.mixed(curr["subtext"], curr.get("subtext_manner"))
+                    and prev["group"] == curr["group"] and curr.get("boundary") == "tahmini"
+                    and not (prev.get("_word_frames") and curr.get("_word_frames"))):
+                # Keep the shared take's own timing when only the words,
+                # not their speaker boundaries, have been verified.
+                continue
             offset = radio_subtext.performance(curr["subtext"], curr.get("subtext_manner")).wait_ms
         elif address and address["reply"]:
             offset = radio_address.performance(address).wait_ms

@@ -109,6 +109,11 @@ def _vocatives(text, cast):
     parts = text.strip().strip(".?!…—– ").split(",")
     if len(parts) < 2:
         return set()
+    return named_roles(parts, cast)
+
+
+def named_roles(parts, cast):
+    """Look up complete address fragments, including aliases and courtesy titles."""
     chunks = {name_key(part) for part in parts}
     chunks |= {_TITLE.sub("", part) for part in chunks}
     return {slot for slot, role in cast.items() if role and role.get("name")

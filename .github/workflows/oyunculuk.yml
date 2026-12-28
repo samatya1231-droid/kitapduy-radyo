@@ -15,6 +15,7 @@ on:
           - Anahtar
           - Mektup
           - Çay
+          - İlk Tren
 
 permissions:
   contents: read
@@ -31,7 +32,8 @@ jobs:
     env:
       SCENE: >-
         ${{ inputs.sahne == 'Çay' && 'cay' || inputs.sahne == 'Mektup' && 'mektup' ||
-            inputs.sahne == 'Anahtar' && 'anahtar' || inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
+            inputs.sahne == 'İlk Tren' && 'ilk-tren' || inputs.sahne == 'Anahtar' && 'anahtar' ||
+            inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +49,7 @@ jobs:
         run: >-
           python3 -B -m unittest -v test_scene_rehearsal test_concealment test_hidden_pause test_sound_habits
           test_pacing test_knowledge test_address test_speech_check test_breath_plan test_actor_memory
-          test_news_reactions test_surprise_intake test_rethink test_perception test_joint
+          test_news_reactions test_surprise_intake test_rethink test_perception test_joint test_mixed_feelings
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

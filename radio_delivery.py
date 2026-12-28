@@ -490,6 +490,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 tag = "_heard_unsaid"
             elif original.get("undertone_manner") == radio_subtext.CONCEALED:
                 tag = "_concealed"
+            elif undertone is radio_subtext.mixed(original.get("undertone"), original.get("undertone_manner")):
+                tag = "_mixed"
             if tag:
                 parts = base + [p for p in local if p not in base]
                 if len(" ".join(parts + [cue])) <= 250:

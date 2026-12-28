@@ -729,6 +729,8 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
+            line.pop("mixed_played", None)
+            line.pop("_mixed", None)
             line.pop("concealment", None)
             line.pop("_concealed", None)
             line.pop("_heard_denial", None)
