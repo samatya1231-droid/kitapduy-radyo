@@ -11,6 +11,7 @@ import radio_knowledge
 import radio_perception as sense
 import radio_phrasing
 import radio_quality
+import radio_rethink
 import radio_subtext
 import radio_tension
 import radio_timbre
@@ -36,6 +37,83 @@ def hidden(kind="fear", **fields):
 
 def ask(**fields):
     return line("A", "Emin misin?", **fields)
+
+
+class UnspokenReplyTests(unittest.TestCase):
+    @staticmethod
+    def speaker(**changes):
+        return dict(line("B", "Ben aslında… Neyse, eve dönelim.", direction="Yalın söyle."), **changes)
+
+    @staticmethod
+    def listen(*scenes):
+        script = stage(*scenes)
+        script.update(unsaid_style=sense.UNSAID_STYLE, redirect_style=radio_rethink.REDIRECT_STYLE,
+                      rethink_style=radio_rethink.STYLE)
+        sense.prepare(script, planner=radio_tension.plan)
+        takes = pilot.recording_scenes(script, "single")
+        radio_rethink.freeze(script, takes)
+        sense.freeze(script, takes)
+        return script
+
+    def test_addressed_replies_without_inventing_a_secret(self):
+        for text, kind in [("Seni dinliyorum.", "invite"), ("İsterseniz bana anlatabilirsiniz.", "invite"),
+                           ("Can, ne diyecektin?", "ask_gently"), ("Ne söyleyecektiniz?", "ask_gently"),
+                           ("Neden sustunuz?", "ask_gently"), ("Peki. Sormayacağım.", "let_go"),
+                           ("Anlatmak zorunda değilsiniz.", "let_go")]:
+            with self.subTest(text=text):
+                b = line("A", text, direction="Yalın söyle.")
+                s = self.listen([self.speaker(), b])
+                self.assertEqual(b["perception"], {"source": 1, "kind": kind, "played": True})
+                restored = record(json.loads(json.dumps(s)))[1]
+                self.assertIn(sense.UNSAID[kind].cue, restored["direction"])
+                self.assertEqual(restored["text"], text)
+                self.assertLessEqual(len(restored["direction"]), 250)
+                self.assertFalse(s.get("knowledge_end") or s.get("trust_end"))
+
+    def test_tea_joint_take_matches_resumed_solo_without_rewriting_the_reply(self):
+        import scene_rehearsal
+        s, scenes = scene_rehearsal.prepare("cay")
+        turns = scenes[0]["lines"][0]["turns"]
+        self.assertEqual([i for i, t in enumerate(turns) if t.get("_heard_unsaid")], [4])
+        self.assertEqual(turns[4]["text"], "Çay bekler. Seni dinliyorum.")
+        self.assertEqual(turns[4]["perception"], {"source": 4, "kind": "invite", "played": True})
+        self.assertEqual(turns[4]["direction"], record(s)[4]["direction"])
+        self.assertIn(sense.UNSAID["invite"].cue, turns[4]["direction"])
+
+    def test_no_guess_from_punctuation_interruption_or_unrelated_conversation(self):
+        for a, b in [({}, {"text": "Eve gidelim."}), ({}, {"text": "Benden ne saklıyorsun?", "notices": "probe"}),
+                     ({"text": "Ben aslında… iyiyim."}, {}), ({"text": "Salı… hayır, çarşamba."}, {}),
+                     ({"action_frame": "reported"}, {}), ({"perspective": "inner"}, {}),
+                     ({"during": "paper"}, {}), ({}, {"direction": "Hemen sor."}),
+                     ({}, {"direction": "Sertçe sor."}), ({}, {"notices": "miss"}),
+                     ({}, {"notices": "tact"}), ({}, {"speaker": "B"}), ({}, {"space": "telephone"})]:
+            with self.subTest(a=a, b=b):
+                reply = dict(line("A", "Ne diyecektin?", direction="Yalın sor."), **b)
+                s = self.listen([self.speaker(**a), reply])
+                self.assertNotIn("_heard_unsaid", record(s)[1])
+                self.assertIsNone(sense.reading(reply, s, studio=True))
+        reply = line("A", "Seni dinliyorum.")
+        self.listen([self.speaker()], [reply])
+        self.assertNotIn("perception", reply)
+        self.listen([self.speaker(), reply, line("C", "Geliyorum.")])
+        self.assertNotIn("perception", reply)
+        legacy = stage([self.speaker(), reply])
+        legacy.update(rethink_style=radio_rethink.STYLE, redirect_style=radio_rethink.REDIRECT_STYLE)
+        sense.prepare(legacy, planner=radio_tension.plan)
+        self.assertNotIn("perception", reply)
+
+    def test_studio_requires_both_actor_notes(self):
+        a = self.speaker(text="Sana bir şey… Neyse, boş ver.")
+        b = line("A", "Anlatmak ister misin?", direction="Yalın sor.")
+        s = self.listen([a, b])
+        self.assertEqual(a["rethink"]["kind"], "withdraw")
+        self.assertEqual(mix(s)[2][1]["perception"]["kind"], "invite")
+        b["perception"]["played"] = False
+        self.assertNotIn("perception", mix(s)[2][1])
+        b["perception"]["played"] = True
+        a.pop("rethink")
+        self.assertNotIn("_heard_unsaid", record(s)[1])
+        self.assertNotIn("perception", mix(s)[2][1])
 
 
 class PerceptionTests(unittest.TestCase):

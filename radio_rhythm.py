@@ -730,7 +730,8 @@ def arrange(base, rows, lines, meta, *, script=None):
         if all(right <= g.left or left >= g.right for g in gaps):
             gaps.append(Gap(n, kind, left, right, -extra))
     if rethink:
-        for n, left, right, extra in radio_pause.reconsider(rows, lines, base, gaps):
+        tighten = script.get("unsaid_style") == radio_perception.UNSAID_STYLE
+        for n, left, right, extra in radio_pause.reconsider(rows, lines, base, gaps, tighten=tighten):
             gaps.append(Gap(n, "self_edit", left, right, -extra))
     for n, kind, left, right, extra in radio_pause.planned(rows, lines, base[:, 0], corrections=active,
                                                          repetitions_only=rethink):

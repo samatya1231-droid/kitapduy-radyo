@@ -8,6 +8,7 @@ import radio_dialogue
 import radio_emotion
 import radio_exchange
 import radio_habits
+import radio_rethink
 import radio_subtext
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE as STYLE
@@ -27,7 +28,18 @@ GUARDED = {
                              "Kuşkuyu duy. Önce hafif geril, sonra yatıştırırken kendi tonuna dön.", 75, (-.2, 0.)),
 }
 _BY_CONFLICT = {"çekinir": "hesitant_reply", "kendini savunur": "firm_reply", "yatıştırır": "calming_reply"}
+UNSAID_STYLE = "heard-unsaid-v1"
+UNSAID = {
+    "invite": Reading("Yarım kalan sözü sezdi, dinlemeye hazır",
+                      "Yarım kalan sözü sez. Önce merak ve hafif kaygı duyulsun, sonra sesinle güven ver.", 80, (-.35, .1)),
+    "ask_gently": Reading("Yarım kalan sözü merak etti",
+                          "Yarım kalan sözü merak et. Hafif kaygıyla sor, cevaba zorlama.", 65, (.15, -.35)),
+    "let_go": Reading("Tereddüdü fark etti, üstelemedi",
+                      "Söylemekten vazgeçtiğini sez. Merakını tut, son sözü yumuşak bırak.", 100, (-.15, -.35)),
+}
+WITHDRAWALS = ("redirect", "withdraw")
 READINGS = {
+    **UNSAID,
     **GUARDED,
     HEARD_DENIAL: Reading("Tereddüdü sezdi",
                           "O duraksamayı duy. Soruyu hafif kuşkuyla aç, suçlamadan bitir.", 95, (-.3, .25)),
@@ -164,6 +176,60 @@ def _guarded_reply(script, question, answer, members, beat):
     return _BY_CONFLICT.get(habits.get("conflict"), "guarded_reply")
 
 
+_ASK_AGAIN = re.compile(
+    r"(?:(?:bana )?(?:ne (?:diyecek|soyleyecek|anlatacak)ti(?:n|niz)|ne diyordu(?:n|nuz))|"
+    r"(?:bir sey mi (?:soyleyecek|diyecek|anlatacak)ti(?:n|niz))|"
+    r"(?:neden|niye) (?:sustu(?:n|nuz)|vazgecti(?:n|niz)))")
+_INVITE = re.compile(r"(?:(?:ben |hala )?(?:seni|sizi) dinliyorum|dinliyorum|"
+                     r"(?:istersen|isterseniz) (?:bana )?anlatabilir(?:sin|siniz)|"
+                     r"hazir (?:oldugunda|oldugunuzda) (?:buradayim|dinlerim))")
+_PRESSURE = re.compile(r"\b(?:israr et\w*|ustele|sorgula\w*|hesap sor\w*|baski kur\w*|zorla|"
+                       r"umursama\w*|farkina varma\w*|tepkisiz\w*|sikistir\w*|sucla\w*|"
+                       r"itiraf et\w*|yalan\w*|sakliyor\w*|soyle artik|mecbur\w*)\b")
+
+
+def _notice_unsaid(script, a, b, members, beat):
+    """Recognise an invitation, a gentle question or a deliberate decision to let it go."""
+    requested = b.get("notices")
+    if (requested == "miss" or not re.search(r"…|\.{3}|[—–]", a["text"])
+            or any(t.get("speaker") not in members for t in (a, b))
+            or radio_habits.in_disguise(script, a, b)
+            or any(t.get(k) for t in (a, b) for k in ("knowledge", "insight", "trust", "trust_change",
+                "word_reaction", "affection_hint", "hurt", "physical_beat", "pace_turn", "listening",
+                "projection", "sound_reply", "sound_beat", "emotion_arc", "subtext", "undertone"))):
+        return
+    cue = plain(a["direction"])
+    choice = radio_rethink.identify(a["text"], cue) or radio_rethink.redirect(a["text"], cue)
+    if not choice or choice[0] not in WITHDRAWALS:
+        return
+    # Only the first speaker's writer tag authorises changing the subject.
+    source = dict(a, direction=cue.replace(plain(radio_rethink.REDIRECT_NOTE), ""))
+    if not _pair(source, b, script["cast"], members, beat):
+        return
+    text = b["text"].strip()
+    if (_PRESSURE.search(plain(b["direction"])+" "+plain(text))
+            or text.endswith(("…", "...", "—", "–")) or text.count("?") > 1):
+        return
+    words = _words(b, script["cast"][a["speaker"]])
+    tail = plain(re.split(r"[.]", text.rstrip(". "))[-1])
+    if "?" not in text and (words in _TACT or tail in _TACT):
+        kind = "let_go"
+    elif words in _SUPPORT or _INVITE.fullmatch(words) or _INVITE.fullmatch(tail):
+        kind = "invite"
+    elif text.endswith("?") and (_ASK_AGAIN.fullmatch(words) or _CHECK.fullmatch(words)):
+        kind = "ask_gently"
+    elif requested == "probe" and text.endswith("?"):
+        kind = "ask_gently"
+    elif requested == "comfort":
+        kind = "invite"
+    elif requested == "tact" and "?" not in text:
+        kind = "let_go"
+    else:
+        return
+    if requested in (None, {"invite": "comfort", "ask_gently": "probe", "let_go": "tact"}[kind]):
+        return kind
+
+
 def _responses(lines, replies, beats):
     for j, reply in enumerate(replies):
         if reply:
@@ -188,7 +254,11 @@ def prepare(script, *, planner, sources=None):
         lines = [dict(t, action_frame=next(frames)) for t in scene["lines"]]
         first = count
         count += len(lines)
-        if scene.get("space") == "telephone" or not any(t.get("undertone") for t in lines):
+        unsaid = (sources is None and script.get("unsaid_style") == UNSAID_STYLE
+                  and script.get("redirect_style") == radio_rethink.REDIRECT_STYLE
+                  and script.get("rethink_style") == radio_rethink.STYLE
+                  and any(re.search(r"…|\.{3}|[—–]", t["text"]) for t in lines))
+        if scene.get("space") == "telephone" or not (unsaid or any(t.get("undertone") for t in lines)):
             continue
         members = {t["speaker"] for t in lines if t.get("speaker") in cast and t.get("perspective", "scene") == "scene"}
         # Only the vocal exchange is live. Keep the alibi's reported frame
@@ -202,8 +272,18 @@ def prepare(script, *, planner, sources=None):
         local, replies, entries, waits = radio_exchange.score(lines, beats, script)
 
         responses = list(_responses(local, replies, beats))
+        noticed = set()
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            if (unsaid and b.get("speaker") not in noticed and not waits[i-1] and not waits[i]
+                    and entries[i] not in ("cut_in", "pickup", "quick_answer")
+                    and responses[i] in (None, "check", "probe", "offer", "steady")
+                    and not (i+1 < len(lines) and entries[i+1] == "cut_in")):
+                kind = _notice_unsaid(script, a, b, members, beats[i])
+                if kind:
+                    scene["lines"][i]["perception"] = {"kind": kind, "source": first+i}
+                    noticed.add(b["speaker"])
+                    continue
             # Use the accepted question, not a provisional candidate from score().
             question = scene["lines"][i-1].get("perception") or {}
             if (sources is None and script.get("guard_style") == GUARD_STYLE and i >= 3
@@ -239,17 +319,21 @@ def prepare(script, *, planner, sources=None):
 
 def freeze(script, scenes):
     """Require both acting notes to have survived direction and grouping."""
-    if script.get("conceal_style") != radio_subtext.CONCEAL_STYLE:
+    if (script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
+            and script.get("unsaid_style") != UNSAID_STYLE):
         return
     for scene, directed in zip(script["scenes"], scenes, strict=True):
         turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
-        heard = questioned = False
+        heard = questioned = withdrawn = False
         for line, turn in zip(scene["lines"], turns, strict=True):
             mark = line.get("perception") or {}
             if mark.get("kind") == HEARD_DENIAL:
                 mark["played"] = heard and bool(turn.get("_heard_denial"))
             elif mark.get("kind") in GUARDED:
                 mark["played"] = questioned and bool(turn.get("_guarded_reply"))
+            elif mark.get("kind") in UNSAID:
+                mark["played"] = withdrawn and bool(turn.get("_heard_unsaid"))
+            withdrawn = (turn.get("_rethink") or {}).get("kind") in WITHDRAWALS
             questioned = mark.get("kind") == HEARD_DENIAL and bool(mark.get("played"))
             heard = bool(turn.get("_concealed"))
 
@@ -263,7 +347,9 @@ def heard_alibi(before, answer, prev, curr):
 
 
 def linked(before, answer, prev, curr, direct):
-    """The guarded answer depends on the question actually receiving its cue."""
+    """Link the reply only to an acting choice that survived recording."""
+    if (answer.get("perception") or {}).get("kind") in UNSAID:
+        return direct and (prev.get("rethink") or {}).get("kind") in WITHDRAWALS
     if (answer.get("perception") or {}).get("kind") in GUARDED:
         question = before.get("perception") or {}
         return (question.get("kind") == HEARD_DENIAL and question.get("played")
@@ -277,6 +363,9 @@ def reading(line, script, *, studio=False):
     if script.get("perception_style") == STYLE:
         mark = line.get("perception") or {}
         kind = mark.get("kind")
+        if kind in UNSAID and (script.get("unsaid_style") != UNSAID_STYLE
+                               or (studio and not mark.get("played"))):
+            return None
         if kind in GUARDED and script.get("guard_style") != GUARD_STYLE:
             return None
         if kind == HEARD_DENIAL or kind in GUARDED:

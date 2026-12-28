@@ -9,6 +9,7 @@ import pilot
 import radio_address
 import radio_delivery
 import radio_exchange
+import radio_perception
 import radio_phrasing
 import radio_quality
 import radio_rethink as rt
@@ -192,6 +193,39 @@ class UnsaidThought(unittest.TestCase):
         marks, end = pilot.radio_knowledge.track(s, history("known"))
         self.assertEqual(marks[3]["kind"], "discover")
         self.assertEqual(marks[3]["topic"], TOPIC)
+
+    def test_only_trim_confirmed_silence_around_a_real_breath(self):
+        for mode in ("clear", "breath", "noise", "no_marks", "legacy", "deliberate", "too_long", "short"):
+            with self.subTest(mode=mode):
+                pause = {"too_long": 2050, "short": 800}.get(mode, 1400)
+                _, row, base = take(pause, boundary="tahmini", marked=False)
+                s = self.staged()
+                if mode != "legacy":
+                    s["unsaid_style"] = radio_perception.UNSAID_STYLE
+                freeze(s)
+                if mode != "no_marks":
+                    row["_word_frames"] = [[0, 250*MS], [280*MS, 690*MS],
+                                           [(710+pause)*MS, (1200+pause)*MS], [(1240+pause)*MS, len(base)]]
+                if mode == "breath":
+                    base[1400*MS:1560*MS, 1] = .02
+                if mode == "noise":
+                    base[700*MS:(700+pause)*MS, 1] = .0005
+                if mode == "deliberate":
+                    row["_intentional"] = True
+                out, meta, gaps, _ = mix(s, row, base)
+                if mode not in ("clear", "breath"):
+                    self.assertFalse(gaps)
+                    np.testing.assert_array_equal(out, base)
+                    continue
+                self.assertEqual(len(gaps), 1)
+                self.assertEqual(row["rethink"]["removed_ms"], 280)
+                self.assertEqual(row["rethink"]["duration_ms"], 1140)
+                self.assertEqual(len(out), len(base)-280*MS)
+                self.assertEqual(meta["takes"][0]["end"], len(out))
+                self.assertEqual(row["_word_frames"][2][0], (710+pause-280)*MS)
+                np.testing.assert_array_equal(out[out != 0], base[base != 0])
+                row.update(radio_start_ms=0, radio_end_ms=row["end_ms"])
+                self.assertIn("1420 ms → 1140 ms", "".join(radio_quality.rethink_clips([row])))
 
     def test_protect_the_last_syllable_and_any_real_inhale(self):
         for reason in ("clear", "missing", "breath", "word", "long"):

@@ -831,7 +831,8 @@ def rethink_clips(rows):
         seen.add((row["name"], kind))
         detail = "Oyuncuya yönerge verildi. Kaydın doğal ritmi korundu."
         if "duration_ms" in info:
-            detail = (f'Ara {info["recorded_ms"]} ms → {info["duration_ms"]} ms.' if info["added_ms"]
+            detail = (f'Ara {info["recorded_ms"]} ms → {info["duration_ms"]} ms.'
+                      if info["added_ms"] or info.get("removed_ms")
                       else f'Kayıttaki {info["duration_ms"]} ms ara korundu.')
             if info["status"] == "shaped":
                 detail += " Aranın iki yanındaki vurgu dengelendi."

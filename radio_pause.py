@@ -238,8 +238,38 @@ def _thought_break(row, text, audio):
     return left, right
 
 
-def reconsider(rows, lines, base, gaps):
-    """Leave a little time for a change of mind, only within an existing pause."""
+def _long_redirect(row, text, audio):
+    """Shorten only a continuous quiet stretch inside a verified change of subject."""
+    info = row["rethink"]
+    cut = info["after_word"]
+    marks = checked_frames(row.get("_word_frames"), len(spoken_words(text).split()), len(audio))
+    if not marks or not 0 < cut < len(marks):
+        return
+    start, stop = marks[cut-1][1], marks[cut][0]
+    if not 900*MS <= stop-start <= 1900*MS or min(start, len(audio)-stop) < 150*MS:
+        return
+    for edge in (audio[start-150*MS:start], audio[stop:stop+150*MS]):
+        if np.min(np.mean(edge**2, axis=0)) < .009**2:
+            return
+    # Do not bridge even a single frame of breath on either channel.
+    step = 5*MS
+    origin = start+80*MS
+    count = (stop-80*MS-origin)//step
+    frames = audio[origin:origin+count*step].reshape(count, step, 2)
+    quiet = np.max(abs(frames), axis=(1, 2)) < .0001
+    edges = np.flatnonzero(np.diff(np.r_[False, quiet, False]))
+    if not len(edges):
+        return
+    first, last = max(edges.reshape(-1, 2).tolist(), key=lambda pair: pair[1]-pair[0])
+    left, right = origin+first*step, origin+last*step
+    trim = min(280*MS, (stop-start)//4, stop-start-750*MS, right-left-240*MS)
+    trim = trim//step*step
+    if trim >= 100*MS:
+        return left, right, trim, start, stop
+
+
+def reconsider(rows, lines, base, gaps, *, tighten=False):
+    """Adjust only silence within an existing change of mind."""
     last = -8*SR
     for row, line in zip(rows, lines, strict=True):
         info = row.get("rethink")
@@ -254,6 +284,14 @@ def reconsider(rows, lines, base, gaps):
             continue
         span = _thought_break(row, line["text"], base[a:b])
         if not span:
+            if tighten and info["kind"] == "redirect":
+                edit = _long_redirect(row, line["text"], base[a:b])
+                if edit:
+                    left, right, trim, start, stop = edit
+                    info.update(status="shortened", start_ms=round(start/MS), recorded_ms=round((stop-start)/MS),
+                                added_ms=0, removed_ms=round(trim/MS), duration_ms=round((stop-start-trim)/MS))
+                    last = a+right
+                    yield row["line"], a+left, a+right, -trim
             continue
         left, right = span
         limit = 90 if info["kind"] in radio_rethink.THOUGHTS else 145

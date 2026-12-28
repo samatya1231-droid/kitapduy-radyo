@@ -60,7 +60,9 @@ Yeni uyarlamalarda senarist, kaynakta zaten bulunan bir fikir değişikliğini a
 
 Sistem repliğe kelime eklemez. Tek başına üç nokta veya özür dilemek yeterli değildir. Anlatım, aktarılan söz, açık bir bekleme talimatı ve başka bir oyunculuk önceliği varsa yeni yönlendirme devreye girmez. Eski senaryolar kendi ayarlarını korur.
 
-Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüdyo yalnızca sözcük zamanları ve iki ses kanalındaki sessizlik aynı yeri gösterirse mevcut arayı en fazla 90 ms uzatabilir. İlk üç durumda sınır 145 ms olur ve ortak kayıtlar için sözcük zamanları gerekir. Oynanmış uzun aralar kısaltılmaz. Nefes, başka bir ses veya çelişen sözcük zamanları varsa araya dokunulmaz. İki taraftaki konuşma seviyeleri zaten belirgin biçimde farklıysa oyuncunun vurgusu korunur. Aksi halde aranın her iki yanındaki en fazla 480 ms boyunca seviye değişimi 0,65 dB ile sınırlıdır.
+Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüdyo yalnızca sözcük zamanları ve iki ses kanalındaki sessizlik aynı yeri gösterirse mevcut arayı en fazla 90 ms uzatabilir. İlk üç durumda sınır 145 ms olur ve ortak kayıtlar için sözcük zamanları gerekir. İki taraftaki konuşma seviyeleri zaten belirgin biçimde farklıysa oyuncunun vurgusu korunur. Aksi halde aranın her iki yanındaki en fazla 480 ms boyunca seviye değişimi 0,65 dB ile sınırlıdır.
+
+Yeni kayıtlarda karakter sözünden vazgeçip aynı replikte konuyu değiştirirken 900–1900 ms ara vermişse stüdyo, doğrulanmış iki sözcüğün arasında her iki kanalda da kesintisiz sessiz kalan kısmı arar. Nefesin üzerinden atlamaz. En fazla aranın dörtte birini ve en çok 280 ms çıkarır, en az 750 ms bırakır. Sözcük zamanları eksikse, oyuncuya özellikle beklemesi söylenmişse veya yeterli sessizlik yoksa ara korunur. Yapılan değişikliği `ses-kontrol.html` içinde önceki ve sonraki süreleriyle görebilirsin.
 
 `ses-kontrol.html` içinde **Sözünü değiştirirken** başlığından örnek replikleri dinleyebilirsin. `dinle.html` oyunculuk türünü gösterir. `zamanlama.json` içindeki `rethink` alanı, oyuncuya verilen yönlendirmeyi ve ölçüm yapıldıysa kayıttaki, eklenen ve son ara sürelerini gösterir.
 
@@ -404,7 +406,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 
 - **Anahtar** sahnesinde Murat’ın kaçamak cevabını, Ece’nin kuşkusunu ve Murat’ın kendini toparlamasını dinleyebilirsin.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
-- **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile konuyu değiştirirken sesinin gündelik tonuna nasıl döndüğünü dinleyebilirsin.
+- **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
 API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene cay` çalıştır. Diğer seçenekler `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
@@ -414,7 +416,9 @@ Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısında
 
 Senarist, kaynakta dayanağı varsa hemen sonraki cevaba `notices` ekleyebilir. `probe` soruyla yoklamayı, `comfort` destek vermeyi, `tact` üstelememeyi, `miss` karakterin ipucunu kaçırdığını belirtir. İşaret yoksa sistem “Gerçekten iyi misin?” veya “İstersen konuşabiliriz” gibi sınırlı sayıda Türkçe ifadeyi tanır. `miss` bu çıkarımı kapatır. Sezgi, kendi başına bilgi veya güven kayıtlarını değiştirmez.
 
-Yorum yalnızca aynı sahnedeki ardışık iki replik için geçerlidir. İlk replikte gizlenen bir duygu bulunmalı ve iki tarafın kime seslendiği anlaşılmalıdır. Kalabalık sahnelerde iki yönde de ad veya kayıtlı hitap aranır. Alıntı, iç ses, söz kesme, belirgin oyunculuk talimatı ve sahne hareketleri önceliklidir. İmalar kaçabilir, senarist de niyeti yanlış yorumlayabilir.
+Bir oyuncu söylemekten vazgeçer veya sözünü yarıda bırakıp konuyu değiştirirse karşısındaki bunu sezebilir. “Ne diyecektin?” sorusuna hafif merak, “Seni dinliyorum” sözüne güven, “Peki. Sormayacağım.” cevabına ölçülü bir geri çekilme eşlik eder. Bu yönlendirme oyuncu başına aynı sahnede en çok bir kere kullanılır. Üç nokta tek başına yeterli olmaz. İlk oyuncunun tereddüdü ve ikinci oyuncunun cevabı kayda verilen yönergelerde birlikte yer alırsa stüdyo bu geçişi işler.
+
+Yorum yalnızca aynı sahnedeki ardışık iki replik için geçerlidir. İlk replikte gizlenen bir duygu veya vazgeçilen bir söz bulunmalı ve iki tarafın kime seslendiği anlaşılmalıdır. Kalabalık sahnelerde iki yönde de ad veya kayıtlı hitap aranır. Alıntı, iç ses, söz kesme, belirgin oyunculuk talimatı ve sahne hareketleri önceliklidir. İmalar kaçabilir, senarist de niyeti yanlış yorumlayabilir.
 
 Stüdyo, konuşmayı kesmeden uygun sessizliği ve cevabın vurgusunu düzenler. `ses-kontrol.html` içinde **Karşısındaki ne sezdi?** başlığından iki oyuncuyu arka arkaya dinleyebilirsin. `dinle.html` içinde cevabın yanında oyunculuk notu görünür. Kaydedilmiş eski senaryolar ve yarım kalan sesler kendi ayarlarıyla devam eder.
 
