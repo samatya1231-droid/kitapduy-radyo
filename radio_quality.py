@@ -836,6 +836,8 @@ def rethink_clips(rows):
                       else f'Kayıttaki {info["duration_ms"]} ms ara korundu.')
             if info["status"] == "shaped":
                 detail += " Aranın iki yanındaki vurgu dengelendi."
+        if pause := row.get("emotional_pause"):
+            detail += f' Yanıttan önceki sessizlik {pause["recorded_ms"]} ms → {pause["duration_ms"]} ms.'
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
         earlier = by_line.get(info.get("from_line"))
         context = ""
@@ -858,7 +860,9 @@ def rethink_clips(rows):
                            f'{label}</button>')
         if (earlier and earlier["scene"] == row["scene"] and earlier["name"] != row["name"]
                 and earlier["radio_start_ms"] < row["radio_start_ms"]):
-            if kind in radio_rethink.CONCESSIONS:
+            if kind in radio_rethink.APOLOGY_REPLIES:
+                detail += " Sesi yumuşarken kırgınlığın hangi vurguda geri geldiğini dinle."
+            elif kind in radio_rethink.CONCESSIONS:
                 detail += f' {earlier["line"]}. replikte {escape(earlier["name"])} konuşuyor. '
                 detail += ("İtirazın nasıl yumuşadığını dinle." if kind == "concede" else
                            "Karşısındakine hak vermeye ne kadar yaklaştığını dinle.")

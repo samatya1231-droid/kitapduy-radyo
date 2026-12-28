@@ -58,6 +58,7 @@ import radio_motion
 import radio_pronunciation
 import radio_quality
 import radio_rhythm
+import radio_rethink
 import radio_listener
 import radio_interplay
 import radio_reply_mix
@@ -250,6 +251,7 @@ def timeline(script, meta, signal):
         marks = radio_alignment.turn_frames(take, group)
         parts = split_turns(signal, take, group)
         seams = {}
+        dialogue = None
         if (script.get("reunion_style") == radio_affection.REUNION_STYLE and count > 1
                 and not take.get("bounds") and "word_frames" not in take
                 and any((line.get("affection") or {}).get("moment") == "recognition" for line in group)):
@@ -257,6 +259,15 @@ def timeline(script, meta, signal):
             cuts = radio_joint.name_pauses(signal[start:end], group)
             if cuts:
                 edges = [start, *(start+cut for cut in cuts), end]
+                parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
+        elif (script.get("dialogue_timing_style") == radio_rethink.TIMING_STYLE and count > 1
+              and not take.get("bounds") and "word_frames" not in take
+              and any((line.get("rethink") or {}).get("kind") in
+                      (*radio_rethink.REMORSE, *radio_rethink.APOLOGY_REPLIES) for line in group)):
+            start, end = take["start"], take["end"]
+            dialogue = radio_joint.dialogue_pauses(signal[start:end], group)
+            if dialogue:
+                edges = [start, *(start+cut for cut in dialogue), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
         if script.get("unsaid_style") == radio_perception.UNSAID_STYLE:
             for i in range(1, count):
@@ -304,6 +315,8 @@ def timeline(script, meta, signal):
             }
             if index in seams:
                 row["reply_alignment"] = seams[index]
+            elif dialogue and index and a == take["start"]+dialogue[index-1]:
+                row["_dialogue_pause"] = True
             if scene_space:
                 row["space"] = scene_space
             entry_kind = (take.get("quick_entry") or {}).get("kind")
@@ -1886,7 +1899,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
-                    "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window"):
+                    "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):
             r.pop(key, None)
         r.pop("_mood", None)
         r["radio_start_ms"] = r["start_ms"] + offset

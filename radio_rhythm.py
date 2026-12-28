@@ -411,6 +411,11 @@ def identify(rows, lines, voice, *, script=None):
         if offset:
             target = max(150, target + offset)
         apology = prev.get("rethink") or {}
+        if (apology.get("kind") in radio_rethink.APOLOGY_REPLIES and apology.get("listener") == curr["name"]
+                and kind in ("reply", "answer", "certain", "follow_up") and not (entry or intent or reply)
+                and (script or {}).get("dialogue_timing_style") == radio_rethink.TIMING_STYLE):
+            # Let the emotional pass keep the performed pause if in doubt.
+            continue
         if (apology.get("kind") in radio_rethink.APOLOGIES and apology.get("listener") == curr["name"]
                 and kind in ("reply", "answer", "certain", "follow_up") and not (entry or intent or reply)
                 and not any(r.get("action_frame") == "reported" or r.get("space") == "telephone"
@@ -494,9 +499,9 @@ def shorten(base, gaps):
     return out
 
 
-def shared_quiet(base, prev, curr, mid, *, match_edges=False):
+def shared_quiet(base, prev, curr, mid, *, match_edges=False, aligned=False):
     """Only count the part of the pause that is quiet in both channels."""
-    if (prev["group"] == curr["group"] and any(r["boundary"] == "tahmini" and not r.get("_word_frames")
+    if (not aligned and prev["group"] == curr["group"] and any(r["boundary"] == "tahmini" and not r.get("_word_frames")
                                                for r in (prev, curr))):
         return None
     spans = [quiet_at(channel, prev["start_frame"], curr["end_frame"], mid) for channel in base.T]
@@ -724,6 +729,81 @@ def _timed_replies(base, rows, lines, script, gaps):
         info.update(status="adjusted", final_ms=round((length-trim)/MS))
 
 
+def _emotional_beat(prev, curr):
+    """Typical quiet in ms, before adapting to the actors' own accent rate."""
+    now = curr.get("rethink") or {}
+    prior = prev.get("rethink") or {}
+    if now:
+        if now.get("listener") != prev["name"]:
+            return
+        if now["kind"] in radio_rethink.APOLOGY_REPLIES and now.get("from_line") == prev["line"]:
+            return "weigh_reply", 775 if now["kind"] == "torn_reply" else 720
+        if now["kind"] in radio_rethink.APOLOGIES:
+            return "offer_apology", 640
+        if now["kind"] == "own_fault":
+            return "admit_fault", 565
+        return
+    affection = curr.get("affection") or {}
+    if affection.get("name") == prev["name"] and affection.get("moment") in ("mixed", "grievance", "missed"):
+        return "reunion", {"mixed": 720, "grievance": 675, "missed": 565}[affection["moment"]]
+    if prior.get("listener") == curr["name"]:
+        if prior["kind"] in radio_rethink.APOLOGIES:
+            return "hear_apology", 695
+        if prior["kind"] in radio_rethink.APOLOGY_REPLIES and not curr.get("_keep_air"):
+            return "give_time", 505
+
+
+def _emotional_pauses(base, rows, lines, gaps):
+    """Trim surplus quiet once. Preserve staging, breaths and short spontaneous reactions."""
+    for i, curr in enumerate(rows[1:], 1):
+        prev, before, answer = rows[i-1], lines[i-1], lines[i]
+        beat = _emotional_beat(prev, curr)
+        if not beat:
+            continue
+        cue = plain(answer.get("direction", ""))
+        if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
+                or prev["end_frame"] > curr["start_frame"] or prev.get("space") != curr.get("space")
+                or curr.get("reply_alignment") == "uncertain" or before.get("pause_ms", 0) < 0
+                or radio_turns.protected(before, answer)
+                or any(pattern.search(cue) for pattern in (radio_turns.WAIT, radio_turns.CUT, radio_turns.FAST))
+                or any(r["mode"] != "scene" or r.get("space") == "telephone" or r.get("action_frame") == "reported"
+                       or (r.get("acting") or {}).get("stage") in ("held", "peak")
+                       or (r.get("acting") or {}).get("influence")
+                       or any(r.get(k) for k in ("_overlap", "_intentional", "_projected", "physical_beat",
+                                                 "sound_reply", "listening")) for r in (prev, curr))
+                or any(curr.get(k) for k in ("response", "entrance", "handoff", "impulse", "subtext", "insight"))):
+            continue
+        mid = (prev["end_frame"]+curr["start_frame"])//2
+        quiet = shared_quiet(base, prev, curr, mid, match_edges=True, aligned=curr.get("_dialogue_pause"))
+        if not quiet:
+            continue
+        left, right = quiet
+        duration = (right-left)/MS
+        if not 550 <= duration <= 1400:
+            continue
+        kind, center = beat
+        pulse = radio_cadence.pulse_at(base[:, 0], left, right, prev, curr)
+        local = (pulse[0]-190)*.8 if pulse else 0
+        target = max(before.get("pause_ms", 0), round(center+local+.10*(duration-850)))
+        trim = min(440*MS, right-left-target*MS)
+        if trim < 75*MS:
+            continue
+        # Inspect the entire splice including the crossfade. Quiet_at also
+        # requires sound on both sides and rejects discontinuous silence.
+        a = (left+right-trim)//2
+        cut = base[a-6*MS:a+trim+6*MS]
+        if np.max(abs(cut)) > .003 or np.max(np.mean(cut**2, axis=0)) > 10**(-63/10):
+            continue
+        overlaps = [g for g in gaps if g.left < right and left < g.right]
+        if overlaps:
+            old = overlaps[0]
+            if (len(overlaps) != 1 or old.line != curr["line"] or old.rhythm or old.trim <= 0
+                    or old.response not in ("reply", "answer", "certain", "follow_up")):
+                continue
+            gaps.remove(old)
+        gaps.append(Gap(curr["line"], "emotion_"+kind, left, right, trim, bool(pulse)))
+
+
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     rethink = active and script.get("rethink_style") in radio_rethink.STYLES
@@ -782,6 +862,8 @@ def arrange(base, rows, lines, meta, *, script=None):
         _rejoin(base, rows, lines, script, gaps)
     if active and script.get("pace_style") == radio_pacing.STYLE:
         _pace_exchange(base, rows, lines, script, gaps)
+    if active and script.get("dialogue_timing_style") == radio_rethink.TIMING_STYLE:
+        _emotional_pauses(base, rows, lines, gaps)
     for line, left, right, extra in radio_endings.spacing(base, rows, lines, gaps, quiet_at, script=script):
         gaps.append(Gap(line, "word_space", left, right, -extra))
     if (script or {}).get("breath_style") == radio_breath_plan.STYLE:
@@ -843,6 +925,9 @@ def arrange(base, rows, lines, meta, *, script=None):
             rows[g.line-1]["_cadence"] = g.response
         if g.response == "word_space":
             row["reply_space_ms"] = round(-g.trim/MS)
+        if g.response.startswith("emotion_"):
+            row["emotional_pause"] = dict(kind=g.response, recorded_ms=round((g.right-g.left)/MS),
+                                          duration_ms=round((g.right-g.left-g.trim)/MS))
         if g.response == "breath_space":
             row["breath_space"] = {
                 "added_ms": round(-g.trim/MS), "start_ms": round((remap(g.left)-row["start_frame"])/MS),

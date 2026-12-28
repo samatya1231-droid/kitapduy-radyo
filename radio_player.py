@@ -224,7 +224,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             detail = r["rethink"]
             label += " · " + radio_rethink.READINGS[detail["kind"]].label
             if detail.get("from_line"):
-                if detail["kind"] in radio_rethink.CONCESSIONS:
+                if detail["kind"] in (*radio_rethink.CONCESSIONS, *radio_rethink.APOLOGY_REPLIES):
                     label += f' · {detail["from_line"]}. repliğe yanıt'
                 else:
                     label += f' · {detail["from_line"]}. repliği hatırlıyor'

@@ -1,6 +1,6 @@
 """Find pauses in shared takes and check speaker edges on the retimed dialogue clock."""
 import re
-from itertools import groupby, pairwise
+from itertools import combinations, groupby, pairwise
 
 import numpy as np
 
@@ -58,6 +58,51 @@ def name_pauses(dry, group):
     if np.any(lengths < 20) or np.any((lengths < .60*expected) | (lengths > 1.85*expected)):
         return
     return [_quiet_center(dry, *gaps[cut-1][:2]) for cut in cuts[:-1]]
+
+
+def dialogue_pauses(dry, group):
+    """Resolve turns only when one division of the spoken clauses fits the whole take."""
+    names = [line.get("character") or line.get("speaker") for line in group]
+    if (not 2 <= len(group) <= 6 or not all(names) or len(set(names)) != 2
+            or any(a == b for a, b in pairwise(names))):
+        return
+    weights, turns = [], []
+    for line in group:
+        text = line["text"].strip()
+        if (line.get("perspective", "scene") != "scene" or line.get("speaker") == "N"
+                or line.get("pause_ms", 0) < 0 or any(c.isdigit() for c in text)):
+            return
+        # The actor may pause within a turn, especially between admitting a
+        # mistake and asking for forgiveness. Account for either delivery.
+        for chunk in re.split(r"(?:[.!?…,;:]+\s+|\s+(?=(?:ama|fakat|yine de)\s))", text, flags=re.I):
+            weights.append(sum(map(speech_weight, words(chunk).split())))
+        turns.append(len(weights))
+    if not min(weights) or len(weights)-len(turns) > 8:
+        return
+    speech = _speech(dry)
+    if speech is None or len(speech) < 20*len(group):
+        return
+    gaps = list(_pauses(dry, speech, False))
+    count = len(gaps)+1
+    if not len(group) <= count <= len(weights):
+        return
+    lengths = np.diff([0, *[pos for _, _, pos in gaps], len(speech)])
+    if min(lengths) < 20:
+        return
+    optional = [i for i in range(1, len(weights)) if i not in turns]
+    cumulative = np.cumsum([0, *weights])*len(speech)/sum(weights)
+    found = None
+    for internal in combinations(optional, count-len(turns)):
+        edges = sorted([0, *turns, *internal])
+        expected = np.diff(cumulative[edges])
+        if np.any((lengths < .60*expected) | (lengths > 1.75*expected)):
+            continue
+        assignment = [edges.index(t)-1 for t in turns[:-1]]
+        if found is not None and found != assignment:
+            return
+        found = assignment
+    if found:
+        return [_quiet_center(dry, *gaps[i][:2]) for i in found]
 
 
 def reply_seam(dry, lines, marks, origin):
