@@ -31,6 +31,8 @@ class ApologyReply(unittest.TestCase):
         take, = scenes[0]["lines"]
         turns = take["turns"]
         self.assertEqual(len(turns), 6)
+        self.assertIn("iki hecede", turns[0]["direction"])
+        self.assertIn("Elif adından önce", turns[-1]["direction"])
         self.assertEqual(turns[3]["_rethink"]["kind"], "halting_apology")
         self.assertEqual(turns[4]["_rethink"], dict(kind="torn_reply", after_word=3, listener="Kerem", target_ms=315))
         self.assertIn("yumuşasın", turns[4]["direction"])

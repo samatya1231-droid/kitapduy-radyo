@@ -208,13 +208,14 @@ def _apology():
 
 def _waiting():
     lines = [
-        turn("Elif", "Şu bankı hatırlıyor musun?", "İstasyondaki eski bankı göstererek sor."),
+        turn("Elif", "Şu bankı hatırlıyor musun?",
+             "İstasyondaki tahta bankı göster. Bankı sözcüğünü iki hecede net söyle."),
         turn("Kerem", "Hep orada beklerdin.", "Anı birden gözünün önüne gelsin."),
         turn("Elif", "Sen hiç gelmedin.", "Sade söyle. Son heceyi duyur."),
         turn("Kerem", "Seni yalnız bıraktım. Özür dilerim.", pilot.radio_rethink.APOLOGY_NOTE),
         turn("Elif", "Seni affetmek istiyorum ama hâlâ kırgınım.", pilot.radio_rethink.REPLY_NOTE),
-        turn("Kerem", "Bu kez ben beklerim, Elif.", "Ona zaman tanı. Sözünü tutacak birinin sakinliğiyle bitir.",
-             pause_ms=800),
+        turn("Kerem", "Bu kez ben beklerim, Elif.",
+             "Ona zaman tanı. Elif adından önce minicik dur, son heceyi duyur.", pause_ms=800),
     ]
     return {"title": "Bu Kez Ben", "cast": _train_cast(),
             "scenes": [{"id": "peron", "ambience": "station", "space": "exterior_open",
