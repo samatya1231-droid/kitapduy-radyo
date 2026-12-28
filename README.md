@@ -421,6 +421,11 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Yıllar Sonra** sahnesinde Elif ve Kerem on yıl sonra istasyonda karşılaşır. Elif’in Kerem’i tanıdığı anı, sesini özlediğini söyleyişini ve atkıdan söz açıldıktan sonra gelen sitemi dinle.
 - **Bir Cümle** aynı karşılaşmanın devamı. Kerem önce Elif’i yıllarca beklettiğini kabul eder. Elif istasyonda beklediği günleri anlatınca Kerem özür diler. “Ben…” derken nasıl duraksadığını ve Elif’in yanıtından önceki sessizliği dinle.
 - **Bu Kez Ben** sahnesinde Kerem özür diler. Elif’in “Seni affetmek istiyorum” derken sesinin nasıl yumuşadığını, “ama hâlâ kırgınım” derken kendini nasıl topladığını ve Kerem’in cevaptan önce ne kadar beklediğini dinle.
+- **İki Bardak** sahnesinde Elif, “İki bardak çıkarmıştım” der. Kerem’in kalmaya ne zaman karar verdiğini dinle. **Kısa oyunculuk provası** altında bu sahne seçilebilir.
+
+**Diyalogda alt metin.** Yeni kısa ve uzun uyarlamalarda senarist, karşısındakinin söylemekten çekindiği şeyi sezen oyuncunun yanıtına isteğe bağlı bir işaret koyabilir. Kalma teklifini kabul etme, nazikçe ayrılma, dinlemeye hazır olma, zaman tanıma, güven verme ve konuyu değiştirme ayrı oynanır. İşaret tek başına yeterli olmaz. Sistem sözleri, muhatapları ve sahne yönergelerini kontrol eder. “Seni affetmek istiyorum ama…” gibi belirgin bir tereddüde verilen “Bu kez ben beklerim” cevabını işaret olmadan da tanıyabilir.
+
+İki oyuncunun da yönergesi sığarsa ilk sözün sonu ile cevabın girişi birlikte çalışılır. Konuşma metni değişmez. Kalabalık sahnede kime seslenildiği belirsizse, anlatım veya özel oyunculuk yönergesi araya girerse bu yorum uygulanmaz. Ses kontrolünde **Karşısındaki ne sezdi?** altında **İkisini dinle** düğmesiyle bu geçişi dinleyebilirsin. Eski kayıtların oyunculuğu korunur.
 
 **Mekânı dinlemek için** yeni bir bölümde veya provada `radyo.mp3` dosyasını aç. Oyuncuların konumu, yönü ve sesin çevreden dönüşü sahneye göre işlenir. Örneğin açık peronda (`ambience=station`, `space=exterior_open`) uzaktaki trenin sesi konuşma aralarında sürer. Kapalı gar salonunda (`stone_corridor`) taş duvarların yansımaları duyulur. Telefon, iç ses ve anlatıcının kendi ses ayarları korunur. Sahne içinde belirtilen hareketler sabit konumdan önceliklidir.
 

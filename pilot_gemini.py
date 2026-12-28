@@ -20,6 +20,7 @@ import radio_rethink
 import radio_genre
 import radio_soundscape
 import radio_startle
+import radio_subtext_pairs
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (AFFECTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
                             SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
@@ -118,6 +119,7 @@ _LINE_FIELDS = {
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
+    "reply_intent": {"type": "string", "enum": list(radio_subtext_pairs.READINGS)},
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
     "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
@@ -596,6 +598,7 @@ def normalize_draft_cast(script, roster):
 
 def _prepare_performances(script):
     """Store the complete acting instruction once, before a new script is cached."""
+    script.pop("subtext_pairs_locked", None)
     cast = script.get("cast")
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
@@ -729,6 +732,12 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
+            for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option"):
+                line.pop(field, None)
+            if (not isinstance(line.get("reply_intent"), str)
+                    or line["reply_intent"] not in radio_subtext_pairs.READINGS
+                    or line.get("perspective") != "scene" or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("reply_intent", None)
             line.pop("mixed_played", None)
             line.pop("_mixed", None)
             line.pop("concealment", None)
@@ -833,28 +842,22 @@ def acting_guide(target_minutes, scene_count, line_limit, ending, *, scene_words
     )
     duration = (f"Bu sahne yaklaşık {scene_words} konuşulan sözcük içersin." if scene_words else
                 f"Hedef {target_minutes} dakika, yaklaşık {target_minutes * 95}–{target_minutes * 115} konuşulan sözcük.")
-    return f"""Kullanıcı iletisindeki öyküyü Türkçe radyo oyununa uyarla. Olayın sebep ve sonucunu,
-kişiler arasındaki ilişkiyi ve finalin zamanlamasını koru. İlk replik veya duyulan ilk hareket,
-dinleyiciyi öyküdeki somut bir durumun içine alsın. {scene_count} Her sahnede birinin
-birinden istediği bir şey olsun. Verilen cevap, geciken cevap veya bir hareket bir sonraki repliği
-değiştirsin. {ending} Olayı kapatan ders ekleme.
-Kaynak bölümlere ayrılmışsa yalnız uyarlanacak_metin alanını oyna. Önceki bölümün sonunu
-ilk sahnedeki tepkiye taşı. Sonraki bölümün başı bağlamdır, oradaki olayları bu bölümde oynama.
+    return f"""Öyküyü Türkçe radyo oyununa uyarla. İlişkileri, nedenleri, sonuçları ve finalin
+zamanlamasını koru. {scene_count} Her sahneyi kaynaktaki somut eylemle aç. Biri diğerinden
+bir şey istesin. Söz, sessizlik veya hareket sonraki repliği değiştirsin. {ending} Ders ekleme.
+Bölümlü kaynakta yalnız uyarlanacak_metin alanını oyna. İlk tepkide önceki bölümün sonunu
+hissettir. Sonraki bölüm yalnız bağlamdır.
 
 {duration} Sayıları, sıra sayılarını, saatleri ve kısaltmaları doğal Türkçe okunuşlarıyla yaz.
-En çok {line_limit} replik yaz. Bir replikte en çok 450 karakter, genellikle bir veya iki cümle kullan.
-Sahne kimliklerini scene-01, scene-02 sırasıyla ver. Mekân veya zaman değişimini dinleyici ilk
-kez duyduğunda kavrasın. Dinleyicinin seslerden çıkaramayacağı bilgiyi seçilen anlatıcı kısaca aktarsın.
-Anlatıcı öykünün sırrını karakterlerden önce açıklamasın. Başlık veya sahne yönergesi seslendirilmez.
+En çok {line_limit} replik, her biri en çok 450 karakter, genellikle 1–2 cümle.
+Sıra scene-01, scene-02. Mekân ve zaman değişimini ses ve tepkiyle hemen duyur.
+Seçilen anlatıcı yalnız seslerden anlaşılmayanı kısaca aktarsın, sırrı erken açmasın.
+Başlık ve yönergeler okunmaz.
 
-Her sahneyi kaynaktaki bir eylemle aç. İlişkiyi kısa bir atışmada duyur.
-Karakterlere ayrı cümle ritimleri ver. Metindeki mizahı, olay sırasını ve ipuçlarını koru.
-Merak uyandırmak için yeni kanıt, suç, tehdit veya olay uydurma.
-İlk karşılıklı konuşmaya mümkünse ilk yarım dakikada ulaş. Zaman atlamasını kısa bir ses
-ve tepkiyle anlaşılır kıl. Önce dinleyiciye bir soru ver, gerekli arka planı sonra aç.
-Bir ipucunun kimden öğrenildiğini ve ne zaman bilindiğini değiştirme. Kaynakta açık kalan
-soruyu uydurma bir sonla kapatma. continuity alanına kronoloji, kimin ne bildiği ve açık
-ipuçlarını özetle. theme alanına türe uygun tek bir müzik seç. Yalnız şemada istenen alanları ver.
+İlişkiyi mümkünse ilk yarım dakikada kısa bir atışmayla duyur. Cümle ritimleri farklı olsun.
+Önce merak uyandır, sonra arka planı aç. Mizahı, olay sırasını, ipuçlarının kaynağını ve
+öğrenilme anını koru. Kanıt, suç, tehdit, olay veya son uydurma. continuity alanında kronolojiyi,
+kimin ne bildiğini ve açık ipuçlarını özetle. theme türe uygun tek müzik. Yalnız şemayı ver.
 
 Oyuncu dağılımı oyun boyunca sabit. {narration}
 cast içinde her oyuncuya tek yuva ayır (A zorunlu, B–F kullanılmıyorsa null). name kaynaktaki ad
@@ -906,6 +909,7 @@ Oyuncu önceki sesi duymaz. Haberi verenin son tonunu ve dinleyenin ilk tepkisin
 direction alanlarına yaz. Bildiği habere şaşırmasın. Gerilimde ses dolgun kalsın.
 Nefes doğal olsun. text yalnız söylenecek Türkçe sözleri içersin.
 Gündelik Türkçeyle doğal hitap et. İsimleri ve ortak bilgileri tekrarlatma.
+{radio_subtext_pairs.GUIDE}
 Sırrını saklayan söze rahat girip son kelimeyi tartabilir. Karar değişiminde duraksama veya
 yarım cümle kullanabilirsin. Her yanıta dolgu, sesli nefes veya üç nokta ekleme.
 Hızlı atışmada art arda iki ila dört kısa cevap kur, önceki pause_ms 0–250 olsun.

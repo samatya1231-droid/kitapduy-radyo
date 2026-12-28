@@ -21,6 +21,7 @@ from radio_turns import LABELS as HANDOFFS
 from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
+import radio_subtext_pairs
 import radio_perception
 import radio_genre
 import radio_physical
@@ -259,6 +260,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · Konuşmacı geçişi belirsiz. Cevap öncesindeki arayı dinle."
         if r.get("perception", {}).get("kind") in radio_perception.READINGS:
             label += " · " + radio_perception.READINGS[r["perception"]["kind"]].label
+        heard = r.get("heard_request") or {}
+        if heard.get("kind") in radio_subtext_pairs.READINGS:
+            label += f' · {heard["from_line"]}. replik · ' + radio_subtext_pairs.READINGS[heard["kind"]].label
         if r.get("physical_beat"):
             label += " · " + radio_physical.label(r["physical_beat"])
         if r.get("ambient_voice") in radio_soundscape.LABELS:

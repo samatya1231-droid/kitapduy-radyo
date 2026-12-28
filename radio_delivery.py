@@ -114,7 +114,7 @@ def _identity(direction, narration):
 
 
 def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,
-           recall=None, influence=None):
+           recall=None, influence=None, pair_cue=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -601,6 +601,22 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         parts = base + [p for p in local if p not in base] + [radio_pacing.CUES[change]]
         if len(" ".join(parts)) <= 250:
             return dict(line, direction=_direction(parts, voice))
+    # Reserve a complete alternate before the generic reply. The scene commits
+    # it only if the partner can play the other half of the same exchange.
+    if (pair_cue and mode == "scene" and rhythm in (None, "measured", "flowing", "brisk")
+            and not (masked or carry or body or impulse or beat or listening or attuned or insight or undertone)
+            and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff",
+                                              "_expressive", "_identity_protected", "_yield_floor"))
+            and not any(intentional(p) for p in local)):
+        parts = base + [p for p in local if p not in base]
+        if rhythm:
+            # Preserve a brisk actor's pace without telling them to answer immediately.
+            pace = radio_habits.PACE[radio_habits.clean(actor["speech"])["pace"]]
+            if pace not in parts:
+                parts.append(pace)
+        parts.append(pair_cue)
+        if len(" ".join(parts)) <= 250:
+            line = dict(line, _pair_option=_direction(parts, voice))
     if note:
         priority.append(clauses(note)[0])
     feeling = clauses(radio_emotion.note(beat)) if beat and beat.get("source") != "exchange" else []

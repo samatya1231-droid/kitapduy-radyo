@@ -223,7 +223,22 @@ def _waiting():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _two_glasses():
+    lines = [
+        turn("Kerem", "Paltomu gördün mü?", "Çıkmaya hazırlanırken sor."),
+        turn("Elif", "Kapının arkasında.", "Elin işte, gözün onda."),
+        turn("Kerem", "Son otobüse yetişirim.", "Saate bakıp kendini ikna et."),
+        turn("Elif", "İki bardak çıkarmıştım.", "İki derken azıcık yavaşla.", action_frame="present"),
+        turn("Kerem", "O zaman bir çay daha içeyim.", "Paltonu yerine as.", reply_intent="stay"),
+        turn("Elif", "Şekersizdi, değil mi?", "Gülümsemeyi saklayarak sor.", pause_ms=800),
+    ]
+    return {"title": "İki Bardak", "cast": _train_cast(),
+            "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "iki-bardak": _two_glasses,
           "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform,
           "yillar-sonra": _years_later, "bir-cumle": _apology, "bu-kez-ben": _waiting}
 
@@ -295,6 +310,7 @@ def prepare(scene="kapidaki"):
                   farewell_style=pilot.radio_rethink.FAREWELL_STYLE,
                   apology_style=pilot.radio_rethink.APOLOGY_STYLE,
                   apology_reply_style=pilot.radio_rethink.REPLY_STYLE,
+                  subtext_pair_style=pilot.radio_subtext_pairs.STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
@@ -333,6 +349,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_physical.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
     pilot.radio_influence.freeze(script, scenes)
+    pilot.radio_subtext_pairs.freeze(script, scenes)
     return script, scenes
 
 

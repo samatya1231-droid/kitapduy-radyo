@@ -50,6 +50,7 @@ import radio_trust
 import radio_rapport
 import radio_knowledge
 import radio_subtext
+import radio_subtext_pairs
 import radio_perception
 import radio_genre
 import radio_physical
@@ -370,6 +371,11 @@ def recording_scenes(script, model):
             tone = radio_genre.tone(script, scene)
             recalls = radio_rethink.recalls(script, scene)
             influences = radio_influence.choices(script, scene, beats)
+            pairs = radio_subtext_pairs.choices(script, scene, originals, members)
+            cues = {}
+            for start, key in pairs.items():
+                reading = radio_subtext_pairs.READINGS[key]
+                cues[start], cues[start+1] = reading.hint, reading.reply
             enacted = set()
             directed = []
             for i, line in enumerate(lines):
@@ -396,12 +402,14 @@ def recording_scenes(script, model):
                                              originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                              heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"),
                                              recall=recalls.get(i),
+                                             pair_cue=cues.get(i),
                                              influence=influences[i][0] if i in influences else None)
                 if turn.get("_effort"):
                     enacted.add(movement["source"])
                 directed.append(turn)
             lines = directed
             lines = radio_focus.direct(script, scene, lines, beats, members)
+            radio_subtext_pairs.direct(lines, pairs)
             if script.get("location_style") == radio_soundscape.LOCATION_STYLE and len(members) >= 2:
                 lines = [radio_soundscape.in_place(t, o, scene) for t, o in zip(lines, originals, strict=True)]
         elif script.get("diction_style") == "tr-v1":
@@ -978,6 +986,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["farewell_style"] = radio_rethink.FAREWELL_STYLE
             script["apology_style"] = radio_rethink.APOLOGY_STYLE
             script["apology_reply_style"] = radio_rethink.REPLY_STYLE
+            script["subtext_pair_style"] = radio_subtext_pairs.STYLE
             script["dialogue_timing_style"] = radio_rethink.TIMING_STYLE
             script["recall_style"] = radio_rethink.RECALL_STYLE
             script["concession_style"] = radio_rethink.CONCESSION_STYLE
@@ -1071,6 +1080,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_physical.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
         radio_influence.freeze(script, scenes)
+        radio_subtext_pairs.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

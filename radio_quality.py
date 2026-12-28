@@ -21,6 +21,7 @@ from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
+import radio_subtext_pairs
 import radio_genre
 import radio_physical
 import radio_distance
@@ -799,20 +800,28 @@ def perception_clips(rows, pauses):
     """Audition each reaction together with the actual line that prompted it."""
     seen = set()
     for before, answer in zip(rows, rows[1:]):
-        mark = answer.get("perception") or {}
-        kind = mark.get("kind")
-        if (kind not in radio_perception.READINGS or mark.get("source") != before["line"]
-                or before["scene"] != answer["scene"]):
+        if before.get("scene") is None or before.get("scene") != answer.get("scene"):
             continue
+        heard = answer.get("heard_request") or {}
+        if heard.get("kind") in radio_subtext_pairs.READINGS and heard.get("from_line") == before["line"]:
+            kind = heard["kind"]
+            reading = radio_subtext_pairs.READINGS[kind]
+            cue = reading.reply
+        else:
+            mark = answer.get("perception") or {}
+            kind = mark.get("kind")
+            if kind not in radio_perception.READINGS or mark.get("source") != before["line"]:
+                continue
+            reading = radio_perception.READINGS[kind]
+            cue = reading.cue
         key = before["name"], answer["name"], kind
         if key in seen:
             continue
         seen.add(key)
         start = before["radio_start_ms"]
         end = clip_end(answer, answer["radio_start_ms"], 8500, pauses)
-        reading = radio_perception.READINGS[kind]
         yield (f'<article><b>{escape(before["name"])} → {escape(answer["name"])}</b>'
-               f'<p>{reading.label} · {reading.cue}</p>'
+               f'<p>{reading.label} · {cue}</p>'
                f'<button data-start="{max(0,start-80)}" data-end="{end}">'
                f'İkisini dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
         if len(seen) >= 6:
