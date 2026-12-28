@@ -3,18 +3,26 @@
 import unittest
 from copy import deepcopy
 
+import numpy as np
+
 import pilot
 import radio_context
+import radio_emotion
 import radio_habits
 import radio_knowledge as info
 import radio_pause
+import radio_perception as sense
+import radio_phrasing
 import radio_quality
+import radio_rhythm
 import radio_subtext as acting
+import radio_tension
 import scene_rehearsal
 from radio_rhythm import MS, SR
 from test_address import mix, record
 from test_hidden_pause import dry
 from test_knowledge import TOPIC, history, line, play
+from test_radio_actions import setup
 
 
 def exchange(text="Bilmiyorum. Bana hiç sormadı.", **kwargs):
@@ -33,6 +41,103 @@ def direct(*scenes, state="known", modern=True):
     acting.prepare_hesitations(s)
     info.freeze(s, pilot.recording_scenes(s, "single"))
     return s
+
+
+def follow_up(question="Öyleyse anahtar neden sende?", *, denial=None, **extra):
+    turns = exchange() if denial is None else denial
+    reaction = line("A", question, direction="Sor.")
+    turns.append(dict(reaction, **extra))
+    script = direct(turns)
+    script["perception_style"] = sense.STYLE
+    sense.prepare(script, planner=radio_tension.plan)
+    scenes = pilot.recording_scenes(script, "single")
+    sense.freeze(script, scenes)
+    return script, turns[-1], scenes[0]["lines"][-1]
+
+
+class HearingTests(unittest.TestCase):
+    def test_same_listener_only_and_no_new_fact_or_loss_of_trust(self):
+        for text, extra in (("Öyleyse anahtar neden sende?", {}),
+                            ("O zaman bu bileti nasıl buldun?", {}),
+                            ("O hâlde bunu nereden biliyorsun?", {}),
+                            ("Neden duraksadın?", {}), ("Emin misin?", {}),
+                            ("İmza sana mı ait?", {"notices": "probe"})):
+            with self.subTest(text=text):
+                script, question, take = follow_up(text, **extra)
+                self.assertEqual(question["perception"], {"kind": sense.HEARD_DENIAL, "source": 2, "played": True})
+                self.assertEqual(take["text"], text)
+                self.assertIn(sense.READINGS[sense.HEARD_DENIAL].cue, take["direction"])
+                self.assertNotIn(TOPIC, take["direction"])
+                self.assertNotIn("trust_end", script)
+                self.assertEqual({x["name"]: x["state"] for x in script["knowledge_end"]},
+                                 {"Can": "known", "Deniz": "asked"})
+
+    def test_unrelated_questions_opt_out_and_other_intentions(self):
+        for change in ({"question": "Öyleyse tren ne zaman kalkıyor?"}, {"notices": "miss"},
+                       {"direction": "Hemen sor."}, {"direction": "Sesini yükselt, hesap sor."},
+                       {"direction": "Sözüne inan.", "notices": "probe"}, {"direction": "Önce bekle."},
+                       {"direction": "Kuşkulanmadan sor."}, {"direction": "Konuyu değiştir."},
+                       {"emotion": "anger"}, {"space": "telephone"}, {"pause_ms": -100},
+                       {"before": "knock"}, {"perspective": "inner"}, {"action_frame": "reported"},
+                       {"question": "“Öyleyse anahtar neden sende?” diye sordu."},
+                       {"question": "Asla!", "notices": "probe"}):
+            with self.subTest(change=change):
+                _, question, take = follow_up(**change)
+                self.assertNotIn("perception", question)
+                self.assertNotIn("_heard_denial", take)
+        for denial in (exchange()+[line("N", "Saat çaldı.")], exchange()):
+            if len(denial) == 2:
+                denial[1].pop("subtext")
+            self.assertNotIn("perception", follow_up(denial=denial)[1])
+
+    def test_grouped_and_solo_takes_retain_the_directors_end_cue(self):
+        s, scenes = scene_rehearsal.prepare("anahtar")
+        turns = scenes[0]["lines"][0]["turns"]
+        self.assertEqual([i for i, t in enumerate(turns) if t.get("_heard_denial")], [4])
+        self.assertEqual([i for i, t in enumerate(turns) if t.get("_concealed")], [3])
+        self.assertEqual(record(s)[4]["direction"], turns[4]["direction"])
+        self.assertIn("cevabını bekle", turns[4]["direction"])
+        self.assertIn("Yaşın ve aksanın aynı", turns[4]["direction"])
+        self.assertLessEqual(len(turns[4]["direction"]), 250)
+        self.assertIn("hafif kuşkuyla", turns[4]["direction"])
+        self.assertEqual(turns[4]["perception"]["source"], 4)
+        self.assertTrue(turns[4]["perception"]["played"])
+        self.assertNotIn("perception", turns[2])
+
+    def test_no_reaction_when_source_or_listener_cue_cannot_fit(self):
+        long_note = ("Sözcükleri tane tane aktar, " * 6).rstrip(", ") + "."
+        for i in (1, 2):
+            lines = exchange()
+            if i == 1:
+                lines[1]["direction"] = long_note
+            _, question, take = follow_up(denial=lines, direction=long_note if i == 2 else "Sor.")
+            self.assertFalse(question["perception"]["played"])
+            self.assertNotIn("_heard_denial", take)
+
+    def test_studio_preserves_alibi_frame_and_breath_and_marks_the_two_lines(self):
+        for breath in (False, True):
+            s, _ = scene_rehearsal.prepare("anahtar")
+            lines = s["scenes"][0]["lines"]
+            rows, _, voice = setup([t["text"] for t in lines], seconds=2, group=1, boundary="tahmini",
+                                   space="wood_room")
+            for row, turn, frame in zip(rows, lines, radio_context.frames(s), strict=True):
+                row.update(name=turn["character"], action_frame=frame)
+                voice[row["start_frame"]+90*MS:row["end_frame"]-90*MS] = .11
+            radio_emotion.mark(rows, s, planner=radio_tension.plan)
+            base = np.column_stack((voice, voice))
+            if breath:
+                base[8*SR-80:8*SR+80, 1] = .02
+            out, _, gaps = radio_rhythm.arrange(base, rows, lines, {"takes": [{"start": 0, "end": len(base)}]}, script=s)
+            radio_phrasing.mark(rows, lines, out[:, 0], SR)
+            self.assertEqual(rows[3]["action_frame"], "reported")
+            self.assertEqual(rows[4]["_phrasing"][0], "perception")
+            self.assertEqual([g.trim for g in gaps if g.line == 5], [] if breath else [-95*MS])
+            np.testing.assert_array_equal(base[base != 0], out[out != 0])
+            for row in rows:
+                row.update(radio_start_ms=row["start_ms"], radio_end_ms=row["end_ms"])
+            html = "".join(radio_quality.perception_clips(rows, {}))
+            self.assertIn("Murat → Ece", html)
+            self.assertIn("Tereddüdü sezdi", html)
 
 
 class ConcealmentTests(unittest.TestCase):

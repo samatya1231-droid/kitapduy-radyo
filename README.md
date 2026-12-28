@@ -406,6 +406,12 @@ Yorum yalnızca aynı sahnedeki ardışık iki replik için geçerlidir. İlk re
 
 Stüdyo, konuşmayı kesmeden uygun sessizliği ve cevabın vurgusunu düzenler. `ses-kontrol.html` içinde **Karşısındaki ne sezdi?** başlığından iki oyuncuyu arka arkaya dinleyebilirsin. `dinle.html` içinde cevabın yanında oyunculuk notu görünür. Kaydedilmiş eski senaryolar ve yarım kalan sesler kendi ayarlarıyla devam eder.
 
+**Tereddüdü sezdi** yorumunu duymak için **Kısa oyunculuk provası → Anahtar** sahnesindeki son üç repliği dinle. Murat, kasayı kimin açtığını bildiği hâlde “Bilmiyorum” der. Ece, duraksamasını sezince “Öyleyse kasanın anahtarı neden sende?” diye hafif bir kuşkuyla sorar. Ece'nin sırrı öğrendiği ya da Murat'a güvenini kaybettiği varsayılmaz.
+
+Yeni uyarlamalarda bu tepki yalnızca ilk soruyu soran kişi hemen ardından bir ayrıntıyı yoklarsa verilir. Sistem senaristin `notices=probe` işaretini veya “O hâlde bunu nereden biliyorsun?” gibi belirgin Türkçe soru kalıplarını kullanır. Araya başka biri girerse, konu değişirse ya da `notices=miss` seçilirse tepki atlanır. “Cevabını bekle” talimatı sorunun sonunda korunur. Geçmişteki bir olayı sorgulamak o olayın ses efektlerini tetiklemez.
+
+İki oyuncunun yorumu kayıttan önce birlikte planlanır. Ses modeli tereddüdü her kayıtta aynı ölçüde duyurmayabilir. Stüdyo yalnızca iki oyuncuya da ilgili talimat iletilmişse soruya ek vurgu verir. Yeni bir model isteği gerekmez.
+
 ### Kim neyi biliyor?
 
 Yeni uyarlamalarda senarist önemli bilgileri konuşan kişiye ve konuya göre işaretler. Örneğin Can “Mektubu kim yazdı?” diye sorduğunda Deniz’in cevabı bildiğini önceden öğrenmiş olabiliriz. Can bu cevabı ilk kez duyuyorsa kısa bir şaşkınlıkla karşılık verebilir. Zaten biliyorsa aynı soruyu bu kez Deniz’in tepkisini yoklayarak sorabilir. Tahmini varsa duyduğunu tartar. Bir karakterin içinden geçirdiği bilgi başkalarına aktarılmaz.

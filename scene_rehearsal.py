@@ -190,6 +190,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
+    pilot.radio_perception.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)

@@ -12,6 +12,7 @@ from radio_profiles import PERCEPTION_STYLE
 from radio_reaction import EXCHANGE_STYLE, NO_DOUBT, PLAYS, SHORT_REPLIES, plain, play
 
 STYLE = EXCHANGE_STYLE
+HEARD_DENIAL = "heard_denial"
 
 _LISTEN = re.compile(r"^(?:hi hi|hihim|hmm|anliyorum|devam et|devam edin|dinliyorum|sonra|ya sonra)$")
 _FLOOR = re.compile(r"\b(?:sozu (?:ona |geri )?birak|dinledigini (?:belli et|goster)|kisa onay ver)\b")
@@ -45,6 +46,13 @@ def reaction(script, before, line, heard, beat):
     return intent
 
 
+def entry_cue(line, cue):
+    """Waiting for an answer after asking is not a pause before the question."""
+    if (line.get("perception") or {}).get("kind") == HEARD_DENIAL:
+        return re.sub(r"\b(?:cevabi|cevabini|yaniti|yanitini) bekle$", "", cue).strip()
+    return cue
+
+
 def score(lines, beats, script, rows=None, *, space=None):
     # The actor's permanent "keskin" or "tereddütlü" tone is not a timing command.
     local = [dict(t, direction=radio_emotion._parts(t, script)[1]) for t in lines]
@@ -67,7 +75,7 @@ def score(lines, beats, script, rows=None, *, space=None):
 
     for i in range(1, len(local)):
         a, b = local[i-1:i+1]
-        cue = plain(b["direction"])
+        cue = entry_cue(b, plain(b["direction"]))
         if rows is not None and rows[i]["scene"] != rows[i-1]["scene"]:
             last_cut = i-5
         if not active(i):

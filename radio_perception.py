@@ -7,13 +7,17 @@ import radio_context
 import radio_dialogue
 import radio_emotion
 import radio_exchange
+import radio_habits
 import radio_subtext
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE as STYLE
 from radio_reaction import plain, play
 from radio_subtext import Reading
 
+HEARD_DENIAL = radio_exchange.HEARD_DENIAL
 READINGS = {
+    HEARD_DENIAL: Reading("Tereddüdü sezdi",
+                          "O duraksamayı duy. Soruyu hafif kuşkuyla aç, suçlamadan bitir.", 95, (-.3, .25)),
     "probe": Reading("Tereddüdü yokluyor", "Bir an tart. Hafif kuşkuyla sor, cevabı bekle.", 105, (-.4, .4)),
     "verify": Reading("Sözü sınamak istiyor", "Kuşkunu hafif tut. Tek bir ayrıntıyı yokla.", 85, (.2, -.4)),
     "comfort": Reading("Destek veriyor", "Yumuşak gir. Son sözünle güven ver.", 70, (-.55, .25)),
@@ -32,6 +36,18 @@ _OVERRIDE = re.compile(r"\b(?:fark etme\w*|sezme\w*|anlamadan|suphelenme\w*|kusk
                        r"duygusuz|tekduze|duz oku|tonunu degistirme|tereddutsuz|es ver|es birak|"
                        r"bekle|duraksama\w*|soluksuz|tek nefeste|alay\w*|saka\w*|sert\w*|ofke\w*|"
                        r"fisil\w*|bagir\w*|haykir\w*|hickir\w*|taklit et|sesini degistir)\b")
+
+
+_CONTRADICTION = re.compile(
+    r"(?:(?:oyleyse|o halde|o zaman|madem oyle|bilmiyorsan|hatirlamiyorsan|gormediysen) "
+    r"(?:\w+ ){0,7}(?:neden|niye|nasil|nereden|nerden) (?:\w+ ){0,4}"
+    r"(?:sende|sizde|senin|sizin|sana|size|biliyorsun(?:uz)?|acikliyorsun(?:uz)?|"
+    r"anladin(?:iz)?|buldun(?:uz)?|aldin(?:iz)?|gordun(?:uz)?|duydun(?:uz)?|"
+    r"susuyorsun(?:uz)?|sakliyorsun(?:uz)?|duraksadin(?:iz)?)|"
+    r"(?:peki )?(?:neden|niye) (?:bir an )?(?:duraksadin(?:iz)?|tereddut ettin(?:iz)?))")
+_DISMISS = re.compile(r"\b(?:inan|inanmis gibi|ikna ol\w*|kusku duyma\w*|suphe duyma\w*|"
+                      r"sorgulama\w*|sucla\w*|hesap sor\w*|baski kur\w*|sikistir\w*|"
+                      r"duraksamayi duyma\w*|tereddudu duyma\w*)\b")
 
 
 def _words(line, speaker):
@@ -68,6 +84,24 @@ def _intent(line, speaker, hidden):
     return None
 
 
+def _follow_up(script, scene, i, source):
+    """Require the original questioner, a verified denial and an actual follow-up."""
+    a, b = scene["lines"][i-1:i+1]
+    note = a["concealment"]
+    if (script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
+            or a.get("undertone") != "deception" or a.get("undertone_manner") != radio_subtext.CONCEALED
+            or note.get("source") != source-1 or any(t.get("action_frame") == "reported" for t in (a, b))
+            or scene["lines"][i-2].get("speaker") != b.get("speaker")
+            or note.get("listener") != (script["cast"].get(b.get("speaker")) or {}).get("name")
+            or b.get("notices") not in (None, "probe") or b["text"].count("?") != 1
+            or not b["text"].rstrip().endswith("?") or radio_habits.in_disguise(script, a, b)
+            or any(b.get(k) for k in ("trust", "trust_change", "word_reaction", "affection_hint", "physical_beat"))
+            or _DISMISS.search(plain(radio_emotion._parts(b, script)[1]))):
+        return False
+    words = _words(b, script["cast"][a["speaker"]])
+    return bool(b.get("notices") == "probe" or _CHECK.fullmatch(words) or _CONTRADICTION.fullmatch(words))
+
+
 def _pair(a, b, cast, members, beat):
     if (not radio_dialogue._pair(a, b) or b.get("undertone") or b.get("subtext")
             or b.get("trust", {}).get("event") or b.get("insight", {}).get("kind") not in (None, "curious", "theory")
@@ -77,7 +111,7 @@ def _pair(a, b, cast, members, beat):
             or radio_emotion._time_cut(b) or "!" in b["text"]):
         return False
     for line, other in ((a, b), (b, a)):
-        cue = plain(line["direction"])
+        cue = radio_exchange.entry_cue(line, plain(line["direction"]))
         if (line["action_frame"] != "present" or line.get("space") == "telephone" or line["pause_ms"] < 0
                 or radio_address._QUOTED.search(line["text"]) or radio_address._REPORT.search(plain(line["text"]))
                 or _OVERRIDE.search(cue) or radio_turns.CUT.search(cue) or radio_turns.WAIT.search(cue)
@@ -113,11 +147,24 @@ def prepare(script, *, planner, sources=None):
         if scene.get("space") == "telephone" or not any(t.get("undertone") for t in lines):
             continue
         members = {t["speaker"] for t in lines if t.get("speaker") in cast and t.get("perspective", "scene") == "scene"}
+        # Only the vocal exchange is live. Keep the alibi's reported frame
+        # for foley and every other acting pass.
+        candidates = set()
+        if sources is None:
+            for i in range(2, len(lines)):
+                if lines[i-1].get("concealment") and _follow_up(script, scene, i, first+i):
+                    candidates.add(i)
+                    lines[i]["perception"] = {"kind": HEARD_DENIAL, "source": first+i}
         local, replies, entries, waits = radio_exchange.score(lines, beats, script)
 
         responses = list(_responses(local, replies, beats))
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            if i in candidates:
+                a, b = (dict(t, action_frame="present") for t in (a, b))
+            elif a.get("concealment") and b.get("notices") != "tact":
+                # Never fall back to a generic probe after a rejected pairing.
+                continue
             # A late check-in only updates its immediate listener. Leave
             # existing staging and unrelated conversations intact.
             if sources is not None and (first+i not in sources or any(
@@ -129,12 +176,38 @@ def prepare(script, *, planner, sources=None):
                     or not _pair(a, b, cast, members, beats[i])
                     or not radio_subtext.reading(a, script, beats[i-1], response=responses[i-1], entry=entries[i-1])):
                 continue
-            kind = _intent(b, cast[a["speaker"]], a["undertone"])
+            kind = HEARD_DENIAL if i in candidates else _intent(b, cast[a["speaker"]], a["undertone"])
             if not kind or responses[i] not in (None, "check", "probe", "offer", "steady"):
                 continue
             scene["lines"][i]["perception"] = {"kind": kind, "source": first+i}
 
 
-def reading(line, script):
+def freeze(script, scenes):
+    """Require both acting notes to have survived direction and grouping."""
+    if script.get("conceal_style") != radio_subtext.CONCEAL_STYLE:
+        return
+    for scene, directed in zip(script["scenes"], scenes, strict=True):
+        turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
+        heard = False
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            mark = line.get("perception") or {}
+            if mark.get("kind") == HEARD_DENIAL:
+                mark["played"] = heard and bool(turn.get("_heard_denial"))
+            heard = bool(turn.get("_concealed"))
+
+
+def heard_alibi(before, answer, prev, curr):
+    """A past-tense alibi may have been spoken directly to the questioner."""
+    return ((answer.get("perception") or {}).get("kind") == HEARD_DENIAL
+            and (before.get("concealment") or {}).get("played")
+            and not any(t.get("action_frame") == "reported" for t in (before, answer))
+            and not any(r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
+
+
+def reading(line, script, *, studio=False):
     if script.get("perception_style") == STYLE:
-        return READINGS.get((line.get("perception") or {}).get("kind"))
+        mark = line.get("perception") or {}
+        if mark.get("kind") == HEARD_DENIAL and (script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
+                                                or (studio and not mark.get("played"))):
+            return None
+        return READINGS.get(mark.get("kind"))

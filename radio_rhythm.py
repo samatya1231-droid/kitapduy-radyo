@@ -168,7 +168,7 @@ def identify(rows, lines, voice, *, script=None):
                 continue
             pause = 0
         # Leave physical business, e.g. trying the door handle, room to play.
-        cue = plain(answer.get("direction", ""))
+        cue = radio_exchange.entry_cue(answer, plain(answer.get("direction", "")))
         if ("kolu yokla" in cue or ("kapi" in plain(before["text"]) and "dene" in plain(before["text"]))
                 or radio_dialogue.waiting(cue)):
             continue
@@ -230,8 +230,9 @@ def identify(rows, lines, voice, *, script=None):
             radio_subtext.mark(curr, answer, script)
             curr.pop("response", None)
             intent = None
-        elif (direct and before.get("undertone") and not prev.get("impulse") and not curr.get("impulse") and not entry
-              and radio_perception.reading(answer, script) and answer["perception"]["source"] == prev["line"]):
+        elif ((direct or radio_perception.heard_alibi(before, answer, prev, curr))
+              and before.get("undertone") and not prev.get("impulse") and not curr.get("impulse") and not entry
+              and radio_perception.reading(answer, script, studio=True) and answer["perception"]["source"] == prev["line"]):
             # An aside before the hidden line can rule out a gap edit there, but the listener still heard it.
             curr["perception"] = dict(answer["perception"])
             curr["_keep_air"] = True

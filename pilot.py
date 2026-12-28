@@ -374,6 +374,11 @@ def recording_scenes(script, model):
             directed = []
             for i, line in enumerate(lines):
                 original = originals[i]
+                # A higher-priority direction on the preceding turn may have
+                # displaced the hesitation. The listener cannot react to it then.
+                if ((original.get("perception") or {}).get("kind") == radio_perception.HEARD_DENIAL
+                        and (not directed or not directed[-1].get("_concealed"))):
+                    original = dict(original, perception=None)
                 # A deliberate interruption can override the onset. In that case
                 # don't ask the actor to recover from an action they never played.
                 movement = original.get("physical_beat") or {}
@@ -1039,6 +1044,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)
         radio_knowledge.freeze(script, scenes)
+        radio_perception.freeze(script, scenes)
         radio_affection.freeze(script, scenes)
         radio_physical.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)

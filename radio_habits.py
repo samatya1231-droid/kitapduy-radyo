@@ -139,6 +139,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Durak göstermek için hece, dolgu sözü, kekeleme ya da sahne notu ekleme. "
          "Yalnız hemen önceki konuşanın gizlediği duyguyu muhatap o anda seziyorsa cevabına notices koy. "
          "Soruyla yoklarsa probe, destek verirse comfort, üstelemezse tact, fark etmediyse miss. "
+         "Bilmezden gelen kişinin tereddüdünü sezip bir ayrıntıyı sorguluyorsa soruya probe koy. "
+         "Sözüne inanırsa miss koy. Sırf dinleyici biliyor diye karakteri kuşkulandırma. "
          "Diğer yerlerde null bırak. Sezgiyi kesin bilgiye çevirme, açıklama veya yeni söz ekleme. "
          "Yalnız kaynakta açıkça desteklenen doğrudan cevapta word_reaction seç. Önceki söz incittiyse "
          "hurt, güzel bir sözle duygulandıysa moved, sıkıntısını anlatana destek veriyorsa support. "
