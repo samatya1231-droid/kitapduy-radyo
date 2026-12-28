@@ -147,12 +147,12 @@ def _first_train():
         "B": {"name": "Kerem", "voice_type": "male", "delivery": "Otuzlarında, tok ve doğal konuş."},
     }
     lines = [
-        turn("Elif", "Sonuç geldi mi?", "Umudunu sesinde duyur."),
-        turn("Kerem", "Paris'e kabul edildim.", "Sevincini onunla paylaş."),
-        turn("Elif", "Ne zaman gidiyorsun?", "Cevabı merakla bekle."),
-        turn("Kerem", "Sabah ilk trenle.", "Ona bakarak sade söyle."),
+        turn("Elif", "Açtın mı zarfı?", "Umutla sor. İlk sözü aceleye getirme."),
+        turn("Kerem", "Kabul etmişler, Elif. Paris'e gidiyorum.", "Sevincini onunla paylaş."),
+        turn("Elif", "Ne zaman gidiyorsun?", "Sesindeki gülümseme hafifçe silinsin."),
+        turn("Kerem", "Trenim yarın sabah yedide.", "Gözlerine bakarak, son heceleri net söyle."),
         turn("Elif", "Senin adına çok sevindim.", "Sevincine ortak ol.", subtext="sorrow"),
-        turn("Kerem", "Keşke sen de gelsen.", "Özlemini sakince duyur.", pause_ms=800),
+        turn("Kerem", "Biz o trene birlikte binecektik.", "Ortak hayalinizi hatırla. Sitem etmeden, net bitir.", pause_ms=800),
     ]
     return {"title": "İlk Tren", "cast": cast,
             "scenes": [{"id": "oda", "ambience": "room", "space": "wood_room",
