@@ -243,6 +243,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if (listening.get("kind") in radio_listener.NEWS or listening.get("kind") in radio_listener.PERSONAL
                 or listening.get("kind") in radio_listener.REACTIONS):
             label += " · " + radio_listener.LABELS[listening["kind"]]
+        if listening.get("intake") in radio_listener.INTAKES:
+            label += " · Cevap öncesi şaşkınlık nefesi istendi"
         if listening.get("recorded_air_ms"):
             label += f' · Olası nefes korundu ({listening["recorded_air_ms"]} ms)'
         if r.get("reply_space_ms"):

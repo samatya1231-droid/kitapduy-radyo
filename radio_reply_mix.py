@@ -99,6 +99,7 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
                     continue
                 gaps.remove(edit)
             row["_keep_air"] = True
+        intake = radio_listener.directed_intake(script, lines[i], prev["line"])
         quiet = quiet_at(base[:, 0], prev["start_frame"], b, mid)
         small = kind in radio_listener.REACTIONS
         if joint or small:
@@ -117,8 +118,10 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             quiet = (u, v)
         row["_keep_air"] = True
         info = row["listening"] = {"kind": kind, "from_line": prev["line"]}
+        if intake:
+            info["intake"] = intake
         responsive = (script.get("news_reaction_style") == radio_listener.NEWS_STYLE
-                      or kind in radio_listener.PERSONAL or small)
+                      or kind in radio_listener.PERSONAL or small or intake)
         if responsive:
             marks = row.get("_word_frames")
             air = radio_breath.leading_air(base[a:b], marks[0][0] if marks else None)
@@ -142,7 +145,7 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
         target = _WAIT[kind]
         if small:
             target = reply_target(script, prev, row, lines[i-1], lines[i], base, *quiet, reaction=kind)
-        if kind in radio_listener.BEATS:
+        if kind in radio_listener.BEATS or intake:
             info["target_ms"] = target
         # A short intake can run straight into a consonant. Don't lengthen
         # that handoff even when it cannot be positively identified as air.

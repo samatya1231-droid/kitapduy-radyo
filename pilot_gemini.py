@@ -735,6 +735,8 @@ def _prepare_performances(script):
             line.pop("_guarded_reply", None)
             line.pop("_possible_denial", None)
             line.pop("listening", None)
+            line.pop("intake", None)
+            line.pop("_intake", None)
             if (line.get("word_reaction") not in WORD_REACTIONS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("word_reaction", None)

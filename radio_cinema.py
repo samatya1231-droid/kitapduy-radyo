@@ -33,7 +33,7 @@ class Reaction(Moment):
 _DEPTH = {
     "admission": (7., 4.), "receive": (7., 4.),
     "hurt_close": (6., 3.5), "hurt_quiet": (5., 3.),
-    "news_startle": (4., 2.), **dict.fromkeys(radio_listener.ECHOES, (4., 2.)),
+    "news_startle": (4., 2.), "surprise_intake": (4., 2.), **dict.fromkeys(radio_listener.ECHOES, (4., 2.)),
 }
 
 
@@ -55,6 +55,8 @@ def reactions(rows, stereo, moments, *, music=True):
         heard = row.get("listening") or {}
         window = row.get("_admission_window")
         reason = "admission" if window else heard.get("kind")
+        if not window and heard.get("intake") in radio_listener.INTAKES:
+            reason = "surprise_intake"
         if (reason not in _DEPTH or (not window and heard.get("from_line") != prev["line"])
                 or prev["scene"] != row["scene"] or prev["name"] == row["name"]
                 or prev.get("space") != row.get("space") or row.get("space") == "telephone"

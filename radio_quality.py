@@ -1094,7 +1094,11 @@ def listening_clips(rows, pauses):
         details = []
         if key in radio_listener.LABELS:
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
-        if key in radio_listener.PERSONAL or key in radio_listener.REACTIONS:
+        if note.get("intake") in radio_listener.INTAKES:
+            details.append("Reji · "+radio_listener.INTAKES[note["intake"]])
+            if not note.get("recorded_air_ms"):
+                details.append("Ayrı bir nefes ölçülemedi")
+        elif key in radio_listener.PERSONAL or key in radio_listener.REACTIONS:
             details.append(radio_listener.CUES[key])
         if note.get("recorded_gap_ms"):
             details.append(f'Cevap öncesi kayıtta {note["recorded_gap_ms"]} ms ara')

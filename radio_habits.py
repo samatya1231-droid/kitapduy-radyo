@@ -159,6 +159,8 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "direction alanına yalnız 'Ağır bir gerçeği itiraf et.' yaz. Cevabı hemen verme talimatı ekleme. "
          "Aynı konuyu söyleyende reveal, bunu ilk kez öğrenen dinleyenin cevabında learn olarak işaretle. "
          "Yeni haber gerçekten şaşırtıyorsa dinleyenin cevabında emotion=surprise kullan. "
+         "İlk kez duyduğu habere şaşkınlıkla soru sorarak karşılık verirse de aynı konuda learn kullan. "
+         "Teyit sorularına şaşkınlık ekleme. Nefesi oyuncuya bırak. "
          "Nefes, ünlem veya duraklama eklemek için replik metnini değiştirme. "
          "Sıradan açıklamayı, yalanı veya zaten bilinen bilgiyi itiraf gibi oynatma. "
          "topic cevabı vermeyen sabit kısa konu adı olsun (ör. mektubun yazarı). Aynı konu adını koru. "

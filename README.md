@@ -389,12 +389,15 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 
 ### Karşısındaki ne sezdi?
 
-**Kısa oyunculuk provası** için GitHub Actions içinde aynı adlı iş akışını aç, ana dalı ve **Prova sahnesi** alanından istediğin sahneyi seç. İki prova da iki karakter ve altı replikten oluşur. Kayıtlı kitaplara, seri kadrolarına ve üretim sırasına dokunulmaz.
+**Kısa oyunculuk provası** için GitHub Actions içinde aynı adlı iş akışını aç, ana dalı ve **Prova sahnesi** alanından istediğin sahneyi seç. Her prova iki karakter ve altı replikten oluşur. Kayıtlı kitaplara, seri kadrolarına ve üretim sırasına dokunulmaz.
 
 - **Kapıdaki** varsayılan gerilim sahnesidir. İki kardeşin aynı kapı vuruşuna farklı tepki vermesini, Murat’ın korkusunu gizlemesini ve Ece’nin bunu sezmesini sınar.
 - **Boş Sandalye** bir aile dramıdır. Duru, annesinin cüzdanında ağabeyi Emre'nin ilk konserine ait bir bilet bulur. İlk replikten önce kâğıt hışırtısını, Emre'nin itirazındaki kırgınlığı ve gerçeği öğrendikten sonra bileti nasıl istediğini dinleyebilirsin. Kardeşlerin sesleri aynı kalırken duyguları değişmeli.
 
-API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene bos-sandalye` veya `python3 -B scene_rehearsal.py --scene kapidaki` çalıştır. Bu komutlar ses üretmez.
+- **Anahtar** sahnesinde Murat’ın kaçamak cevabını, Ece’nin kuşkusunu ve Murat’ın kendini toparlamasını dinleyebilirsin.
+- **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
+
+API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene mektup` çalıştır. Diğer seçenekler `bos-sandalye`, `kapidaki` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
 
@@ -738,6 +741,10 @@ Stüdyo cevabın başındaki duraklamayı iki kanalda da ölçer. İlk kısa sö
 Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna inanamayarak kısa bir soru sorduğunda karakterin tepkisi ayrıca değerlendirilir. “Gitmedim.” ve “Gitmedin mi?” eşleşir. “Gittin mi?” farklı bir anlam taşıdığı için aynı tepkiyi tetiklemez. Sıradan bir teyit sorusu için oyuncudan şaşkınlık istenmez.
 
 **İlk kez duyulan haberler.** Yeni uyarlama ve provalarda `news_reaction_style = heard-news-v1` otomatik açılır. Örneğin “Kardeşin yarışmayı kazandı.” sözünü duyan karakter “Gerçekten mi?” diye sorabilir. Temkinli biri cevabı tartar, kolay irkilenin soluğu kısaca takılabilir, soğukkanlı biri kısa bir sessizliğin ardından cevap verir. Karakterin bu özelliği belirtilmemişse oyuncudan hafif bir nefes istenir.
+
+**Cevap öncesi şaşkınlık** yeni kayıtlarda `intake_style = surprised-reply-v1` ile çalışır. Bir kişi ilk kez duyduğu habere kısa bir soruyla karşılık verip konuşmaya devam edebilir. Bu durumda aynı konudaki açıklama ve öğrenme işaretleriyle birlikte şaşkınlık aranır. Oyuncudan tek bir soluk alması, ilk sözcüğü net söylemesi ve kendi tonuna dönmesi istenir. Bu ek yorum aynı oyuncuya bir sahnede en fazla bir kez verilir. Metne ünlem veya ses efekti eklenmez.
+
+Stüdyo iki kanalda uygun bir ara bulduğunda müziği ve ortam sesini kısa süreliğine geri çeker. Kayıtta bir soluk veya erken bir durak saptanmışsa ikinci bir bekleme eklemez. `ses-kontrol.html` oyunculuk talimatıyla ölçülen olası nefesi ayrı gösterir. Ses modeli nefesi atlayabilir veya ilk heceye bağlayabilir. Ayrı bir nefes ölçülememesi kaydın hatalı olduğu anlamına gelmez.
 
 Sistem haberi kimin kime verdiğini, konuyu ve dinleyenin bunu ilk kez öğrenip öğrenmediğini kontrol eder. Bilgi işareti bulunmuyorsa kısa bir tepki cümlesiyle birlikte şaşkınlığı destekleyen bir oyunculuk notu arar. Aynı sahnede her dinleyici için en fazla bir kez bu yorumu seçer. İtiraflar, söz kesmeler ve özel efektler kendi zamanlamalarını korur. Repliğin sözcükleri değişmez.
 

@@ -101,7 +101,28 @@ def _key():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
-SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key}
+def _letter():
+    cast = {
+        "A": {"name": "Ece", "voice_type": "female", "delivery": "Genç yetişkin, berrak ve doğal konuş."},
+        "B": {"name": "Murat", "voice_type": "male", "delivery": "Otuzlarında, tok ve duru bir sesle konuş."},
+    }
+    topic = "mektubu gönderen"
+    lines = [
+        turn("Ece", "Bir mektubun var.", "Gündelik bir sesle söyle."),
+        turn("Murat", "Yine bankadan mı?", "Alışkanlıkla sor."),
+        turn("Ece", "Hayır. Zarfın üstündeki yazıyı tanıdım.", "Yazıyı tanımanın heyecanını bastır."),
+        turn("Murat", "Kimdenmiş?", "Merakla sor."),
+        turn("Ece", "Mektup babandan.", "Sade ve net söyle.",
+             knowledge={"event": "reveal", "topic": topic}, action_frame="present"),
+        turn("Murat", "Babamdan mı? On yıldır bana tek satır yazmadı.", "Şaşkınlıkla sor. Son cümlede toparlan.",
+             emotion="surprise", knowledge={"event": "learn", "topic": topic}, action_frame="present", pause_ms=850),
+    ]
+    return {"title": "Mektup", "cast": cast,
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
+SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key, "mektup": _letter}
 
 
 def prepare(scene="kapidaki"):
@@ -150,6 +171,7 @@ def prepare(scene="kapidaki"):
                   deplosive_style=pilot.radio_deplosive.STYLE,
                   listening_style=pilot.radio_listener.STYLE,
                   news_reaction_style=pilot.radio_listener.NEWS_STYLE,
+                  intake_style=pilot.radio_listener.INTAKE_STYLE,
                   listener_style=pilot.radio_listener.LISTENER_STYLE,
                   personal_style=pilot.radio_listener.PERSONAL_STYLE,
                   hurt_style=pilot.radio_hurt.STYLE,
@@ -181,6 +203,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_hurt.prepare_for_recording(script)
     pilot.radio_affection.prepare(script)
     pilot.radio_listener.prepare_reactions(script)
+    pilot.radio_listener.prepare_intakes(script)
     pilot.radio_rapport.prepare(script, [])
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
@@ -191,6 +214,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
+    pilot.radio_listener.freeze_intakes(script, scenes)
     pilot.radio_perception.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)

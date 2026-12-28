@@ -334,6 +334,15 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         # Give the listener one playable intention without repeating it as a
         # second pause or speaking the direction as part of the answer.
         parts = [p for i, p in enumerate(base) if i != optional_local]
+        form = (original.get("intake") or {}).get("form")
+        if script.get("intake_style") == radio_listener.INTAKE_STYLE and form in radio_listener.INTAKES:
+            # No simultaneous 'hold your breath', generic inflection or extra pause.
+            focused = [_VOICE if p == voice else p for p in parts]
+            focused.extend(p for p in local if p not in focused and not re.fullmatch(
+                r"(?:sasir|saskinlikla sor|hayretle sor|duyduguna sasir)", plain(p)))
+            focused.append(radio_listener.INTAKES[form])
+            if len(" ".join(focused)) <= 250:
+                return dict(line, direction=" ".join(focused), _expressive=True, _intake=form)
         if listening in radio_listener.BEATS:
             # One intention and one breath. Keep the actor card, age, accent
             # and diction even when a longer local note would crowd them out.

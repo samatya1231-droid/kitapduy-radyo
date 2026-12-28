@@ -13,6 +13,7 @@ from radio_profiles import DISCLOSURE_STYLE, KNOWLEDGE_EVENTS, name_key
 from radio_reaction import plain
 
 STYLE = "knowledge-v1"
+INTAKE_STYLE = "surprised-reply-v1"
 CONCEAL_STYLE = radio_subtext.CONCEAL_STYLE
 LIMIT = 24
 
@@ -150,13 +151,19 @@ def _event(line, previous):
     return None
 
 
-def _acknowledges(line, topic, *, responsive=False):
+def _acknowledges(line, topic, *, responsive=False, intake=False):
     """An explicit reaction can precede a follow-up request about a different thing."""
     marker = line.get("knowledge")
     if marker and (not isinstance(marker, dict) or marker.get("event") != "learn"
                    or _topic(marker.get("topic")) != topic):
         return False
     text = line["text"]
+    # "Babamdan mı? On yıldır bana tek satır yazmadı." A short echo
+    # can open a longer reply. Require an explicit learn on this topic.
+    if (intake and marker and line.get("emotion") == "surprise" and text.count("?") == 1
+            and re.match(r"^[^.!?…]{1,46}\?(?:\s|$)", text)
+            and re.search(r"\b(?:mi|mu)$", plain(text.split("?", 1)[0]))):
+        return True
     # A question alone proves nothing. Only accept the writer's explicit
     # same-topic "learn" immediately after a verified, addressed disclosure.
     if responsive and marker and text.strip().endswith("?") and plain(text) in ("gercekten mi", "sahi mi"):
@@ -216,7 +223,8 @@ def track(script, initial):
                 _, topic, earlier = heard
                 # A different subject, a new participant or a scene boundary ends the reaction.
                 responsive = script.get("disclosure_style") == DISCLOSURE_STYLE
-                if event == (topic, "learn") or (not event and _acknowledges(line, topic, responsive=responsive)):
+                if event == (topic, "learn") or (not event and _acknowledges(
+                        line, topic, responsive=responsive, intake=script.get("intake_style") == INTAKE_STYLE)):
                     if earlier == "known" or _ALREADY.search(plain(line["text"])):
                         kind = "recognize"
                     else:

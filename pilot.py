@@ -953,6 +953,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["listening_style"] = radio_listener.STYLE
             script["listener_style"] = radio_listener.LISTENER_STYLE
             script["news_reaction_style"] = radio_listener.NEWS_STYLE
+            script["intake_style"] = radio_listener.INTAKE_STYLE
             script["personal_style"] = radio_listener.PERSONAL_STYLE
             script["hurt_style"] = radio_hurt.STYLE
             script["affection_style"] = radio_affection.STYLE
@@ -1023,6 +1024,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_hurt.prepare_for_recording(script)
             radio_affection.prepare(script)
             radio_listener.prepare_reactions(script)
+            radio_listener.prepare_intakes(script)
             radio_rapport.prepare(script, initial_trust)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
@@ -1047,6 +1049,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)
         radio_knowledge.freeze(script, scenes)
+        radio_listener.freeze_intakes(script, scenes)
         radio_perception.freeze(script, scenes)
         radio_affection.freeze(script, scenes)
         radio_physical.freeze(script, scenes)

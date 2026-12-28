@@ -16,6 +16,12 @@ PREVIOUS_STYLE = "listening-v2"
 STYLE = "listening-v3"
 LISTENER_STYLE = "natural-replies-v1"
 NEWS_STYLE = "heard-news-v1"
+INTAKE_STYLE = radio_knowledge.INTAKE_STYLE
+INTAKES = {
+    "light": "Cevaptan önce tek, hafif bir nefes çek. Şaşkınlık ilk sözde duyulsun, sonra doğal tonuna dön.",
+    "careful": "Önce usulca nefes al. İlk söze ölçülü bir şaşkınlıkla gir, sonra kendi tonuna dön.",
+    "quick": "Tek, kısa bir nefes çekip irkil. İlk heceyi net söyle, sesini yükseltmeden toparlan.",
+}
 PERSONAL_STYLE = "personal-reply-v1"
 REACTION_STYLE = "reaction-bed-v1"
 PERSONAL = radio_personal.READINGS
@@ -398,6 +404,79 @@ def prepare_reactions(script):
             if kind and (b["speaker"], kind) not in played:
                 b["listening"] = kind
                 played.add((b["speaker"], kind))
+
+
+def prepare_intakes(script):
+    """Refine one existing reaction, never add another beat or a sound effect."""
+    if script.get("intake_style") != INTAKE_STYLE or script.get("listening_style") != STYLE:
+        return
+    cast = script["cast"]
+    frames = radio_context.frames(script)
+    number = 0
+    for scene in script["scenes"]:
+        lines = scene["lines"]
+        members = {t["speaker"] for t in lines if t.get("speaker") in cast
+                   and t["speaker"] != "N" and t.get("perspective", "scene") == "scene"}
+        used = set()
+        previous = False
+        for i, line in enumerate(lines):
+            number += 1
+            line.pop("intake", None)
+            present = _present(line, scene, members, next(frames))
+            pair, previous = previous and present, present
+            kind = reading(script, line)
+            slot = line.get("speaker")
+            if (not pair or slot in used or line.get("emotion") not in (None, "surprise")
+                    or not (kind in NEWS or kind in ECHOES or kind == "small_breath")):
+                continue
+            before = lines[i-1]
+            if (before["speaker"] == slot or radio_turns.protected(before, line)
+                    or radio_address.listener(before, cast, members) != slot
+                    or radio_address.listener(line, cast, members) != before["speaker"]
+                    or radio_habits.in_disguise(script, before, line)
+                    or any(t.get("pause_ms", 0) < 0 or any(t.get(k) for k in (
+                        "pace_turn", "turn_return", "physical_beat", "perception", "trust", "undertone",
+                        "subtext", "sound_beat", "sound_reply", "projection", "hurt", "affection"))
+                           for t in (before, line))):
+                continue
+            source, cue = (plain(radio_emotion._parts(t, script)[1]) for t in (before, line))
+            if line.get("emotion") != "surprise" and not _SURPRISED.search(cue):
+                continue
+            if (line.get("notices") == "miss" or _CAUTION.search(cue) or _UNRELIABLE.search(source) or _VETO.search(cue)
+                    or _HOLD.search(cue) or _THINK.search(cue) or _NO_NEWS.search(cue)
+                    or radio_knowledge._WITHHELD.search(plain(before["text"])) or "itiraf" in source
+                    or _FAMILIAR.search(cue+" "+plain(line["text"])) or radio_emotion.MASK.search(cue)
+                    or radio_turns.FAST.search(cue) or radio_turns.CUT.search(cue)
+                    or radio_turns.WAIT.search(cue) or before["text"].rstrip().endswith("?")
+                    or radio_knowledge._UNCERTAIN.search(plain(before["text"]))):
+                continue
+            if any(t.get("knowledge") or t.get("insight") for t in (before, line)):
+                if not _first_news(before, line, cue, source, number):
+                    continue
+            manner = radio_habits.surprise(cast[slot])
+            if manner == "soğukkanlı":
+                continue
+            form = {"temkinli": "careful", "kolay irkilir": "quick"}.get(manner, "light")
+            line["intake"] = {"form": form, "source": number-1}
+            used.add(slot)
+
+
+def freeze_intakes(script, scenes):
+    """A higher priority cue or a long voice description may displace the intake."""
+    if script.get("intake_style") != INTAKE_STYLE:
+        return
+    for scene, directed in zip(script["scenes"], scenes, strict=True):
+        turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            if mark := line.get("intake"):
+                mark["directed"] = turn.get("_intake") == mark["form"]
+
+
+def directed_intake(script, line, source):
+    mark = line.get("intake") or {}
+    if (script.get("intake_style") == INTAKE_STYLE and mark.get("directed")
+            and mark.get("source") == source and mark.get("form") in INTAKES):
+        return mark["form"]
 
 
 def reading(script, line):
