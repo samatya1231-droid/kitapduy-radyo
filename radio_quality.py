@@ -1096,7 +1096,9 @@ def listening_clips(rows, pauses):
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
         if note.get("intake") in radio_listener.INTAKES:
             details.append("Reji · "+radio_listener.INTAKES[note["intake"]])
-            if not note.get("recorded_air_ms"):
+            if note.get("foley_ms"):
+                details.append(f'Boşluğa {note["foley_ms"]} ms soluk efekti eklendi')
+            elif not note.get("recorded_air_ms"):
                 details.append("Ayrı bir nefes ölçülemedi")
         elif key in radio_listener.PERSONAL or key in radio_listener.REACTIONS:
             details.append(radio_listener.CUES[key])

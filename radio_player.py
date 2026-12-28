@@ -245,6 +245,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_listener.LABELS[listening["kind"]]
         if listening.get("intake") in radio_listener.INTAKES:
             label += " · Cevap öncesi şaşkınlık nefesi istendi"
+        if listening.get("foley_ms"):
+            label += f' · Soluk efekti ({listening["foley_ms"]} ms)'
         if listening.get("recorded_air_ms"):
             label += f' · Olası nefes korundu ({listening["recorded_air_ms"]} ms)'
         if r.get("reply_space_ms"):

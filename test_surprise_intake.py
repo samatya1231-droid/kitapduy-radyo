@@ -8,7 +8,9 @@ import numpy as np
 import pilot
 import radio_listener as listener
 import radio_quality
+import radio_reply_mix
 import scene_rehearsal
+from radio_rhythm import MS, SR, quiet_at
 from test_disclosure import booth
 from test_news_reactions import intake, news
 from test_reaction_bed import arranged, plan
@@ -134,3 +136,69 @@ class SurpriseIntakeTests(unittest.TestCase):
         self.assertEqual(beat.reason, "surprise_intake")
         rows[1]["listening"]["from_line"] = 12
         self.assertFalse(plan(rows, stereo))
+
+
+class IntakeFoleyTests(unittest.TestCase):
+    @staticmethod
+    def handoff(gap=600, form="light"):
+        end = SR+gap*MS
+        mid = (SR+end)//2
+        rows = [dict(name=name, scene=1, space="wood_room", mode="scene", group=1,
+                     line=i, start_frame=a, end_frame=b, boundary="tahmini", before="none", after="none")
+                for i, name, a, b in ((1, "A", 0, mid), (2, "B", mid, end+SR))]
+        rows[1]["listening"] = {"from_line": 1, "kind": "news_breath", "intake": form}
+        speech = .12*np.sin(np.arange(SR)*2*np.pi*225/SR)
+        dry = np.r_[speech, np.zeros(gap*MS), speech]
+        return rows, np.column_stack((dry, dry*.7)), dry
+
+    def test_only_silence_is_used_and_dry_stem_and_duration_are_preserved(self):
+        for style, length in (("light", 335), ("careful", 380), ("quick", 298)):
+            rows, audio, dry = self.handoff(form=style)
+            before, stem = audio.copy(), dry.copy()
+            radio_reply_mix.mix_intakes(audio, rows, dry, quiet_at)
+            np.testing.assert_array_equal(dry, stem)
+            np.testing.assert_array_equal(audio[:SR], before[:SR])
+            np.testing.assert_array_equal(audio[-SR:], before[-SR:])
+            peak = np.max(abs(audio-before))
+            self.assertTrue(.005 < peak < .04)
+            info = rows[1]["listening"]
+            self.assertEqual(info["foley_ms"], length)
+            self.assertNotIn("recorded_air_ms", info)
+            event = next(radio_reply_mix.events(rows, 1350))
+            self.assertEqual(event["when"], "intake")
+            self.assertEqual(event["end_ms"]-event["start_ms"], length)
+            self.assertTrue(2350 < event["start_ms"] < event["end_ms"] <= 2880)
+            copy = audio.copy()
+            radio_reply_mix.mix_intakes(audio, rows, dry, quiet_at)
+            np.testing.assert_array_equal(audio, copy)
+
+    def test_never_cover_an_existing_sound_or_guess_at_a_word_edge(self):
+        for mode in ("short", "air", "one_side", "click", "word", "overlap", "telephone",
+                     "cut", "unplanned", "unrelated", "authored", "very_long"):
+            with self.subTest(mode=mode):
+                rows, audio, dry = self.handoff({"short": 280, "very_long": 1430}.get(mode, 600))
+                right = rows[1]
+                if mode == "air":
+                    right["listening"]["recorded_air_ms"] = 90
+                if mode == "one_side":
+                    audio[SR+200*MS:SR+370*MS, 1] = .01
+                if mode == "click":
+                    dry[SR+305*MS] = .008
+                if mode == "word":
+                    right["_word_frames"] = [[100*MS, 550*MS]]
+                if mode == "overlap":
+                    right["_overlap"] = True
+                if mode == "telephone":
+                    right["space"] = "telephone"
+                if mode == "cut":
+                    right["scene"] += 1
+                if mode == "unplanned":
+                    right["listening"].pop("intake")
+                if mode == "unrelated":
+                    right["listening"]["from_line"] = 17
+                if mode == "authored":
+                    right["before"] = "knock"
+                saved = audio.copy()
+                radio_reply_mix.mix_intakes(audio, rows, dry, quiet_at)
+                np.testing.assert_array_equal(audio, saved)
+                self.assertNotIn("foley_ms", right["listening"])

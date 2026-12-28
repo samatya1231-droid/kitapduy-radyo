@@ -1,6 +1,8 @@
 # Radyo tiyatrosunun ses kayıtları
 
-Kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
+Aşağıdaki tablodaki kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
+
+`intakes/quick.wav` ve `intakes/soft.wav` bu proje için OpenAI Sound ile üretilen sözsüz soluk efektleridir. İki kısa soluk kesildi, dip gürültüsü filtrelendi ve kayıtların başı ile sonu yumuşatıldı. Oyuncunun kendi nefesi duyulduğunda kullanılmazlar.
 
 | Dosya | Kaynak ve kayıt sahibi | Düzenleme |
 |---|---|---|

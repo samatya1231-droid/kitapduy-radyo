@@ -108,13 +108,13 @@ def _letter():
     }
     topic = "mektubu gönderen"
     lines = [
-        turn("Ece", "Bir mektubun var.", "Gündelik bir sesle söyle."),
+        turn("Ece", "Sana mektup geldi.", "Gündelik bir sesle söyle."),
         turn("Murat", "Yine bankadan mı?", "Alışkanlıkla sor."),
         turn("Ece", "Hayır. Zarfın üstündeki yazıyı tanıdım.", "Yazıyı tanımanın heyecanını bastır."),
-        turn("Murat", "Kimdenmiş?", "Merakla sor."),
+        turn("Murat", "Kimden?", "Merakla sor."),
         turn("Ece", "Mektup babandan.", "Sade ve net söyle.",
              knowledge={"event": "reveal", "topic": topic}, action_frame="present"),
-        turn("Murat", "Babamdan mı? On yıldır bana tek satır yazmadı.", "Şaşkınlıkla sor. Son cümlede toparlan.",
+        turn("Murat", "Babamdan mı? Bana on yıldır tek satır yazmadı.", "Şaşkınlıkla sor. Son cümlede toparlan, kelimelere zaman tanı.",
              emotion="surprise", knowledge={"event": "learn", "topic": topic}, action_frame="present", pause_ms=850),
     ]
     return {"title": "Mektup", "cast": cast,

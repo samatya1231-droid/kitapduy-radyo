@@ -1733,6 +1733,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         if script.get("reaction_bed_style") == radio_listener.REACTION_STYLE:
             radio_cinema.reactions(rows, base, moments, music=theme != "kapali")
         final_check.dialogue(base, rows, clean_voice_mono, edits)
+        if script.get("intake_style") == radio_listener.INTAKE_STYLE:
+            radio_reply_mix.mix_intakes(base, rows, clean_voice_mono, radio_rhythm.quiet_at)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 

@@ -1,7 +1,9 @@
 """Check a dialogue handoff before ambience, music and foley reach the bus."""
 
 from itertools import pairwise
+from pathlib import Path
 import re
+import wave
 
 import numpy as np
 
@@ -179,6 +181,66 @@ def rests(script, rows, lines, base, gaps, quiet_at, gap_type):
             info["added_ms"] = round(wanted/MS)
 
 
+def _intake_clip(form):
+    """Small original, wordless Foley takes. Never fetch sounds while mixing."""
+    file = "quick.wav" if form == "quick" else "soft.wav"
+    with wave.open(str(Path(__file__).parent / "audio" / "intakes" / file), "rb") as stream:
+        if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) != (1, 2, SR):
+            raise ValueError("Soluk efekti tek kanallı, 24 kHz ve 16 bit olmalı.")
+        return np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2").astype(float)/32768
+
+
+def mix_intakes(stereo, rows, dry, quiet_at):
+    """Only fill an empty handoff. Leave both actors, the dry stem and timing intact."""
+    last = -12*SR
+    for prev, row in pairwise(rows):
+        note = row.get("listening") or {}
+        form = note.get("intake")
+        if (form not in radio_listener.INTAKES or note.get("from_line") != prev["line"]
+                or note.get("recorded_air_ms") or note.get("foley_ms") or not _pair(prev, row, joint=True)
+                or any(r.get("during", "none") != "none" or r.get("music_cue", "none") != "none"
+                       or r.get("_holds") or r.get("_turns") or r.get("sound_beat") for r in (prev, row))):
+            continue
+        a, b = row["start_frame"], row["end_frame"]
+        mid = (prev["end_frame"]+a)//2
+        if mid-last < 12*SR:
+            continue
+        spans = [quiet_at(x, prev["start_frame"], b, mid) for x in (dry, *stereo.T)]
+        if not all(spans):
+            continue
+        left, right = max(p[0] for p in spans), min(p[1] for p in spans)
+        marks = row.get("_word_frames")
+        older = prev.get("_word_frames")
+        if (not 350*MS <= right-left <= 1250*MS or min(mid-left, right-mid) < 65*MS
+                or (marks and a+marks[0][0] < right)
+                or (older and prev["start_frame"]+older[-1][1] > left)
+                or (prev["group"] == row["group"] and not (marks and older)
+                    and (right-left < 460*MS or min(mid-left, right-mid) < 120*MS))
+                or radio_breath.leading_air(stereo[a:b], marks[0][0] if marks else None)):
+            continue
+        # Quiet sound on either edge may be an inhalation, not a word.
+        if (left-prev["start_frame"] < 100*MS or b-right < 160*MS
+                or min(np.std(dry[left-100*MS:left]), np.std(dry[right:right+100*MS])) < .015):
+            continue
+        end = right-{"quick": 70, "light": 90, "careful": 115}[form]*MS
+        clip = _intake_clip(form)
+        length = min(335*MS if form == "light" else len(clip), end-left-80*MS)
+        start = end-length
+        if (length < .72*len(clip) or np.max(abs(dry[start:end])) > .0015
+                or np.max(abs(stereo[start:end])) > .0025):
+            continue
+        if length < len(clip):
+            clip = np.interp(np.linspace(0, len(clip)-1, length), np.arange(len(clip)), clip)
+        # Follow the reply's level and stereo position. No boost on speech.
+        level = np.std(stereo[right:min(b, right+360*MS)], axis=0)
+        depth = {"quick": 23, "light": 25, "careful": 27}[form]
+        gain = np.minimum(.055, level*10**(-depth/20)/max(np.std(clip), .001))
+        stereo[start:end] += clip[:, None]*gain
+        note.update(foley_ms=round(length/MS), foley_lead_ms=round((right-end)/MS))
+        row["_intake_start"] = start
+        last = mid
+
+
 def _level(stereo, tail):
     """Measure local speech, leaving pauses out and rejecting noise and short hits."""
     hop = 20*MS
@@ -249,6 +311,10 @@ def balance(stereo, rows, lines):
 
 def events(rows, offset):
     for row in rows:
+        if "_intake_start" in row:
+            start = round(row["_intake_start"]/MS)+offset
+            yield dict(line=row["line"], when="intake", start_ms=start,
+                       end_ms=start+row["listening"]["foley_ms"])
         for when in ("listening", "reply_balance"):
             info = row.get(when)
             if info:

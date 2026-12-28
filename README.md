@@ -744,7 +744,9 @@ Yeni bölümlerde bir oyuncu sarsıcı bir haber aldığında veya duyduğuna in
 
 **Cevap öncesi şaşkınlık** yeni kayıtlarda `intake_style = surprised-reply-v1` ile çalışır. Bir kişi ilk kez duyduğu habere kısa bir soruyla karşılık verip konuşmaya devam edebilir. Bu durumda aynı konudaki açıklama ve öğrenme işaretleriyle birlikte şaşkınlık aranır. Oyuncudan tek bir soluk alması, ilk sözcüğü net söylemesi ve kendi tonuna dönmesi istenir. Bu ek yorum aynı oyuncuya bir sahnede en fazla bir kez verilir. Metne ünlem veya ses efekti eklenmez.
 
-Stüdyo iki kanalda uygun bir ara bulduğunda müziği ve ortam sesini kısa süreliğine geri çeker. Kayıtta bir soluk veya erken bir durak saptanmışsa ikinci bir bekleme eklemez. `ses-kontrol.html` oyunculuk talimatıyla ölçülen olası nefesi ayrı gösterir. Ses modeli nefesi atlayabilir veya ilk heceye bağlayabilir. Ayrı bir nefes ölçülememesi kaydın hatalı olduğu anlamına gelmez.
+Stüdyo iki kanalda uygun bir ara bulduğunda müziği ve ortam sesini kısa süreliğine geri çeker. Kayıtta bir soluk veya erken bir durak saptanmışsa ikinci bir bekleme eklemez. Ses modeli nefesi atlayabilir veya ilk heceye bağlayabilir.
+
+Oyuncunun soluğu saptanmazsa stüdyo yalnızca temiz ve yeterince uzun bir boşlukta, cevabın seviyesine ve yönüne uygun hafif bir soluk efekti kullanabilir. Efekt konuşmayı geciktirmez, ham kaydı değiştirmez ve aynı bölümde 12 saniyeden sık tekrarlanmaz. Sözcük sınırıyla çakışma veya başka bir ses saptanırsa aralık korunur. `ses-kontrol.html` ve `dinle.html` içinde oyunculuk talimatı, kayıtta saptanan olası nefes ve sonradan eklenen efekt ayrı gösterilir.
 
 Sistem haberi kimin kime verdiğini, konuyu ve dinleyenin bunu ilk kez öğrenip öğrenmediğini kontrol eder. Bilgi işareti bulunmuyorsa kısa bir tepki cümlesiyle birlikte şaşkınlığı destekleyen bir oyunculuk notu arar. Aynı sahnede her dinleyici için en fazla bir kez bu yorumu seçer. İtiraflar, söz kesmeler ve özel efektler kendi zamanlamalarını korur. Repliğin sözcükleri değişmez.
 
