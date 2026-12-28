@@ -255,6 +255,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_subtext.performance(r["subtext"], r.get("subtext_manner")).label
             if pause := r.get("hesitation"):
                 label += f' · Kısa tereddüt ({pause["duration_ms"]} ms)'
+        if r.get("reply_alignment") == "uncertain":
+            label += " · Konuşmacı geçişi belirsiz. Cevap öncesindeki arayı dinle."
         if r.get("perception", {}).get("kind") in radio_perception.READINGS:
             label += " · " + radio_perception.READINGS[r["perception"]["kind"]].label
         if r.get("physical_beat"):

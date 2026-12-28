@@ -1,4 +1,4 @@
-"""Shared recordings remain intact. Only the final MP3 listener sees these estimates."""
+"""Shared recordings remain intact. Check the estimated boundaries and the final MP3."""
 import json
 import unittest
 from copy import deepcopy
@@ -31,6 +31,46 @@ def scan(dry, rows, lines, *, mix=None, offset=257):
     check.dialogue(stereo(dry), rows, dry)
     mp3 = np.pad(stereo(dry if mix is None else mix), ((offset*MS, 0), (0, 0)))
     return check, check.finish(mp3, rows, offset, dry)
+
+
+class ReplyAfterRestart(unittest.TestCase):
+    def test_do_not_assign_the_second_half_to_the_listener(self):
+        import radio_studio
+        import scene_rehearsal
+        s, _ = scene_rehearsal.prepare("cay")
+        dry = tone(length=13)
+        for a, b in [(1300, 2020), (2630, 3690), (4730, 5460), (6980, 7690),
+                     (8810, 9690), (10330, 10670), (11300, 11880)]:
+            dry[a*MS:b*MS] = 0
+        # The restart has digital silence, the real handoff faint room noise.
+        dry[8810*MS:9690*MS] = .003*tone()[:880*MS]
+        take = dict(start=250*MS, end=12710*MS, count=6, scene=1, bounds=[])
+        meta = dict(takes=[take], sample_rate=1000*MS)
+        original = dry.copy()
+        old = dict(s, unsaid_style=None)
+        legacy = radio_studio.timeline(old, meta, dry)
+        self.assertLess(legacy[4]["start_ms"], 8000)
+        self.assertNotIn("reply_alignment", legacy[4])
+        rows = radio_studio.timeline(s, meta, dry)
+        self.assertEqual(rows[4]["reply_alignment"], "speech")
+        self.assertEqual(rows[4]["boundary"], "tahmini")
+        self.assertEqual(rows[3]["end_frame"], rows[4]["start_frame"])
+        self.assertTrue(8810 < rows[4]["start_ms"] < 9690)
+        self.assertEqual(rows[:3]+rows[5:], legacy[:3]+legacy[5:])
+        self.assertNotIn("_word_frames", rows[3])
+        np.testing.assert_array_equal(dry, original)
+        take["word_frames"] = [[0, 500]]
+        self.assertEqual(radio_studio.timeline(s, meta, dry)[4]["reply_alignment"], "uncertain")
+        take["bounds"] = [[(500+i*2000)*MS, (1800+i*2000)*MS] for i in range(6)]
+        self.assertEqual(radio_studio.timeline(s, meta, dry), radio_studio.timeline(old, meta, dry))
+
+    def test_ambiguous_pauses_require_complete_word_times(self):
+        dry, _, lines = dialogue(gaps=((760, 1020), (1140, 1360)))
+        self.assertIsNone(radio_joint.reply_seam(dry, lines, [None, None], 0))
+        marks = [[[200*MS, 1240*MS]], [[1480*MS, 1950*MS]]]
+        self.assertIsNone(radio_joint.reply_seam(dry, lines, [marks[0], None], -100*MS))
+        self.assertEqual(radio_joint.reply_seam(dry, lines, marks, -100*MS), (1260*MS, "word"))
+        self.assertIsNone(radio_joint.reply_seam(dry, lines, marks, 1000*MS))
 
 
 class JointTests(unittest.TestCase):

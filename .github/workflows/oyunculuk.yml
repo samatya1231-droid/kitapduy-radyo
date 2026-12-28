@@ -47,7 +47,7 @@ jobs:
         run: >-
           python3 -B -m unittest -v test_scene_rehearsal test_concealment test_hidden_pause test_sound_habits
           test_pacing test_knowledge test_address test_speech_check test_breath_plan test_actor_memory
-          test_news_reactions test_surprise_intake test_rethink test_perception
+          test_news_reactions test_surprise_intake test_rethink test_perception test_joint
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

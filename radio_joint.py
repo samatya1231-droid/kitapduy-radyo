@@ -1,4 +1,4 @@
-"""Read-only edge windows for multi-actor takes on the retimed dialogue clock."""
+"""Find pauses in shared takes and check speaker edges on the retimed dialogue clock."""
 from itertools import groupby, pairwise
 
 import numpy as np
@@ -18,6 +18,39 @@ def _pauses(signal, speech, timed):
         a, b = int(speech[p-1])+1, int(speech[p])
         if any(j-i >= 10 for i, j in _runs(quiet[a:b])):
             yield a*HOP, b*HOP, int(p)
+
+
+def reply_seam(dry, lines, marks, origin):
+    """Keep a restart with its speaker. Return no estimate when two pauses compete."""
+    if all(marks):
+        left, right = origin+marks[0][-1][1], origin+marks[1][0][0]
+        if 0 < left <= right < len(dry):
+            return (left+right)//2, "word"
+        return
+    if any(marks) or any(c.isdigit() for line in lines for c in line["text"]):
+        return
+    speech = _speech(dry)
+    if speech is None or len(speech) < 56:
+        return
+    weights = [sum(map(speech_weight, words(line["text"]).split())) for line in lines]
+    if not min(weights):
+        return
+    expected = np.array(weights)*len(speech)/sum(weights)
+    tolerance = min(65, 16+.18*min(expected))
+    options = []
+    for a, b, pos in _pauses(dry, speech, False):
+        lengths = np.array([pos, len(speech)-pos])
+        if (abs(pos-expected[0]) <= tolerance and min(lengths) >= 28
+                and np.all((lengths >= .60*expected) & (lengths <= 1.60*expected))):
+            options.append((a, b))
+    if len(options) != 1:
+        return
+    a, b = options[0]
+    # A sigh can sit inside a long pause. Keep the marker in actual quiet.
+    frames = dry[a:b].reshape(-1, HOP)
+    quiet = (np.std(frames, axis=1) < .002) & (np.max(np.abs(frames), axis=1) < .007)
+    i, j = max(_runs(quiet), key=lambda span: span[1]-span[0])
+    return a+int(i+j)*HOP//2, "speech"
 
 
 def _resolve(group, script, dry):

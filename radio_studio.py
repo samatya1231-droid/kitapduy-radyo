@@ -21,6 +21,8 @@ from radio_profiles import (
 import radio_score as _rs
 import radio_actions
 import radio_alignment
+import radio_joint
+import radio_perception
 import radio_chamber
 import radio_cinema
 from radio_final import FinalCheck
@@ -246,7 +248,29 @@ def timeline(script, meta, signal):
         if scene_music_mode is not None and scene_music_mode not in MUSIC_MODES:
             raise ValueError("Sahne müzik kipi geçersiz.")
         marks = radio_alignment.turn_frames(take, group)
-        for line, (a, b, quality), timings in zip(group, split_turns(signal, take, group), marks, strict=True):
+        parts = split_turns(signal, take, group)
+        seams = {}
+        if script.get("unsaid_style") == radio_perception.UNSAID_STYLE:
+            for i in range(1, count):
+                a, _, quality = parts[i-1]
+                _, b, _ = parts[i]
+                kind = (group[i-1].get("rethink") or {}).get("kind")
+                if (quality != "tahmini" or kind not in radio_perception.WITHDRAWALS
+                        or group[i-1].get("speaker") == group[i].get("speaker")):
+                    continue
+                # A silence before the second half of a line can easily be
+                # mistaken for the next actor. Never use that gap as a reply.
+                if "word_frames" in take and not marks[i]:
+                    seams[i] = "uncertain"
+                    continue
+                seam = radio_joint.reply_seam(signal[a:b], group[i-1:i+1], marks[i-1:i+1], take["start"]-a)
+                if not seam:
+                    seams[i] = "uncertain"
+                    continue
+                pos, seams[i] = seam
+                parts[i-1] = (a, a+pos, quality)
+                parts[i] = (a+pos, b, quality)
+        for index, (line, (a, b, quality), timings) in enumerate(zip(group, parts, marks, strict=True)):
             n = len(line["text"].split())
             line_music_cue = line.get("music_cue") or "none"
             if line_music_cue not in MUSIC_CUES:
@@ -270,6 +294,8 @@ def timeline(script, meta, signal):
                 "during": line.get("during", "none"),
                 "music_cue": line_music_cue,
             }
+            if index in seams:
+                row["reply_alignment"] = seams[index]
             if scene_space:
                 row["space"] = scene_space
             entry_kind = (take.get("quick_entry") or {}).get("kind")

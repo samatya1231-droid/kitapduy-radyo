@@ -121,6 +121,10 @@ def identify(rows, lines, voice, *, script=None):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
+        if curr.get("reply_alignment") == "uncertain":
+            # Neither edit this break nor apply the listener's emphasis to
+            # what could still be the previous actor's voice.
+            continue
         # A change of addressee needs a beat. Extend only real gaps between
         # separate takes, before ambience and motion have been mixed in.
         left, right = prev["end_frame"], curr["start_frame"]

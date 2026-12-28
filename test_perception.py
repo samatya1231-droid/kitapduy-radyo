@@ -115,6 +115,21 @@ class UnspokenReplyTests(unittest.TestCase):
         self.assertNotIn("_heard_unsaid", record(s)[1])
         self.assertNotIn("perception", mix(s)[2][1])
 
+    def test_no_emphasis_or_pause_edit_when_a_restart_may_still_be_the_first_speaker(self):
+        from test_cadence import pair
+        import radio_rhythm
+        a = self.speaker()
+        b = line("A", "Seni dinliyorum.", direction="Yumuşak söyle.")
+        s = self.listen([a, b])
+        src, rows, _, meta = pair(a["text"], b["text"], gap=800)
+        for row, turn in zip(rows, [a, b]):
+            row.update(name=turn["character"], boundary="tahmini", group=1)
+        rows[1]["reply_alignment"] = "uncertain"
+        out, _, gaps = radio_rhythm.arrange(src, rows, [a, b], meta, script=s)
+        self.assertFalse(gaps)
+        self.assertNotIn("perception", rows[1])
+        np.testing.assert_array_equal(out, src)
+
 
 class PerceptionTests(unittest.TestCase):
     def test_speaker_history_to_follow_up_and_no_second_guess(self):
