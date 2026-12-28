@@ -13,6 +13,7 @@ import radio_physical
 import radio_perception
 import radio_subtext
 import radio_subtext_pairs
+import radio_misread
 import radio_cadence
 import radio_completion
 import radio_breath
@@ -162,7 +163,7 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
-        if (curr.get("heard_request") or {}).get("from_line") == prev["line"]:
+        if any((curr.get(key) or {}).get("from_line") == prev["line"] for key in ("heard_request", "tone_repair")):
             # Never hurry a hesitation with the generic 'interrupt' rule.
             # Only the stereo pass may shorten measured surplus silence.
             curr["_keep_air"] = True
@@ -737,6 +738,9 @@ def _timed_replies(base, rows, lines, script, gaps):
 
 def _emotional_beat(prev, curr):
     """Typical quiet in ms, before adapting to the actors' own accent rate."""
+    repair = curr.get("tone_repair") or {}
+    if repair.get("from_line") == prev["line"] and repair.get("kind") in radio_misread.READINGS:
+        return "repair_"+repair["kind"], radio_misread.READINGS[repair["kind"]].rest_ms
     heard = curr.get("heard_request") or {}
     if heard.get("from_line") == prev["line"] and heard.get("kind") in radio_subtext_pairs.READINGS:
         return "subtext_"+heard["kind"], radio_subtext_pairs.READINGS[heard["kind"]].rest_ms

@@ -51,6 +51,7 @@ import radio_rapport
 import radio_knowledge
 import radio_subtext
 import radio_subtext_pairs
+import radio_misread
 import radio_perception
 import radio_genre
 import radio_physical
@@ -372,7 +373,10 @@ def recording_scenes(script, model):
             recalls = radio_rethink.recalls(script, scene)
             influences = radio_influence.choices(script, scene, beats)
             pairs = radio_subtext_pairs.choices(script, scene, originals, members)
+            repairs = radio_misread.choices(script, scene, originals, members, pairs)
             cues = {}
+            for repair in repairs:
+                cues.update(repair.cues())
             for start, key in pairs.items():
                 reading = radio_subtext_pairs.READINGS[key]
                 cues[start], cues[start+1] = reading.hint, reading.reply
@@ -410,6 +414,7 @@ def recording_scenes(script, model):
             lines = directed
             lines = radio_focus.direct(script, scene, lines, beats, members)
             radio_subtext_pairs.direct(lines, pairs)
+            radio_misread.direct(lines, repairs)
             if script.get("location_style") == radio_soundscape.LOCATION_STYLE and len(members) >= 2:
                 lines = [radio_soundscape.in_place(t, o, scene) for t, o in zip(lines, originals, strict=True)]
         elif script.get("diction_style") == "tr-v1":
@@ -987,6 +992,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["apology_style"] = radio_rethink.APOLOGY_STYLE
             script["apology_reply_style"] = radio_rethink.REPLY_STYLE
             script["subtext_pair_style"] = radio_subtext_pairs.STYLE
+            script["tone_repair_style"] = radio_misread.STYLE
             script["dialogue_timing_style"] = radio_rethink.TIMING_STYLE
             script["recall_style"] = radio_rethink.RECALL_STYLE
             script["concession_style"] = radio_rethink.CONCESSION_STYLE
@@ -1081,6 +1087,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_outburst.freeze(script, scenes)
         radio_influence.freeze(script, scenes)
         radio_subtext_pairs.freeze(script, scenes)
+        radio_misread.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

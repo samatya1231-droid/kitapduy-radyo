@@ -422,6 +422,11 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Bir Cümle** aynı karşılaşmanın devamı. Kerem önce Elif’i yıllarca beklettiğini kabul eder. Elif istasyonda beklediği günleri anlatınca Kerem özür diler. “Ben…” derken nasıl duraksadığını ve Elif’in yanıtından önceki sessizliği dinle.
 - **Bu Kez Ben** sahnesinde Kerem özür diler. Elif’in “Seni affetmek istiyorum” derken sesinin nasıl yumuşadığını, “ama hâlâ kırgınım” derken kendini nasıl topladığını ve Kerem’in cevaptan önce ne kadar beklediğini dinle.
 - **İki Bardak** sahnesinde Elif, “İki bardak çıkarmıştım” der. Kerem’in kalmaya ne zaman karar verdiğini dinle. **Kısa oyunculuk provası** altında bu sahne seçilebilir.
+- **Ayın Kaçı** sahnesinde Kerem’in “Niye kızıyorsun?” diye sorduğu anı, Elif’in doğum gününü hatırladıktan sonraki son yanıtıyla karşılaştır. İki ses de aynı ortak kayıtta üretilir.
+
+**Yanlış anlaşılan ses tonu.** Yeni kısa ve uzun uyarlamalarda bir karakter kırgınlığı veya korkuyu öfke, kaygıyı suçlama, çekinmeyi ilgisizlik sanabilir. İlk yanıtta o kişiye ait konuşma alışkanlıkları kullanılır. Karşısındaki gerçek duygusunu belli ettiğinde aynı oyuncu ilk vurgusunu gevşetip konuşma içinde tonunu değiştirebilir. Sistem metne özür veya barışma cümlesi eklemez.
+
+Sistem aynı sahnedeki iki muhatabın art arda dört veya altı repliğini izler. Senarist yanılgının fark edildiği yanıta isteğe bağlı olarak `reply_intent=misread` yazabilir. Açık konuşmalarda işaret gerekmeyebilir. Sözler değişimi desteklemiyorsa, konuşmaya üçüncü kişi karışıyorsa veya daha belirgin bir oyunculuk yönergesi varsa bu yorum atlanır. Uygulanan geçişi ses kontrolünde **Yanlış anladığını ne zaman fark etti?** bölümünden baştan dinleyebilirsin.
 
 **Diyalogda alt metin.** Yeni kısa ve uzun uyarlamalarda senarist, karşısındakinin söylemekten çekindiği şeyi sezen oyuncunun yanıtına isteğe bağlı bir işaret koyabilir. Kalma teklifini kabul etme, nazikçe ayrılma, dinlemeye hazır olma, zaman tanıma, güven verme ve konuyu değiştirme ayrı oynanır. İşaret tek başına yeterli olmaz. Sistem sözleri, muhatapları ve sahne yönergelerini kontrol eder. “Seni affetmek istiyorum ama…” gibi belirgin bir tereddüde verilen “Bu kez ben beklerim” cevabını işaret olmadan da tanıyabilir.
 

@@ -22,6 +22,7 @@ from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
 import radio_subtext_pairs
+import radio_misread
 import radio_genre
 import radio_physical
 import radio_distance
@@ -796,6 +797,23 @@ def genre_clips(rows, pauses):
                f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def repair_clips(rows):
+    """Hear the wrong guess and its resolution without revealing the script."""
+    by_line = {row["line"]: row for row in rows if "line" in row}
+    for answer in rows:
+        repair = answer.get("tone_repair") or {}
+        origin = by_line.get(repair.get("origin"))
+        if (repair.get("kind") not in radio_misread.READINGS or not origin
+                or origin.get("scene") != answer.get("scene")):
+            continue
+        start, end = origin["radio_start_ms"], answer["radio_end_ms"]
+        reading = radio_misread.READINGS[repair["kind"]]
+        yield (f'<article><b>{escape(answer["name"])} · {reading.label}</b>'
+               f'<p>{repair["mistake"]}. replikteki ilk tepkiyi son yanıtla karşılaştır.</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+               f'Konuşmayı dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+
+
 def perception_clips(rows, pauses):
     """Audition each reaction together with the actual line that prompted it."""
     seen = set()
@@ -1514,6 +1532,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
+    repairs = "".join(repair_clips(rows))
     genres = "".join(genre_clips(rows, pauses or {}))
     physical = "".join(physical_clips(rows, pauses or {}))
     distances = "".join(distance_clips(rows, pauses or {}))
@@ -1745,6 +1764,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + subtext if subtext else "")
         + ("<h2>Karşısındaki ne sezdi?</h2><p>Önce gizlenen duyguyu, ardından verilen cevabı dinle. "
            "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
+        + ("<h2>Yanlış anladığını ne zaman fark etti?</h2><p>Aynı kişinin sesi, gerçeği öğrendiği anda "
+           "doğal biçimde değişiyor mu?</p>" + repairs if repairs else "")
         + ("<h2>Mikrofon patlamaları · De-Plosive</h2><p>P ve B seslerinin çevresini dinle. "
            "Bas darbesi hafiflerken sesin doğal dolgunluğu ve kelime başları korundu mu?</p>"
            + plosives if plosives else "")

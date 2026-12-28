@@ -89,7 +89,7 @@ def _intent(a, b, cast):
     return None
 
 
-def _available(line, script):
+def available(line, script):
     import radio_address
     import radio_emotion
     import radio_impulse
@@ -122,7 +122,7 @@ def choices(script, scene, lines, members):
                 or script.get("subtext_pairs_locked") and not b.get("heard_request")):
             continue
         key = _intent(a, b, cast)
-        if (key and key not in pairs.values() and _available(a, script) and _available(b, script)
+        if (key and key not in pairs.values() and available(a, script) and available(b, script)
                 and radio_address.listener(a, cast, members) == b["speaker"]
                 and radio_address.listener(b, cast, members) == a["speaker"]
                 and (not script.get("subtext_pairs_locked") or b["heard_request"] == _mark(key, a, b))):

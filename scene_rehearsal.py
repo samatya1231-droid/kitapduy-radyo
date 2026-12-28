@@ -237,7 +237,22 @@ def _two_glasses():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _birthday():
+    lines = [
+        turn("Elif", "Sen de unuttun demek.", "Gözünü ondan kaçır."),
+        turn("Kerem", "Niye kızıyorsun? Neyi unuttum?", "İkinci soruyu ona yönelt."),
+        turn("Elif", "Bugün ayın kaçı?", "Kısa sor. Hatırlamasını um."),
+        turn("Kerem", "On dört. Ne olmuş?", "Tarihi gündelik söyle."),
+        turn("Elif", "Kızmadım, Kerem. Doğum günümü unutmana kırıldım.", "Adını net söyle."),
+        turn("Kerem", "Elif… Nasıl unuttum ben?", "Soruyu kendine sor.", reply_intent="misread", pause_ms=800),
+    ]
+    return {"title": "Ayın Kaçı", "cast": _train_cast(),
+            "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "ayin-kaci": _birthday,
           "iki-bardak": _two_glasses,
           "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform,
           "yillar-sonra": _years_later, "bir-cumle": _apology, "bu-kez-ben": _waiting}
@@ -311,6 +326,7 @@ def prepare(scene="kapidaki"):
                   apology_style=pilot.radio_rethink.APOLOGY_STYLE,
                   apology_reply_style=pilot.radio_rethink.REPLY_STYLE,
                   subtext_pair_style=pilot.radio_subtext_pairs.STYLE,
+                  tone_repair_style=pilot.radio_misread.STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
@@ -350,6 +366,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_outburst.freeze(script, scenes)
     pilot.radio_influence.freeze(script, scenes)
     pilot.radio_subtext_pairs.freeze(script, scenes)
+    pilot.radio_misread.freeze(script, scenes)
     return script, scenes
 
 

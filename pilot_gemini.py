@@ -21,6 +21,7 @@ import radio_genre
 import radio_soundscape
 import radio_startle
 import radio_subtext_pairs
+import radio_misread
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (AFFECTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
                             SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
@@ -99,6 +100,7 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "söylüyorsa tekrarlama. Oturma daveti, anı veya niyet için hareket yazma. Aynı eyleme chair efekti ekleme."
 )
 
+REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG]
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]
 _LINE_FIELDS = {
     "character": {"type": "string"},
@@ -119,7 +121,7 @@ _LINE_FIELDS = {
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
-    "reply_intent": {"type": "string", "enum": list(radio_subtext_pairs.READINGS)},
+    "reply_intent": {"type": "string", "enum": REPLY_INTENTS},
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
     "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
@@ -599,6 +601,7 @@ def normalize_draft_cast(script, roster):
 def _prepare_performances(script):
     """Store the complete acting instruction once, before a new script is cached."""
     script.pop("subtext_pairs_locked", None)
+    script.pop("tone_repairs_locked", None)
     cast = script.get("cast")
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
@@ -732,10 +735,10 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
-            for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option"):
+            for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option", "tone_repair", "_tone_repair"):
                 line.pop(field, None)
             if (not isinstance(line.get("reply_intent"), str)
-                    or line["reply_intent"] not in radio_subtext_pairs.READINGS
+                    or line["reply_intent"] not in REPLY_INTENTS
                     or line.get("perspective") != "scene" or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("reply_intent", None)
             line.pop("mixed_played", None)
@@ -910,6 +913,7 @@ direction alanlarına yaz. Bildiği habere şaşırmasın. Gerilimde ses dolgun 
 Nefes doğal olsun. text yalnız söylenecek Türkçe sözleri içersin.
 Gündelik Türkçeyle doğal hitap et. İsimleri ve ortak bilgileri tekrarlatma.
 {radio_subtext_pairs.GUIDE}
+{radio_misread.GUIDE}
 Sırrını saklayan söze rahat girip son kelimeyi tartabilir. Karar değişiminde duraksama veya
 yarım cümle kullanabilirsin. Her yanıta dolgu, sesli nefes veya üç nokta ekleme.
 Hızlı atışmada art arda iki ila dört kısa cevap kur, önceki pause_ms 0–250 olsun.

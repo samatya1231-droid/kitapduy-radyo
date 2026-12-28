@@ -22,6 +22,7 @@ from radio_trust import EVENTS as TRUST_EVENTS
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_subtext_pairs
+import radio_misread
 import radio_perception
 import radio_genre
 import radio_physical
@@ -261,6 +262,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("perception", {}).get("kind") in radio_perception.READINGS:
             label += " · " + radio_perception.READINGS[r["perception"]["kind"]].label
         heard = r.get("heard_request") or {}
+        repair = r.get("tone_repair") or {}
+        if repair.get("kind") in radio_misread.READINGS:
+            label += " · " + radio_misread.READINGS[repair["kind"]].label + " · Yanıldığını fark etti"
         if heard.get("kind") in radio_subtext_pairs.READINGS:
             label += f' · {heard["from_line"]}. replik · ' + radio_subtext_pairs.READINGS[heard["kind"]].label
         if r.get("physical_beat"):
