@@ -6,11 +6,14 @@ import numpy as np
 
 import radio_affection as affect
 import radio_habits
+import radio_joint
 import radio_quality
+import radio_studio
 import scene_rehearsal
 from test_address import record
 from test_affection import direct, process, take
 from test_knowledge import line, play
+from test_turns import tone
 
 
 def encounter(*scenes):
@@ -105,6 +108,27 @@ class Reunion(unittest.TestCase):
         direct(s)
         self.assertFalse(any(moments(lines)))
         self.assertTrue(lines[-1]["affection"]["answer"])
+
+    def test_pauses_after_names_are_not_speaker_changes(self):
+        s, _ = scene_rehearsal.prepare("yillar-sonra")
+        lines = s["scenes"][0]["lines"]
+        parts = [tone(ms, .15) for ms in (450, 620, 310, 1120, 1530, 1310, 1280, 2180)]
+        def sound(samples):
+            return np.frombuffer(bytes(2*24*600).join(samples), dtype="<i2").astype(float)/32768
+        voice = sound(parts)
+        original = voice.copy()
+        take_info = dict(start=0, end=len(voice), count=6, scene=1, bounds=[])
+        meta = dict(sample_rate=24000, takes=[take_info])
+        rows = radio_studio.timeline(s, meta, voice)
+        for row, n in zip(rows[:-1], (2, 4, 5, 6, 7), strict=True):
+            self.assertEqual(row["boundary"], "tahmini")
+            self.assertAlmostEqual(row["end_frame"], len(sound(parts[:n]))+300*24, delta=24*20)
+        np.testing.assert_array_equal(voice, original)
+        self.assertIsNone(radio_joint.name_pauses(sound(parts[:-1]), lines))
+        self.assertIsNone(radio_joint.name_pauses(sound(parts[::-1]), lines))
+        take_info["word_frames"] = [[0, 500]]
+        legacy = dict(s, reunion_style=None)
+        self.assertEqual(radio_studio.timeline(s, meta, voice), radio_studio.timeline(legacy, meta, voice))
 
     def test_listen_through_grievance_and_protect_unaligned_audio(self):
         s, _ = scene_rehearsal.prepare("yillar-sonra")

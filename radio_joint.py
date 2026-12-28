@@ -1,4 +1,5 @@
 """Find pauses in shared takes and check speaker edges on the retimed dialogue clock."""
+import re
 from itertools import groupby, pairwise
 
 import numpy as np
@@ -18,6 +19,45 @@ def _pauses(signal, speech, timed):
         a, b = int(speech[p-1])+1, int(speech[p])
         if any(j-i >= 10 for i, j in _runs(quiet[a:b])):
             yield a*HOP, b*HOP, int(p)
+
+
+def _quiet_center(dry, a, b):
+    # A sigh can sit inside a long pause. Keep the marker in actual quiet.
+    frames = dry[a:b].reshape(-1, HOP)
+    quiet = (np.std(frames, axis=1) < .002) & (np.max(np.abs(frames), axis=1) < .007)
+    i, j = max(_runs(quiet), key=lambda span: span[1]-span[0])
+    return a+int(i+j)*HOP//2
+
+
+def name_pauses(dry, group):
+    """Match an entire exchange including isolated names. Never promote estimates to word marks."""
+    names = {words(line.get("character") or "") for line in group}
+    if len(names) != 2 or "" in names:
+        return
+    weights, cuts = [], []
+    for line in group:
+        text = line["text"]
+        if (line.get("perspective") != "scene" or line.get("pause_ms", 0) < 0
+                or any(c.isdigit() for c in text)):
+            return
+        head, *rest = re.split(r"[.!?,…]+\s+", text.strip(), maxsplit=1)
+        other = names - {words(line["character"])}
+        chunks = [head, rest[0]] if rest and words(head) in other else [text]
+        weights.extend(sum(map(speech_weight, words(chunk).split())) for chunk in chunks)
+        cuts.append(len(weights))
+    if len(weights) == len(group) or not min(weights):
+        return
+    speech = _speech(dry)
+    if speech is None or not len(speech):
+        return
+    gaps = list(_pauses(dry, speech, False))
+    if len(gaps) != len(weights)-1:
+        return
+    lengths = np.diff([0, *[pos for _, _, pos in gaps], len(speech)])
+    expected = np.array(weights)*len(speech)/sum(weights)
+    if np.any(lengths < 20) or np.any((lengths < .60*expected) | (lengths > 1.85*expected)):
+        return
+    return [_quiet_center(dry, *gaps[cut-1][:2]) for cut in cuts[:-1]]
 
 
 def reply_seam(dry, lines, marks, origin):
@@ -45,12 +85,7 @@ def reply_seam(dry, lines, marks, origin):
             options.append((a, b))
     if len(options) != 1:
         return
-    a, b = options[0]
-    # A sigh can sit inside a long pause. Keep the marker in actual quiet.
-    frames = dry[a:b].reshape(-1, HOP)
-    quiet = (np.std(frames, axis=1) < .002) & (np.max(np.abs(frames), axis=1) < .007)
-    i, j = max(_runs(quiet), key=lambda span: span[1]-span[0])
-    return a+int(i+j)*HOP//2, "speech"
+    return _quiet_center(dry, *options[0]), "speech"
 
 
 def _resolve(group, script, dry):

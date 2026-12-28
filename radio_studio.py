@@ -250,6 +250,14 @@ def timeline(script, meta, signal):
         marks = radio_alignment.turn_frames(take, group)
         parts = split_turns(signal, take, group)
         seams = {}
+        if (script.get("reunion_style") == radio_affection.REUNION_STYLE and count > 1
+                and not take.get("bounds") and "word_frames" not in take
+                and any((line.get("affection") or {}).get("moment") == "recognition" for line in group)):
+            start, end = take["start"], take["end"]
+            cuts = radio_joint.name_pauses(signal[start:end], group)
+            if cuts:
+                edges = [start, *(start+cut for cut in cuts), end]
+                parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
         if script.get("unsaid_style") == radio_perception.UNSAID_STYLE:
             for i in range(1, count):
                 a, _, quality = parts[i-1]

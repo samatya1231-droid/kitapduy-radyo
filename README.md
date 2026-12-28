@@ -48,6 +48,8 @@ Sistem aynı iki kişinin en fazla sekiz repliğini birlikte değerlendirir. “
 
 Ses kontrolünde **Karşılaşmayı dinle** ile tanıma anından son işaretli repliğe kadar olan geçişi dinleyebilirsin. Düğme aynı konuşmada birden fazla uygun replik varsa görünür. Kayıtlı bölümler kaldıkları yerden önceki oyunculuk planıyla devam eder.
 
+Ortak kayıtta sözcük zamanları yoksa stüdyo, isimle hitaptan sonraki duraklamayı da hesaba katar. “Elif. On yıl olmuş.” sözlerini tek replikte tutabilmek için önce kayıttaki duraklamaların sayısını ve konuşma sürelerini metinle karşılaştırır. Bu eşleşmeden çıkan süreler tahmini kalır.
+
 Örnekleri `ses-kontrol.html` içindeki **Sevgi, özlem ve hayranlık** bölümünde dinleyebilirsin. `dinle.html` kime seslenildiğini gösterir. `zamanlama.json` içindeki `affection` alanında oyunculuk türü ve ek vurgu durumu bulunur.
 
 ## Karakter konuşurken fikrini değiştirirse
