@@ -12,6 +12,7 @@ on:
         options:
           - Kapıdaki
           - Boş Sandalye
+          - Anahtar
 
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SCENE: ${{ inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
+      SCENE: ${{ inputs.sahne == 'Anahtar' && 'anahtar' || inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +40,7 @@ jobs:
           bash scripts/audio-tools.sh
           python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Oyunculuk planını çevrimdışı doğrula
-        run: python3 -B -m unittest -v test_scene_rehearsal test_hidden_pause test_sound_habits test_pacing test_knowledge test_address test_speech_check test_breath_plan test_actor_memory
+        run: python3 -B -m unittest -v test_scene_rehearsal test_concealment test_hidden_pause test_sound_habits test_pacing test_knowledge test_address test_speech_check test_breath_plan test_actor_memory
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -78,7 +78,30 @@ def _at_the_door():
     return {"title": "Kapıdaki", "theme": "gerilim", "cast": cast, "scenes": [scene]}
 
 
-SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair}
+def _key():
+    """Same speaker and words. Only the second answer hides a known fact."""
+    cast = {
+        "A": {"name": "Ece", "voice_type": "female", "delivery": "Genç yetişkin, berrak ve doğal konuş."},
+        "B": {"name": "Murat", "voice_type": "male", "delivery": "Otuzlarında, tok ve duru bir sesle konuş."},
+    }
+    topic = "kasayı açan kişi"
+    answer = "Bilmiyorum. O sırada mutfaktaydım."
+    lines = [
+        turn("Ece", "Bahçedeki arabayı kim getirdi?", "Sadece sor.",
+             knowledge={"event": "ask", "topic": "arabayı getiren kişi"}),
+        turn("Murat", answer, "Olduğu gibi cevap ver."),
+        turn("Ece", "Peki, kasayı kim açtı?", "Sadece sor.", knowledge={"event": "ask", "topic": topic}),
+        turn("Murat", answer, "Cevap ver.", subtext="deception"),
+        turn("Ece", "Öyleyse kasanın anahtarı neden sende?", "Gözlerinin içine bak, cevabını bekle."),
+        turn("Murat", "Kapıyı kapat. Sana her şeyi anlatacağım.", "Kararını ver, son sözü net bitir."),
+    ]
+    return {"title": "Anahtar", "cast": cast,
+            "knowledge_start": [{"name": "Murat", "topic": topic, "state": "known"}],
+            "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
+SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key}
 
 
 def prepare(scene="kapidaki"):
@@ -104,6 +127,7 @@ def prepare(scene="kapidaki"):
                   address_priority=pilot.radio_address.PRIORITY,
                   relationship_style=pilot.radio_habits.RELATION_STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
+                  conceal_style=pilot.radio_knowledge.CONCEAL_STYLE,
                   rapport_style=pilot.radio_address.RAPPORT_STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   mask_style=pilot.radio_subtext.MASK_STYLE,
@@ -165,6 +189,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)
+    pilot.radio_knowledge.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)

@@ -160,6 +160,10 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "topic cevabı vermeyen sabit kısa konu adı olsun (ör. mektubun yazarı). Aynı konu adını koru. "
          "event konuşan için soruyorsa ask, şüpheleniyorsa suspect, zaten biliyorsa know, "
          "doğrulanmış bilgiyi muhatabına söylüyorsa reveal, o anda öğreniyorsa learn. "
+         "Kaynakta bir kişi bildiği bir şeyi doğrudan sorulduğunda bilmezden geliyorsa "
+         "önceden bildiği konuyu aynı topic ile soruda ask olarak işaretle. "
+         "Kaçamak cevapta yalnız subtext=deception kullan. Gerçekten bilmeyene bu işareti verme. "
+         "Sırrı direction içine yazma, sır veya inkâr uydurma. "
          "Duyum veya blöfü gerçek sayma. İlk öğrenişi, bilinen bir şeyi sınamaktan ayır. "
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE

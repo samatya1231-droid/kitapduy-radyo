@@ -729,6 +729,9 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
+            line.pop("concealment", None)
+            line.pop("_concealed", None)
+            line.pop("_possible_denial", None)
             line.pop("listening", None)
             if (line.get("word_reaction") not in WORD_REACTIONS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):

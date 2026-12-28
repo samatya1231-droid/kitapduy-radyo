@@ -14,6 +14,8 @@ from radio_reaction import plain
 STYLE = "subtext-v1"
 HESITATION_STYLE = "hidden-pause-v1"
 RESTRAINT_STYLE = "restraint-v1"
+CONCEAL_STYLE = "private-answer-v1"
+CONCEALED = "bilmezden gelme"
 
 
 class Reading(NamedTuple):
@@ -21,6 +23,11 @@ class Reading(NamedTuple):
     cue: str
     wait_ms: int
     edges_db: tuple[float, float]
+
+
+_PRIVATE_ANSWER = Reading("Bildiğini saklıyor",
+                          "Söze girerken bir an tereddüt et. Hemen kendi tonuna dön. Fısıldama.",
+                          65, (-.28, 0.))
 
 
 READINGS = {
@@ -263,6 +270,7 @@ def prepare(script, *, planner=radio_emotion.arc):
         for line in scene["lines"]:
             line.pop("undertone", None)
             line.pop("undertone_manner", None)
+            line.pop("_possible_denial", None)
     arc = planner if subtle else radio_emotion.arc
     for scene, beats in zip(script["scenes"], arc(script), strict=True):
         if not subtle:
@@ -270,8 +278,12 @@ def prepare(script, *, planner=radio_emotion.arc):
         for line, beat in zip(scene["lines"], beats, strict=True):
             number += 1
             frame = next(frames)
+            # A present denial can be followed by a past-tense alibi. Keep
+            # the reported action offstage until knowledge verifies the reply.
+            alibi = (frame == "reported" and line.get("action_frame") != "reported"
+                     and script.get("conceal_style") == CONCEAL_STYLE and line.get("subtext") == "deception")
             if (line.get("speaker") in (None, "N") or line.get("perspective", "scene") != "scene"
-                    or frame == "reported" or scene.get("space") == "telephone"
+                    or (frame == "reported" and not alibi) or scene.get("space") == "telephone"
                     or line.get("space") == "telephone" or (line.get("pause_ms") or 0) < 0
                     or radio_address._QUOTED.search(line["text"])
                     or radio_address._REPORT.search(plain(line["text"])) or radio_emotion._time_cut(line)):
@@ -283,6 +295,11 @@ def prepare(script, *, planner=radio_emotion.arc):
                            subtle=subtle, restraint=restraint)
             if script.get("hesitation_style") == HESITATION_STYLE and _UNBROKEN.search(cue):
                 kind = None
+            if alibi:
+                recent.clear()
+                if kind == "deception":
+                    line["_possible_denial"] = True
+                continue
             if kind:
                 line["undertone"] = kind
                 actor = (script.get("cast") or {}).get(line["speaker"]) or {}
@@ -300,6 +317,8 @@ def prepare(script, *, planner=radio_emotion.arc):
 
 
 def performance(kind, manner):
+    if kind == "deception" and manner == CONCEALED:
+        return _PRIVATE_ANSWER
     if kind == "sorrow" and manner in _HURT:
         return _HURT[manner]
     if kind in _LAST and manner == "son vurgu":
@@ -351,7 +370,7 @@ def prepare_hesitations(script):
                 continue
             # Fear can leak through after the initial reassurance. The other
             # readings let a final detail or show of politeness cost a little effort.
-            cut = points[0] if kind == "fear" else points[-1]
+            cut = points[0] if kind == "fear" or line.get("concealment") else points[-1]
             remaining = len(plain(text).split()) - cut
             if remaining < 2 or (kind == "fear" and cut > 6) or (kind != "fear" and remaining > 9):
                 continue
@@ -360,6 +379,8 @@ def prepare_hesitations(script):
 
 
 def inner_cue(kind, manner):
+    if kind == "deception" and manner == CONCEALED:
+        return "İlk cevaptan sonra bir an tereddüt et. Devamını olağan tonunla bağla. Fısıldama."
     if restrained(kind, manner):
         return performance(kind, manner).cue
     if kind == "fear" and manner in _HIDDEN_FEAR:
@@ -389,14 +410,19 @@ def inflection(kind, manner):
 
 
 def restrained(kind, manner):
-    return (kind == "sorrow" and manner in _HURT) or (kind in _LAST and manner == "son vurgu")
+    return ((kind == "sorrow" and manner in _HURT) or (kind in _LAST and manner == "son vurgu")
+            or (kind == "deception" and manner == CONCEALED))
 
 
-def reading(line, script, beat, *, response=None, entry=None):
+def reading(line, script, beat, *, response=None, entry=None, studio=False):
+    denial = (script.get("conceal_style") == CONCEAL_STYLE and line.get("concealment")
+              and line.get("undertone_manner") == CONCEALED and line.get("undertone") == "deception")
     if (script.get("subtext_style") != STYLE or entry or response not in (None, "steady")
-            or line.get("action_frame") == "reported" or (beat or {}).get("source") == "exchange"):
+            or (line.get("action_frame") == "reported" and not denial) or (beat or {}).get("source") == "exchange"):
         return None
     kind, manner = line.get("undertone"), line.get("undertone_manner")
+    if manner == CONCEALED and (not denial or (studio and not line["concealment"].get("played"))):
+        return None
     note = performance(kind, manner)
     if note and script.get("hesitation_style") == HESITATION_STYLE and line.get("hesitation_after"):
         return note._replace(cue=inner_cue(kind, manner))

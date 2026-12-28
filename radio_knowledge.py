@@ -6,12 +6,14 @@ from typing import NamedTuple
 import radio_address
 import radio_context
 import radio_emotion
+import radio_habits
 import radio_subtext
 import radio_turns
 from radio_profiles import DISCLOSURE_STYLE, KNOWLEDGE_EVENTS, name_key
 from radio_reaction import plain
 
 STYLE = "knowledge-v1"
+CONCEAL_STYLE = radio_subtext.CONCEAL_STYLE
 LIMIT = 24
 
 
@@ -49,6 +51,41 @@ _REACTION = re.compile(r"^(?:demek|simdi anladim|anliyorum|anladim|o halde|oyle 
 _ALREADY = re.compile(r"\b(?:(?:zaten |bunu )?biliyordum|sasirmadim|bunu biliyorum|yeni degil)\b")
 _NEW_TO_ME = re.compile(r"^(?:(?:ben )?bunu (?:hic )?bilmiyordum|(?:bunu )?ilk kez duyuyorum)$")
 _QUESTION = re.compile(r"([\wçğıöşü]+(?: [\wçğıöşü]+){0,2}) kim (yazdı|açtı|aldı|gönderdi|buldu|getirdi)\?")
+_DENIAL = re.compile(
+    r"(?:(?:ben de |ben |hic |inan )?(?:bilmiyorum|bilmem|hatirlamiyorum|gormedim|duymadim|"
+    r"haberim yok|(?:hicbir )?fikrim yok|ilk kez duyuyorum)|bu konuda (?:bir sey )?bilmiyorum)")
+_REVERSAL = re.compile(r"\b(?:aslinda|saka\w*|biliyorum|hatirladim|soyleyecegim|itiraf\w*|yalan\w*)\b")
+
+
+def _conceals(script, scene, question, answer, prior, members, states):
+    """Only a directed denial of an already known fact. Never infer intent from ignorance."""
+    if answer.get("_possible_denial") and answer.get("speaker") in script["cast"]:
+        answer = dict(answer, action_frame="present", undertone="deception")
+        members = members | {answer["speaker"]}
+    if (prior["kind"] != "curious" or prior.get("private")
+            or answer.get("undertone") != "deception" or answer.get("subtext") != "deception"
+            or answer.get("emotion") or answer.get("trust") or scene.get("space") == "telephone"
+            or radio_habits.in_disguise(script, question, answer)
+            or any(t.get("speaker") not in members or t.get("perspective", "scene") != "scene"
+                   or t["action_frame"] != "present" or t.get("space") == "telephone"
+                   or t.get("pause_ms", 0) < 0 or radio_address._QUOTED.search(t["text"])
+                   or radio_address._REPORT.search(plain(t["text"])) for t in (question, answer))
+            or any(answer.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))):
+        return False
+    cast = script["cast"]
+    speaker, asker = answer["speaker"], question["speaker"]
+    if (states.get((cast[speaker]["name"], prior["topic"])) != "known"
+            or radio_address.listener(question, cast, members) != speaker
+            or radio_address.listener(answer, cast, members) != asker):
+        return False
+    marker = answer.get("knowledge")
+    if marker and (not isinstance(marker, dict) or marker.get("event") != "know"
+                   or _topic(marker.get("topic")) != prior["topic"]):
+        return False
+    text = answer["text"].strip()
+    if re.search(r"[?!…—–]|\.{2,}", text) or _REVERSAL.search(plain(text)):
+        return False
+    return bool(_DENIAL.fullmatch(plain(re.split(r"[.,;]\s+", text, 1)[0])))
 
 
 def _topic(value):
@@ -145,12 +182,21 @@ def track(script, initial):
         members = {t["speaker"] for t in scene["lines"] if t.get("speaker") in cast
                    and t.get("perspective", "scene") == "scene" and t.get("action_frame") != "reported"}
         pending = None
+        concealed = set()
         for i, line in enumerate(lines):
             heard, pending = pending, None
             prior = marks[-1] if i and lines[i-1].get("speaker") != line.get("speaker") else None
             marks.append(None)
             slot = line.get("speaker")
             mode = line.get("perspective", "scene")
+            if (script.get("conceal_style") == CONCEAL_STYLE and prior
+                    and (slot, prior["topic"]) not in concealed
+                    and _conceals(script, scene, lines[i-1], line, prior, members, states)):
+                # An evasion neither discloses the fact nor erases what the speaker knows.
+                marks[-1] = {"kind": "conceal", "topic": prior["topic"], "source": len(marks)-1,
+                             "listener": cast[lines[i-1]["speaker"]]["name"]}
+                concealed.add((slot, prior["topic"]))
+                continue
             if (slot not in cast or mode not in ("scene", "inner")
                     or radio_subtext.deceptive(line, script)
                     or scene["lines"][i].get("action_frame") == "reported"
@@ -222,10 +268,27 @@ def prepare(script):
     marks, closing = track(script, script.pop("knowledge_start", []))
     for line, mark in zip((t for s in script["scenes"] for t in s["lines"]), marks, strict=True):
         line.pop("insight", None)
-        if mark:
+        line.pop("concealment", None)
+        line.pop("_possible_denial", None)
+        if mark and mark["kind"] == "conceal":
+            line["undertone"] = "deception"
+            line["undertone_manner"] = radio_subtext.CONCEALED
+            line["concealment"] = {"source": mark["source"], "listener": mark["listener"]}
+        elif mark:
             line["insight"] = mark
     if closing:
         script["knowledge_end"] = closing
+
+
+def freeze(script, scenes):
+    """Only use the special studio contour when the actor received the direction."""
+    if script.get("conceal_style") != CONCEAL_STYLE:
+        return
+    for scene, directed in zip(script["scenes"], scenes, strict=True):
+        turns = (turn for group in directed["lines"] for turn in group.get("turns", [group]))
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            if note := line.get("concealment"):
+                note["played"] = bool(turn.get("_concealed"))
 
 
 def reading(line, script, beat):

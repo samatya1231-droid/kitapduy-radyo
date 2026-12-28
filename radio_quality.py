@@ -597,9 +597,10 @@ def subtext_clips(rows, pauses):
     for i, row in sorted(enumerate(rows), key=lambda item: (not item[1].get("subtext_from"),
                                                            not item[1].get("hesitation"))):
         kind = row.get("subtext")
-        if kind not in radio_subtext.READINGS or (row["name"], kind) in seen:
+        key = row["name"], kind, row.get("subtext_manner") == radio_subtext.CONCEALED
+        if kind not in radio_subtext.READINGS or key in seen:
             continue
-        seen.add((row["name"], kind))
+        seen.add(key)
         start = row["radio_start_ms"]
         if i and rows[i-1]["scene"] == row["scene"] and start - rows[i-1]["radio_start_ms"] <= 8500:
             start = rows[i-1]["radio_start_ms"]

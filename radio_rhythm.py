@@ -103,7 +103,7 @@ def identify(rows, lines, voice, *, script=None):
             if ((not index or rows[index-1]["scene"] != row["scene"])
                     and not row.get("_intentional") and not row.get("_overlap")
                     and row.get("space") != "telephone" and row.get("action_frame") != "reported"
-                    and radio_subtext.reading(line, script or {}, beats[index])):
+                    and radio_subtext.reading(line, script or {}, beats[index], studio=True)):
                 radio_subtext.mark(row, line, script)
             actors.setdefault(row["scene"], set()).add(row["name"])
             members.setdefault(row["scene"], set()).add(line.get("speaker"))
@@ -220,8 +220,13 @@ def identify(rows, lines, voice, *, script=None):
                 intent = radio_impulse.RESPONSES.get(impulse, "retort")
                 entry = None
                 curr["_keep_air"] = True
-        if direct and not curr.get("impulse") and radio_subtext.reading(
-                answer, script, beats[i], response=intent, entry=entry):
+        # A character can deny something now while describing an earlier action.
+        # Only the vocal contour is live. The foley frame remains reported.
+        denial = ((answer.get("concealment") or {}).get("played") and answer.get("action_frame") != "reported"
+                  and prev.get("action_frame") != "reported" and not any(
+                      r.get("_intentional") or r.get("space") == "telephone" for r in (prev, curr)))
+        if (direct or denial) and not curr.get("impulse") and radio_subtext.reading(
+                answer, script, beats[i], response=intent, entry=entry, studio=True):
             radio_subtext.mark(curr, answer, script)
             curr.pop("response", None)
             intent = None

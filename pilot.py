@@ -922,6 +922,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["rapport_style"] = radio_address.RAPPORT_STYLE
             script["rapport_start"] = rapport_start
             script["knowledge_style"] = radio_knowledge.STYLE
+            script["conceal_style"] = radio_knowledge.CONCEAL_STYLE
             script["subtext_style"] = radio_subtext.STYLE
             script["mask_style"] = radio_subtext.MASK_STYLE
             script["restraint_style"] = radio_subtext.RESTRAINT_STYLE
@@ -1037,6 +1038,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)
+        radio_knowledge.freeze(script, scenes)
         radio_affection.freeze(script, scenes)
         radio_physical.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
