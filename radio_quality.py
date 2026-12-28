@@ -839,7 +839,12 @@ def rethink_clips(rows):
         context = ""
         if (earlier and earlier["scene"] == row["scene"] and earlier["name"] != row["name"]
                 and earlier["radio_start_ms"] < row["radio_start_ms"]):
-            detail += f' {earlier["line"]}. replikte {escape(earlier["name"])} konuşurken duyduğu ayrıntıyı hatırlıyor.'
+            if kind in radio_rethink.CONCESSIONS:
+                detail += f' {earlier["line"]}. replikte {escape(earlier["name"])} konuşuyor. '
+                detail += ("İtirazın nasıl yumuşadığını dinle." if kind == "concede" else
+                           "Karşısındakine hak vermeye ne kadar yaklaştığını dinle.")
+            else:
+                detail += f' {earlier["line"]}. replikte {escape(earlier["name"])} konuşurken duyduğu ayrıntıyı hatırlıyor.'
             context = (f'<button data-start="{max(0, earlier["radio_start_ms"]-120)}" data-end="{end}">'
                        'Önceki sözle birlikte dinle</button>')
         yield (f'<article><b>{escape(row["name"])} · {radio_rethink.READINGS[kind].label}</b>'

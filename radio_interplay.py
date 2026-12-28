@@ -5,6 +5,7 @@ import radio_address
 import radio_context
 import radio_dialogue
 import radio_habits
+import radio_rethink
 import radio_turns
 from radio_reaction import plain, play
 
@@ -343,6 +344,7 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
         line.pop("_quick_edge", None)
         if line["speaker"] != "N" and line.get("perspective", "scene") == "scene":
             members.setdefault(rows[i]["scene"] if rows else 0, set()).add(line["speaker"])
+    changes = None
     last = -5
     for i in range(1, len(local)):
         a, b = local[i-1:i+1]
@@ -420,6 +422,19 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
                 and radio_address.listener(b, cast, actors) == a["speaker"]):
             actor = cast.get(b["speaker"]) or {}
             kind = _spontaneous(a, b, actor, script)
+            if kind == "protest" and script.get("concession_style") == radio_rethink.CONCESSION_STYLE:
+                # A reflexive “Hayır” must not swallow the change of mind
+                # later in the same line. An authored interruption wins above.
+                if changes is None:
+                    if rows is None:
+                        notes = radio_rethink.recalls(script, {"lines": local, "space": space})
+                        changes = {j for j, note in notes.items() if note.kind in radio_rethink.CONCESSIONS}
+                    else:
+                        changes = {j for j, r in enumerate(rows)
+                                   if (r.get("rethink") or {}).get("kind") in radio_rethink.CONCESSIONS}
+                if i in changes:
+                    entries[i] = None
+                    continue
             if kind:
                 b["_entrance"], entries[i], last = kind, "pickup", i
                 if (not anticipate and plain(a["text"]).endswith(("a", "e", "i", "o", "u"))

@@ -64,6 +64,14 @@ Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüd
 
 `ses-kontrol.html` içinde **Sözünü değiştirirken** başlığından örnek replikleri dinleyebilirsin. `dinle.html` oyunculuk türünü gösterir. `zamanlama.json` içindeki `rethink` alanı, oyuncuya verilen yönlendirmeyi ve ölçüm yapıldıysa kayıttaki, eklenen ve son ara sürelerini gösterir.
 
+### Konuşurken karşısındakine hak verme
+
+Yeni uyarlamalarda bir karakter “Buna katılmıyorum… ama sen haklısın” dediğinde itirazına kararlı başlar. Duyduğu sözü tartarken sertliği çözülür ve karşısındakine hak verdiği duyulur. “Yanılıyorsun! Belki de haklısın” derse sesinde hâlâ bir miktar kuşku kalır. İki düşünce de aynı oyuncunun tek repliğinde kalır.
+
+Senarist kaynakta bu değişimi gördüğünde `direction` alanına “İtirazın konuşurken çözülsün.” yazabilir. Sistem önceki konuşmacıyı ve repliğin iki tarafını kontrol eder. “Haklısın sanma”, alay, alıntı ve açık bir söz kesme talimatı bu yorumu engeller. Başta duyulan geçici öfke cümlenin sonuna ve sonraki cevaba taşınmaz. Senaryonun özellikle sürmesini istediği duygu korunur.
+
+Stüdyo sözcük zamanlarıyla doğruladığı bir sessizliği en fazla 90 ms uzatabilir. Zaman bilgisi eksikse oyuncunun kayıttaki ritmini korur. `ses-kontrol.html` sayfasında **Sözünü değiştirirken** bölümündeki **Önceki sözle birlikte dinle** düğmesi iki konuşmacıyı art arda çalar. Bu özellik için ek seslendirme isteği yapılmaz.
+
 ### Bir ayrıntıyı hatırlayıp fikrinden kuşkulanma
 
 > **Ada** — Masada kırmızı zarf duruyor.

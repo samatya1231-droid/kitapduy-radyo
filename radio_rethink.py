@@ -11,6 +11,8 @@ STYLE = "rethink-v2"
 STYLES = (LEGACY_STYLE, STYLE)
 RECALL_STYLE = "recalled-detail-v1"
 RECALL_NOTE = "Emin başla, duyduğunu hatırlayınca temkinli bitir."
+CONCESSION_STYLE = "concession-v1"
+CONCESSION_NOTE = "İtirazın konuşurken çözülsün."
 
 
 class Reading(NamedTuple):
@@ -33,7 +35,14 @@ THOUGHTS = {
     "reconsider": Reading("Duyduğu ayrıntıyla fikrinden kuşkulanma",
                           "Emin başla. Duyduğun ayrıntı aklına gelince bir an dur. Sonunu tartarak, net söyle.",
                           335, (.15, -.35)),
+    "concede": Reading("İtirazdan hak vermeye",
+                       "Kararlı itiraz et. Bir an dur. Sertliğin çözülünce ona içtenlikle hak ver.",
+                       310, (-.42, -.15)),
+    "consider": Reading("Karşısındakinin haklı olabileceğini düşünme",
+                        "İtirazla gir. Bir an dur. Hâlâ emin değilsin, ihtimali tartarak net bitir.",
+                        355, (-.32, -.40)),
 }
+CONCESSIONS = ("concede", "consider")
 
 READINGS = {
     **THOUGHTS,
@@ -56,7 +65,10 @@ GUIDE = (
     "Düşünceyi repliğin içinde duyur. Başına bekleme, dolgu sesi veya fazladan üç nokta ekleme. "
     "Konuşurken az önce duyduğu bir ayrıntıyı hatırlayıp fikrinden kuşkulanıyorsa "
     f"direction alanına ‘{RECALL_NOTE}’ yaz. "
-    "Bu durumda emotion alanı null olsun. Ayrıntıyı tekrarlatma, kaynakta olmayan kuşku ekleme."
+    "Bu durumda emotion alanı null olsun. Ayrıntıyı tekrarlatma, kaynakta olmayan kuşku ekleme. "
+    "Konuşmacı itiraz ederken muhatabına hak veriyor veya onun haklı olabileceğini düşünüyorsa "
+    f"bu dönüşü aynı replikte tut. direction içine ‘{CONCESSION_NOTE}’ yaz, emotion ve emotion_arc null olsun. "
+    "Baştaki öfkeyi tüm repliğe yayma. İhtimali kesin kabule çevirme, kaynakta olmayan bir uzlaşma ekleme."
 )
 
 _BREAK = re.compile(r"(?:\.{3}|…|[—–]|[.!]+(?=\s)|,(?=\s))\s*")
@@ -105,10 +117,77 @@ _GENERIC = set("ama fakat yine eger bir daha herkes kadar bile cok hic icin sonr
                "olabilir dogru belki emin eminim degil ben sen biz siz benim senin onun bizim sizin bana sana bunu "
                "sunu nasil neden ihtimal tamam her sey var yok olay bence zaten hala zaman biraz yalniz olacak".split())
 
+# A concession needs two contrary positions spoken to the same person.
+# Match the whole ending so “haklısın sanma” and “haklısın ama” cannot pass.
+_OPPOSE = re.compile(
+    r"(?:(?:ama |ben )?(?:asla|olmaz)|(?:hayir |ama |ben |yok ){0,2}"
+    r"(?:(?:(?:bu|boyle bir sey|o|bu is) )?(?:imkansiz|olamaz|mumkun degil|dogru degil|yanlis)|"
+    r"(?:buna |sana |size |bu fikre |bu konuda sana )?(?:hic |asla )?(?:katilmiyorum|inanmiyorum|karsi cikiyorum)|"
+    r"(?:(?:bunu|buna|boyle bir seyi) )?(?:kabul etmiyorum|kabul edemem|itiraz ediyorum)|"
+    r"(?:(?:sen|siz) )?(?:yaniliyorsun(?:uz)?|haksizsin(?:iz)?|hakli degilsin(?:iz)?)|"
+    r"ben hakliyim))")
+_RESIST = re.compile(r"\b(?:itiraz ediyorum|kabul edemem|karsiyim|hakli degil\w*|yanlis\w*|"
+                     r"yaniliyor\w*|imkansiz|eminim|asla|olamaz|olmaz|katilmiyorum|"
+                     r"yapmam|etmem|gitmem|\w+(?:mayacagim|meyecegim|miyorum|muyorum|muyoruz|miyoruz))\b")
+_AGREE = re.compile(
+    r"(?:(?:ama|fakat|ancak|oysa|gerci|yok) )?(?:(?:bir dakika|dur(?: bir dakika| bir an)?|simdi anladim) )?"
+    r"(?P<tentative>belki de |belki |galiba |sanirim |herhalde )?(?:(?:bu konuda|bu kez|aslinda) )?"
+    r"(?:(?:sen |siz )?(?:haklisin(?:iz)?|hakliymissin(?:iz)?|hakliydin(?:iz)?|"
+    r"(?P<possible>hakli olabilirsin(?:iz)?))|(?:sana|size) hak veriyorum|"
+    r"(?:dedigin|dediginiz|soyledigin|soylediginiz) dogru|(?:ben )?yanilmisim)")
+_STUBBORN = re.compile(r"\b(?:hak verme|hakli bulma|kabul etme|itirazdan vazgecme|"
+                        r"tonunu (?:koru|degistirme)|ayni ton\w*|ofkeni (?:koru|surdur)|"
+                        r"sonuna kadar|yumusama|iron\w*|kinaye\w*|igneyici|isteksizce|"
+                        r"sesini yukselt\w*|haykir\w*|gizle\w*|belli etme|itiraf et)\b")
+_CONCEDE_CUE = re.compile(r"\b(?:itirazin konusurken cozulsun|(?:ona |sonra )?hak ver|"
+                          r"hakli (?:oldugunu|olabilecegini) (?:anla|fark et|kabul et))\b")
+_FULL_CUE = re.compile(r"(?:once )?(?:itiraz et|karsi cik|ofkeyle basla|kizgin basla)"
+                       r"(?: sonra)?(?: ona)? hak ver")
+_ANGER_OPEN = {
+    "keskin": "İlk itirazı keskin vur.",
+    "kontrollü": "Öfkeni tutarak itiraz et.",
+    "tutuk": "İlk itirazı zorlanarak söyle.",
+    "telaşlı": "İtiraza hızlı ama net gir.",
+}
+
 
 class Recall(NamedTuple):
     after_word: int
     heard_back: int
+    kind: str = "reconsider"
+
+
+def _concession(line, cue):
+    """Locate the earliest unambiguous boundary before a change of stance."""
+    text = line["text"]
+    if (line.get("emotion") not in (None, "anger", "doubt") or _BLOCK_RECALL.search(cue)
+            or _FAST.search(cue) or _STUBBORN.search(cue) or _SKIP.search(cue)
+            or re.search(r"[?\d—–]", text) or text.rstrip().endswith(("…", "..."))
+            or any(line.get(k) for k in ("emotion_arc", "emotion_hold", "subtext", "undertone", "trust",
+                                         "trust_change", "knowledge", "physical_state", "sound_reaction",
+                                         "listening", "physical_beat", "sound_reply", "sound_beat", "hurt",
+                                         "perception", "insight", "affection", "turn_return", "pace_turn"))
+            or any(line.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))):
+        return
+    marked = _CONCEDE_CUE.search(cue)
+    if line.get("emotion") == "anger" and not marked:
+        return
+    for point in re.finditer(r"…|\.{3}|[.!;,](?=\s)|\s+(?=(?:ama|fakat|ancak|oysa|gerçi)\s)", text, re.I):
+        first = plain(text[:point.start()])
+        tail = _AGREE.fullmatch(plain(text[point.end():]))
+        if not tail or not first or len(first.split()) > 16:
+            continue
+        if not _OPPOSE.fullmatch(first):
+            # A writer cue may clarify a less formulaic objection. Never
+            # treat a second agreement or a conditional as an objection.
+            if (not marked or len(first.split()) < 2 or _DOUBT.search(first) or not _RESIST.search(first)
+                    or re.search(r"\b(?:haklisin\w*|katiliyorum|dogru|eger|keske|sanma\w*|"
+                                 r"ama|fakat|ancak|oysa|gerci|itirazim yok)\b", first)):
+                continue
+        tentative = bool(tail["tentative"] or tail["possible"])
+        if line.get("emotion") == "doubt" and not tentative:
+            return
+        return Recall(len(words(text[:point.start()]).split()), 1, "consider" if tentative else "concede")
 
 
 def _same_noun(a, b):
@@ -167,7 +246,9 @@ def _doubt_turn(text, cue):
 
 def recalls(script, scene):
     """Index the earlier speaker's line only inside an unbroken, addressed conversation."""
-    if script.get("recall_style") != RECALL_STYLE or script.get("rethink_style") != STYLE:
+    enabled = script.get("concession_style") == CONCESSION_STYLE
+    recall = script.get("recall_style") == RECALL_STYLE
+    if not (enabled or recall) or script.get("rethink_style") != STYLE:
         return {}
     import radio_address
     import radio_context
@@ -192,7 +273,14 @@ def recalls(script, scene):
                 or radio_address._QUOTED.search(text) or _REPORT.search(plain(text))):
             history.clear()
             continue
-        turn = _doubt_turn(text, cue)
+        if (enabled and history and history[-1][1:3] == (other, actor) and i-last >= 4
+                and not history[-1][3].rstrip().endswith(("…", "...", "—", "–"))
+                and not radio_emotion._time_cut(line) and not radio_emotion._time_cut(lines[i-1])
+                and lines[i-1].get("after", "none") == "none" and lines[i-1].get("pause_ms", 0) <= 700
+                and (change := _concession(line, cue))):
+            decisions[i] = change
+            last = i
+        turn = _doubt_turn(text, cue) if recall else None
         if turn and line.get("emotion") in (None, "doubt") and i-last >= 4:
             cut, tail = turn
             sources = []
@@ -245,9 +333,22 @@ def thought(text, cue):
         return matches[0]
 
 
-def performance(kind, local):
+def redundant_note(part):
+    """Replace the writer's shorthand only when it is the entire instruction."""
+    cue = plain(part)
+    return cue == plain(CONCESSION_NOTE) or _FULL_CUE.fullmatch(cue)
+
+
+def performance(kind, local, actor=None):
     """Use an existing directed stop instead of asking for a second one."""
-    if kind in THOUGHTS and re.search(r"\b(?:dur|durup|durakla|duraksayarak)\b", plain(local)):
+    pause = re.search(r"\b(?:dur|durup|durakla|duraksayarak)\b", plain(local))
+    if kind in CONCESSIONS:
+        cue = READINGS[kind].cue
+        if re.search(r"\b(?:ofke\w*|kizgin\w*)\b", plain(local)):
+            manner = ((actor or {}).get("speech") or {}).get("anger")
+            cue = _ANGER_OPEN.get(manner, "Öfken ilk vurguda duyulsun.") + cue.partition(".")[2]
+        return cue.replace(" Bir an dur.", "") if pause else cue
+    if kind in THOUGHTS and pause:
         return {
             "find_word": "Sözü bulunca doğal hızına dön.",
             "connect": "Bağlantıyı o anda kur, sesin hafifçe canlansın.",
@@ -290,11 +391,14 @@ def identify(text, cue):
 
 
 def _choice(script, text, cue, recall=None):
+    if (recall and recall.kind in CONCESSIONS and script.get("concession_style") == CONCESSION_STYLE
+            and script.get("rethink_style") == STYLE):
+        return recall.kind, recall.after_word
     choice = identify(text, cue)
     if choice or script.get("rethink_style") != STYLE:
         return choice
-    if recall and script.get("recall_style") == RECALL_STYLE:
-        return "reconsider", recall.after_word
+    if recall and recall.kind == "reconsider" and script.get("recall_style") == RECALL_STYLE:
+        return recall.kind, recall.after_word
     return thought(text, cue)
 
 
@@ -318,7 +422,7 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
     if kind in THOUGHTS:
         # A mild trace of the earlier feeling can stay in the delivery. Don't
         # flatten active emotion, a trust change or a response to another actor.
-        local_doubt = (kind == "reconsider" and beat and beat.get("emotion") == "doubt"
+        local_doubt = (kind in ("reconsider", "consider") and beat and beat.get("emotion") == "doubt"
                        and beat.get("stage") == "begin" and beat.get("source") in ("script", "direction"))
         if (turn.get("_response") == "repair"
                 or (address and (not address["reply"] or address.get("trust") or address.get("relation") == "kuşku"))
@@ -334,14 +438,14 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
     pace = (actor.get("speech") or {}).get("pace")
     target = READINGS[kind].wait_ms + {"atik": -30, "ölçülü": 35}.get(pace, 0)
     result = {"kind": kind, "after_word": cut, "target_ms": target}
-    if kind == "reconsider":
+    if recall and kind == recall.kind:
         result["heard_back"] = recall.heard_back
     return result
 
 
 def valid(saved, choice, recall=None):
     return (isinstance(saved, dict) and choice and (saved.get("kind"), saved.get("after_word")) == choice
-            and (choice[0] != "reconsider" or (recall and type(saved.get("heard_back")) is int
+            and (choice[0] not in ("reconsider", *CONCESSIONS) or (recall and type(saved.get("heard_back")) is int
                                               and saved["heard_back"] == recall.heard_back))
             and type(saved["after_word"]) is int and type(saved.get("target_ms")) is int
             and saved["target_ms"]-READINGS[choice[0]].wait_ms in (-30, 0, 35))
@@ -378,6 +482,6 @@ def mark(script, rows, lines):
         choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall)
         if valid(saved, choice, recall):
             row["rethink"] = dict(saved, status="directed")
-            if saved["kind"] == "reconsider":
+            if recall and saved["kind"] == recall.kind:
                 row["rethink"]["from_line"] = row["line"]-recall.heard_back
             row["_keep_air"] = True

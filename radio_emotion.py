@@ -4,6 +4,7 @@ import re
 
 import radio_context
 import radio_memory
+import radio_rethink
 from pilot_gemini import extract_local_direction
 from radio_profiles import EMOTIONS, MASK_STYLE
 from radio_reaction import EXCHANGE_STYLE, NO_DOUBT, plain
@@ -357,6 +358,7 @@ def arc(script, *, follow=True):
         before = previous_scene["lines"][-1] if continues and len(actors | last_actors) == 2 else None
         if follow and before and (before.get("speaker") == "N" or before.get("perspective", "scene") != "scene"):
             before = None
+        changes = None
         for line in scene["lines"]:
             number += 1
             slot = line.get("speaker") or line.get("character")
@@ -387,6 +389,17 @@ def arc(script, *, follow=True):
                         radio_memory.across_scene(beat, prior)
             else:
                 beat = _progress(line, memory.get(key), key not in memory, script, news)
+            # An angry opening is not necessarily an angry ending. Preserve
+            # sustained distress and the existing rules for outbursts.
+            if (follow and script.get("concession_style") == radio_rethink.CONCESSION_STYLE
+                    and beat and beat["emotion"] == "anger" and beat["source"] in ("script", "direction")
+                    and beat["stage"] in ("begin", "rise", "carry")
+                    and not beat.get("unresolved") and not beat.get("emotional_memory")):
+                if changes is None:
+                    changes = radio_rethink.recalls(script, scene)
+                change = changes.get(len(beats))
+                if change and change.kind in radio_rethink.CONCESSIONS:
+                    beat = None
             if not follow or line.get("action_frame") != "reported":
                 # The initial sting belongs to this particular listener. An
                 # explicit sustained concern or separate loss still carries.

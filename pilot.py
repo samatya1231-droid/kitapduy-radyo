@@ -950,6 +950,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["arc_style"] = radio_line_arc.STYLE
             script["rethink_style"] = radio_rethink.STYLE
             script["recall_style"] = radio_rethink.RECALL_STYLE
+            script["concession_style"] = radio_rethink.CONCESSION_STYLE
             script["soundscape_style"] = radio_soundscape.STYLE
             script["window_style"] = radio_soundscape.WINDOW_STYLE
             script["environment_style"] = radio_soundscape.ENVIRONMENT_STYLE

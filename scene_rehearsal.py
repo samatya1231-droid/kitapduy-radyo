@@ -137,6 +137,7 @@ def prepare(scene="kapidaki"):
                   arc_style=pilot.radio_line_arc.STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
+                  concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     pilot.radio_trust.prepare(script)

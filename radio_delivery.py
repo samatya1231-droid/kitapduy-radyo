@@ -359,13 +359,17 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         reading = radio_rethink.direction(script, original, line, beat, " ".join(local), space, actor,
                                           address=address, recall=recall)
         if reading:
-            cue = radio_rethink.performance(reading["kind"], " ".join(local))
+            cue = radio_rethink.performance(reading["kind"], " ".join(local), actor)
             parts = base + [p for p in local if p not in base]
             thinking = reading["kind"] in radio_rethink.THOUGHTS
             if reading["kind"] == "reconsider":
                 # Replace only the short writer tag. Keep identity, diction and other local notes.
                 parts = [p for p in parts if plain(p) != plain(radio_rethink.RECALL_NOTE)]
-            if thinking and beat and reading["kind"] != "reconsider":
+            if reading["kind"] in radio_rethink.CONCESSIONS:
+                # Keep the character's full voice reminder. A whole-line
+                # anger cue would fight the softer end of the same take.
+                parts = [_VOICE if p == voice else p for p in parts if not radio_rethink.redundant_note(p)]
+            elif thinking and beat and reading["kind"] != "reconsider":
                 parts.append(radio_emotion.note(beat))
             parts.append(cue)
             if len(" ".join(parts)) <= 250:
