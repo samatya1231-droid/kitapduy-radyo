@@ -64,6 +64,14 @@ Karakterin temposuna göre hedef değişir. Tablonun son dört örneğinde stüd
 
 `ses-kontrol.html` içinde **Sözünü değiştirirken** başlığından örnek replikleri dinleyebilirsin. `dinle.html` oyunculuk türünü gösterir. `zamanlama.json` içindeki `rethink` alanı, oyuncuya verilen yönlendirmeyi ve ölçüm yapıldıysa kayıttaki, eklenen ve son ara sürelerini gösterir.
 
+### Sözünü yarıda bırakıp konuyu değiştirme
+
+“Sana söylemem gereken… Neyse, çayın soğuyor.” diyen oyuncu ilk düşünceye anlatmaya niyetli başlar. “Gereken” sözcüğünün son hecesini bitirir, kısa bir an durur ve aynı sesle gündelik konuya döner. İki düşünce tek replikte kalır. Senarist söylenmeyen ayrıntıyı repliğe veya oyunculuk notuna eklemez.
+
+Yeni kitaplarda kaynak bu değişimi destekliyorsa senarist oyunculuk notuna “Söylemekten vazgeç, konuyu değiştir.” yazar. Bu not yoksa sistem yalnızca “Ben aslında…” gibi yarım kalmış belirli bir başlangıçtan sonra “Neyse,” ile yeni bir cümleye geçildiğinde bu yorumu seçer. “Neyse ki yetiştik” ya da “Neyse, boş ver” ayrı değerlendirilir. Üç nokta tek başına yeterli olmaz.
+
+Oyuncunun temposuna göre hedef ara 330–395 ms arasında değişir. Stüdyo yalnızca sözcük zamanlarıyla iki kanaldaki sessizlik uyuştuğunda mevcut arayı en çok 90 ms uzatabilir. Nefes, belirsiz sözcük sınırı veya uzun bir durak varsa kayıt korunur. Sahnede bir sırrın açıklanması yarım kaldığında muhatap o sırrı öğrenmiş sayılmaz.
+
 ### Konuşurken karşısındakine hak verme
 
 Yeni uyarlamalarda bir karakter “Buna katılmıyorum… ama sen haklısın” dediğinde itirazına kararlı başlar. Duyduğu sözü tartarken sertliği çözülür ve karşısındakine hak verdiği duyulur. “Yanılıyorsun! Belki de haklısın” derse sesinde hâlâ bir miktar kuşku kalır. İki düşünce de aynı oyuncunun tek repliğinde kalır.
@@ -396,8 +404,9 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 
 - **Anahtar** sahnesinde Murat’ın kaçamak cevabını, Ece’nin kuşkusunu ve Murat’ın kendini toparlamasını dinleyebilirsin.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
+- **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile konuyu değiştirirken sesinin gündelik tonuna nasıl döndüğünü dinleyebilirsin.
 
-API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene mektup` çalıştır. Diğer seçenekler `bos-sandalye`, `kapidaki` ve `anahtar`. Bu komutlar ses üretmez.
+API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene cay` çalıştır. Diğer seçenekler `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
 Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
 

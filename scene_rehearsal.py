@@ -122,7 +122,27 @@ def _letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
-SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key, "mektup": _letter}
+def _tea():
+    cast = {
+        "A": {"name": "Selin", "voice_type": "female", "delivery": "Açık ve sıcak bir sesle konuş."},
+        "B": {"name": "Cem", "voice_type": "male", "delivery": "Otuzlarında, tok ve doğal konuş.",
+              "speech": {"pace": "ölçülü"}},
+    }
+    lines = [
+        turn("Selin", "Sabah seni aradım.", "Gündelik bir sesle söyle."),
+        turn("Cem", "Dışarıdaydım.", "Yalın cevap ver."),
+        turn("Selin", "Sesin tuhaf geliyor.", "Sevecenlikle söyle."),
+        turn("Cem", "Sana söylemem gereken… Neyse, çayın soğuyor.", pilot.radio_rethink.REDIRECT_NOTE),
+        turn("Selin", "Çay bekler. Seni dinliyorum.", "Üstelemeden ona zaman tanı."),
+        turn("Cem", "Sonra konuşalım.", "Yumuşak ama kararlı bitir.", pause_ms=800),
+    ]
+    return {"title": "Çay", "cast": cast,
+            "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
+SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "mektup": _letter, "cay": _tea}
 
 
 def prepare(scene="kapidaki"):
@@ -184,6 +204,7 @@ def prepare(scene="kapidaki"):
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
+                  redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)

@@ -102,6 +102,124 @@ class Acting(unittest.TestCase):
         self.assertNotIn("_rethink", record(s)[0])
 
 
+class UnsaidThought(unittest.TestCase):
+    @staticmethod
+    def staged(text="Ben aslında… Çayın soğuyor.", cue=rt.REDIRECT_NOTE, **fields):
+        s = script(text, cue, **fields)
+        s["redirect_style"] = rt.REDIRECT_STYLE
+        return s
+
+    def test_restart_in_the_same_voice_with_or_without_an_explicit_note(self):
+        for text, cue, cut in [
+                ("Ben aslında… Çayın soğuyor.", rt.REDIRECT_NOTE, 2),
+                ("Size söylemem gereken… Şu pencereyi açar mısınız?", rt.REDIRECT_NOTE, 3),
+                ("Ben sana — Neyse, hava serinledi.", "Yalın söyle.", 2),
+                ("Sana bir şey... Neyse, eve gidelim mi?", "Konuş.", 3)]:
+            with self.subTest(text=text):
+                s = self.staged(text, cue)
+                turn = record(s)[0]
+                self.assertEqual(turn["text"], text)
+                self.assertEqual(turn["_rethink"], {"kind": "redirect", "after_word": cut, "target_ms": 360})
+                self.assertNotIn(rt.REDIRECT_NOTE, turn["direction"])
+                self.assertIn(rt.READINGS["redirect"].cue, turn["direction"])
+                self.assertIn("Yaşın ve aksanın aynı", turn["direction"])
+                self.assertLessEqual(len(turn["direction"]), 250)
+                freeze(s)
+                self.assertEqual(record(json.loads(json.dumps(s)))[0]["direction"], turn["direction"])
+
+    def test_rehearsal_has_one_change_inside_a_single_joint_take(self):
+        import scene_rehearsal
+        s, scenes = scene_rehearsal.prepare("cay")
+        take, = scenes[0]["lines"]
+        turns = take["turns"]
+        self.assertEqual([t["speaker"] for t in turns], list("ABABAB"))
+        self.assertEqual([i for i, t in enumerate(turns) if t.get("_rethink")], [3])
+        self.assertEqual(turns[3]["_rethink"], {"kind": "redirect", "after_word": 3, "target_ms": 395})
+        self.assertEqual(turns[3]["direction"], record(s, "single")[3]["direction"])
+        self.assertEqual(turns[3]["text"], "Sana söylemem gereken… Neyse, çayın soğuyor.")
+        self.assertFalse(any(t.get("insight") or t.get("intake") for t in turns))
+
+    def test_writer_tag_and_a_suitable_restart_are_both_needed_for_an_ambiguous_opening(self):
+        for text in ("Ben aslında… Çayın soğuyor.", "Bir an… Neyse, özür dilerim.",
+                     "Ben aslında… Neyse ki yetiştik.", "Sana bir şey… Neyse, ben aslında…",
+                     "Sana bir şey… Neyse, hemen koş.", "Ben aslında… Neyse, çayın soğuyor dedi.",
+                     "Sana bir şey… Neyse, önemli değil artık.", "Sana bir şey… Neyse, daha doğrusu yarın.",
+                     "Ben aslında… Neyse, çayın soğuyor. Kapıyı kapat.", "Ben aslında…", "Ben aslında."):
+            with self.subTest(text=text):
+                self.assertIsNone(rt.redirect(text, ""))
+        for text in ("“Ben aslında… Çayın soğuyor.”", "Bana dedi ki… Çayın soğuyor.",
+                     "Lokma… lokma.", "Ben aslında… Neyse ki geldim.", "Ben aslında… Ben aslında iyiyim.",
+                     "Ben aslında… Neyse, boş ver.", "Ben aslında… Hayır, ben istemem."):
+            self.assertIsNone(rt.redirect(text, rt.plain(rt.REDIRECT_NOTE)), text)
+        self.assertEqual(record(self.staged("Sana bir şey… Neyse, boş ver."))[0]["_rethink"]["kind"], "withdraw")
+        self.assertEqual(record(self.staged("Nasıl desem… Yoruldum.", "Sözü ara."))[0]["_rethink"]["kind"],
+                         "find_word")
+
+    def test_director_notes_urgency_and_existing_projects(self):
+        for fields in ({"perspective": "inner"}, {"action_frame": "reported"}, {"space": "telephone"},
+                       {"emotion": "anger"}, {"pause_ms": -80}, {"during": "knock"}, {"before": "paper"},
+                       {"subtext": "deception"}, {"word_reaction": "hurt"}, {"notices": "miss"}):
+            self.assertNotIn("_rethink", record(self.staged(**fields))[0], fields)
+        for cue in ("Tek nefeste söyle.", "Konuyu değiştirme.", "Sözünü tamamla.",
+                    "Hiç durma.", "Alayla konuş.", "Hemen karşılık ver."):
+            turn = record(self.staged(cue=rt.REDIRECT_NOTE+" "+cue))[0]
+            self.assertNotIn("_rethink", turn, cue)
+            self.assertNotIn(rt.REDIRECT_NOTE, turn["direction"])
+        searching = record(self.staged(cue=rt.REDIRECT_NOTE+" Sözü ara."))[0]
+        self.assertEqual(searching["_rethink"]["kind"], "find_word")
+        self.assertNotIn(rt.REDIRECT_NOTE, searching["direction"])
+        spoken = record(self.staged(cue=rt.REDIRECT_NOTE+" Bir an dur. Son sözü net söyle."))[0]
+        self.assertEqual(spoken["direction"].count("dur."), 1)
+        self.assertIn("Son sözü net söyle.", spoken["direction"])
+        old = self.staged()
+        old.pop("redirect_style")
+        freeze(old)
+        old["redirect_style"] = rt.REDIRECT_STYLE
+        self.assertNotIn("_rethink", record(old)[0])
+        long_note = rt.REDIRECT_NOTE+" "+("Sözcükleri tane tane söyle, "*6).strip(", ")+"."
+        self.assertNotIn("_rethink", record(self.staged(cue=long_note))[0])
+
+    def test_abandoned_disclosure_does_not_transfer_knowledge(self):
+        from test_knowledge import TOPIC, history, line, play
+        lines = [line("B", "Ben aslında… Neyse, çayın soğuyor.", "reveal", direction=rt.REDIRECT_NOTE),
+                 line("A", "Seni dinliyorum.", "learn")]
+        s = play(lines)
+        s["redirect_style"] = rt.REDIRECT_STYLE
+        marks, end = pilot.radio_knowledge.track(s, history("known"))
+        self.assertEqual(marks, [None, None])
+        self.assertEqual(end, history("known"))
+        lines.extend([line("B", "Mektubu Ada yazdı.", "reveal"), line("A", "Bunu bilmiyordum.", "learn")])
+        marks, end = pilot.radio_knowledge.track(s, history("known"))
+        self.assertEqual(marks[3]["kind"], "discover")
+        self.assertEqual(marks[3]["topic"], TOPIC)
+
+    def test_protect_the_last_syllable_and_any_real_inhale(self):
+        for reason in ("clear", "missing", "breath", "word", "long"):
+            with self.subTest(reason=reason):
+                pause = 540 if reason == "long" else 200
+                _, row, base = take(pause, boundary="tahmini")
+                s = self.staged()
+                freeze(s)
+                row["_word_frames"] = [[0, 250*MS], [280*MS, 690*MS],
+                                       [(710+pause)*MS, 1500*MS], [1510*MS, (2010+pause)*MS]]
+                if reason == "missing":
+                    row.pop("_word_frames")
+                if reason == "breath":
+                    base[790*MS:810*MS, 1] = .025
+                if reason == "word":
+                    row["_word_frames"][1][1] = 740*MS
+                out, _, gaps, shaped = mix(s, row, base)
+                if reason == "clear":
+                    self.assertEqual(row["rethink"]["added_ms"], 90)
+                    self.assertEqual(len(gaps), 1)
+                    self.assertLess(np.std(shaped[:700*MS]), np.std(out[:700*MS, 0]))
+                    self.assertGreater(np.std(shaped[-1320*MS:]), np.std(out[-1320*MS:, 0]))
+                    np.testing.assert_array_equal(out[out != 0], base[base != 0])
+                else:
+                    self.assertFalse(gaps)
+                    np.testing.assert_array_equal(out, base)
+
+
 class ThinkingAloud(unittest.TestCase):
     def test_the_thought_changes_inside_the_line_in_several_genres(self):
         for text, cue, kind, cut in [

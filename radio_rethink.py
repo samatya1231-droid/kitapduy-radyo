@@ -13,6 +13,8 @@ RECALL_STYLE = "recalled-detail-v1"
 RECALL_NOTE = "Emin başla, duyduğunu hatırlayınca temkinli bitir."
 CONCESSION_STYLE = "concession-v1"
 CONCESSION_NOTE = "İtirazın konuşurken çözülsün."
+REDIRECT_STYLE = "unsaid-v1"
+REDIRECT_NOTE = "Söylemekten vazgeç, konuyu değiştir."
 
 
 class Reading(NamedTuple):
@@ -24,6 +26,9 @@ class Reading(NamedTuple):
 
 
 THOUGHTS = {
+    "redirect": Reading("Sözünü yarıda bırakıp konuyu değiştirme",
+                        "Anlatacak gibi başla. Son heceyi tamamlayıp kısaca dur. Yeni konuya gündelik tonunla geç.",
+                        360, (-.45, .15)),
     "find_word": Reading("Sözü arayıp bulma",
                          "Sözü ararken kısaca dur. Bulunca doğal hızına dön.", 275, (-.35, .20)),
     "connect": Reading("Bağlantıyı o anda kurma",
@@ -60,6 +65,10 @@ GUIDE = (
     "\nKaynakta kişi aynı replikte kendini düzeltiyor, söylediğine pişman oluyor veya "
     "söylemekten vazgeçiyorsa iki düşünceyi aynı replikte tut. Dönüşü uygun noktalamayla "
     "göster, niyeti direction alanına yaz. Kaynakta olmayan özür, tekrar veya tereddüt ekleme. "
+    "Kişi ağzından bir şey kaçacakken kendiliğinden durup başka konuya geçiyorsa "
+    f"direction içine ‘{REDIRECT_NOTE}’ yaz. Son kelimeyi bitir, iki konuyu tek üç noktayla ayır. "
+    "Yalnız kaynakta bu geçiş varsa kullan. Söylenmeyen şeyi metne veya nota yazma. "
+    "Bu geçişte knowledge, emotion, emotion_arc ve subtext null olsun. "
     "Kişi konuşurken doğru sözü buluyor, bir bağlantı kuruyor, emin oluyor veya karar değiştiriyorsa "
     "yalnız o dönüşü direction içinde belirt. Örneğin “İki olayı birleştir.” ya da “Sözü ara.” "
     "Düşünceyi repliğin içinde duyur. Başına bekleme, dolgu sesi veya fazladan üç nokta ekleme. "
@@ -102,6 +111,41 @@ _REVISION = re.compile(r"\b(?:(?:kararini|fikrini|dusunceni) (?:degistir|yeniden
 _NEW_PLAN = re.compile(r"(?:vazgectim|aslinda|yok en iyisi|en iyisi|fikrimi degistirdim) ")
 _INFERENCE = re.compile(r"(?:demek|oyleyse|o halde|dur bakayim|simdi anladim|iste bu yuzden)\b")
 _SEARCHING = re.compile(r"\b(?:nasil desem|nasil soylesem|nasil anlatsam|ne desem|adi neydi|neydi adi)$")
+_UNSAID = re.compile(r"(?:(?:ben )?(?:sana|size) (?:bir sey|(?:soylemem|anlatmam) gereken(?: bir sey)?|"
+                     r"(?:soyleyecegim|anlatacagim) bir sey)|ben aslinda|aslinda ben|hani sana|ben sana)")
+_REDIRECT_VETO = re.compile(
+    r"\b(?:konuyu degistirme\w*|vazgecme\w*|sozunu tamaml\w*|vazgecmeden|kendini duzelt\w*|"
+    r"itiraf et\w*|yanildigini\w*|pisman\w*|sesini degistir\w*|fisilda\w*|bagir\w*|"
+    r"sozunu bitir\w*|durmadan|tonunu degistirme\w*|surdur\w*|kesil\w*)\b")
+
+
+def redirect(text, cue):
+    """Require a real restart by the same speaker, not an ellipsis or a correction alone."""
+    if (not text or _SKIP.search(cue) or _FAST.search(cue) or _REDIRECT_VETO.search(cue)
+            or _WORD.search(cue) or _REVISION.search(cue) or _LINK.search(cue)
+            or _REPORT.search(plain(text)) or re.search(r'[“”"«»‘]|\d|(?<!\w)[’\x27]|[’\x27](?!\w)', text)):
+        return
+    parts = re.split(r"…|\.{3}|[—–]", text.strip())
+    if len(parts) != 2:
+        return
+    before, after = (p.strip() for p in parts)
+    if (not before or not after or re.search(r"[.!?]", before+after[:-1])
+            or re.match(r"^[,.;:!?]", after)
+            or after[-1] not in ".?" or _SEARCHING.search(plain(before))):
+        return
+    left, tail = plain(before), plain(after)
+    marked = re.search(r"\b"+re.escape(plain(REDIRECT_NOTE))+r"\b", cue)
+    if not marked and not (_UNSAID.fullmatch(left) and re.match(r"^neyse\s*[,;]\s*\w", after, re.I)):
+        return
+    restart = tail.removeprefix("neyse ")
+    if (len(left.split()) < 2 or len(restart.split()) < 2 or _WITHDRAW.fullmatch(tail)
+            or _REGRET.fullmatch(restart) or _NEW_PLAN.match(restart)
+            or re.match(r"^(?:ki|hayir|pardon|yok|yani|daha dogrusu|demek istedigim|aslinda|"
+                        r"cabuk|hemen|dikkat|yardim edin|kos|kacin|imdat|soylemeyecegim|onemli degil|"
+                        r"neyse|bos ver\w*|vazgectim|soylemek istedigim|ozur dilerim|affet beni)\b", restart)
+            or restart.startswith(left+" ") or restart == left):
+        return
+    return "redirect", len(words(before).split())
 
 
 _TURN = re.compile(r"(?<!\w)(?:ama|fakat|oysa|ancak|yine de|gerçi)\s+", re.IGNORECASE)
@@ -342,6 +386,11 @@ def redundant_note(part):
 def performance(kind, local, actor=None):
     """Use an existing directed stop instead of asking for a second one."""
     pause = re.search(r"\b(?:dur|durup|durakla|duraksayarak)\b", plain(local))
+    if kind == "redirect":
+        cue = READINGS[kind].cue
+        if pause:
+            cue = cue.replace("Son heceyi tamamlayıp kısaca dur.", "Son heceyi net bırak.")
+        return cue
     if kind in CONCESSIONS:
         cue = READINGS[kind].cue
         if re.search(r"\b(?:ofke\w*|kizgin\w*)\b", plain(local)):
@@ -399,6 +448,8 @@ def _choice(script, text, cue, recall=None):
         return choice
     if recall and recall.kind == "reconsider" and script.get("recall_style") == RECALL_STYLE:
         return recall.kind, recall.after_word
+    if script.get("redirect_style") == REDIRECT_STYLE and (change := redirect(text, cue)):
+        return change
     return thought(text, cue)
 
 
@@ -419,6 +470,10 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
     if not choice:
         return
     kind, cut = choice
+    if kind == "redirect" and (original.get("perspective", "scene") != "scene"
+                               or original.get("speaker") == "N" or space == "none"
+                               or any(original.get(k) for k in ("trust_change", "word_reaction", "notices"))):
+        return
     if kind in THOUGHTS:
         # A mild trace of the earlier feeling can stay in the delivery. Don't
         # flatten active emotion, a trust change or a response to another actor.

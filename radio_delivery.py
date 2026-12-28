@@ -132,6 +132,11 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
     if script.get("effort_style") == radio_physical.EFFORT_STYLE and original.get("effort_repeat"):
         local = [p for p in local if not radio_physical.describes_effort(p)]
+    # The writer tag only chooses a reading. Don't pass it on to the actor
+    # if another direction wins, or if a saved take has no matching decision.
+    rethink_local = " ".join(local)
+    if script.get("redirect_style") == radio_rethink.REDIRECT_STYLE:
+        local = [p for p in local if plain(p) != plain(radio_rethink.REDIRECT_NOTE)]
     body = radio_physical.reading(original, script)
     effort = (body and script.get("effort_style") == radio_physical.EFFORT_STYLE
               and radio_physical.effort_reading(original["physical_beat"]))
@@ -365,7 +370,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not (attuned and script["rethink_style"] == radio_rethink.STYLE)
             and not any(intentional(p) for p in local)
             and not radio_habits.in_disguise(script, previous, original)):
-        reading = radio_rethink.direction(script, original, line, beat, " ".join(local), space, actor,
+        reading = radio_rethink.direction(script, original, line, beat, rethink_local, space, actor,
                                           address=address, recall=recall)
         if reading:
             cue = radio_rethink.performance(reading["kind"], " ".join(local), actor)

@@ -7,6 +7,7 @@ import radio_address
 import radio_context
 import radio_emotion
 import radio_habits
+import radio_rethink
 import radio_subtext
 import radio_turns
 from radio_profiles import DISCLOSURE_STYLE, KNOWLEDGE_EVENTS, name_key
@@ -189,9 +190,11 @@ def track(script, initial):
         members = {t["speaker"] for t in scene["lines"] if t.get("speaker") in cast
                    and t.get("perspective", "scene") == "scene" and t.get("action_frame") != "reported"}
         pending = None
+        unsaid = None
         concealed = set()
         for i, line in enumerate(lines):
             heard, pending = pending, None
+            withheld, unsaid = unsaid, None
             prior = marks[-1] if i and lines[i-1].get("speaker") != line.get("speaker") else None
             marks.append(None)
             slot = line.get("speaker")
@@ -213,6 +216,15 @@ def track(script, initial):
             actor = cast[slot]["name"]
             event = _event(line, prior if len(members) == 2 and mode == "scene" and prior
                            and not prior.get("private") else None)
+            # A writer can mistakenly mark an abandoned disclosure and
+            # its immediate reply as a reveal/learn pair. Neither is evidence.
+            if withheld and event == (withheld, "learn"):
+                continue
+            if (event and event[1] == "reveal" and mode == "scene"
+                    and script.get("redirect_style") == radio_rethink.REDIRECT_STYLE
+                    and radio_rethink.redirect(line["text"], plain(radio_emotion._parts(line, script)[1]))):
+                unsaid = event[0]
+                continue
             # A past action can be the answer to a question right now. Keep the
             # foley frame intact while crediting the person who heard this answer.
             if (mode == "scene" and line["action_frame"] == "reported"
