@@ -43,6 +43,7 @@ import radio_wordmarks
 import radio_exchange
 import radio_interplay
 import radio_impulse
+import radio_influence
 import radio_outburst
 import radio_tension
 import radio_trust
@@ -367,6 +368,7 @@ def recording_scenes(script, model):
                 originals = [dict(t, action_frame=f) for t, f in zip(originals, frames, strict=True)]
             tone = radio_genre.tone(script, scene)
             recalls = radio_rethink.recalls(script, scene)
+            influences = radio_influence.choices(script, scene, beats)
             enacted = set()
             directed = []
             for i, line in enumerate(lines):
@@ -381,7 +383,8 @@ def recording_scenes(script, model):
                 turn = radio_delivery.stable(line, original, script, beats[i],
                                              originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                              heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"),
-                                             recall=recalls.get(i))
+                                             recall=recalls.get(i),
+                                             influence=influences[i][0] if i in influences else None)
                 if turn.get("_effort"):
                     enacted.add(movement["source"])
                 directed.append(turn)
@@ -902,6 +905,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["impulse_style"] = radio_impulse.STYLE
             script["outburst_style"] = radio_outburst.STYLE
             script["tension_style"] = radio_tension.STYLE
+            script["influence_style"] = radio_influence.STYLE
             script["voice_style"] = radio_delivery.STYLE
             script["identity_style"] = radio_delivery.IDENTITY_STYLE
             script["speech_style"] = radio_habits.STYLE
@@ -1025,6 +1029,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_affection.freeze(script, scenes)
         radio_physical.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
+        radio_influence.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

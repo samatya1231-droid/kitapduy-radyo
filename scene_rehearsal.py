@@ -98,6 +98,7 @@ def prepare(scene="kapidaki"):
                   anticipation_style=pilot.radio_interplay.ANTICIPATION_STYLE,
                   overlap_style=pilot.radio_interplay.OVERLAP_STYLE,
                   tension_style=pilot.radio_tension.STYLE, voice_style=pilot.radio_delivery.STYLE,
+                  influence_style=pilot.radio_influence.STYLE,
                   identity_style=pilot.radio_delivery.IDENTITY_STYLE,
                   speech_style=pilot.radio_habits.STYLE, address_style=pilot.radio_address.STYLE,
                   address_priority=pilot.radio_address.PRIORITY,
@@ -162,6 +163,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
+    pilot.radio_influence.freeze(script, scenes)
     return script, scenes
 
 

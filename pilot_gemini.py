@@ -675,6 +675,8 @@ def _prepare_performances(script):
             line.pop("_anticipation", None)
             line.pop("_entry_window_ms", None)
             line.pop("_takeover", None)
+            line.pop("_influence", None)
+            line.pop("influence", None)
             line.pop("_effort", None)
             line.pop("effort_repeat", None)
             line.pop("_yield_floor", None)

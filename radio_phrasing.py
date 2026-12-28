@@ -94,7 +94,8 @@ def _profile(kind, count, form=None):
     # Each pair is the change in dB over a voiced phrase, with unity in the gaps.
     edges = {"recover": (-1.25, .35), "surprised": (.80, -.35),
              "objection": (.55, -.55), "composure": (-.60, .45),
-             "flinch": (-1.15, .35), "defend": (.9, -.35), "soothe": (-.6, -.15)}
+             "flinch": (-1.15, .35), "defend": (.9, -.35), "soothe": (-.6, -.15),
+             "stand": (.40, .70)}
     if kind == "address":
         edges[kind] = performance(form).edges_db
     elif kind == "insight":
@@ -243,7 +244,9 @@ def shape(samples, row, sr):
         beat = row["acting"]
         scale *= beat["strength"]
         profile = {"anger": "objection", "guarded": "composure"}.get(beat["role"], beat["role"])
-        if beat["phase"] in ("apology", "accepted", "heard_apology"):
+        if beat.get("influence") == "stand":
+            profile = "stand"
+        if beat["phase"] in ("apology", "accepted", "heard_apology") or beat.get("influence") == "recover":
             profile = "soothe"
     margins = []
     form = row["insight"]["kind"] if profile == "insight" else row.get("address")

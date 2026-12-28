@@ -146,6 +146,10 @@ Yeni yapımlarda oyuncu, önceki replikte duyulabilen öfkeye veya üzüntüye k
 
 Bu karar için aynı sahnede kimin kime konuştuğu açık olmalıdır. Anlatılan bir anı, gizlenen duygu veya yalnızca metinde geçen “öfke” sözü tepkiyi tetiklemez. Stüdyo, 700 milisaniyeye kadar arayla söylenen replikleri birlikte yorumlar. 400 milisaniyeyi aşan arayı bu amaçla kısaltmaz. Uygulanan tepkiyi `senaryo.json` içinde `reply_shape` alanında görebilirsin.
 
+**Tartışmanın seyri** yeni uyarlamalarda aynı iki kişi konuşmayı sürdürürken izlenir. Biri öfkeyle üstelediğinde kendini savunan kişi ikinci cevapta itirazını belirginleştirir, üçüncüde son sözüne ağırlık verir. Çekinen oyuncu söze girmekte biraz zorlanabilir. Karşısındakini yatıştırmaya çalışan oyuncu ise sakinliğini korur.
+
+Örneğin “Seni dinliyorum” sözü gerçekten yatıştırma amacı taşıyorsa öfkeli karakterin ilk cevabında bir miktar sertlik duyulması, kendi sonraki cevabında doğal ritmine yaklaşması istenir. Alay, açık ret, anlatıcının araya girmesi veya muhatabın değişmesi bu geçişi keser. Sistem replik metnini korur ve bu işlem için ek kayıt istemez. Oyuncuya iletilen seçimler `senaryo.json` içindeki `influence` alanına yazılır. Stüdyoda işlenen örnekleri `ses-kontrol.html` sayfasında **Konuşmayı dinle** düğmesiyle karşılıklı dinleyebilirsin.
+
 Yeni yapımlarda iki kişilik bir sahnedeki soru ve cevap birlikte yorumlanır. Örneğin “Sesimi duydun mu?” sorusuna “Duydum” diye hemen yanıt veren oyuncuya ayrıca durup düşünmesi söylenmez. Cevabı saklayan oyuncuya veya duygusal bir itirafta bulunan kişiye sözünü tartacak zaman bırakılır. Özel oyunculuk yönergeleri önceliklidir. Yeni notlar metne eklenmez. Kayıtlı senaryoyla devam ederken eski oyunculuk kararları korunur.
 
 Stüdyo, iki kanaldaki sessizliği ölçer. Sözcüğün sonuna veya nefese denk gelen arayı kesmez. Yalnız konuşma sırası değişti diye karakterlerin sağ ve sol konumları değişmez. Sahnede yürüyen veya kapıya yönelen oyuncunun hareketi korunur.

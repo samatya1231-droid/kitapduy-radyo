@@ -18,6 +18,7 @@ import radio_habits
 import radio_hurt
 import radio_genre
 import radio_impulse
+import radio_influence
 import radio_outburst
 import radio_listener
 import radio_line_arc
@@ -113,7 +114,7 @@ def _identity(direction, narration):
 
 
 def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,
-           recall=None):
+           recall=None, influence=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -221,6 +222,15 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         note = radio_articulation.cue(line["text"])
         if note and len(" ".join(base + [note])) <= 250:
             base.append(note)
+    if (influence and mode == "scene" and not (body or undertone or insight)
+            and listening in (None, "take_in")
+            and not any(intentional(p) for p in local)
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_entrance", "_yield_floor",
+                                              "_offer_sentence", "_finish_sentence", "_handoff", "_response"))):
+        cue = radio_influence.READINGS[influence].cue
+        parts = radio_attunement.serious(base)+[p for p in local if p not in base]+[cue]
+        if len(" ".join(parts)) <= 250:
+            return dict(line, direction=_direction(parts, voice), _expressive=True, _influence=influence)
     if effort:
         recovery = original["physical_beat"]["stage"] == "recovery"
         cue = effort.recovery if recovery else effort.onset

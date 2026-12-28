@@ -157,6 +157,10 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
+        if (curr.get("acting") or {}).get("influence"):
+            # Preserve the actor's recorded reply instead of adding a second onset reaction.
+            curr["_keep_air"] = True
+            continue
         if type(pause) is not int or (active and hold[i]) or curr.get("rethink") or curr.get("affection"):
             continue
         if pause < 0:
