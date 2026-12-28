@@ -34,6 +34,9 @@ class Apology(unittest.TestCase):
         lines = script["scenes"][0]["lines"]
         self.assertEqual(script["cast"], scene_rehearsal.prepare("yillar-sonra")[0]["cast"])
         self.assertEqual([t["text"] for t in turns], [l["text"] for l in lines])
+        self.assertEqual(turns[0]["text"], "Bir cümle yeterdi, Kerem.")
+        self.assertIn("son hecesi net", turns[0]["direction"])
+        self.assertTrue(all(len(t["direction"]) <= 250 for t in turns))
         self.assertEqual([t.get("_rethink", {}).get("kind") for t in turns],
                          [None, "own_fault", None, "halting_apology", None, None])
         self.assertEqual(lines[3]["rethink"], dict(kind="halting_apology", after_word=1,

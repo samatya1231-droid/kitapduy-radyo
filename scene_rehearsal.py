@@ -194,7 +194,7 @@ def _years_later():
 
 def _apology():
     lines = [
-        turn("Elif", "Bir cümle yeterdi, Kerem.", "Sade, hafif kırgın söyle."),
+        turn("Elif", "Bir cümle yeterdi, Kerem.", "Hafif kırgın söyle. Yeterdi sözcüğünü tek kelime olarak, son hecesi net duyulacak şekilde söyle."),
         turn("Kerem", "Haklısın. Seni yıllarca beklettim.", pilot.radio_rethink.FAULT_NOTE),
         turn("Elif", "Her tren geldiğinde gözüm o kapıdaydı.", "Kapıya bakıp ona dön. Sonunu net söyle."),
         turn("Kerem", "Ben… Senden özür dilerim, Elif.", pilot.radio_rethink.APOLOGY_NOTE),
