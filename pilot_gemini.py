@@ -777,6 +777,8 @@ def _prepare_performances(script):
             line.pop("word_focus", None)
             line.pop("sentence_rhythm", None)
             line.pop("_sentence", None)
+            line.pop("breath_reading", None)
+            line.pop("_breathing", None)
             if (not isinstance(line.get("focus_word"), str) or not 2 <= len(line["focus_word"]) <= 30
                     or line.get("perspective") != "scene" or role_id == "N"):
                 line.pop("focus_word", None)

@@ -9,6 +9,7 @@ import radio_affection
 import radio_hurt
 import radio_line_arc
 import radio_sentence
+import radio_breath_plan
 import radio_rethink
 import radio_listener
 import radio_completion
@@ -223,6 +224,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         intention = (r.get("sentence_rhythm") or {}).get("kind")
         if intention in radio_sentence.LABELS:
             label += " · " + radio_sentence.LABELS[intention]
+        if r.get("breath_reading") in radio_breath_plan.LABELS:
+            label += " · " + radio_breath_plan.LABELS[r["breath_reading"]]
         if r.get("word_focus"):
             label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'
         arc = (r.get("emotion_arc") or {}).get("kind")

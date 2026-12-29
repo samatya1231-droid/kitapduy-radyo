@@ -16,6 +16,7 @@ import radio_habits
 import radio_focus
 import radio_line_arc
 import radio_sentence
+import radio_breath_plan
 import radio_rethink
 import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
@@ -956,6 +957,22 @@ def rethink_clips(rows):
             break
 
 
+def breath_clips(rows):
+    """These are acting instructions, not a claim to have detected an inhale."""
+    seen = set()
+    for row in rows:
+        kind = row.get("breath_reading")
+        if kind not in radio_breath_plan.LABELS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        start, end = row["radio_start_ms"], row["radio_end_ms"]
+        yield (f'<article><b>{escape(row["name"])} · {radio_breath_plan.LABELS[kind]}</b>'
+               f'<p>{row["line"]}. replik · Oyunculuk yönergesi</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">Repliği dinle</button></article>')
+        if len(seen) >= 9:
+            break
+
+
 def sentence_clips(rows):
     seen = set()
     for row in rows:
@@ -1600,6 +1617,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     focus = "".join(focus_clips(rows))
     line_arcs = "".join(line_arc_clips(rows))
     sentences = "".join(sentence_clips(rows))
+    breathing = "".join(breath_clips(rows))
     rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
@@ -1883,6 +1901,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
            + exchanges if exchanges else "")
+        + ("<h2>Duygu ve nefes</h2><p>Solukları değişirken oyuncunun sesi tanıdık kalıyor mu? "
+           "Son heceler anlaşılır mı?</p>" + breathing if breathing else "")
         + ("<h2>Cümle içinde nefes</h2><p>Oyuncunun kendi duraklamasına kısa bir pay eklendi. "
            "Cümlenin iki kısmı doğal bağlanıyor mu?</p>" + "".join(breaths) if breaths else "")
         + ("<h2>Dramatik duraklamalar</h2>" + "".join(rests) if rests else "")

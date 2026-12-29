@@ -151,7 +151,8 @@ def apply(stereo, rows):
                     record(a, b, "reaction", db, response=response)
 
         # Air is part of the performance during panic, grief or exertion.
-        if (row.get("_keep_air") or row.get("_phrasing") or row.get("_cadence") in ("hesitant", "reluctant", "shock")
+        if (row.get("_keep_air") or row.get("_phrasing") or row.get("breath_reading")
+                or row.get("_cadence") in ("hesitant", "reluctant", "shock")
                 or (row.get("acting") or {}).get("emotion") in ("fear", "urgency", "sorrow")):
             continue
         for i, j, db in breaths(frames, level, ref):

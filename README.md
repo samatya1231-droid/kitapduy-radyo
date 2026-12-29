@@ -426,6 +426,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Üst Rafta** sahnesinde Elif’in “Sana kırıldım” sözünden çay teklifine, Kerem’in mahcup cevabından şekerin yerini tarif edişine geçişi dinle.
 - **Son Otobüs** sahnesinde Kerem’in üç cevabını karşılaştır. Elif’in hüznüne biraz zaman tanır, otobüs kalkarken sözü çabuk alır, sevinci duyunca sesi canlanır.
 - **İlk Bilet** sahnesinde Elif’in haberi nasıl verdiğini, afişleri anlatırken heyecanının nasıl arttığını ve babasından söz ederken “onun” kelimesine nasıl ağırlık verdiğini dinle.
+- **Fener** sahnesinde Elif’in ışığı görünce heyecanlanmasını ve babasının teknesini tanıyınca rahatlamasını dinle. “Vardığımızda” sözcüğünden sonra bir nefeslik yer var mı? Kerem kendi ritmini koruyor mu?
 
 **Cümle içindeki ritim** kısa ve uzun uyarlamalarda otomatik çalışır. İki düşünceli bir replikte senarist
 önemli haber için `phrase_intent=reveal`, artan heyecan için `excited`, ikna için `persuade` seçebilir.
@@ -712,6 +713,10 @@ Yeni kayıtlarda benzer seslerin karışabileceği sözcükler için oyuncuya k�
 Yeni bir kitap için `stories` içine farklı isimli bir TXT yükle. **Radyo tiyatrosu → Pilot üret** adımında dosyayı seç. Tek dosyada **Seri adı** alanını boş bırakırsan kitap kendi dosya adına göre bir kadro alır. Aynı serinin ayrı dosyalardaki bölümlerinde aynı seri adını kullan. Anlatan karakteri elle seçersen o eserde geçen bir ad gir.
 
 Yeni uyarlamalarda replik metni korunur. Anlatıcı veya oyuncu uzun bir cümlede iki düşünceyi birbirine bağlıyorsa, yönergede yer olduğunda bir kez kısa bir nefes payı önerilir. Kısa cevaplar, telaşlı söz kesmeler ve özel nefes yönergeleri korunur. Yarım kalmış işlerin kayıtlı söyleyiş ayarları değişmez.
+
+**Duygu ve nefes** yeni uyarlamalarda her oyuncunun kendi sahne yönergesini izler. Heyecan arttığında soluklar hafifçe sıklaşabilir. Telaşta kısa soluklarla da son heceyi duyurması, rahatlamada ise iç çekmeden kendi hızına dönmesi istenir. Başkasının heyecanından söz etmek tek başına yeterli değildir. `ses-kontrol.html` içindeki **Duygu ve nefes** kartları bu yönergelerin verildiği replikleri dinletir. `zamanlama.json` içindeki `breath_reading` oyuncuya verilen yönergeyi gösterir. Nefesin nasıl duyulduğunu kayıttan kontrol et.
+
+Uzun bir cümlede virgül olmasa da “vardığımızda” gibi tek ve belirgin bir zaman ifadesinin ardından kısa bir pay önerilebilir. Stüdyo böyle bir aralığı ancak iki komşu kelimenin zamanları doğrulanmışsa ve araları sessizse uzatır. Nefesin duyulduğu aralık korunur.
 
 Stüdyo, cümle içinde doğru yerde zaten bir sessizlik varsa ve iki kanal da uygunsa bu araya 45–105 ms ekleyebilir. Aynı replikte en fazla bir kez uygular. Belirsiz bir ortak kayıtta doğrulanmış kelime zamanları yoksa veya aralıkta bir ses varsa düzenlemeyi atlar. Konuşmanın hızı ve ses perdesi korunur. Yeni nefes örneği veya seslendirme isteği eklenmez.
 

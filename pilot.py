@@ -1009,7 +1009,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
             script["articulation_style"] = radio_articulation.STYLE
-            script["breath_style"] = radio_breath_plan.STYLE
+            script["breath_style"] = radio_breath_plan.DYNAMIC
             script["memory_style"] = radio_memory.STYLE
             script["scene_emotion_style"] = radio_memory.SCENE_STYLE
             if word_check and os.getenv("PILOT_REHEARSAL") == "auto":
@@ -1081,6 +1081,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
         radio_sentence.freeze(script, scenes)
+        radio_breath_plan.freeze(script, scenes)
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)

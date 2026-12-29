@@ -133,6 +133,7 @@ def mark(script, rows, lines):
 def rests(rows, lines, base, gaps):
     """Touch only a single verified inter-clause silence, preserving all word samples."""
     import numpy as np
+    import radio_breath_plan
     import radio_pause
 
     ms = SR//1000
@@ -151,6 +152,8 @@ def rests(rows, lines, base, gaps):
         cut = note["cut"]
         end, start = marks[cut-1][1], marks[cut][0]
         if not 150*ms <= start-end <= 570*ms:
+            continue
+        if row.get("breath_reading") and not radio_breath_plan.quiet_interval(base[a+end:a+start]):
             continue
         matches = [(a+x, a+y) for x, y in radio_pause._pauses(base[a:b, 0])
                    if end <= x and y <= start]

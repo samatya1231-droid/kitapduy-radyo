@@ -510,20 +510,35 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         parts = base + [p for p in local if p not in base] + [radio_reaction.ATTUNED[attuned].cue]
         if len(" ".join(parts)) <= 250:
             return dict(line, direction=_direction(parts, voice), _expressive=True, _reply_shape=attuned)
-    if (script.get("sentence_style") == radio_sentence.STYLE and original.get("phrase_intent")
-            and mode == "scene" and space != "telephone" and not pair_cue
-            and not (attuned or listening or change or impulse or body or carry or insight or undertone)
-            and not (address and (address.get("rapport") or address.get("relation") or not address.get("reply")))
-            and not intentional(original["direction"]) and not radio_habits.in_disguise(script, previous, original)):
+    natural = script.get("breath_style") == radio_breath_plan.DYNAMIC
+    sentence = script.get("sentence_style") == radio_sentence.STYLE and original.get("phrase_intent")
+    breath_candidate = natural and (beat or original.get("phrase_intent") == "excited")
+    available = ((sentence or breath_candidate) and mode == "scene" and space != "telephone" and not pair_cue
+                 and not (attuned or listening or change or impulse or body or insight or undertone)
+                 and not (address and (address.get("rapport") or address.get("relation") or not address.get("reply")))
+                 and not intentional(original["direction"]) and not radio_habits.in_disguise(script, previous, original))
+    if available and sentence and not carry:
         phrase = radio_sentence.reading(script, original, line, beat, " ".join(local), actor)
         if phrase:
             info, cue, focus = phrase
             parts = base + [p for p in local if p not in base] + [cue]
             if len(" ".join(parts)) <= 250:
                 result = dict(line, direction=_direction(parts, voice), _expressive=True, _sentence=info)
+                if natural and info["kind"] == "excited":
+                    air = radio_breath_plan.reading(original, line, beat, " ".join(local), excited=True)
+                    if air and len(" ".join(parts+[air[1]])) <= 250:
+                        result.update(direction=_direction(parts+[air[1]], voice), _breathing=air[0])
                 if focus:
                     result["word_focus"] = focus
                 return result
+    if available and breath_candidate:
+        air = radio_breath_plan.reading(original, line, beat, " ".join(local))
+        if air and (not carry or air[0] == "release"):
+            # One recovery cue. Retain age, accent, diction and authored directions.
+            parts = [_VOICE if p == voice else p for p in base]
+            parts += [p for p in local if p not in parts] + [air[1]]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=" ".join(parts), _breathing=air[0], _expressive=True)
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))
@@ -689,12 +704,12 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 # One playable direction replaces competing emotion and reply instructions.
                 priority, feeling, note = timing+[cue], [], ""
     breath = []
-    if (script.get("breath_style") == radio_breath_plan.STYLE and not (carry or body or impulse or masked)
+    if (script.get("breath_style") in radio_breath_plan.STYLES and not (carry or body or impulse or masked)
             and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
             and not any(intentional(p) for p in local)
             and not re.search(r"\b(?:tek nefeste|soluksuz|hizlan\w*|duraksamadan)\b", plain(note))
             and (beat or {}).get("emotion") not in ("anger", "fear", "urgency")):
-        cue = radio_breath_plan.direction(original, mode)
+        cue = radio_breath_plan.direction(original, mode, natural=natural)
         if cue:
             breath.append(cue)
     # Keep a full instruction or omit it. Cutting the last word can reverse a negation.

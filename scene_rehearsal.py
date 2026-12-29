@@ -294,7 +294,23 @@ def _first_ticket():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _beacon():
+    lines = [
+        turn("Elif", "Fener yeniden yandı, karşıdan bize işaret veriyorlar!", "Ufka bak.", phrase_intent="excited"),
+        turn("Kerem", "Kaç kere yanıp söndü?", "Kısaca sor."),
+        turn("Elif", "Üç kere. Babamın teknesi bu.", "Kıyıya bak.", emotion="relief"),
+        turn("Kerem", "İskeleye yetişemeyiz ki.", "Ona dön."),
+        turn("Elif", "Kıyıdaki eski taş kulübenin önüne vardığımızda tekne de iskeleye yanaşmış olur.",
+             "Yolu göster."),
+        turn("Kerem", "Hadi, paltomu da alayım.", "Kararını söyle.", pause_ms=800),
+    ]
+    return {"title": "Fener", "cast": _train_cast(),
+            "scenes": [{"id": "kiyi-evi", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "fener": _beacon,
           "ilk-bilet": _first_ticket,
           "son-otobus": _last_bus,
           "ust-rafta": _sugar,
@@ -308,7 +324,7 @@ def prepare(scene="kapidaki"):
     script = pilot_gemini._prepare_performances(SCENES[scene]())
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
                   articulation_style=pilot.radio_articulation.STYLE,
-                  breath_style=pilot.radio_breath_plan.STYLE,
+                  breath_style=pilot.radio_breath_plan.DYNAMIC,
                   memory_style=pilot.radio_memory.STYLE,
                   scene_emotion_style=pilot.radio_memory.SCENE_STYLE,
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
@@ -405,6 +421,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
     pilot.radio_sentence.freeze(script, scenes)
+    pilot.radio_breath_plan.freeze(script, scenes)
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)

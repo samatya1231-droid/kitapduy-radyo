@@ -900,6 +900,7 @@ def arrange(base, rows, lines, meta, *, script=None):
     if active:
         radio_hurt.mark(script, rows, lines)
         radio_sentence.mark(script, rows, lines)
+    radio_breath_plan.mark(script or {}, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)
     if active and script.get("attunement_style") == radio_attunement.DYNAMIC:
         _partner_rests(base, rows, lines, script, gaps)
@@ -960,8 +961,9 @@ def arrange(base, rows, lines, meta, *, script=None):
     if active and script.get("sentence_style") == radio_sentence.STYLE:
         for line, left, right, trim in radio_sentence.rests(rows, lines, base, gaps):
             gaps.append(Gap(line, "phrase_rest", left, right, trim))
-    if (script or {}).get("breath_style") == radio_breath_plan.STYLE:
-        for line, left, right, extra in radio_breath_plan.plan(rows, lines, base, gaps):
+    if (script or {}).get("breath_style") in radio_breath_plan.STYLES:
+        natural = script["breath_style"] == radio_breath_plan.DYNAMIC
+        for line, left, right, extra in radio_breath_plan.plan(rows, lines, base, gaps, natural=natural):
             gaps.append(Gap(line, "breath_space", left, right, -extra))
     gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.

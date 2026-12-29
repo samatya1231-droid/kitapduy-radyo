@@ -74,7 +74,7 @@ class BreathPlan(unittest.TestCase):
                 pilot.run("kiyi.txt", 2, True, root / "state", root / "out", isolated=True)
             saved = json.loads((root / "out" / "senaryo.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["series_cast"], "kadrolar/kiyi.json")
-            self.assertEqual(saved["breath_style"], breathing.STYLE)
+            self.assertEqual(saved["breath_style"], breathing.DYNAMIC)
             self.assertEqual(saved["articulation_style"], pilot.radio_articulation.STYLE)
             self.assertEqual(saved["cast"]["A"]["name"], "Ada")
             self.assertEqual(speak.call_args.args[0], LONG)
