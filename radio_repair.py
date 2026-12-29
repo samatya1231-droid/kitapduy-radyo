@@ -80,6 +80,11 @@ def _plan(check, findings, mix, rows, offset, dry):
             edit = _jump(hit, mix, rows, offset, dry)
             if edit is None:
                 continue
+        elif hit["kind"] == "end_competition" and hit["line"] in trial.music_tails:
+            # Only the isolated score changes. The first MP3 is kept unless
+            # the same ending passes with no new warnings after encoding.
+            a, source = trial.music_tails[hit["line"]]
+            edit = Edit(hit, offset*MS+a, _lower(source, 6.), 6.)
         else:
             continue
         if any(e.start < edit.stop and e.stop > edit.start for e in edits):
@@ -133,7 +138,7 @@ def master(path, mix, check, rows, offset, dry, export, decode):
     baseline.update(adjustments=[], repair_status="unchanged")
     findings = baseline["findings"]
     if (dry is None or len(decoded) != len(mix)
-            or not any(h["kind"] in ("jump", "mask") for h in findings)):
+            or not any(h["kind"] in ("jump", "mask", "end_competition") for h in findings)):
         return original, baseline
     trial, edits = _plan(check, findings, mix, rows, offset, dry)
     if not edits:
@@ -155,6 +160,9 @@ def master(path, mix, check, rows, offset, dry, export, decode):
                 return original, baseline
             result = trial.finish(decoded, trial_rows, offset, dry)
             if not _passes(original, candidate, findings, result["findings"], edits):
+                return original, baseline
+            heard = {e["line"] for e in result.get("endings", ()) if e["status"] == "present"}
+            if any(e.hit["kind"] == "end_competition" and e.hit["line"] not in heard for e in edits):
                 return original, baseline
             for edit, (_, raw), first in zip(edits, backups, before, strict=True):
                 if not _verified_audio(edit, raw, first, decoded[edit.start:edit.stop]):

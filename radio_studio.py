@@ -59,6 +59,7 @@ import radio_line_arc
 import radio_affection
 import radio_outburst
 import radio_props
+import radio_cue_timing
 import radio_prop_space
 import radio_motion
 import radio_pronunciation
@@ -1821,6 +1822,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_chamber.mark(rows, lines)
     if use_dry:
         # Resolve authored and inferred sounds together before placing voices.
+        report["confirmed_pauses"] = radio_joint.confirm_pauses(rows, lines, base, meta["takes"])
         radio_alignment.prepare(rows, lines, clean_voice_mono)
         radio_actions.plan(rows, lines, clean_voice_mono, find_speech_valleys)
         plan = radio_director.load(script, folder)
@@ -1834,6 +1836,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["props"] = radio_props.plan(rows, lines, clean_voice_mono, find_speech_valleys,
                                           script.get("series_cast", script["title"]), plan, continuous=continuous,
                                           spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE)
+        report["cue_shifts"] = radio_cue_timing.place(rows, base)
         radio_foley.retime_after(rows, lines, clean_voice_mono, find_speech_valleys)
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
                                       for r in rows for item in r.get("stage_notes", ())]
@@ -2012,7 +2015,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_limit_room", "_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_hits", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
+                    "_clock", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):
             r.pop(key, None)

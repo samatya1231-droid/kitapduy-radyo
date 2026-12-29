@@ -152,6 +152,7 @@ class FinalCheck:
         self.voice = None
         self.fx = None
         self.score_bands = None
+        self.music_tails = {}
         self.excerpts = {}
         self.openings = {}
         self.opening_changes = []
@@ -193,6 +194,19 @@ class FinalCheck:
 
     def music(self, scored):
         self.score_bands = _bands(scored)
+        # Shared takes have read-only voice references. Retain just the music
+        # around a potentially masked ending for a delivery-verified second pass.
+        self.music_tails.clear()
+        for line in self.joint:
+            ref = self.endings[line]
+            a, b = ref.start-180*MS, ref.start+120*MS
+            if not 0 <= a < b <= len(scored):
+                continue
+            score = ref.read(scored, 120*MS)
+            loud = (np.mean(score.reshape(6, -1)**2, axis=1)
+                    > .6*np.mean(ref.voice[:120*MS].reshape(6, -1)**2, axis=1))
+            if np.any(loud[1:] & loud[:-1]):
+                self.music_tails[line] = (a, scored[a:b].copy())
 
     def effects(self, protected, rows=()):
         self.fx = _bands(protected)

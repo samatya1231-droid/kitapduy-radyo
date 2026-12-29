@@ -15,6 +15,8 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL, _extract_json, _request_issue
 
 BANK = Path(__file__).resolve().parent / "audio" / "foley"
 INDEX = json.loads((BANK / "index.json").read_text("utf8"))
+# Movement-specific key recordings are chosen by the prop tracker.
+CUES = tuple(k for k in INDEX if k not in ("key_set", "key_pocket", "key_hand"))
 DISTANCE = ("near", "far", "approach", "away", "pass")
 MOODS = ("memory", "empty_chair", "inquiry", "trace", "street", "reveal")
 PLAN = "ses-plani.json"
@@ -34,7 +36,7 @@ line verilen gerçek numara. quote aynı replikten aynen alınmış, tekil ve 1-
 Müzikte yalnız belirgin duygu dönümlerini işaretle, sahnede en çok iki. Uygun değilse boş liste.
 distance: near yakın, far uzakta/anıda, approach yaklaşır, away uzaklaşır, pass geçip gider.
 mood: memory anı, empty_chair özlem, inquiry sorgu, trace gizem, street sokak, reveal keşif.
-Geçerli cue değerleri: """ + ", ".join(INDEX)
+Geçerli cue değerleri: """ + ", ".join(CUES)
 
 
 def script_lines(script):
@@ -103,7 +105,7 @@ def cue_grammar(questions):
     for i, (key, values) in enumerate(questions.items()):
         root.extend([literal(("," if i else "") + literal(key) + ":"), options(values)])
     root.extend([literal('},"effects":['), '(extra ("," extra){0,3})?', literal(']}')])
-    extra = [literal('{"id":'), '[1-9] [0-9]? [0-9]?', literal(',"cue":'), options(INDEX),
+    extra = [literal('{"id":'), '[1-9] [0-9]? [0-9]?', literal(',"cue":'), options(CUES),
              literal(',"distance":'), options(DISTANCE), literal('}')]
     return "root ::= " + " ".join(root) + "\nextra ::= " + " ".join(extra) + "\n"
 
@@ -224,7 +226,7 @@ def validated(plan, lines):
         line = lookup.get(e["line"])
         quote, cue, distance = e.get("quote"), e.get("cue"), e.get("distance")
         if (not line or not isinstance(quote, str) or not isinstance(cue, str)
-                or cue not in INDEX or distance not in (*DISTANCE, "skip") or len(quote) > 125):
+                or cue not in CUES or distance not in (*DISTANCE, "skip") or len(quote) > 125):
             continue
         text, snippet = words(line["text"]), words(quote)
         if not snippet or len(snippet.split()) > 9:

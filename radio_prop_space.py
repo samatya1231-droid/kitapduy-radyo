@@ -85,45 +85,46 @@ def contact(sound, material, item, variant):
     cue = {"wood": "wood_tap", "glass": "glass", "stone": "stone"}[material]
     tap = radio_foley.read_sample(cue, variant % len(radio_foley.INDEX[cue]))
     light = item in ("letter", "sheet", "newspaper")
-    lag = round(SR*(.035 if item in ("book", "notebook") else .012))
+    # Let the surface respond to the actual impact. Paper and book leaves
+    # damp high frequencies, while a hard rim keeps a short bright contact.
+    body = sound[:round(.14*SR)]
+    lag = max(0, int(np.argmax(abs(body)))-int(np.argmax(abs(tap))))
+    if light or item in ("book", "notebook"):
+        width = 11 if light else 5
+        tap = np.convolve(tap, np.ones(width)/width, mode="same")
     if item == "keys":
-        # One initial impact, a smaller metallic bounce and a short settling tail.
-        lag = round(.022*SR)
-        sound = sound.copy()
-        sound *= np.interp(np.arange(len(sound))/SR, [0., .07, .14, .18, .26], [.14, .24, .55, .38, .14])
-        if material == "wood":
-            tap = np.interp(np.arange(0, len(tap), .8), np.arange(len(tap)), tap)
-        elif material == "stone":
-            tap = np.interp(np.arange(0, len(tap), 1.32), np.arange(len(tap)), tap)
-            tap = tap-.66*np.convolve(tap, np.ones(17)/17, mode="same")
-            # A second short contact on hard stone, before the ring settles.
-            tap = np.pad(tap, (0, 810))+.43*np.pad(tap, (810, 0))
+        # The take already includes a real landing and the ring settling.
+        # Colour that contact once, keeping the small secondary bounces intact.
+        peak = int(np.argmax(abs(sound)))
+        lag = max(0, peak-int(np.argmax(abs(tap))))
+        if material != "wood":
+            low = np.convolve(sound, np.ones(31)/31, mode="same")
+            sound = sound - (.65 if material == "glass" else .35)*low
     blend = np.zeros(max(len(sound), lag+len(tap)), np.float32)
     blend[:len(sound)] = sound
-    level = .12 if light else .42 if material == "glass" else .57
+    level = .10 if light else .34 if material == "glass" else .42
     if item == "keys":
-        level = {"glass": .52, "wood": .96, "stone": 1.32}[material]
+        level = {"glass": .30, "wood": .22, "stone": .37}[material]
     blend[lag:lag+len(tap)] += tap*level
     return blend
 
 
-def pocket_sound(action):
-    # The fabric dampens the high end. Leave the original key recording unchanged.
-    ring = radio_foley.read_sample("keyring", 0)
-    window = np.hanning(19)
+def pocket_sound(action, variant=0):
+    # Fabric dampens the ring as it disappears into the pocket. Use an actual
+    # pocket or hand movement instead of playing a pickup backwards.
+    cue = "key_hand" if action == "unpack" else "key_pocket"
+    ring = radio_foley.read_sample(cue, variant % len(radio_foley.INDEX[cue]))
+    window = np.hanning(13)
     muffled = np.convolve(ring, window/window.sum(), mode="same")
     if action == "walk":
-        part = (.74*muffled+.26*ring)[round(.074*SR):round(.167*SR)].copy()
+        at = max(0, int(np.argmax(abs(ring)))-round(.046*SR))
+        part = (.74*muffled+.26*ring)[at:at+round(.135*SR)].copy()
         part *= np.minimum(1., np.minimum(np.arange(len(part)), np.arange(len(part))[::-1])/(.018*SR))
         return part.astype(np.float32)*.24
     fade = np.linspace(1., 0., len(ring))
     if action == "unpack":
         fade = 1.-fade
-    rustle = radio_foley.read_sample("leather", 1)
-    blend = (.32*(fade**2*ring+(1.-fade**2)*muffled)).astype(np.float32)
-    n = min(len(blend), len(rustle))
-    blend[:n] += rustle[:n]*.16
-    return blend
+    return (.54*(fade*ring+(1.-fade)*muffled)).astype(np.float32)
 
 
 def on_step(mix, row, steps, space, offset, lead, events):
@@ -132,7 +133,7 @@ def on_step(mix, row, steps, space, offset, lead, events):
     if not note or len(steps) < .65*SR or not row.get("_walk"):
         return
     try:
-        clip = pocket_sound("walk")
+        clip = pocket_sound("walk", row["line"])
     except (OSError, ValueError, KeyError, IndexError, wave.Error, EOFError):
         note["status"] = "unavailable"
         return

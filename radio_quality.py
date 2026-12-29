@@ -314,14 +314,19 @@ def music_clips(rows, changes):
 
 
 def _timing(e):
+    shift = e.get("shift_ms")
+    adjustment = ""
+    if isinstance(shift, int) and shift:
+        way = "öne" if shift < 0 else "geriye"
+        adjustment = f"<small>Konuşma boşluğu için {abs(shift)} ms {way} alındı.</small>"
     source = {"word": "Döküm zamanı", "speech": "Konuşma ritminden tahmin"}.get(e.get("timing"))
     if not source:
-        return ""
+        return adjustment
     moved = ""
     if "retimed_from_ms" in e:
         seconds = (e["retimed_from_ms"] - e["start_ms"]) / 1000
         moved = f" · {seconds:.2f} sn öne alındı".replace(".", ",")
-    return f'<small>{source} · {int(e["word_index"])}. kelime{moved}</small>'
+    return f'<small>{source} · {int(e["word_index"])}. kelime{moved}</small>' + adjustment
 
 
 def timed_clips(events):
@@ -339,8 +344,8 @@ def timed_clips(events):
         if e.get("prop") or e.get("gesture") or not cue or cue in seen or not _timing(e):
             continue
         seen.add(cue)
-        start = max(0, min(e["start_ms"],e["word_start_ms"])-1450)
-        end = max(e["end_ms"],e["word_end_ms"])+900
+        start = max(0, min(e["start_ms"],e.get("word_start_ms",e["start_ms"]))-1450)
+        end = max(e["end_ms"],e.get("word_end_ms",e["end_ms"]))+900
         yield (f'<article><b>{labels.get(cue,"Sahne sesi")} · {int(e["line"])}. replik</b>'
                f'{_timing(e)}<button data-start="{start}" data-end="{end}">Sözü ve efekti dinle</button></article>')
         if len(seen) == 5:
@@ -1532,7 +1537,7 @@ def final_clips(rows, report, pauses):
         out.append(f'<details><summary>Otomatik düzeltme · {len(edits)} ayar doğrulandı</summary>'
                    '<p>MP3 yeniden tarandı. Düzeltilen yerleri aşağıdan dinleyebilirsin.</p><div>')
         for edit in edits:
-            label = "Efekt" if edit["kind"] == "mask" else "Ani yükseliş"
+            label = {"mask":"Efekt", "end_competition":"Son hecede müzik"}.get(edit["kind"], "Ani yükseliş")
             amount = f'{edit["cut_db"]:.1f}'.replace(".", ",")
             out.append(button(edit["at_ms"], f"{label} · −{amount} dB"))
         out.append("</div></details>")

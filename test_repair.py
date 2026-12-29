@@ -53,6 +53,21 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         return result
 
+    def test_measured_joint_ending_only_lowers_the_isolated_music(self):
+        from test_joint import dialogue
+        dry, rows, lines = dialogue()
+        check = FinalCheck(lines)
+        voice = stereo(dry)
+        check.dialogue(voice, rows, dry)
+        music = np.zeros_like(voice)
+        music[730*MS:800*MS] = 2.25*stereo(tone(1550)[:70*MS])
+        check.music(music)
+        _, result = self.run_check((music+voice,check,rows,dry,None))
+        edit, = result["adjustments"]
+        self.assertEqual(edit["kind"],"end_competition")
+        self.assertEqual(result["endings"][0]["status"],"present")
+        np.testing.assert_allclose(self.renders[-1],voice+music*10**(-edit["cut_db"]/20),atol=5.e-8)
+
     def test_offset_real_mp3_reopened_and_verified_with_both_corrections(self):
         data = scene(offset=1350)
         encodes = []

@@ -207,15 +207,14 @@ def _sound(item, action, variant, material=None, *, spatial=False):
         return sound
 
     if action in ("pocket", "unpack"):
-        return "pocket_keys", space.pocket_sound(action)
+        return "pocket_keys", space.pocket_sound(action, variant)
     if item in ("cup", "glass"):
         if spatial:
             ring = sample("glass_put")
             if item == "cup":
                 ring = np.interp(np.arange(0, len(ring), .79), np.arange(len(ring)), ring).astype(np.float32)
             if action == "set":
-                tap = ring*.71
-                return "glass_set", tap if material else layer(tap, sample("wood_tap"), .014, .30)
+                return "glass_set", ring*.71
             # A soft finger movement followed by one short rim contact.
             brush = sample("leather")*.11
             return "glass_lift", layer(brush, ring, .116, .36)
@@ -224,12 +223,11 @@ def _sound(item, action, variant, material=None, *, spatial=False):
             return "glass_set", ring if material else layer(ring, sample("wood_tap"), .012, .42)
         return "glass_lift", layer(sample("cloth")*.39, ring, .04, .49)
     if item == "keys":
-        ring = sample("keyring")*.86
         if action == "set":
-            return "keys_set", ring if material else layer(ring, sample("wood_tap"), .09, .7)
-        if spatial and action == "pass":
-            return "keyring", ring[round(.064*SR):]*.60
-        return "keyring", ring
+            return "keys_set", sample("key_set")*.69
+        if action in ("pass", "slide"):
+            return "keyring", sample("key_hand")*.57
+        return "keyring", sample("keyring")*.67
     if action == "turn":
         if item == "newspaper":
             return "page_turn", radio_actions._sample("page_turn")
@@ -333,7 +331,11 @@ def _place(row, actions, seats, end, blocked):
             stop_pan *= .6
         info.update(status="mixed", cue=cue, pan=[start_pan, round(stop_pan,3)])
         row.setdefault("_props", {})[at] = info
-        variation = variant % len(radio_foley.INDEX[cue]) if cue in radio_foley.INDEX else 0
+        bank = cue
+        if item == "keys":
+            bank = {"set":"key_set", "pass":"key_hand", "slide":"key_hand",
+                    "pocket":"key_pocket", "unpack":"key_hand"}.get(act, cue)
+        variation = variant % len(radio_foley.INDEX[bank]) if bank in radio_foley.INDEX else 0
         row["_details"].append((cue, at, sample[:duration], variation, "near", "prop"))
         if slots:
             row["_before"] = True

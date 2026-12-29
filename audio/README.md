@@ -2,6 +2,13 @@
 
 Aşağıdaki tablodaki kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Tablodaki dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
 
+### Anahtar hareketleri
+
+Anahtar sesleri iki CC0 saha kaydından kesildi. Kayıtlar tek kanala ve 24 kHz'e dönüştürüldü. Alt frekanslar süzüldü, düzeyler ayarlandı ve kesim kenarları yumuşatıldı. Kaynaklardaki başlangıç zamanları `foley/index.json` içinde milisaniye olarak bulunur.
+
+* [kyles'ın anahtar kaydı](https://freesound.org/people/kyles/sounds/450357/) masaya bırakma ve alma için `foley/key_set.wav` ve `foley/keyring.wav` dosyalarında kullanıldı. Elde hareket için ikinci kesit de bu kayıttan. Senaryoda doğrudan belirtilen anahtar sesleri için `sfx/keys.wav` (24,182–24,890 sn) ve `sfx/keys_jingle.wav` (27,110–28,212 sn) hazırlandı.
+* [moxobna'nın anahtar kaydı](https://freesound.org/people/moxobna/sounds/32940/) eldeki ilk hareket ve cep seslerini sağlıyor. `foley/key_hand.wav` ve `foley/key_pocket.wav` dosyalarında ikişer kesit var. Cep seslerinde metalin öncesinde aynı kayıttan alınan hafif kumaş hışırtısı (4,50–5,09 ve 3,85–4,44 sn) başlıyor.
+
 `platform.flac` bu proje için OpenAI Sound ile üretilmiş, anons ve müzik içermeyen 24 saniyelik stereo peron ortamıdır. Alt ve üst frekansları süzüldü ve 24 kHz’e dönüştürüldü. Açık peron sahnelerinde `station.flac` ile birlikte duyulur. Başlangıç ve bitiş miks sırasında bir saniyelik geçişle birleştirilir.
 
 `intakes/quick.wav` ve `intakes/soft.wav` bu proje için OpenAI Sound ile üretilen sözsüz soluk efektleridir. İki kısa soluk kesildi, dip gürültüsü filtrelendi ve kayıtların başı ile sonu yumuşatıldı. Oyuncunun kendi nefesi duyulduğunda kullanılmazlar.

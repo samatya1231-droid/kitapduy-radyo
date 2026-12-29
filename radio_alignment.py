@@ -180,6 +180,8 @@ def locate(row, char, *, progress=None, lead_ms=0, tail_ms=110):
 
 
 def mark(event, row, frame, lead):
+    if frame in row.get("_cue_shifts", {}):
+        event["shift_ms"] = row["_cue_shifts"][frame]
     hit = row.get("_hits",{}).get(frame)
     if hit:
         index,start,end,source = hit

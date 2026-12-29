@@ -236,6 +236,42 @@ def measure(rows, lines, dry):
     return windows
 
 
+def confirm_pauses(rows, lines, stereo, takes):
+    """Confirm an entire shared take on the edited clock without moving any speech."""
+    confirmed = []
+    for key, it in groupby(rows, key=lambda r: r["group"]):
+        group = list(it)
+        if (not 2 <= len(group) <= 6 or not 1 <= key <= len(takes)
+                or all(r.get("_dialogue_pause") for r in group[1:])):
+            continue
+        take = takes[key-1]
+        if (take.get("count") != len(group) or take.get("bounds") or "word_frames" in take
+                or any(lines[r["line"]-1].get("pause_ms", 0) < 0 for r in group)
+                or any(r.get("_word_frames") or r.get("reply_alignment") == "uncertain"
+                       or r.get("_overlap") for r in group)):
+            continue
+        # A hesitation can occur at an unpunctuated word. Independently compare the
+        # voiced lengths of all turns, then require quiet at the cut on BOTH channels.
+        start, stop = group[0]["start_frame"], group[-1]["end_frame"]
+        windows = measure(group, lines, stereo[:, 0])
+        if len(windows) != len(group):
+            continue
+        for left, right in pairwise(group):
+            mid = right["start_frame"]
+            a, b = mid-30*MS, mid+30*MS
+            if (not start < a < b < stop
+                    or not windows[left["line"]]["end_frame"] <= mid <= windows[right["line"]]["start_frame"]
+                    or not np.max(np.abs(stereo[a:b])) < .010
+                    or not np.max(np.std(stereo[a:b].reshape(3, 20*MS, 2), axis=1)) < .002):
+                break
+        else:
+            for row in group[1:]:
+                if not row.get("_dialogue_pause"):
+                    row["_dialogue_pause"] = True
+                    confirmed.append(row["line"])
+    return confirmed
+
+
 def summary(rows, onsets, endings):
     """Report only observed edges, with timestamps on the delivered MP3 clock."""
     starts = {item["line"]: item for item in onsets}
