@@ -68,7 +68,10 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "\nKaynakta iki kişi tek düşünceyi birlikte tamamlıyorsa ilk sözü tam bir kelimeden sonra … ile "
     "açık bırak. İkinci kişinin direction alanına 'Cümlesini tamamla.' yaz. Tartışma, heyecan veya "
     "acele varsa bunu oyunculuk yönergesinde belirt. Yeni söz ekleme, sözcüğü iki kişiye bölme. "
-    "İtirazı, söz kesmeyi ve ayrı tereddütleri ortak cümle gibi işaretleme."
+    "İtirazı, söz kesmeyi ve ayrı tereddütleri ortak cümle gibi işaretleme. "
+    "Eski dostların veya aile üyelerinin bildik bir sözü birlikte tamamladığı açıkça görülüyorsa "
+    "ikinci repliği … ile başlat. İlk pause_ms 120–260 olsun. İlişkiyi iki kişinin de address "
+    "alanına kaynağa göre yaz. Yakınlık göstermek için tek kişinin sözünü bölme, yeni anı uydurma."
     "\nphysical_state konuşanın o anki hâlidir. Kaynak açıksa, durumun başladığı ilk replikte işaretle. "
     "Koşup gelmiş ve soluğu kesikse winded seç. Öfkeyle ayağa kalkarak konuşuyorsa rising_angry "
     "ve emotion=anger seç. Tek başına öfke, ayağa kalkma veya duyulan adımlar yeterli değildir. "
@@ -779,6 +782,7 @@ def _prepare_performances(script):
             line.pop("_sentence", None)
             line.pop("breath_reading", None)
             line.pop("_breathing", None)
+            line.pop("completion_bond", None)
             if (not isinstance(line.get("focus_word"), str) or not 2 <= len(line["focus_word"]) <= 30
                     or line.get("perspective") != "scene" or role_id == "N"):
                 line.pop("focus_word", None)

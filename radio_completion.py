@@ -11,6 +11,8 @@ import radio_turns
 from radio_reaction import plain
 
 STYLE = "shared-sentence-v1"
+FAMILIAR = "shared-sentence-v2"
+STYLES = (STYLE, FAMILIAR)
 
 
 class Reading(NamedTuple):
@@ -33,6 +35,12 @@ READINGS = {
     "urgent": Reading("Acele",
                       "Vakit dar. Son sözcüğü yutmadan çevik söyle ve sözü ona bırak.",
                       "Son heceyi duyar duymaz gir. İlk kelimeyi açık söyle, aceleyi sesinde taşı.", 110),
+    "familiar": Reading("Karşılıklı yakınlık",
+                        "Devamını onun da bildiğini sez. Son kelimeyi net söyle, vurguyu ona bırak.",
+                        "Son hecesini bekle. Onun ritmini yakala, kendi sesinle rahatça tamamla.", 145),
+    "ritual": Reading("Ortak alışkanlık",
+                      "Son kelimeyi hafif bir gülümsemeyle ona bırak. Son heceyi net duyur.",
+                      "Son heceyi duyunca kendi sesinle tamamla. İlk sözü net ve sıcak söyle.", 135),
 }
 
 DIRECTED = re.compile(r"\b(?:cumlesini tamamla|onun yerine tamamla|sonunu sen getir)\b")
@@ -46,9 +54,76 @@ _OPEN = re.compile(r"(?:…+|\.{3,}|[—–])\s*$")
 _CONTINUE = re.compile(r"^\s*(?:…+|\.{3,})\s*([^\W\d_])")
 _OTHER = ("physical_beat", "pace_turn", "turn_return", "subtext", "undertone", "hesitation_after",
           "sound_beat", "sound_reply", "perception", "emotion_arc", "listening", "insight", "trust")
+_BONDS = {"dost": "dost", "kardeş": "kardeş", "eş": "eş", "ebeveyn": "evlat", "evlat": "ebeveyn"}
+_COLD = re.compile(r"\b(?:mesafe\w*|soguk\w*|resmi\w*|alay\w*|sert\w*|kiril\w*|kuskun\w*|"
+                   r"icinden|unutmus\w*|sorgula\w*|suphe\w*|yabanci\w*|gulme\w*)\b")
+_CUSTOM = re.compile(r"\b(?:bizim her zamanki|her zamanki gibi|her zamanki yer\w*|her seferinde yaptigimiz)\b")
 
 
-def _reading(a, b, cast, members, directed):
+def remember(before, line, cast, states, blocked):
+    """Snapshot this pair only, before the reply. A later reconciliation cannot rewrite it."""
+    line.pop("completion_bond", None)
+    if not before or not _OPEN.search(before["text"]):
+        return
+    names = [(cast.get(t.get("speaker")) or {}).get("name") for t in (before, line)]
+    if not all(names) or names[0] == names[1]:
+        return
+    keys = (tuple(names), tuple(reversed(names)))
+    if any(k in blocked or states.get(k) == "reserved" for k in keys):
+        line["completion_bond"] = "reserved"
+    elif all(states.get(k) == "close" for k in keys):
+        line["completion_bond"] = "close"
+
+
+def _familiar(script, a, b, members, beats):
+    """Look for reciprocal evidence. A friendly voice, shared scene or surname is insufficient."""
+    cast = script.get("cast") or {}
+    bond = b.get("completion_bond") if script.get("rapport_style") == radio_address.RAPPORT_STYLE else None
+    if (bond == "reserved" or not a["text"].rstrip().endswith(("…", "..."))
+            or radio_address.listener(b, cast, members) != a["speaker"]
+            or any(beat and beat.get("emotion") not in (None, "neutral") for beat in beats)):
+        return False
+    relations = []
+    for turn, other in ((a, b), (b, a)):
+        cue = plain(turn["direction"])
+        if (turn.get("emotion") not in (None, "neutral") or _COLD.search(cue)
+                or radio_address._SPECIFIC.search(cue) or radio_address._CAUTION.search(cue)
+                or radio_address._REPORT.search(plain(turn["text"])) or radio_address._QUOTED.search(turn["text"])
+                or (turn.get("rapport") or {}).get("stage") in ("reserved", "opening")
+                or any(turn.get(k) for k in ("hurt", "trust_change", "knowledge", "affection", "reply_intent",
+                                             "notices", "rethink", "emotion_hold", "phrase_intent"))):
+            return False
+        actor = cast.get(turn["speaker"]) or {}
+        partner = cast.get(other["speaker"]) or {}
+        if not actor.get("name") or not partner.get("name"):
+            return False
+        names = {radio_address.name_key(n) for n in (partner["name"], *partner.get("aliases", []))}
+        contacts = [c for c in radio_habits.clean(actor.get("speech")).get("address", [])
+                    if radio_address.name_key(c["name"]) in names]
+        if any(c["form"] not in ("samimi", "şefkatli") for c in contacts):
+            return False
+        labels = {c["relation"] for c in contacts if "relation" in c}
+        if len(labels) > 1 or not labels <= _BONDS.keys():
+            return False
+        relations.append(next(iter(labels), None))
+    if all(relations):
+        return (script.get("relationship_style") == radio_habits.RELATION_STYLE
+                and _BONDS[relations[0]] == relations[1])
+    return bond == "close"
+
+
+def _shared_clause(opening, ending):
+    """A deliberately narrow Turkish link, e.g. çıkarsak… …yetişiriz."""
+    if re.search(r"[!?…—–]|\.\.\.", opening) or "?" in ending:
+        return False
+    start = plain(opening)
+    end = plain(ending)
+    return bool(len(end.split()) >= 2 and
+                (start.endswith("bizim her zamanki")
+                 or (re.search(r"\w+[aeiu]rs[ae]k$", start) and re.search(r"\w+r[iu]z$", end))))
+
+
+def _reading(a, b, cast, members, directed, *, familiar=False):
     cue = plain(a["direction"])+" "+plain(b["direction"])
     ending = b["text"].strip()
     opening = _OPEN.sub("", a["text"]).strip()
@@ -64,8 +139,9 @@ def _reading(a, b, cast, members, directed):
         return
     # Two unrelated ellipses can be separate hesitations. Without direction
     # require a lower-case continuation and a clear grammatical link.
+    link = plain(opening).split()[-1] in ("icin", "ancak", "eger", "tek", "bir", "son", "ve", "da", "de")
     if not directed and (not continuation or not continuation[1].islower()
-                         or plain(opening).split()[-1] not in ("icin", "ancak", "eger", "tek", "bir", "son", "ve", "da", "de")):
+                         or not (link or familiar and _shared_clause(opening, ending))):
         return
     moods = {a.get("emotion"), b.get("emotion")}
     if "urgency" in moods or re.search(r"\b(?:acele\w*|acilen|vakit dar|hizla|telasla)\b", cue):
@@ -74,12 +150,14 @@ def _reading(a, b, cast, members, directed):
         return "argument"
     if "joy" in moods or re.search(r"\b(?:heyecan\w*|sevinc\w*|coskuyla)\b", cue):
         return "excited"
+    if familiar:
+        return "ritual" if _CUSTOM.search(plain(opening)) else "familiar"
     return "together"
 
 
-def plan(script, lines, replies, entries, hold, rows, space):
+def plan(script, lines, replies, entries, hold, rows, space, *, beats=None):
     """Use identical local decisions in the booth and after recording."""
-    if script.get("completion_style") != STYLE:
+    if script.get("completion_style") not in STYLES:
         return
     for line in lines:
         line.pop("_completion", None)
@@ -104,7 +182,14 @@ def plan(script, lines, replies, entries, hold, rows, space):
                    or (frames and "reported" in frames[i-1:i+1])
                    or (rows and any(r.get("space") in ("telephone", "none") or r.get("_overlap")
                                     or r.get("_intentional") for r in rows[i-1:i+1])))
-        tone = None if blocked else _reading(a, b, cast, members.get(scene, set()), DIRECTED.search(plain(b["direction"])))
+        present = members.get(scene, set())
+        modern = script.get("completion_style") == FAMILIAR
+        if modern and (a["pause_ms"] < 0 or b.get("pause_ms", 0) < 0
+                       or (rows and rows[i-1].get("reply_alignment") == "uncertain")):
+            blocked = True
+        familiar = (modern and not blocked and _familiar(script, a, b, present, (beats or [])[i-1:i+1]))
+        tone = None if blocked else _reading(a, b, cast, present, DIRECTED.search(plain(b["direction"])),
+                                             familiar=familiar)
         if not tone:
             # An ambiguous response keeps the written pause. Do not reinterpret
             # it as an interruption just because the first line trails off.

@@ -315,6 +315,32 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False, re
     return result
 
 
+def _joint_take(turns):
+    return {"speaker": "AB", "turns": turns, "before": turns[0]["before"],
+            "text": " ".join(t["text"] for t in turns), "pause_ms": turns[-1]["pause_ms"]}
+
+
+def _keep_completions_together(takes, max_turns, gap_limit):
+    """Move an opening to the next take only when the existing two requests still fit."""
+    for i in range(1, len(takes)):
+        left = takes[i-1].get("turns", [])
+        right = takes[i].get("turns", [takes[i]])
+        if len(left) < 3 or len(right) >= max_turns:
+            continue
+        offer, answer = left[-1], right[0]
+        tone = offer.get("_offer_sentence")
+        if (not tone or tone != answer.get("_finish_sentence") or not 0 <= offer["pause_ms"] <= gap_limit
+                or offer.get("after", "none") != "none" or answer["before"] != "none"
+                or offer.get("_handoff") or offer.get("_response") or left[-2].get("_yield_floor")
+                or not {offer["speaker"], answer["speaker"]} <= set(CAST_SLOTS)
+                or offer["speaker"] == answer["speaker"]
+                or (len(right) > 1 and offer["speaker"] != right[1]["speaker"])):
+            continue
+        joined = _joint_take([offer, *right])
+        if len(joined["text"]) <= 450:
+            takes[i-1], takes[i] = _joint_take(left[:-1]), joined
+
+
 def recording_scenes(script, model):
     format_id = script.get("recording_format")
     grouped = format_id in ("dialogue-v1", "dialogue-v2") and model.startswith("gemini-3.8-")
@@ -446,11 +472,12 @@ def recording_scenes(script, model):
             if len(turns) > max_turns:
                 turns = turns[:max_turns - 1 if len(turns) == max_turns + 1 else max_turns]
             if len(turns) > 1:
-                takes.append({"speaker": "AB", "turns": turns, "before": first["before"],
-                              "text": " ".join(t["text"] for t in turns), "pause_ms": turns[-1]["pause_ms"]})
+                takes.append(_joint_take(turns))
             else:
                 takes.append(first)
             i += len(turns)
+        if grouped and script.get("completion_style") == radio_completion.FAMILIAR:
+            _keep_completions_together(takes, max_turns, gap_limit)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -926,7 +953,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
-            script["completion_style"] = radio_completion.STYLE
+            script["completion_style"] = radio_completion.FAMILIAR
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["reply_style"] = radio_reaction.REPLY_STYLE

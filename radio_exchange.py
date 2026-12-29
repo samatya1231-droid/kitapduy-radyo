@@ -136,7 +136,7 @@ def score(lines, beats, script, rows=None, *, space=None):
             entries[i] = entry
     if script.get("interplay_style") == radio_interplay.STYLE:
         radio_interplay.plan(local, script, entries, replies, hold, rows, space, beats)
-    radio_completion.plan(script, local, replies, entries, hold, rows, space)
+    radio_completion.plan(script, local, replies, entries, hold, rows, space, beats=beats)
     radio_interplay.mark_entries(local, script, entries, hold, rows, space)
     return local, replies, entries, hold
 

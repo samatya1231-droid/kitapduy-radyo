@@ -309,7 +309,25 @@ def _beacon():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _two_teas():
+    cast = _train_cast()
+    for slot, partner in (("A", "B"), ("B", "A")):
+        cast[slot]["speech"] = {"address": [{"name": cast[partner]["name"], "form": "samimi", "relation": "dost"}]}
+    lines = [
+        turn("Elif", "Dükkânı yine erkenden açmış.", "Camdan bak."),
+        turn("Kerem", "İçeride hâlâ aynı masa var mı?", "İçeri bakarak sor."),
+        turn("Elif", "Camın önündeki duruyor. Bizim her zamanki…", "Ona dön.", pause_ms=185),
+        turn("Kerem", "…iki çay, bir simit.", "Cümlesini tamamla."),
+        turn("Elif", "Sen hâlâ susamlarını ayıklıyor musun?", "Gülümseyerek sor."),
+        turn("Kerem", "Sen seviyorsun diye.", "İçten söyle.", pause_ms=800),
+    ]
+    return {"title": "İki Çay", "cast": cast,
+            "scenes": [{"id": "firin", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "iki-cay": _two_teas,
           "fener": _beacon,
           "ilk-bilet": _first_ticket,
           "son-otobus": _last_bus,
@@ -328,7 +346,7 @@ def prepare(scene="kapidaki"):
                   memory_style=pilot.radio_memory.STYLE,
                   scene_emotion_style=pilot.radio_memory.SCENE_STYLE,
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
-                  completion_style=pilot.radio_completion.STYLE,
+                  completion_style=pilot.radio_completion.FAMILIAR,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
                   outburst_style=pilot.radio_outburst.STYLE,
                   conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,

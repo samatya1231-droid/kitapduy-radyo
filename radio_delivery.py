@@ -323,7 +323,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             if len(" ".join(parts)) <= 250:
                 return dict(line, direction=_direction(parts, voice), _expressive=True)
     shared = line.get("_offer_sentence") or line.get("_finish_sentence")
-    if (shared in radio_completion.READINGS and script.get("completion_style") == radio_completion.STYLE
+    if (shared in radio_completion.READINGS and script.get("completion_style") in radio_completion.STYLES
             and mode == "scene" and not (body or carry or line.get("_wait") or line.get("_interrupted"))
             and not any(intentional(p) for p in local)):
         part = radio_completion.READINGS[shared]

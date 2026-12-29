@@ -427,6 +427,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Son Otobüs** sahnesinde Kerem’in üç cevabını karşılaştır. Elif’in hüznüne biraz zaman tanır, otobüs kalkarken sözü çabuk alır, sevinci duyunca sesi canlanır.
 - **İlk Bilet** sahnesinde Elif’in haberi nasıl verdiğini, afişleri anlatırken heyecanının nasıl arttığını ve babasından söz ederken “onun” kelimesine nasıl ağırlık verdiğini dinle.
 - **Fener** sahnesinde Elif’in ışığı görünce heyecanlanmasını ve babasının teknesini tanıyınca rahatlamasını dinle. “Vardığımızda” sözcüğünden sonra bir nefeslik yer var mı? Kerem kendi ritmini koruyor mu?
+- **İki Çay** sahnesinde Elif “Bizim her zamanki…” derken sözü Kerem’e bırakıyor. Kerem’in “…iki çay, bir simit” diye devam ederken Elif’in son hecesini bekleyip kendi ses rengini koruyup korumadığını dinle.
 
 **Cümle içindeki ritim** kısa ve uzun uyarlamalarda otomatik çalışır. İki düşünceli bir replikte senarist
 önemli haber için `phrase_intent=reveal`, artan heyecan için `excited`, ikna için `persuade` seçebilir.
@@ -955,9 +956,13 @@ Bu düzenleme ayrı konuşma kaydı bulunan stüdyo mikslerinde çalışır. Mü
 
 Yeni bölümlerde sistem, karşısındakinin cümlesini tamamlayan kişiyi ve kısa bir onayla sözü geri veren dinleyiciyi ayırt eder. Karakterin kayıtlı temposuna göre bazı cevapların hedef süresini 25 ms kısaltır veya 35 ms uzatır. Açık bir bekleme, anlatıcıya geçiş, efekt veya uzun bir duraklama önceliklidir.
 
-**İki oyuncunun tek cümleyi paylaşması.** Yeni uyarlama ve provalarda `completion_style = shared-sentence-v1` otomatik açılır. Kaynakta bir karakter “Şimdi çıkarsak…” derken diğeri “…son trene yetişebiliriz.” diye devam ediyorsa senarist ikinci repliğe “Cümlesini tamamla.” yönergesini koyabilir. İlk oyuncu son kelimeyi tam söyler ve düşünceyi açık bırakır. İkinci oyuncu son heceyi bekler, sonra aynı düşünceyi kendi sesiyle sürdürür. Stüdyo bu geçişte repliklere sözcük eklemez ve sesleri üst üste bindirmez.
+**İki oyuncunun tek cümleyi paylaşması.** Yeni uyarlama ve provalarda `completion_style = shared-sentence-v2` otomatik açılır. Kaynakta bir karakter “Şimdi çıkarsak…” derken diğeri “…son trene yetişebiliriz.” diye devam ediyorsa senarist ikinci repliğe “Cümlesini tamamla.” yönergesini koyabilir. İlk oyuncu son kelimeyi tam söyler ve düşünceyi açık bırakır. İkinci oyuncu son heceyi bekler, sonra aynı düşünceyi kendi sesiyle sürdürür. Stüdyo bu geçişte repliklere sözcük eklemez ve sesleri üst üste bindirmez.
 
-Başlangıçta hedeflenen ara sakin konuşmada 165 ms, tartışmada 135 ms, heyecanda 125 ms ve aceleyle konuşurken 110 ms’dir. Oyuncunun temposu ve kayıttaki vurgular hedefi değiştirebilir. Stüdyo yalnızca iki kanalda da güvenle ayırabildiği sessizliği düzenler. Bir geçişi en fazla 320 ms kısaltır. Çok kısa bir arada heceleri ayırmak için sessizliği 100 ms’ye çıkarabilir. Belirsiz konuşmacı sınırında, kelimeyle çakışan bir arada veya algılanan nefeste kaydı korur. Önceden başlatılmış bölümler kendi ayarlarıyla sürer.
+İki karakterin kayıtlarında birbirleriyle uyumlu bir dostluk veya aile bağı varsa ya da hikâyenin o noktasına kadar iki taraf da yakınlık geliştirmişse, oyuncular sözü daha rahat devredebilir. Ortak alışkanlıklarda ilk oyuncudan sesiyle hafifçe gülümsemesi istenir. Mesafe, güvensizlik veya kırgınlık varsa bu sıcak yorum devreye girmez. Yakınlık tek başına bir repliği bölmeye yetmez. “Şimdi çıkarsak…” ve “…son trene yetişiriz” örneğinde olduğu gibi iki replikte de devam işareti ve belirgin bir dil bağlantısı varsa sistem, açık yönerge olmadan da devamı tanıyabilir.
+
+Hazırdaki iki kayıt grubunun sınırı tam bu araya gelirse ve iki replik bir arada sığarsa sistem grupları yeniden dengeleyebilir. Böylece yeni bir kayıt isteği açmadan oyuncular aynı kayıtta konuşur. Ayrı kalmaları gerekirse iki oyuncu da kendi yönergesini korur.
+
+Başlangıçta hedeflenen ara sakin konuşmada 165 ms, birbirini iyi tanıyanlarda 145 ms, ortak alışkanlıkta veya tartışmada 135 ms, heyecanda 125 ms ve aceleyle konuşurken 110 ms’dir. Oyuncunun temposu ve kayıttaki vurgular hedefi değiştirebilir. Stüdyo yalnızca iki kanalda da güvenle ayırabildiği sessizliği düzenler. Bir geçişi en fazla 320 ms kısaltır. Çok kısa bir arada heceleri ayırmak için sessizliği 100 ms’ye çıkarabilir. Belirsiz konuşmacı sınırında, kelimeyle çakışan bir arada veya algılanan nefeste kaydı korur. Önceden başlatılmış bölümler kendi ayarlarıyla sürer.
 
 `ses-kontrol.html` içindeki **Karşılıklı konuşmalar** bölümünde replikleri birlikte dinleyebilirsin. `dinle.html` sahnenin temposunu ve değişen arayı gösterir. `zamanlama.json` içinde ikinci repliğin `completion` kaydında ölçüm yapılabildiyse `recorded_ms` ve `target_ms`, değişiklik uygulandıysa `final_ms` bulunur.
 

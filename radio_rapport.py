@@ -3,6 +3,7 @@
 import re
 
 import radio_address as address
+import radio_completion
 import radio_context
 import radio_emotion
 import radio_habits
@@ -98,6 +99,8 @@ def track(script, initial, initial_trust):
         changed = set()
         for i, line in enumerate(scene["lines"]):
             line.pop("rapport", None)
+            if script.get("completion_style") == radio_completion.FAMILIAR:
+                radio_completion.remember(scene["lines"][i-1] if i else None, line, cast, states, blocked)
             pair = radio_hurt.direct_pair(script, scene, line, members, next(frames))
             if not pair:
                 continue

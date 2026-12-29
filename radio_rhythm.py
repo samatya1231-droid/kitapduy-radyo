@@ -211,7 +211,7 @@ def identify(rows, lines, voice, *, script=None):
             curr["exchange_from"] = rows[reply.start]["line"]
             curr["response"] = reply.kind
             if (reply.kind == "finish" and answer.get("_completion") in radio_completion.READINGS
-                    and script.get("completion_style") == radio_completion.STYLE):
+                    and script.get("completion_style") in radio_completion.STYLES):
                 # The stereo pass owns this boundary. A failed check must not
                 # fall back to the generic one-channel trim.
                 curr["completion"] = {"tone": answer["_completion"], "from_line": prev["line"]}
@@ -904,7 +904,7 @@ def arrange(base, rows, lines, meta, *, script=None):
     gaps = identify(rows, lines, base[:, 0], script=script)
     if active and script.get("attunement_style") == radio_attunement.DYNAMIC:
         _partner_rests(base, rows, lines, script, gaps)
-    if active and (script.get("completion_style") == radio_completion.STYLE
+    if active and (script.get("completion_style") in radio_completion.STYLES
                    or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE):
         _timed_replies(base, rows, lines, script, gaps)
     if active and script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE:
