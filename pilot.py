@@ -929,7 +929,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["reply_style"] = radio_reaction.REPLY_STYLE
-            script["attunement_style"] = radio_attunement.STYLE
+            script["attunement_style"] = radio_attunement.DYNAMIC
             script["interruption_style"] = radio_interplay.INTERRUPTION_STYLE
             script["spontaneous_style"] = radio_interplay.SPONTANEOUS_STYLE
             script["anticipation_style"] = radio_interplay.ANTICIPATION_STYLE

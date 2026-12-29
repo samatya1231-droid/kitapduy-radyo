@@ -31,7 +31,33 @@ class Reading(NamedTuple):
     gap_ms: int
 
 
+class Adjustment(NamedTuple):
+    cue: str
+    gap_ms: int
+    label: str
+    # Maximum level of the reply onset relative to the previous voice.
+    # This is a ceiling for small corrections, never a request to boost.
+    ceiling_db: float
+
+
+ADAPTIVE = {
+    "comfort": Adjustment("Bir an bekle. Biraz daha alçak, ağır ve sıcak gir. Fısıldama.", 455,
+                          "Hüznü duyunca yavaşlıyor", -.8),
+    "considerate": Adjustment("Bir an alan bırak. Ölçülü ve azıcık alçak sesle, tane tane cevap ver.", 430,
+                              "Üstelemeden karşılık veriyor", -.6),
+    "ground": Adjustment("Bekletmeden, sakin ve biraz daha yavaş konuş. Sesin yumuşak ama net olsun.", 270,
+                         "Kaygıya güven vererek cevap veriyor", -.4),
+    "contain": Adjustment("Öfkesine kapılma. Kısa bir es ver. Sesini hafifçe indir, ağır ve net konuş.", 375,
+                          "Öfkeyi büyütmeden yanıtlıyor", -.8),
+    "brisk": Adjustment("Sözünü bitirir bitirmez canlı, bir parça hızlı gir. Bağırmadan, heceleri açık tut.", 175,
+                        "Telaşı duyunca hızlanıyor", 1.2),
+    "share": Adjustment("Sevincine katıl. Gecikmeden, biraz daha canlı ve dolgun gir. Sonra kendi hızına dön.", 220,
+                        "Sevince eşlik ediyor", 1.),
+}
+
+
 ATTUNED = {
+    **ADAPTIVE,
     "composure": Reading("Öfkesini duy. İlk vurguyu hafiflet, sakin ve kararlı bitir.", 360),
     "tact": Reading("İlk sözü yumuşat, son vurguyu bırak. Üsteleme.", 455),
     "sympathy": Reading("Hüznünü duy. Sesini kısmadan yumuşak gir, son sözde sıcaklık bırak.", 425),

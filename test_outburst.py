@@ -193,4 +193,4 @@ class OutburstTests(unittest.TestCase):
         self.assertEqual(tts.call_count, 2)
         self.assertIn(outburst.REPLIES["startled"].cue, tts.call_args.args[1])
         self.assertEqual(saved["scenes"][0]["lines"][1]["outburst_reply"], "startled")
-        self.assertEqual(saved["attunement_style"], pilot.radio_attunement.STYLE)
+        self.assertEqual(saved["attunement_style"], pilot.radio_attunement.DYNAMIC)

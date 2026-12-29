@@ -265,7 +265,22 @@ def _sugar():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _last_bus():
+    lines = [
+        turn("Elif", "Bugün annemin doğum günüydü.", "Fotoğrafa bakarak söyle.", emotion="sorrow"),
+        turn("Kerem", "İstersen biraz daha oturalım.", "Ona dönerek söyle."),
+        turn("Elif", "Kerem, son otobüs kalkıyor!", "Camdan dışarı bak.", emotion="urgency", pause_ms=165),
+        turn("Kerem", "Çantalar bende. Sen geç.", "Kapıyı göster."),
+        turn("Elif", "Şoför bizi gördü, bekliyor.", "Gülümseyerek söyle.", emotion="joy"),
+        turn("Kerem", "Bak, yan yana iki yer de var.", "Ona dön.", pause_ms=800),
+    ]
+    return {"title": "Son Otobüs", "cast": _train_cast(),
+            "scenes": [{"id": "bekleme-salonu", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "son-otobus": _last_bus,
           "ust-rafta": _sugar,
           "ayin-kaci": _birthday,
           "iki-bardak": _two_glasses,
@@ -343,6 +358,7 @@ def prepare(scene="kapidaki"):
                   subtext_pair_style=pilot.radio_subtext_pairs.STYLE,
                   tone_repair_style=pilot.radio_misread.STYLE,
                   lingering_style=pilot.radio_lingering.STYLE,
+                  attunement_style=pilot.radio_attunement.DYNAMIC, reply_style=pilot.radio_reaction.REPLY_STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
@@ -368,6 +384,7 @@ def prepare(scene="kapidaki"):
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
+    pilot.radio_reaction.freeze_replies(script, scenes)
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
     pilot.radio_rethink.freeze(script, scenes)

@@ -424,6 +424,14 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İki Bardak** sahnesinde Elif, “İki bardak çıkarmıştım” der. Kerem’in kalmaya ne zaman karar verdiğini dinle. **Kısa oyunculuk provası** altında bu sahne seçilebilir.
 - **Ayın Kaçı** sahnesinde Kerem’in “Niye kızıyorsun?” diye sorduğu anı, Elif’in doğum gününü hatırladıktan sonraki son yanıtıyla karşılaştır. İki ses de aynı ortak kayıtta üretilir.
 - **Üst Rafta** sahnesinde Elif’in “Sana kırıldım” sözünden çay teklifine, Kerem’in mahcup cevabından şekerin yerini tarif edişine geçişi dinle.
+- **Son Otobüs** sahnesinde Kerem’in üç cevabını karşılaştır. Elif’in hüznüne biraz zaman tanır, otobüs kalkarken sözü çabuk alır, sevinci duyunca sesi canlanır.
+
+Yeni uyarlamalarda oyuncu, doğrudan kendisine konuşan kişinin oynadığı duyguya göre cevap verir.
+Hız ve ses gücü oyunculuk yönergesine girer. Kayıt hızlandırılmaz. Oyuncunun kendi duygusu,
+özel bir sahne talimatı veya saklı bir duygu varsa bu ayar geri çekilir.
+Stüdyo, güvenilir bir sessizlik bulursa iki kanalı da denetleyerek arayı düzenler.
+Ses başlangıcını dengelerken zaten yumuşak olan cevabı yükseltmez.
+Uygun çiftleri **ses-kontrol.html** içinde **Karşısındakine nasıl uyum sağlıyor?** başlığından dinleyebilirsin.
 
 **Konu değişince** yeni kısa ve uzun uyarlamalarda her oyuncu kendi duygusunu taşır. Kırgınlık, hüzün, mahcubiyet, korku, kaygı, öfke veya sevinç ilk gündelik replikte sezilir, aynı kişinin ikinci repliğinde hafifler. Birinin kırılması diğerinin de kırıldığı anlamına gelmez. Yeni bir duygu, sahne kesmesi, muhatap değişikliği ve özel oyunculuk yönergeleri önceliklidir. Senaryo tehlikenin sürdüğünü açıkça belirtiyorsa oyuncu sırf gündelik bir soru sordu diye rahatlamaz.
 

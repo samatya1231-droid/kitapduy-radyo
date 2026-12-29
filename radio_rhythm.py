@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 import radio_address
+import radio_attunement
 import radio_knowledge
 import radio_genre
 import radio_habits
@@ -291,6 +292,18 @@ def identify(rows, lines, voice, *, script=None):
             continue
         if entry and not intent:
             curr["handoff"] = "pickup" if entry == "cut_in" else entry
+        if shape in radio_reaction.ADAPTIVE:
+            # One owner for this handoff. If we cannot separate the actors
+            # on both channels, keep the recorded pause and the acting alone.
+            if (script.get("attunement_style") == radio_attunement.DYNAMIC and direct
+                    and not (entry or intent or beats[i] or curr.get("impulse"))
+                    and not any(curr.get(k) for k in ("address", "insight", "subtext", "perception", "listening"))
+                    and not any(r.get("_projected") or r.get("physical_beat") for r in (prev, curr))
+                    and prev.get("space") == curr.get("space")
+                    and classify(before, answer) in ("reply", "answer", "certain", "follow_up")):
+                curr["partner_reply"] = {"kind": shape, "from_line": prev["line"]}
+                curr["_keep_air"] = True
+            continue
         boundary = (prev["end_frame"]+curr["start_frame"])//2
         span = quiet_at(voice, prev["start_frame"], curr["end_frame"], boundary)
         if span is None:
@@ -821,6 +834,43 @@ def _emotional_pauses(base, rows, lines, gaps):
         gaps.append(Gap(curr["line"], "emotion_"+kind, left, right, trim, bool(pulse)))
 
 
+def _partner_rests(base, rows, lines, script, gaps):
+    """Adjust a real, shared silence. Never compress speech to hit a target."""
+    for i, curr in enumerate(rows):
+        note = curr.get("partner_reply")
+        if not note or not i:
+            continue
+        prev = rows[i-1]
+        mid = (prev["end_frame"]+curr["start_frame"])//2
+        quiet = shared_quiet(base, prev, curr, mid, match_edges=True, aligned=curr.get("_dialogue_pause"))
+        if not quiet:
+            continue
+        left, right = quiet
+        duration = (right-left)/MS
+        if (not 125 <= duration <= 1250 or min(mid-left, right-mid) < 35*MS
+                or any(g.left < right and g.right > left for g in gaps)):
+            continue
+        pulse = radio_cadence.pulse_at(base[:, 0], left, right, prev, curr)
+        actor = (script.get("cast") or {}).get(lines[i].get("speaker")) or {}
+        pace = (actor.get("speech") or {}).get("pace")
+        target = radio_reaction.ADAPTIVE[note["kind"]].gap_ms
+        target += {"atik": -20, "ölçülü": 25}.get(pace, 0)
+        if pulse:
+            target += round(.45*(pulse[0]-200))
+        # Keep part of the actors' own rhythm and any longer scripted rest.
+        target = max(lines[i-1].get("pause_ms", 0), 155, round(.83*target + .17*duration))
+        note["gap_ms"] = round(duration)
+        trim = max(-115*MS, min(340*MS, right-left-target*MS))
+        if abs(trim) < 60*MS or (trim < 0 and radio_reply_mix._early_rest(
+                base[curr["start_frame"]:curr["end_frame"]])):
+            continue
+        # Protect breaths, consonants and soft room noise even in a joint take.
+        half = max(0, trim)//2 + 30*MS
+        center = (right+left)//2
+        if np.max(np.abs(base[center-half:center+half])) < .0001:
+            gaps.append(Gap(curr["line"], "partner", left, right, trim, bool(pulse)))
+
+
 def arrange(base, rows, lines, meta, *, script=None):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     rethink = active and script.get("rethink_style") in radio_rethink.STYLES
@@ -829,6 +879,8 @@ def arrange(base, rows, lines, meta, *, script=None):
     if active:
         radio_hurt.mark(script, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)
+    if active and script.get("attunement_style") == radio_attunement.DYNAMIC:
+        _partner_rests(base, rows, lines, script, gaps)
     if active and (script.get("completion_style") == radio_completion.STYLE
                    or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE):
         _timed_replies(base, rows, lines, script, gaps)
@@ -936,6 +988,8 @@ def arrange(base, rows, lines, meta, *, script=None):
             row[edge+"_ms"] = round(row[key]/MS)
     for g in gaps:
         row = rows[g.line-1]
+        if g.response == "partner":
+            row["partner_reply"].update(change_ms=round(-g.trim/MS), gap_ms=round((g.right-g.left-g.trim)/MS))
         if row.get("address") and g.response in ("reply", "answer", "certain", "follow_up"):
             row["address"]["gap_change_ms"] = round(-g.trim/MS)
         if g.measured:

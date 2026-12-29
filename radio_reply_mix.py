@@ -11,7 +11,7 @@ import radio_breath
 import radio_cadence
 import radio_habits
 import radio_listener
-from radio_reaction import classify, plain
+from radio_reaction import ADAPTIVE, classify, plain
 from radio_phrasing import _spans
 from radio_score import SR
 
@@ -273,11 +273,16 @@ def balance(stereo, rows, lines):
     # Work backwards so a correction does not recursively quiet the next speaker.
     for i in range(len(rows)-1, 0, -1):
         prev, row = rows[i-1], rows[i]
-        if (not _pair(prev, row) or prev["group"] == row["group"]
+        note = row.get("partner_reply") or {}
+        adjustment = ADAPTIVE.get(note.get("kind"))
+        joint = prev["group"] == row["group"]
+        if (joint and not (adjustment and note.get("gap_ms") and prev.get("_word_frames") and row.get("_word_frames"))
+                or not _pair(prev, row, joint=joint)
                 or row.get("reply_balance") or row.get("ambient_voice")
                 or any(_FORCE.search(plain(t.get("direction"))) for t in lines[i-1:i+1])
                 or row.get("response") in ("retort", "defend", "urgent", "rally", "insist")
-                or any((r.get("acting") or {}).get("emotion") in ("anger", "urgency")
+                or any(((r.get("acting") or {}).get("emotion") in ("anger", "urgency")
+                        and not (adjustment and r is prev))
                        or (r.get("projection") or {}).get("kind") in ("room", "far")
                        for r in (prev, row))):
             continue
@@ -287,11 +292,20 @@ def balance(stereo, rows, lines):
         if not left or not right:
             continue
         delta = right[0]-left[0]
-        if not 2.4 < delta < 13.:
+        if delta >= 13.:
             continue
         # Keep some of the near/far contrast. Apply one smooth envelope to
         # both channels. Relax before a quiet ending, never change playback rate.
-        db = -min(3.6, delta-1.25)
+        if adjustment and (joint or delta <= 2.4):
+            # A very small settling of the first accent. Keep an already
+            # tender answer as it was and never amplify an urgent one.
+            if delta-adjustment.ceiling_db < .35:
+                continue
+            db = -min(1.2, delta-adjustment.ceiling_db)
+        elif delta > 2.4:
+            db = -min(3.6, delta-1.25)
+        else:
+            continue
         first = right[1]
         stop = min(b-a, first+1950*MS)
         release = max(first, stop-min(520*MS, (stop-first)//3))

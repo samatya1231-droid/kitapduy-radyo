@@ -738,7 +738,7 @@ def _prepare_performances(script):
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
             for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option", "tone_repair", "_tone_repair",
-                          "lingering", "_lingering"):
+                          "lingering", "_lingering", "reply_shape", "_reply_shape"):
                 line.pop(field, None)
             if (not isinstance(line.get("reply_intent"), str)
                     or line["reply_intent"] not in REPLY_INTENTS

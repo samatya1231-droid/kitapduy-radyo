@@ -9,6 +9,13 @@ import radio_turns
 from radio_reaction import plain
 
 STYLE = "audible-partner-v1"
+DYNAMIC = "audible-partner-v2"
+_MOODS = {"sorrow": "comfort", "shame": "considerate", "anger": "contain", "fear": "ground",
+          "worry": "ground", "urgency": "brisk", "joy": "share"}
+_DIRECTED = re.compile(
+    r"\b(?:yavas\w*|hizli\w*|hizlan\w*|acele\w*|agir agir|tek nefeste|tane tane|"
+    r"kisik|yuksek|alcak|fisilda\w*|bagir\w*|sesini (?:kis|indir|yukselt|alcalt)\w*|"
+    r"duz bir sesle|ifadesiz|notr|tepkisiz|bekle\w*|durakla\w*|ara ver|es ver|hemen)\b")
 
 # A temporary change of manner, never a rewrite of the voice card. Only
 # remove positive modifiers in the stable prefix, never a local direction.
@@ -49,7 +56,8 @@ def serious(parts):
 
 def choose(script, previous, original, line, heard, local, members, address, *, space):
     """Use a performed beat, never the mention of grief or a punctuation mark."""
-    if (not previous or not heard or heard.get("emotion") not in ("anger", "sorrow")
+    dynamic = script.get("attunement_style") == DYNAMIC
+    if (not previous or not heard or heard.get("emotion") not in (_MOODS if dynamic else ("anger", "sorrow"))
             or heard.get("source") not in ("script", "direction")
             or heard.get("stage") not in ("begin", "rise", "peak")
             or previous.get("undertone") or previous.get("subtext")
@@ -79,6 +87,13 @@ def choose(script, previous, original, line, heard, local, members, address, *, 
     # “Alay etme” and “şakayı bırak” agree with a serious reply. Keep the
     # director's wording intact, excluding it only from the veto check.
     cue = _DROP_HUMOR.sub("", plain(local))
+    if dynamic and (space == "none" or _DIRECTED.search(cue)
+                    or (heard["emotion"] == "joy" and drops_humor(local))
+                    or radio_emotion.MASK.search(plain(radio_emotion._parts(previous, script)[1]))
+                    or any(original.get(k) for k in ("reply_intent", "rethink", "focus_word", "word_focus",
+                                                       "hesitation_after", "perception", "trust_change"))
+                    or previous.get("space") != original.get("space")):
+        return None
     if ("!" in original["text"] or _RETORT.search(plain(original["text"])) or _CONTRARY.search(cue)
             or radio_emotion.MASK.search(cue) or radio_turns.CUT.search(cue)
             or radio_turns.WAIT.search(cue) or radio_turns.FAST.search(cue)):
@@ -92,8 +107,15 @@ def choose(script, previous, original, line, heard, local, members, address, *, 
         if (habits.get("conflict") == "yatıştırır" or habits.get("anger") == "kontrollü"
                 or radio_habits.surprise(actor) == "soğukkanlı" or habits.get("pace") == "ölçülü"
                 or re.search(r"\b(?:sakin\w*|yatistir\w*|gerilimi dusur)\b", cue)):
-            return "composure"
+            return "contain" if dynamic else "composure"
         return None
+    if dynamic:
+        if (original.get("notices") == "tact" or (address or {}).get("form") in ("resmi", "mesafeli")):
+            if heard["emotion"] in ("sorrow", "shame"):
+                return "considerate"
+            if heard["emotion"] == "joy":
+                return None
+        return _MOODS[heard["emotion"]]
     if original.get("notices") == "tact" or (address or {}).get("form") in ("resmi", "mesafeli"):
         return "tact"
     return "sympathy"

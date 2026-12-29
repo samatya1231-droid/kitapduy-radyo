@@ -9,7 +9,7 @@ from radio_voice import drift
 from radio_timbre import expressive
 from radio_emotion import label as acting_label
 from radio_impulse import LABELS as IMPULSES
-from radio_reaction import PLAYS
+from radio_reaction import ADAPTIVE, PLAYS
 from radio_turns import LABELS
 import radio_interplay
 import radio_habits
@@ -797,6 +797,25 @@ def genre_clips(rows, pauses):
                f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def partner_clips(rows):
+    """Audition the cue and its reply, never inferred timing on uncertain seams."""
+    shown = 0
+    for prev, row in pairwise(rows):
+        note = row.get("partner_reply") or {}
+        adjustment = ADAPTIVE.get(note.get("kind"))
+        if not adjustment or note.get("from_line") != prev["line"] or prev["scene"] != row["scene"]:
+            continue
+        start, end = prev["radio_start_ms"], row["radio_end_ms"]
+        gap = f' · {note["gap_ms"]} ms ara' if "gap_ms" in note else ""
+        yield (f'<article><b>{escape(row["name"])} · {adjustment.label}</b>'
+               f'<p>{prev["line"]}. ve {row["line"]}. replik{gap}</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+               f'İkisini dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+        shown += 1
+        if shown == 6:
+            break
+
+
 def everyday_clips(rows):
     """Compare the source with both of the same actor's ordinary turns."""
     by_line = {row["line"]: row for row in rows if "line" in row}
@@ -1553,6 +1572,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     perception = "".join(perception_clips(rows, pauses or {}))
     repairs = "".join(repair_clips(rows))
     everyday = "".join(everyday_clips(rows))
+    partners = "".join(partner_clips(rows))
     genres = "".join(genre_clips(rows, pauses or {}))
     physical = "".join(physical_clips(rows, pauses or {}))
     distances = "".join(distance_clips(rows, pauses or {}))
@@ -1788,6 +1808,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "doğal biçimde değişiyor mu?</p>" + repairs if repairs else "")
         + ("<h2>Konu değişince</h2><p>İlk duyguyu ve gündelik konuşmaya dönüşü karşılaştır. "
            "Birkaç söz içinde doğal biçimde hafifliyor mu?</p>" + everyday if everyday else "")
+        + ("<h2>Karşısındakine nasıl uyum sağlıyor?</h2><p>Önce diğer oyuncuyu dinle. "
+           "Cevabın hızı, ses gücü ve aradaki bekleyiş sahneye uyuyor mu?</p>" + partners if partners else "")
         + ("<h2>Mikrofon patlamaları · De-Plosive</h2><p>P ve B seslerinin çevresini dinle. "
            "Bas darbesi hafiflerken sesin doğal dolgunluğu ve kelime başları korundu mu?</p>"
            + plosives if plosives else "")

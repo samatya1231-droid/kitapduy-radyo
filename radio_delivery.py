@@ -244,14 +244,14 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             address = radio_address.choose(previous, original, beat, script, members, heard=heard)
     listening = radio_listener.reading(script, original)
     attuned = None
-    responsive = script.get("attunement_style") == radio_attunement.STYLE and mode == "scene"
+    responsive = script.get("attunement_style") in (radio_attunement.STYLE, radio_attunement.DYNAMIC) and mode == "scene"
     if (responsive and not (body or beat or insight or undertone or line.get("_response"))
             and impulse in (None, "soothe") and listening in (None, "support", "reassure")
             and previous and not intentional(previous.get("direction", ""))
             and not any(intentional(p) for p in local)):
         attuned = radio_attunement.choose(script, previous, original, line, heard, " ".join(local),
                                            members, address, space=space)
-    if attuned or (responsive and radio_attunement.drops_humor(" ".join(local))):
+    if (attuned and attuned != "share") or (responsive and radio_attunement.drops_humor(" ".join(local))):
         base = radio_attunement.serious(base)
     optional_local = None
     if narration:
@@ -407,7 +407,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             return dict(line, direction=_direction(parts, voice), _expressive=True)
     if (script.get("rethink_style") in radio_rethink.STYLES and mode == "scene"
             and not (body or carry or impulse or insight or undertone or listening)
-            and not (attuned and script["rethink_style"] == radio_rethink.STYLE)
+            and not (attuned and attuned not in radio_reaction.ADAPTIVE and script["rethink_style"] == radio_rethink.STYLE)
             and not any(intentional(p) for p in local)
             and not radio_habits.in_disguise(script, previous, original)):
         reading = radio_rethink.direction(script, original, line, beat, rethink_local, space, actor,
