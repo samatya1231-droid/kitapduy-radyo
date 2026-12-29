@@ -9,6 +9,7 @@ import numpy as np
 import pilot
 import radio_attunement
 import radio_emotion
+import radio_joint
 import radio_quality
 import radio_reaction
 import radio_reply_mix
@@ -17,6 +18,7 @@ import radio_tension
 import scene_rehearsal
 from radio_rhythm import MS
 from test_attunement import scene
+from test_final import tone
 from test_impulse import booth
 from test_rhythm import dialogue
 
@@ -168,8 +170,16 @@ class PartnerDynamics(unittest.TestCase):
             if t.get("_reply_shape"):
                 r["partner_reply"] = dict(kind=t["_reply_shape"], from_line=i-1, gap_ms=275)
             rows.append(r)
-        cards = "".join(radio_quality.partner_clips(rows))
-        self.assertEqual(cards.count("275 ms"), 3)
+        inspection = dict(endings=[dict(line=1, reply_gap_ms=460, status="present")],
+                          speech=dict(measurements=[
+                              dict(first_line=2, last_line=2, method="speech", syllables_per_second=6.1),
+                              dict(first_line=4, last_line=6, method="group", syllables_per_second=8.2)]))
+        rows[1]["reply_balance"] = dict(from_line=1, gain_db=-1.2)
+        cards = "".join(radio_quality.partner_clips(rows, inspection))
+        self.assertEqual(cards.count("İkisini dinle"), 3)
+        self.assertIn("460 ms ara · 6,1 hece/sn · Giriş -1,2 dB", cards)
+        self.assertNotIn("275 ms", cards)
+        self.assertNotIn("8,2 hece", cards)
         self.assertIn('data-start="920" data-end="2900"', cards)
         self.assertIn("&lt;Ad&gt;", cards)
         self.assertNotIn(turns[0]["text"], cards)
@@ -183,3 +193,34 @@ class PartnerDynamics(unittest.TestCase):
             audio[rows[1]["start_frame"]:] *= 1.6
             radio_reply_mix.balance(audio, rows, script["scenes"][0]["lines"])
             self.assertEqual(rows[1]["reply_balance"]["gain_db"], -1.2)
+
+    def test_short_clause_is_not_a_new_speaker_and_room_noise_is_not_a_breath(self):
+        script = pair("urgency")
+        lines = script["scenes"][0]["lines"]
+        lines[1]["text"] = "Bak, burada yer var."
+        radio_reaction.freeze_replies(script, pilot.recording_scenes(script, "gemini-3.8-flash-tts"))
+        for case in ("room", "breath", "partial", "ambiguous"):
+            with self.subTest(case=case):
+                audio, rows, _, meta = dialogue(*(l["text"] for l in lines))
+                for r, l in zip(rows, lines, strict=True):
+                    r.update(name=l["character"])
+                audio[:] = tone()[:, None]
+                audio[700*MS:1300*MS] *= .004
+                # Short interjection and a separate internal pause.
+                audio[1450*MS:1660*MS] = 0
+                self.assertIsNone(radio_joint.dialogue_pauses(audio[:, 0], lines))
+                if case == "breath":
+                    audio[945*MS:959*MS, 1] = .03
+                if case == "partial":
+                    rows[0]["_word_frames"] = [[0, 580*MS]]
+                if case == "ambiguous":
+                    rows[1]["reply_alignment"] = "uncertain"
+                radio_emotion.mark(rows, script, planner=radio_tension.plan)
+                base, _, gaps = radio_rhythm.arrange(audio, rows, lines, meta, script=script)
+                if case == "room":
+                    self.assertEqual([g.response for g in gaps], ["partner"])
+                    self.assertEqual(rows[1]["partner_reply"]["alignment"], "speech")
+                    np.testing.assert_array_equal(base[-700*MS:], audio[-700*MS:])
+                else:
+                    self.assertFalse(gaps)
+                    np.testing.assert_array_equal(base, audio)

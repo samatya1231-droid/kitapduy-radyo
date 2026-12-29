@@ -797,8 +797,13 @@ def genre_clips(rows, pauses):
                f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
-def partner_clips(rows):
+def partner_clips(rows, inspection=None):
     """Audition the cue and its reply, never inferred timing on uncertain seams."""
+    inspection = inspection or {}
+    waits = {e["line"]: e["reply_gap_ms"] for e in inspection.get("endings", ())
+             if e.get("status") == "present" and e.get("reply_gap_ms") is not None}
+    rates = {m["first_line"]: m["syllables_per_second"] for m in inspection.get("speech", {}).get("measurements", ())
+             if m.get("method") != "group" and m["first_line"] == m["last_line"]}
     shown = 0
     for prev, row in pairwise(rows):
         note = row.get("partner_reply") or {}
@@ -806,9 +811,17 @@ def partner_clips(rows):
         if not adjustment or note.get("from_line") != prev["line"] or prev["scene"] != row["scene"]:
             continue
         start, end = prev["radio_start_ms"], row["radio_end_ms"]
-        gap = f' · {note["gap_ms"]} ms ara' if "gap_ms" in note else ""
+        # The MP3 includes soft attacks and tails outside the spliceable
+        # silence. Show what listeners hear, never the editing target.
+        details = [f'{prev["line"]}. ve {row["line"]}. replik']
+        if prev["line"] in waits:
+            details.append(f'{waits[prev["line"]]} ms ara')
+        if row["line"] in rates:
+            details.append(f'{rates[row["line"]]:.1f} hece/sn'.replace(".", ","))
+        if (balance := row.get("reply_balance")) and balance.get("from_line") == prev["line"]:
+            details.append(f'Giriş {balance["gain_db"]:+.1f} dB'.replace(".", ","))
         yield (f'<article><b>{escape(row["name"])} · {adjustment.label}</b>'
-               f'<p>{prev["line"]}. ve {row["line"]}. replik{gap}</p>'
+               f'<p>{escape(" · ".join(details))}</p>'
                f'<button data-start="{max(0,start-80)}" data-end="{end}">'
                f'İkisini dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
         shown += 1
@@ -1572,7 +1585,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     perception = "".join(perception_clips(rows, pauses or {}))
     repairs = "".join(repair_clips(rows))
     everyday = "".join(everyday_clips(rows))
-    partners = "".join(partner_clips(rows))
+    partners = "".join(partner_clips(rows, report.get("final_check")))
     genres = "".join(genre_clips(rows, pauses or {}))
     physical = "".join(physical_clips(rows, pauses or {}))
     distances = "".join(distance_clips(rows, pauses or {}))

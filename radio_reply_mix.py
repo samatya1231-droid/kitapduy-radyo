@@ -276,7 +276,8 @@ def balance(stereo, rows, lines):
         note = row.get("partner_reply") or {}
         adjustment = ADAPTIVE.get(note.get("kind"))
         joint = prev["group"] == row["group"]
-        if (joint and not (adjustment and note.get("gap_ms") and prev.get("_word_frames") and row.get("_word_frames"))
+        aligned = note.get("alignment") == "speech" or (prev.get("_word_frames") and row.get("_word_frames"))
+        if (joint and not (adjustment and note.get("gap_ms") and aligned)
                 or not _pair(prev, row, joint=joint)
                 or row.get("reply_balance") or row.get("ambient_voice")
                 or any(_FORCE.search(plain(t.get("direction"))) for t in lines[i-1:i+1])

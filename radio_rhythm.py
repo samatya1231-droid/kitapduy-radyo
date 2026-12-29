@@ -6,6 +6,7 @@ import re
 import numpy as np
 import radio_address
 import radio_attunement
+import radio_joint
 import radio_knowledge
 import radio_genre
 import radio_habits
@@ -836,13 +837,23 @@ def _emotional_pauses(base, rows, lines, gaps):
 
 def _partner_rests(base, rows, lines, script, gaps):
     """Adjust a real, shared silence. Never compress speech to hit a target."""
+    # A very short clause can defeat the clause splitter. Independently
+    # check the entire take against voiced duration before trusting any seam.
+    groups = {r["group"] for r in rows if r.get("partner_reply") and r["boundary"] == "tahmini"
+              and not r.get("_dialogue_pause")}
+    blocked = {r["group"] for r in rows if r.get("_word_frames") or r.get("reply_alignment") == "uncertain"}
+    candidates = [r for r in rows if r["group"] in groups and r["group"] not in blocked]
+    windows = radio_joint.measure(candidates, lines, base[:, 0]) if candidates else {}
     for i, curr in enumerate(rows):
         note = curr.get("partner_reply")
         if not note or not i:
             continue
         prev = rows[i-1]
         mid = (prev["end_frame"]+curr["start_frame"])//2
-        quiet = shared_quiet(base, prev, curr, mid, match_edges=True, aligned=curr.get("_dialogue_pause"))
+        a, b = windows.get(prev["line"]), windows.get(curr["line"])
+        verified = (a and b and prev["group"] == curr["group"] and a["end_frame"] <= mid <= b["start_frame"])
+        quiet = shared_quiet(base, prev, curr, mid, match_edges=True,
+                             aligned=curr.get("_dialogue_pause") or verified)
         if not quiet:
             continue
         left, right = quiet
@@ -860,15 +871,24 @@ def _partner_rests(base, rows, lines, script, gaps):
         # Keep part of the actors' own rhythm and any longer scripted rest.
         target = max(lines[i-1].get("pause_ms", 0), 155, round(.83*target + .17*duration))
         note["gap_ms"] = round(duration)
+        if verified:
+            note["alignment"] = "speech"
         trim = max(-115*MS, min(340*MS, right-left-target*MS))
         if abs(trim) < 60*MS or (trim < 0 and radio_reply_mix._early_rest(
                 base[curr["start_frame"]:curr["end_frame"]])):
             continue
-        # Protect breaths, consonants and soft room noise even in a joint take.
-        half = max(0, trim)//2 + 30*MS
+        # Crossfade only low room noise. Adding time requires actual silence.
         center = (right+left)//2
-        if np.max(np.abs(base[center-half:center+half])) < .0001:
-            gaps.append(Gap(curr["line"], "partner", left, right, trim, bool(pulse)))
+        half = trim//2+6*MS if trim > 0 else 30*MS
+        if verified and not a["end_frame"] <= center-half < center+half <= b["start_frame"]:
+            continue
+        cut = base[center-half:center+half]
+        if trim < 0:
+            if np.max(abs(cut)) >= .0001:
+                continue
+        elif np.max(abs(cut)) > .003 or np.max(np.mean(cut**2, axis=0)) > 10**(-63/10):
+            continue
+        gaps.append(Gap(curr["line"], "partner", left, right, trim, bool(pulse)))
 
 
 def arrange(base, rows, lines, meta, *, script=None):
