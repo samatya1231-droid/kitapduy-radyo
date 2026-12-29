@@ -1049,6 +1049,14 @@ Sekme ve dönüş için eldeki süre ve zemin belirleyicidir. Halı, deri ve ör
 
 Dinleme raporunda anahtar ve madeni para hareketleri, zamanlama dosyasında ise hareketin türü ve ek temasların başlangıca göre milisaniye cinsinden konumları görülebilir. Kitapların inişleri tek bir olayda toplanır. Prova ve normal miks aynı yerel ses kayıtlarını kullanır.
 
+**Düşüş sırasında konuşma** yeni eser ve provalarda otomatik yönetilir. Örneğin oyuncu “Al, bundan sonra kapıda kalmazsın.” derken `direction` alanına “Anahtarı soldaki mermer zemine düşür.” yazılabilir. Oyuncu kendi ses rengini korur. Soğukkanlı bir karakter düşüncesini daha çabuk sürdürürken kolay irkilen bir karakter biraz daha geç toparlanabilir. Karşısındaki oyuncu onun bıraktığı düşünceye yanıt verir. Bu yönergeler repliğe sözcük eklemez.
+
+Stüdyo sahne başına en fazla bir beklenmedik düşüşü izler. Anahtar veya madeni paranın sekmesi ya da birden fazla kitabın düşmesi mikse girmiş olmalıdır. Her iki kanalda da uygun bir konuşma arası varsa stüdyo bu arayı en fazla 185 milisaniye uzatır. Ardından sözcük ve efekt konumlarını yeniden hesaplar. Aynı odada kimin yanıt verdiği belliyse cevabın başı kısa süreliğine sesin geldiği yöne dönebilir. Güvenli aralık bulunamazsa konuşma süresi korunur. Bir anıyı anlatmak, nesneyi masaya bırakmak ve halıya düşürmek bu tepkiyi başlatmaz.
+
+`zamanlama.json` içindeki `contact_response` kaydı oyuncuyu, tepkinin kaynağını ve yönünü gösterir. Uzatılan aralarda `contact_pause` olayının `added_ms` alanı eklenen süreyi verir.
+
+**Gündelik karşılıklı konuşmada** sorunun aradığı bilgi vurguyu belirleyebilir. “Tren ne zaman geliyor?” sorusuna verilen “Yarın sabah sekizde geliyor.” cevabında oyuncu zamanı öne alır. Yer sorularında yer bilgisi, “Çay mı kahve mi?” gibi sorularda seçilen sözcük öne çıkar. Yanıt belirsizse ya da daha özel bir oyunculuk yönergesi varsa bu ek vurgu atlanır. Yeni oyunculuk yönergeleri ilk seslendirmede uygulanır. Eski onaylı kayıtlar kendiliğinden yeniden üretilmez.
+
 **Ağırlık ve hareketin kuvveti** için metin ve `direction` alanındaki açık eylem yönergesi kullanılır. “Kalın kitabı masaya usulca bırak.” dendiğinde kitabın tok sesi korunur, darbe ve sonrasındaki titreşim hafifler. “Anahtarı cam masaya sertçe bırak.” dendiğinde daha sert bir anahtar kaydı seçilir. Yalnızca oyuncunun öfkeli konuşması sert bir vuruşa yol açmaz. Eylem replikte de anlatılmışsa aynı hareket için tek efekt üretilir ve replikteki açık tarif önceliklidir.
 
 Stüdyo kitap, defter, gazete, mektup, kâğıt, fincan, bardak ve anahtarları izler. Ağırlık, nesne el değiştirince korunur. Yeni bir nesne veya zaman atlaması bu bilgiyi sıfırlar. Kuvvet her hareket için yeniden değerlendirilir. Ağırlık sınıfları yaklaşık değerlerdir. Belirsiz tariflerde nesnenin olağan sesi kullanılır. Aynı türden birden fazla nesnenin bağımsız takibi sınırlıdır.

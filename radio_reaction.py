@@ -76,11 +76,34 @@ READINGS = {
     "personal": Reading("İlk sözü yumuşat. Son sözü sadece ona söyle, sesini kısma.", 410),
     "reveal": Reading("İlk bilgiyi ver. Tepkisini sez, devamını ağırlaştır.", 345),
     "contrast": Reading("İtirazı duy. İki ayrıntı arasındaki farkı ona hissettir.", 295),
+    "time_answer": Reading("Ne zaman olduğunu merak ediyor. Zamanı hafifçe öne al, devamını rahat bırak.", 265),
+    "place_answer": Reading("Yeri merak ediyor. Yeri ona gösterir gibi söyle, sonunu zorlamadan bırak.", 280),
+    "choice_answer": Reading("İki seçenekten seçtiğini hafifçe vurgula. Gerisini gündelik tonda ona söyle.", 240),
     **ATTUNED,
 }
 
 
-def reply_shape(before, answer, cue):
+def _focus(q, a):
+    """Only direct a concrete answer. Never ask an actor to fill in missing information."""
+    words = a.split()
+    if len(words) > 8 or re.search(r"\b(?:belki|galiba|sanirim|herhalde|bilmem|bilmiyorum|hatirlamiyorum|"
+                                   r"degil\w*|kararsizim|ikisi\w*|hicbiri\w*|fark etmez|"
+                                   r"kim bilir|fikrim yok|belli olmadi)\b", a):
+        return
+    if re.search(r"\b(?:ne zaman|kacta|saat kac|hangi gun)\b", q):
+        if re.search(r"\b(?:sabah|aksam|yarin|bugun|ogle(?:n|yin)?|gece|haftaya|az sonra|simdi|birazdan|"
+                     r"pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar)\b", a) or re.search(
+                         r"\b(?:bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|\d+) ?(?:de|da|te|ta)\b", a):
+            return "time_answer"
+    if re.search(r"\b(?:nerede|neredesin|neredeler|neredeyiz)\b", q):
+        if re.search(r"\b(?!iste\b)[a-z]{2,}(?:de|da|te|ta)(?:yim|yiz|lar|ler)?\b", a):
+            return "place_answer"
+    choices = re.findall(r"\b([a-z]{2,}) (?:mi|mu)\b", q)
+    if len(set(choices)) == 2 and len(choices) == 2 and len(set(choices).intersection(words)) == 1:
+        return "choice_answer"
+
+
+def reply_shape(before, answer, cue, *, focus=False):
     """Read an adjacent exchange in Turkish. No guessed speaker or quoted speech."""
     if (not before or before.get("speaker") == answer.get("speaker")
             or not 0 <= before.get("pause_ms", 0) <= 400
@@ -126,6 +149,8 @@ def reply_shape(before, answer, cue):
             return "reveal"
         if re.search(r"\b(?:nasil|neden|niye|nereden|ne zaman)\b", q):
             return "explain"
+    if focus and not re.search(r"[?!…]|\.{2}", text) and prev.count("?") == 1:
+        return _focus(q, a)
     return None
 
 

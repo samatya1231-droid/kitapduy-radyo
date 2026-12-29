@@ -41,7 +41,7 @@ _PROTECTED = ("listening", "trust", "trust_change", "knowledge", "insight", "sub
               "focus_word", "word_focus", "sound_reply", "sound_beat", "pace_turn", "turn_return", "affection",
               "rethink", "hesitation_after", "influence", "heard_request", "tone_repair")
 _OTHER_READING = ("_wait", "_entrance", "_interrupted", "_handoff", "_yield_floor", "_identity_protected",
-                  "_finish_sentence", "_offer_sentence", "_reply_shape", "word_focus", "_rethink", "_hurt",
+                  "_finish_sentence", "_offer_sentence", "word_focus", "_rethink", "_hurt",
                   "_pair_hint", "_pair_answer", "_tone_repair", "_influence", "_ambient", "_rapport")
 _CONFLICT = re.compile(r"\b(?:alay\w*|saka\w*|itiraf\w*|ciglik\w*|acele\w*|tehdit\w*|"
                        r"sakinles\w*|tehlike\w*|yardim\w*|kos|unut\w*|baris\w*|affet\w*|ozur\w*)\b")
@@ -140,6 +140,10 @@ def direct(script, scene, originals, turns, beats, members):
             continue
         if any(turn.get(k) for k in _OTHER_READING):
             continue
+        # Keep the emotion across a change of subject. Only the optional
+        # emphasis on a new fact can yield to it, never a dramatic reading.
+        if turn.get("_reply_shape") not in (None, "time_answer", "place_answer", "choice_answer"):
+            continue
         # A mundane reply after a confession is not a second confession.
         if turn.get("_response") and not (turn["_response"] == "admit" and mark["feeling"] == "shame"):
             continue
@@ -148,6 +152,7 @@ def direct(script, scene, originals, turns, beats, members):
         direction = radio_delivery.everyday(original, script, cue, serious=step <= 2 and mark["feeling"] != "joy")
         if direction:
             turn.pop("_response", None)
+            turn.pop("_reply_shape", None)
             turn.update(direction=direction, _lingering=mark, _expressive=True)
 
 

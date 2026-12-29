@@ -508,7 +508,7 @@ def shorten(base, gaps):
             out[dest:dest+count] = base[cursor:pos]
             dest += count
             out[dest:dest-gap.trim] = 0
-            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "hidden_pause", "hesitate",
+            if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "contact_pause", "hidden_pause", "hesitate",
                                                                       "breath_space", "self_edit", "phrase_rest"):
                 # Blend only residual noise well inside the measured silence.
                 out[dest-fade:dest] *= 1-weight
@@ -895,7 +895,7 @@ def _partner_rests(base, rows, lines, script, gaps):
         gaps.append(Gap(curr["line"], "partner", left, right, trim, bool(pulse)))
 
 
-def arrange(base, rows, lines, meta, *, script=None):
+def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     rethink = active and script.get("rethink_style") in radio_rethink.STYLES
     if rethink:
@@ -968,7 +968,6 @@ def arrange(base, rows, lines, meta, *, script=None):
         natural = script["breath_style"] == radio_breath_plan.DYNAMIC
         for line, left, right, extra in radio_breath_plan.plan(rows, lines, base, gaps, natural=natural):
             gaps.append(Gap(line, "breath_space", left, right, -extra))
-    gaps.sort(key=lambda gap: gap.left)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
         if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate", "breath_space"):
@@ -989,6 +988,13 @@ def arrange(base, rows, lines, meta, *, script=None):
         return np.max(abs(frames)) < .006 and np.max(np.mean(frames**2, axis=1)) < 10**(-55/10)
 
     gaps = [g for g in gaps if safe_other_channel(g)]
+    for extra in contact_gaps:
+        if (extra.response == "contact_pause" and -185*MS <= extra.trim < 0
+                and 0 <= extra.left < extra.right <= len(base)
+                and np.max(abs(base[extra.left:extra.right])) < .006
+                and all(extra.right <= g.left or extra.left >= g.right for g in gaps)):
+            gaps.append(extra)
+    gaps.sort(key=lambda g: g.left)
     if not gaps:
         radio_startle.place(rows, lambda frame: frame)
         return base, meta, []
@@ -1086,7 +1092,7 @@ def events(gaps, offset):
             change["character_rhythm"] = g.rhythm
         dramatic = g.response in radio_pause.TARGET or g.response == "pace_grave_admission"
         when = "dramatic_pause" if dramatic else ("bridge" if g.trim < 0 else "reply")
-        if g.response in ("anger_tempo", "hidden_pause", "hesitate", "breath_space", "self_edit", "phrase_rest"):
+        if g.response in ("anger_tempo", "hidden_pause", "hesitate", "breath_space", "self_edit", "phrase_rest", "contact_pause"):
             when = "clause_gap"
         yield dict(line=g.line, when=when, response=g.response,
                    base_start_ms=round(g.left/MS), base_end_ms=round(g.right/MS),

@@ -13,6 +13,7 @@ import radio_completion
 import radio_distance
 import radio_soundscape
 import radio_startle
+import radio_contact_reply
 import radio_emotion
 import radio_habits
 import radio_hurt
@@ -269,6 +270,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base.append(voice)
     voice_end = len(base)
     _diction(base, line, script)
+    if (mode == "scene" and space != "telephone" and not (body or carry or undertone or insight or pair_cue
+            or impulse or influence or listening or (beat or {}).get("source") == "exchange")
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_handoff", "_entrance", "_response",
+                                              "_expressive", "_identity_protected"))
+            and not any(intentional(p) for p in local)):
+        cue = radio_contact_reply.instruction(script, original, previous, members)
+        if cue:
+            parts = base + [p for p in local if p not in base] + [cue]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True)
     if (influence and mode == "scene" and not (body or undertone or insight)
             and listening in (None, "take_in")
             and not any(intentional(p) for p in local)
@@ -618,7 +629,10 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not any(intentional(p) for p in local)
             and not intentional(previous.get("direction"))
             and not radio_habits.in_disguise(script, previous, original)):
-        shape = radio_reaction.reply_shape(previous, original, " ".join(local))
+        focus = (script.get("contact_reply_style") == radio_contact_reply.STYLE
+                 and radio_address.listener(previous, script.get("cast") or {}, members) == slot
+                 and radio_address.listener(original, script.get("cast") or {}, members) == previous["speaker"])
+        shape = radio_reaction.reply_shape(previous, original, " ".join(local), focus=focus)
         if shape:
             parts = base + [p for p in local if p not in base] + [radio_reaction.READINGS[shape].cue]
             if len(" ".join(parts)) <= 250:

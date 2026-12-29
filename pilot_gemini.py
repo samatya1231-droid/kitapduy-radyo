@@ -121,6 +121,8 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "‘Anahtarı masaya sertçe koy.’ Varsa temas yüzeyini belirt. ‘Anahtarı örtülü masaya bırak.’ "
     "‘Kitabı deri koltuğa koy.’ Bırakma, düşürme ve döndürmeyi ayır. ‘Anahtarı yere düşür.’ "
     "‘Madeni parayı masada döndür.’ ‘Kitapları kaldırıma düşür.’ "
+    "Kazara düşüş sözünü bölerse doğal bir cümlecik sınırı seç. Dinleyen, karşısındakinin kaldığı "
+    "düşünceye cevap versin. Ses taklidi, fazladan ünlem ve yeni olay ekleme. "
     "Konuşma tonundan kuvvet çıkarma. Yön, yüzey, alıcı uydurma veya aynı efekti ekleme."
     "\nDinleyenin kaynakta belirgin tepkisini sahnede en çok bir cevapta listener_beat ile belirt. "
     "Soluk breath, kıpırdanma shift, nefesi kesilme catch, söze girmekten vazgeçme withhold. Yoksa null."

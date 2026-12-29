@@ -121,6 +121,8 @@ class Lingering(unittest.TestCase):
         self.assertEqual(turns[5]["_tone_repair"]["kind"], "hurt_anger")
         self.assertEqual(turns[6]["_lingering"]["origin"], 5)
         self.assertEqual(turns[7]["_lingering"]["origin"], 6)
+        self.assertNotIn("_reply_shape", turns[9])
+        self.assertNotIn("reply_shape", s["scenes"][0]["lines"][9])
         rows = timeline(s)
         self.assertEqual(rows[8]["lingering"]["feeling"], "hurt")
         self.assertEqual(rows[9]["lingering"]["feeling"], "shame")

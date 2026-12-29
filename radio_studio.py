@@ -1,6 +1,7 @@
 """Remix an approved episode, without model calls or API keys."""
 
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -74,6 +75,7 @@ import radio_soundscape
 import radio_window
 import radio_gesture
 import radio_startle
+import radio_contact_reply
 import radio_delivery
 import radio_space
 import radio_staging
@@ -1693,6 +1695,53 @@ def listening_pauses(rows, voice, offset):
     return pauses
 
 
+def _stage_dialogue(base, rows, lines, meta, script, plan, theme):
+    """Only extend a rest when the object actually landed in this mix."""
+    active = script.get("contact_reply_style") == radio_contact_reply.STYLE
+    continuous = radio_distance.links(script)
+    series = script.get("series_cast", script["title"])
+    era = plan.get("period") or radio_staging.period(script)
+
+    def stage(turns, extra=()):
+        track, timing, gaps = radio_rhythm.arrange(base, turns, lines, meta, script=script, contact_gaps=extra)
+        for row in turns:
+            if row.get("attention_skipped") and "during" in row.get("_directed_cues", ()):
+                row.pop("attention_skipped")
+        if theme == "polisiye":
+            radio_chamber.mark(turns, lines)
+        mono = track.mean(axis=1)
+        confirmed = radio_joint.confirm_pauses(turns, lines, track, timing["takes"])
+        radio_alignment.prepare(turns, lines, mono)
+        radio_actions.plan(turns, lines, mono, find_speech_valleys)
+        for row in turns:
+            row["_period"] = era
+        radio_foley.apply(turns, lines, plan, mono, find_speech_valleys, series)
+        radio_distance.stage(script, turns, mono, find_speech_valleys, continuous)
+        props = radio_props.plan(turns, lines, mono, find_speech_valleys, series, plan, continuous=continuous,
+                                 spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE)
+        moved = radio_cue_timing.place(turns, track)
+        radio_foley.retime_after(turns, lines, mono, find_speech_valleys)
+        notes = dict(confirmed_pauses=confirmed, props=props, cue_shifts=moved)
+        return track, turns, timing, gaps, mono, continuous, notes
+
+    # Redo only local scheduling, never speech generation. No time edits
+    # after scheduling: all word marks, room movement and cues share one clock.
+    dry_rows = copy.deepcopy(rows) if active and any(map(radio_contact_reply.incident, lines)) else None
+    result = stage(rows)
+    if dry_rows is not None:
+        extra = radio_contact_reply.direct(script, rows, lines, result[0], result[3],
+                                           find_speech_valleys, propose=True)
+        if extra:
+            trial = stage(dry_rows, extra)
+            radio_contact_reply.direct(script, dry_rows, lines, trial[0], trial[3], find_speech_valleys)
+            accepted = {g.line for g in trial[3] if g.response == "contact_pause"}
+            if all(g.line in accepted and dry_rows[g.line-1].get("contact_response", {}).get("role") == "speaker"
+                   for g in extra):
+                return trial
+        radio_contact_reply.direct(script, rows, lines, result[0], result[3], find_speech_valleys)
+    return result
+
+
 def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None):
     folder = Path(folder)
     if not -12 <= level <= 3:
@@ -1805,39 +1854,24 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         print(f"Söyleyiş · {len(flagged)} şüpheli ses, işlemden sonra {len(remaining)} dinleme önerisi.")
         print(f"Diksiyon · {len(edits)} kayıt doğrulanarak düzeltildi.")
         radio_context.apply(script, rows, config)
-        base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta, script=script)
+        plan = radio_director.load(script, folder)
+        base, rows, meta, gaps, clean_voice_mono, continuous, stage_report = _stage_dialogue(
+            base, rows, lines, meta, script, plan, theme)
+        report.update(stage_report)
+    else:
+        clean_voice_mono = None
+        if theme == "polisiye":
+            radio_chamber.mark(rows, lines)
     for row in rows:
-        if row.get("attention_skipped") and "during" in row.get("_directed_cues", ()):
-            row.pop("attention_skipped")  # Keep a manually placed cue.
         if row.get("attention_skipped"):
             print(f"Replik {row['line']} · Güvenli durak doğrulanamadı. "
                   f"{radio_startle.NAMES[row['attention_skipped']]} eklenmedi.")
-    clean_voice_mono = base.mean(axis=1) if use_dry else None
     delivery = []
     clicks = []
     pops = []
     ambience_bed = None
     moments = []
-    if theme == "polisiye":
-        radio_chamber.mark(rows, lines)
     if use_dry:
-        # Resolve authored and inferred sounds together before placing voices.
-        report["confirmed_pauses"] = radio_joint.confirm_pauses(rows, lines, base, meta["takes"])
-        radio_alignment.prepare(rows, lines, clean_voice_mono)
-        radio_actions.plan(rows, lines, clean_voice_mono, find_speech_valleys)
-        plan = radio_director.load(script, folder)
-        era = plan.get("period") or radio_staging.period(script)
-        for row in rows:
-            row["_period"] = era
-        radio_foley.apply(rows, lines, plan, clean_voice_mono,
-                          find_speech_valleys, script.get("series_cast", script["title"]))
-        continuous = radio_distance.links(script)
-        radio_distance.stage(script, rows, clean_voice_mono, find_speech_valleys, continuous)
-        report["props"] = radio_props.plan(rows, lines, clean_voice_mono, find_speech_valleys,
-                                          script.get("series_cast", script["title"]), plan, continuous=continuous,
-                                          spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE)
-        report["cue_shifts"] = radio_cue_timing.place(rows, base)
-        radio_foley.retime_after(rows, lines, clean_voice_mono, find_speech_valleys)
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
                                       for r in rows for item in r.get("stage_notes", ())]
         radio_phrasing.mark(rows, lines, clean_voice_mono, SR)

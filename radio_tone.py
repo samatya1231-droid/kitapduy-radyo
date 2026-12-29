@@ -9,6 +9,7 @@ import radio_space
 import radio_shared_room
 import radio_soundscape
 import radio_startle
+import radio_contact_reply
 import radio_timbre
 import radio_mic_balance
 from radio_listen import analyze, distance
@@ -473,6 +474,9 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
             dry_gain = dry_gain*radio_startle.reply_gain(row, t)
         if contrast and (row.get("motion") or {}).get("kind") not in radio_motion.GESTURES:
             pan = contrast["pan"]
+        if dry and row.get("contact_response") and not contrast and not row.get("_overlap"):
+            pan, facing = radio_contact_reply.facing(row, t, pan)
+            dry_gain = dry_gain*facing
         placed = place_source(shaped * dry_gain, pan, directional=located)
         out[a:b] += env[:, None] * (placed - stereo[a:b])
 
