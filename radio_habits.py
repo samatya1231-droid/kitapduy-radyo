@@ -4,6 +4,7 @@ import re
 
 import radio_line_arc
 import radio_sentence
+import radio_smile
 from radio_profiles import actor_index, plain
 from radio_reaction import plain as fold
 
@@ -183,6 +184,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Duyum veya blöfü gerçek sayma. İlk öğrenişi, bilinen bir şeyi sınamaktan ayır. "
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE + radio_sentence.GUIDE
+WRITE += radio_smile.GUIDE
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "

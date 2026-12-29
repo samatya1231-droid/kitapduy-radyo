@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import radio_habits
 import radio_line_arc
 import radio_sentence
+import radio_smile
 import radio_rethink
 import radio_genre
 import radio_soundscape
@@ -97,7 +98,8 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Sarsıcı bir kayıp haberinde ‘kötü haberi sindir’ yazabilirsin. "
     "Son sözü inanamayarak soruyorsa ‘duyduğunu anlamaya çalış’ de. Teyit sorusuna şaşkınlık ekleme. "
     "Uygunsa ‘sözüne gülümseyerek karşılık ver’, ‘duyduğuna şaşır’ veya ‘son sözü bir an tart’ "
-    "notlarından birini seyrek kullan. Karşındakini dinle, cevabı önceden hazır okuma. "
+    "notlarından birini seyrek kullan. smile_hint seçtiğinde ayrıca gülümseme yönergesi verme. "
+    "Karşındakini dinle, cevabı önceden hazır okuma. "
     "Sahne gerektirmedikçe ‘hemen’ yazma. Sesli gülüş, ünlem veya ek söz uydurma. "
     "Bunları text içine koyma. Olağan konuşmaya tepki ekleme."
     "\nYalnız kaynakta gerçekten o an yapılan küçük hareketi oyuncunun direction alanına bir kez yaz. "
@@ -120,6 +122,7 @@ _LINE_FIELDS = {
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
     "phrase_intent": {"type": "string", "enum": list(radio_sentence.LABELS)},
+    "smile_hint": {"type": "string", "enum": list(radio_smile.LABELS)},
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
@@ -811,6 +814,7 @@ def _prepare_performances(script):
             line["character"] = canonical[char_key]
             line["speaker"] = role_id
             radio_sentence.normalize(line, direction)
+            radio_smile.normalize(line, scene.get("space"))
             if scene.get("space") == "telephone":
                 line.pop("phrase_intent", None)
                 line.pop("emotion_arc", None)

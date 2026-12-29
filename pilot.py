@@ -25,6 +25,7 @@ import radio_disclosure
 import radio_focus
 import radio_line_arc
 import radio_sentence
+import radio_smile
 import radio_rethink
 import radio_hurt
 import radio_dialogue
@@ -298,6 +299,11 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False, re
     result = []
     for source in lines:
         line = dict(source)
+        # The script keeps the writer's intent and the review marker. A take
+        # must be rebuilt from its actual direction on every resume.
+        line.pop("smile_hint", None)
+        line.pop("smile_reading", None)
+        line.pop("_smile", None)
         mode = line.get("perspective")
         if studio and (mode == "narration" or line["speaker"] == "N"):
             line["direction"] = narration_direction(line)
@@ -430,6 +436,8 @@ def recording_scenes(script, model):
                         and movement.get("stage") == "recovery" and radio_physical.effort_reading(movement)
                         and movement["source"] not in enacted):
                     original = dict(original, physical_beat=None)
+                if script.get("smile_style") == radio_smile.STYLE and radio_smile.repeated(directed, original):
+                    original = dict(original, smile_hint=None)
                 turn = radio_delivery.stable(line, original, script, beats[i],
                                              originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                              heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"),
@@ -1017,6 +1025,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
             script["sentence_style"] = radio_sentence.STYLE
+            script["smile_style"] = radio_smile.STYLE
             script["rethink_style"] = radio_rethink.STYLE
             script["redirect_style"] = radio_rethink.REDIRECT_STYLE
             script["farewell_style"] = radio_rethink.FAREWELL_STYLE
@@ -1108,6 +1117,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
         radio_sentence.freeze(script, scenes)
+        radio_smile.freeze(script, scenes)
         radio_breath_plan.freeze(script, scenes)
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)

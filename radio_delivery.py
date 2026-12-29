@@ -23,6 +23,7 @@ import radio_outburst
 import radio_listener
 import radio_line_arc
 import radio_sentence
+import radio_smile
 import radio_rethink
 import radio_rejoin
 import radio_pacing
@@ -504,6 +505,15 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if part not in base and len(" ".join(base + [part])) <= 250:
                     base.append(part)
             return dict(line, direction=" ".join(base))
+    if (script.get("smile_style") == radio_smile.STYLE and original.get("smile_hint")
+            and mode == "scene" and space != "telephone" and not pair_cue
+            and not (body or carry or impulse or insight or undertone or listening or change or attuned)
+            and not any(intentional(p) for p in local)):
+        cue = radio_smile.reading(script, original, line, " ".join(local), beat, previous, heard, actor, address)
+        if cue:
+            parts = base + [p for p in local if p not in base] + [cue]
+            if len(" ".join(parts)) <= 250:
+                return dict(line, direction=_direction(parts, voice), _expressive=True, _smile=original["smile_hint"])
     if attuned and not (impulse or listening or change or line.get("_ambient")):
         # A direct response replaces the stock familiar/formal cue. Preserve
         # all local acting and pronunciation instructions or leave it out.

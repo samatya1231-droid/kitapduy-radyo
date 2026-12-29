@@ -23,7 +23,7 @@ def equalize(source, original, gains):
 def expressive(row):
     acting = row.get("acting") or {}
     return (row.get("_intentional") or row.get("_projected") or bool(row.get("voice_intent"))
-            or bool(row.get("subtext") or row.get("perception"))
+            or bool(row.get("subtext") or row.get("perception") or row.get("smile_reading"))
             or acting.get("unresolved") or acting.get("source") in ("comfort", "exchange")
             or acting.get("stage") in ("rise", "release", "peak", "held")
             or acting.get("emotion") in ("anger", "fear", "surprise", "sorrow", "urgency", "joy"))

@@ -95,6 +95,7 @@ def protected(line):
         or disguised(line.get("direction"))
         or line.get("_identity_protected")
         or line.get("_expressive")
+        or bool(line.get("smile_reading"))
         or line.get("emotion")
         in ("anger", "fear", "surprise", "sorrow", "urgency", "joy")
         or (line.get("projection") or {}).get("kind") in ("far", "call", "away")

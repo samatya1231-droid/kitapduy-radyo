@@ -50,6 +50,7 @@ import radio_declick
 import radio_deesser
 import radio_deplosive
 import radio_phrasing
+import radio_smile
 import radio_timbre
 import radio_foley
 import radio_focus
@@ -1739,6 +1740,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_subtext_pairs.mark(script, rows)
         radio_misread.mark(script, rows)
         radio_lingering.mark(script, rows)
+        radio_smile.mark(script, rows, lines)
         for row, line in zip(rows, lines, strict=True):
             if script.get("identity_style") == radio_delivery.IDENTITY_STYLE:
                 intent = radio_delivery.voice_intent(line, row.get("acting"))

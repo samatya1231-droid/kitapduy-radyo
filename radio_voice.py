@@ -55,7 +55,7 @@ def role(line):
 
 
 def emotional_take(line):
-    return (line.get("_expressive") or line.get("_response") or line.get("_handoff")
+    return (line.get("_expressive") or bool(line.get("smile_reading")) or line.get("_response") or line.get("_handoff")
             or line.get("emotion") in ("anger", "fear", "surprise", "sorrow", "urgency", "joy"))
 
 

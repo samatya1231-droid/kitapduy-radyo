@@ -166,6 +166,9 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
+        if curr.get("smile_reading") == "held":
+            # Keep the small intake before the actor recovers.
+            continue
         if curr.get("lingering"):
             # Keep this actor's natural timing. In particular a residual
             # ashamed tone should not trigger a second staged admission.

@@ -428,6 +428,11 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İlk Bilet** sahnesinde Elif’in haberi nasıl verdiğini, afişleri anlatırken heyecanının nasıl arttığını ve babasından söz ederken “onun” kelimesine nasıl ağırlık verdiğini dinle.
 - **Fener** sahnesinde Elif’in ışığı görünce heyecanlanmasını ve babasının teknesini tanıyınca rahatlamasını dinle. “Vardığımızda” sözcüğünden sonra bir nefeslik yer var mı? Kerem kendi ritmini koruyor mu?
 - **İki Çay** sahnesinde Elif “Bizim her zamanki…” derken sözü Kerem’e bırakıyor. Kerem’in “…iki çay, bir simit” diye devam ederken Elif’in son hecesini bekleyip kendi ses rengini koruyup korumadığını dinle.
+- **Papyon** sahnesinde Elif eski konser fotoğrafını bulunca içten gülümsüyor. Papyonu sorarken sesine bir an tebessüm karışıyor. Son replikte Kerem’in gülmemek için kendini tutarken kelimeleri net bitirip bitirmediğini dinle.
+
+**Gülümseme ve tutulan gülüş** yeni kısa ve uzun uyarlamalarda otomatik çalışır. Kaynakta konuşanın ifadesi belirginse senarist `smile_hint` alanında içten gülümseme için `warm`, istemsiz tebessüm için `fleeting`, gülüşü tutma için `held` seçebilir. Ölçülü konuşan veya kuru mizahı olan karakterlerde oyuncudan daha hafif bir ifade istenir. Aynı sahnede bir oyuncuya aynı ifade en fazla bir kez verilir. Özel duygu, nefes ve dinleme yönergeleri önceliklidir.
+
+Sistem repliği korur ve ayrı bir kahkaha efekti eklemez. `zamanlama.json` içindeki `smile_reading` hangi yönergenin oyuncuya iletildiğini gösterir. Sonucu **ses-kontrol.html → Gülümseme ve tutulan gülüş** kartından dinle. Karşılıklı konuşmalarda **Önceki sözle dinle** düğmesi aynı sahnedeki kısa soruyu veya yorumu da çalar. Eski üretimler kayıtlı ayarlarıyla devam eder.
 
 **Cümle içindeki ritim** kısa ve uzun uyarlamalarda otomatik çalışır. İki düşünceli bir replikte senarist
 önemli haber için `phrase_intent=reveal`, artan heyecan için `excited`, ikna için `persuade` seçebilir.

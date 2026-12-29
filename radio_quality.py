@@ -16,6 +16,7 @@ import radio_habits
 import radio_focus
 import radio_line_arc
 import radio_sentence
+import radio_smile
 import radio_breath_plan
 import radio_rethink
 import radio_outburst
@@ -957,6 +958,29 @@ def rethink_clips(rows):
             break
 
 
+def smile_clips(rows):
+    """Play the lead-in with the expression when the preceding line belongs to the partner."""
+    seen = set()
+    for i, row in enumerate(rows):
+        kind = row.get("smile_reading")
+        if kind not in radio_smile.LABELS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        start, end = row["radio_start_ms"], row["radio_end_ms"]
+        previous = rows[i-1] if i else None
+        context = ""
+        if (previous and previous.get("mode") == "scene" and previous.get("scene") == row.get("scene")
+                and previous["name"] != row["name"] and 0 <= start-previous["radio_end_ms"] <= 1500
+                and start-previous["radio_start_ms"] <= 10000):
+            context = (f'<button data-start="{max(0,previous["radio_start_ms"]-80)}" data-end="{end}">'
+                       'Önceki sözle dinle</button>')
+        yield (f'<article><b>{escape(row["name"])} · {radio_smile.LABELS[kind]}</b>'
+               f'<p>{row["line"]}. replik · Oyunculuk yönergesi</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">Repliği dinle</button>{context}</article>')
+        if len(seen) >= 9:
+            break
+
+
 def breath_clips(rows):
     """These are acting instructions, not a claim to have detected an inhale."""
     seen = set()
@@ -1618,6 +1642,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     line_arcs = "".join(line_arc_clips(rows))
     sentences = "".join(sentence_clips(rows))
     breathing = "".join(breath_clips(rows))
+    smiles = "".join(smile_clips(rows))
     rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
@@ -1901,6 +1926,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
            + exchanges if exchanges else "")
+        + ("<h2>Gülümseme ve tutulan gülüş</h2><p>Tebessüm hangi kelimede duyuluyor? "
+           "Oyuncu kendi tonuna dönerken sözcükler net kalıyor mu?</p>" + smiles if smiles else "")
         + ("<h2>Duygu ve nefes</h2><p>Solukları değişirken oyuncunun sesi tanıdık kalıyor mu? "
            "Son heceler anlaşılır mı?</p>" + breathing if breathing else "")
         + ("<h2>Cümle içinde nefes</h2><p>Oyuncunun kendi duraklamasına kısa bir pay eklendi. "

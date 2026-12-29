@@ -326,7 +326,22 @@ def _two_teas():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _bow_tie():
+    lines = [
+        turn("Elif", "Bak, ilk konserimizin fotoğrafını buldum.", "Fotoğrafı ona uzat.", smile_hint="warm"),
+        turn("Kerem", "O gömleğin içinde kaybolmuşum.", "Fotoğrafa bak."),
+        turn("Elif", "Peki o kocaman papyonu nereden buldun?", "Yakasını göster.", smile_hint="fleeting"),
+        turn("Kerem", "Papyon mu? O annemin perde bağı.", "Açıkça söyle."),
+        turn("Elif", "Annen fark etmedi mi?", "Ona dönüp sor."),
+        turn("Kerem", "Daha ilk şarkıda papyonu geri aldı.", "Elif'e dön.", smile_hint="held", pause_ms=800),
+    ]
+    return {"title": "Papyon", "cast": _train_cast(),
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "papyon": _bow_tie,
           "iki-cay": _two_teas,
           "fener": _beacon,
           "ilk-bilet": _first_ticket,
@@ -401,6 +416,7 @@ def prepare(scene="kapidaki"):
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,
+                  smile_style=pilot.radio_smile.STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
                   redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
                   farewell_style=pilot.radio_rethink.FAREWELL_STYLE,
@@ -439,6 +455,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
     pilot.radio_sentence.freeze(script, scenes)
+    pilot.radio_smile.freeze(script, scenes)
     pilot.radio_breath_plan.freeze(script, scenes)
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
