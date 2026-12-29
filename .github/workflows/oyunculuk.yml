@@ -29,6 +29,7 @@ on:
           - İki Çay
           - Papyon
           - Zarf
+          - Düğme
 
 permissions:
   contents: read
@@ -57,6 +58,7 @@ jobs:
             inputs.sahne == 'İki Çay' && 'iki-cay' ||
             inputs.sahne == 'Papyon' && 'papyon' ||
             inputs.sahne == 'Zarf' && 'zarf' ||
+            inputs.sahne == 'Düğme' && 'dugme' ||
             inputs.sahne == 'Peron' && 'peron' || inputs.sahne == 'İlk Tren' && 'ilk-tren' ||
             inputs.sahne == 'Anahtar' && 'anahtar' ||
             inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
@@ -78,7 +80,7 @@ jobs:
           test_news_reactions test_surprise_intake test_rethink test_perception test_joint test_mixed_feelings
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion
-          test_smile test_natural_replies test_attention
+          test_smile test_natural_replies test_attention test_sound_memory
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

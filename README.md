@@ -430,6 +430,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İki Çay** sahnesinde Elif “Bizim her zamanki…” derken sözü Kerem’e bırakıyor. Kerem’in “…iki çay, bir simit” diye devam ederken Elif’in son hecesini bekleyip kendi ses rengini koruyup korumadığını dinle.
 - **Papyon** sahnesinde Elif eski konser fotoğrafını bulunca içten gülümsüyor. Papyonu sorarken sesine bir an tebessüm karışıyor. Son replikte Kerem’in gülmemek için kendini tutarken kelimeleri net bitirip bitirmediğini dinle.
 - **Zarf** sahnesinde Elif “Dur, zarfı çekmeceye bıraktım. Çıkarken almayı unutma.” diyor. Kapının “bıraktım”dan sonra bir kez çalmasını ve Elif’in kısa bir an dinleyip yeniden Kerem’e yönelmesini dinle. `python3 -B scene_rehearsal.py --scene zarf` yalnızca oyunculuk planını gösterir.
+- **Düğme** sahnesinde Elif ve Kerem aynı kapının üç ayrı kez çalındığını duyuyor. Elif’in ilk irkilmeden sabırsızlığa, ardından hafif bir siteme geçişini Kerem’in giderek sakinleşen cevaplarıyla karşılaştır. `python3 -B scene_rehearsal.py --scene dugme` ile kota kullanmadan altı repliğin oyunculuk planını inceleyebilirsin.
 
 **Gülümseme ve tutulan gülüş** yeni kısa ve uzun uyarlamalarda otomatik çalışır. Kaynakta konuşanın ifadesi belirginse senarist `smile_hint` alanında içten gülümseme için `warm`, istemsiz tebessüm için `fleeting`, gülüşü tutma için `held` seçebilir. Ölçülü konuşan veya kuru mizahı olan karakterlerde oyuncudan daha hafif bir ifade istenir. Aynı sahnede bir oyuncuya aynı ifade en fazla bir kez verilir. Özel duygu, nefes ve dinleme yönergeleri önceliklidir.
 
@@ -1031,6 +1032,12 @@ Değişim sahnedeki diğer oyuncular için de geçerlidir. Anlatım, iç ses, te
 **Dikkatin dağılıp söze dönmesi.** Yeni uyarlamalarda senaryo yazarı aynı repliğin içinde `during=knock`, `sound_reaction=listen` ve `attention_after=bıraktım` seçebilir. Sözcük, duraktan hemen önce gelmeli ve tek bir noktayı göstermeli. Oyuncu iki cümleyi tek seferde okur. Efekt ve kısa yön değişimi stüdyoda aynı durakla eşleşir. Açık bir sözcük işareti yoksa yalnızca tek bir uygun noktalama sınırı olan replikler bu şekilde işlenir.
 
 Ortak kayıtta ilgili sözcüklerin zamanları ve iki kanalda da temiz bir durak gerekir. Tek başına kaydedilen replikte sözcük zamanları yoksa tek bir durak ve hece dağılımı birlikte kontrol edilir. Güvenli yer bulunamazsa stüdyo o efekti atlar ve `zamanlama.json` içinde `attention_skipped` alanına kaydeder. Başarılı geçişi `ses-kontrol.html` ve `dinle.html` içinde **Sözüne dönüyor** etiketiyle bulabilirsin.
+
+**Tekrarlanan seslere alışma.** Yeni uyarlamalarda aynı sahnede aynı kapı tekrar çalarsa ya da gök yeniden gürlerse her karakterin önceki tepkisi ayrı izlenir. İlkinde irkilen biri ikinci sesi tanıyabilir, üçüncüde konuşmasına daha kolay dönebilir. Kapıya yönelik sabırsızlık ve sitem için oyunculuk notunda veya repliğin ilgili kısmında bir işaret aranır. Cam kırılması, yeni bir tehlike veya açık bir irkilme talimatı kendi tepkisini korur. Tek bir efektteki birkaç vuruş bir olay sayılır.
+
+Senaryo yazarı tekrar için `sound_reaction=natural` seçer. Farklı kapıları ayırmak için `sound_source` alanına “ön kapı” veya “arka kapı” gibi kısa bir ad verebilir. Karakterin aynı kaynağı duyduğu son altı replik içindeki en fazla iki tepki dikkate alınır. Araya 45 sözcükten fazlası, sahne değişimi ya da zaman atlaması girerse alışma sürdürülmez.
+
+Stüdyo, doğrulanmış duraklar arasında en fazla 24 saniye varsa sese yönelme hareketini ve eklenen beklemeyi hafifletir. Kaydedilmiş konuşmayı kısaltmaz. Güvenli durak bulunmadığı için atlanan bir efekt mikste tekrar sayılmaz. Oyunculuk yönergesi kayıttan önce verildiği için böyle bir durumda seslendirme kendiliğinden yenilenmez. Aynı kişinin yakın aralıklı iki tepkisini `ses-kontrol.html` içindeki **Önceki sesle dinle** düğmesiyle karşılaştırabilirsin.
 
 **Aynı ses, farklı tepkiler.** Karakterin `speech.surprise` özelliği kitap veya seri kadrosunda adıyla saklanır. İsim, yaş, cinsiyet veya seçilen ses modeli kişiliği belirlemez. Kaynakta yeterli ipucu varsa üç eğilimden biri kullanılabilir.
 

@@ -355,7 +355,26 @@ def _envelope():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _button():
+    cast = _train_cast()
+    cast["A"]["speech"] = {"surprise": "kolay irkilir"}
+    cast["B"]["speech"] = {"surprise": "temkinli"}
+    knock = dict(during="knock", sound_source="ön kapı", sound_reaction="natural")
+    lines = [
+        turn("Elif", "Şu ipliği bir geçirsem. Kim o?", "Başını kaldır.", attention_after="geçirsem", **knock),
+        turn("Kerem", "Kargocu galiba.", "Elif'e cevap ver."),
+        turn("Elif", "İğneyi bırakayım. Geliyorum!", "Hafif sabırsızlıkla söyle.", attention_after="bırakayım", **knock),
+        turn("Kerem", "Ben açayım mı?", "Yardım öner."),
+        turn("Elif", "Sen şunu tut. Tamam, duyduk!", "Sitemini belli et.", attention_after="tut", **knock),
+        turn("Kerem", "Ver, düğmeyi ben dikerim.", "Elif'i rahatlat.", pause_ms=800),
+    ]
+    return {"title": "Düğme", "cast": cast,
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "dugme": _button,
           "zarf": _envelope,
           "papyon": _bow_tie,
           "iki-cay": _two_teas,
@@ -446,7 +465,8 @@ def prepare(scene="kapidaki"):
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE,
-                  attention_style=pilot.radio_startle.ATTENTION_STYLE)
+                  attention_style=pilot.radio_startle.ATTENTION_STYLE,
+                  sound_memory_style=pilot.radio_startle.memory.STYLE)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     pilot.radio_trust.prepare(script)
     pilot.radio_knowledge.prepare(script)

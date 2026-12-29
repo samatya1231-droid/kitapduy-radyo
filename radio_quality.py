@@ -649,11 +649,21 @@ def startle_clips(rows, pauses):
         detail = radio_startle.label(beat)
         if reply.get("source_line") == row["line"] and reply.get("manner") in radio_startle.REPLIES:
             end = clip_end(partner, partner["radio_start_ms"], 3800, pauses)
-            detail += f' → {escape(partner["name"])} · {radio_startle.REPLIES[reply["manner"]]}'
+            detail += f' → {escape(partner["name"])} · {radio_startle.reply_label(reply)}'
+        compare = ""
+        back = beat.get("repeat", {}).get("back")
+        if type(back) is int and 0 < back <= i:
+            prior = rows[i-back]
+            earlier = prior.get("reaction") or {}
+            stamp = earlier.get("sound_ms")
+            if (prior.get("scene") == row.get("scene") and prior["name"] == row["name"]
+                    and earlier.get("cue") == cue and type(stamp) is int and 0 < at-stamp <= 15000):
+                compare = (f'<button data-start="{max(0, stamp-1200)}" data-end="{end}">'
+                           'Önceki sesle dinle</button>')
         yield (f'<article><b>{escape(row["name"])} · {radio_startle.NAMES[cue]}</b>'
                f'<div><button data-start="{max(0, at-1800)}" data-end="{end}">'
                f'{detail} <time>{at//60000:02}:{at//1000%60:02}</time>'
-               f'</button></div></article>')
+               f'</button>{compare}</div></article>')
 
 
 def gesture_clips(events):

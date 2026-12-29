@@ -3,6 +3,7 @@ import re
 
 import radio_context
 import radio_habits
+import radio_sound_memory as memory
 import radio_wordmarks
 from radio_reaction import plain
 
@@ -23,8 +24,8 @@ GUIDE = (
     "Kaynak o anda özellikle dinlediğini veya irkildiğini söylüyorsa listen veya startle ile belirt. "
     "Aynı sesi karşısındaki de duyduysa ilk cevabında etkiyi hafifçe sürdür, sesi veya sözü tekrarlama. "
     "Tepki aynı repliğin during sesine, before=knock vuruşuna veya önceki repliğin after sesine bağlıdır. "
-    "Tepki vermeyen veya duymayan kişiye none yaz. Sesi çıkaran kişiye, anıya veya beklenen sese "
-    "tepki ekleme. Diğer durumlarda null bırak."
+    "Tepki vermeyen veya duymayan kişiye none yaz. Sesi çıkaran kişiye, anıya veya rutin bir sese "
+    "tepki ekleme. Diğer durumlarda null bırak." + memory.GUIDE
 )
 _NO = re.compile(r"\b(?:aldirma\w*|umursama\w*|irkilme\w*|duraksama\w*|tepki verme\w*|"
                  r"istifini bozma\w*|ara vermeden|hic durmadan|sesini degistirme|beklenen|"
@@ -62,7 +63,12 @@ REPLIES = {"soğukkanlı": "Sakin cevap", "temkinli": "Temkinli cevap", "kolay i
 
 def label(beat):
     title = TRAITS.get(beat.get("manner"), LABELS.get(beat.get("kind"), ""))
+    title = memory.LABELS.get(beat.get("repeat", {}).get("reading"), title)
     return title + " · Sözüne dönüyor" if beat.get("cut") else title
+
+
+def reply_label(reply):
+    return memory.LABELS.get(reply.get("repeat", {}).get("reading"), REPLIES.get(reply.get("manner"), ""))
 
 
 _BREAK = re.compile(r"(?<![\w'’])([^\W\d_]{2,30})[.!?…;,]+\s+(?=\w)")
@@ -220,21 +226,27 @@ def prepare(script):
             if manner:
                 line["sound_beat"]["manner"] = manner
             last = i
+    memory.prepare(script, _STARTLE, _LISTEN)
 
 
 def instruction(original, script):
     if script.get("reaction_style") not in (STYLE, LEGACY_STYLE):
         return None
     beat = original.get("sound_beat") or {}
+    recall = script.get("sound_memory_style") == memory.STYLE
     if beat.get("cut") and _during(script, original):
         anchor = _anchor(original)
         if not anchor or anchor[0] != beat["cut"]:
             return None
+        if recall and (cue := memory.instruction(beat, anchor[1])):
+            return cue
         response = {"soğukkanlı": "sakince dinle", "temkinli": "kulak kesil"}.get(
             beat.get("manner"), "hafif irkil" if beat["kind"] == "startle" else "bir an dinle")
         return f"«{anchor[1]}» bitince {response}, aynı düşünceyi sürdür."
     if script["reaction_style"] == STYLE:
         reply = original.get("sound_reply") or {}
+        if recall and (cue := memory.instruction(beat or reply)):
+            return cue
         if reply.get("manner") in _READINGS:
             return _READINGS[reply["manner"]][2]
         if beat.get("manner") in _READINGS:
@@ -263,7 +275,7 @@ def mark(script, rows, lines, *, dry=True):
                     and prior.get("_sound_beat", {}).get("cue") == reply["cue"]
                     and prior["scene"] == row["scene"] and prior["name"] != row["name"]
                     and not any(row.get(k, "none") != "none" for k in ("before", "during", "after"))):
-                row["_sound_reply"] = reply
+                row["_sound_reply"] = dict(reply)
                 row["_projected"] = row["_keep_air"] = True
             continue
         if not isinstance(beat, dict) or beat.get("kind") not in LABELS or beat.get("cue") not in NAMES:
@@ -284,6 +296,8 @@ def mark(script, rows, lines, *, dry=True):
         row["_sound_beat"] = {"slot": slot, "kind": beat["kind"], "cue": beat["cue"]}
         if anchored:
             row["_sound_beat"]["cut"] = anchor[0]
+        if script.get("sound_memory_style") == memory.STYLE and beat.get("repeat"):
+            row["_sound_beat"]["repeat"] = beat["repeat"]
         if script["reaction_style"] == STYLE and beat.get("manner") in _READINGS:
             row["_sound_beat"]["manner"] = beat["manner"]
         row["_projected"] = row["_keep_air"] = True
@@ -366,7 +380,15 @@ def plan(rows, lines, base, gaps):
     from radio_score import SR
 
     ms = SR//1000
+    heard = {}
     for i, row in enumerate(rows):
+        reply = row.get("_sound_reply")
+        if reply and i:
+            prev = rows[i-1]
+            window = prev.get("_sound_window")
+            if (window and 0 <= row["start_frame"]-prev["end_frame"] <= 800*ms
+                    and 0 <= row["start_frame"]-window[1] <= 3600*ms):
+                memory.confirm(reply, heard, row, window[0], SR)
         beat = row.get("_sound_beat")
         if not beat or row.get("action_frame") == "reported":
             continue
@@ -387,6 +409,7 @@ def plan(rows, lines, base, gaps):
                 continue
         if any(not (right <= g.left or left >= g.right) for g in gaps):
             continue
+        memory.confirm(beat, heard, row, left, SR)
         target = {"knock": 1150, "glass_break": 780, "thunder": 650}[beat["cue"]]
         if beat.get("manner") == "soğukkanlı":
             target -= 140
@@ -394,6 +417,9 @@ def plan(rows, lines, base, gaps):
             target += 260
         elif beat["kind"] == "startle":
             target += 90
+        if beat.get("repeat"):
+            floor = 1000 if beat["cue"] == "knock" else 400
+            target = round(floor+(target-floor)*memory.strength(beat))
         limit = 1300 if beat.get("manner") == "kolay irkilir" else 1000
         extra = min(limit*ms, max(0, target*ms-(right-left)))
         row["_sound_window"] = left, right
@@ -426,11 +452,15 @@ def place(rows, remap):
             row.pop("attention_skipped", None)
         elif beat["slot"] == "before":
             lead = {"soğukkanlı": 980, "kolay irkilir": 1380}.get(beat.get("manner"), 1120)
+            if beat.get("repeat"):
+                lead = round(940+(lead-940)*memory.strength(beat))
             at = max(left, right-lead*ms)
             row["_knock_at"] = at
         else:
             at = left+80*ms
         row["reaction"] = dict(beat, pause_ms=round((right-left)/ms), return_ms=round((right-at)/ms))
+        if beat.get("repeat"):
+            row["reaction"]["kind"] = "listen"
         row["_attention"] = at, right
 
 
@@ -456,6 +486,9 @@ def turn(row, frames, pan):
     strength, speed, recovery = {
         "soğukkanlı": (.48, .30, .32), "temkinli": (.9, .22, .63), "kolay irkilir": (1.16, .14, .68)
     }.get(row["reaction"].get("manner"), (1., .24, .55))
+    familiar = memory.strength(row["reaction"])
+    strength *= familiar
+    recovery *= .6+.4*familiar
     if row["reaction"].get("cut"):
         # Even a short final phrase should reach the listener before the next voice.
         marks = row.get("_word_frames")
@@ -475,5 +508,6 @@ def reply_gain(row, frames):
     from radio_score import SR
 
     db = {"temkinli": -.7, "kolay irkilir": .85}.get(row["sound_reply"]["manner"], 0.)
+    db *= memory.strength(row["sound_reply"])
     end = min(.53*SR, .7*len(frames))
     return 10**(db*np.cos(np.minimum(frames/max(1, end), 1.)*np.pi/2)**2 / 20)

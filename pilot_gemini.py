@@ -129,6 +129,7 @@ _LINE_FIELDS = {
     "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "attention_after": {"type": "string", "maxLength": 30},
+    "sound_source": {"type": "string", "maxLength": 30},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "reply_intent": {"type": "string", "enum": REPLY_INTENTS},
@@ -709,6 +710,9 @@ def _prepare_performances(script):
             line.pop("_ambient", None)
             line.pop("sound_beat", None)
             line.pop("sound_reply", None)
+            if (not isinstance(line.get("sound_source"), str) or len(line["sound_source"]) > 30
+                    or not any(line.get(k) in ("knock", "thunder") for k in ("before", "during", "after"))):
+                line.pop("sound_source", None)
             if line.get("sound_reaction") not in radio_startle.KINDS:
                 line.pop("sound_reaction", None)
             if line.get("sound_change") not in radio_soundscape.STATES:

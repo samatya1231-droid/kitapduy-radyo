@@ -286,9 +286,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_startle.label(reaction)
         elif r.get("attention_skipped") in radio_startle.NAMES:
             label += " · Uygun durak bulunamadı · Efekt atlandı"
-        follow = (r.get("sound_reply") or {}).get("manner")
-        if follow in radio_startle.REPLIES:
-            label += " · " + radio_startle.REPLIES[follow]
+        if follow := radio_startle.reply_label(r.get("sound_reply") or {}):
+            label += " · " + follow
         reach = r.get("projection") or {}
         if reach.get("kind") in radio_distance.LABELS and not r.get("physical_beat"):
             if motion in (None, "still", "turn", "face_door") or reach["kind"] == "call":
