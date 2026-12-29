@@ -340,7 +340,23 @@ def _bow_tie():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _envelope():
+    lines = [
+        turn("Elif", "Yarın kaçta çıkıyorsun?", "Kerem'e sor."),
+        turn("Kerem", "Altıda. Seni uyandırmam.", "İçini rahatlat."),
+        turn("Elif", "Dur, zarfı çekmeceye bıraktım. Çıkarken almayı unutma.",
+             "Kerem'e söyle.", during="knock", sound_reaction="listen", attention_after="bıraktım"),
+        turn("Kerem", "Sen de duydun mu?", "Elif'e bak."),
+        turn("Elif", "Evet. Bu saatte kim gelir ki?", "Sesini alçaltmadan sor."),
+        turn("Kerem", "Sen otur, ben bakarım.", "Sakin cevap ver.", pause_ms=800),
+    ]
+    return {"title": "Zarf", "cast": _train_cast(),
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "zarf": _envelope,
           "papyon": _bow_tie,
           "iki-cay": _two_teas,
           "fener": _beacon,
@@ -429,7 +445,8 @@ def prepare(scene="kapidaki"):
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
-                  soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE)
+                  soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE,
+                  attention_style=pilot.radio_startle.ATTENTION_STYLE)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     pilot.radio_trust.prepare(script)
     pilot.radio_knowledge.prepare(script)

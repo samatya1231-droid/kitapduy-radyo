@@ -429,6 +429,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Fener** sahnesinde Elif’in ışığı görünce heyecanlanmasını ve babasının teknesini tanıyınca rahatlamasını dinle. “Vardığımızda” sözcüğünden sonra bir nefeslik yer var mı? Kerem kendi ritmini koruyor mu?
 - **İki Çay** sahnesinde Elif “Bizim her zamanki…” derken sözü Kerem’e bırakıyor. Kerem’in “…iki çay, bir simit” diye devam ederken Elif’in son hecesini bekleyip kendi ses rengini koruyup korumadığını dinle.
 - **Papyon** sahnesinde Elif eski konser fotoğrafını bulunca içten gülümsüyor. Papyonu sorarken sesine bir an tebessüm karışıyor. Son replikte Kerem’in gülmemek için kendini tutarken kelimeleri net bitirip bitirmediğini dinle.
+- **Zarf** sahnesinde Elif “Dur, zarfı çekmeceye bıraktım. Çıkarken almayı unutma.” diyor. Kapının “bıraktım”dan sonra bir kez çalmasını ve Elif’in kısa bir an dinleyip yeniden Kerem’e yönelmesini dinle. `python3 -B scene_rehearsal.py --scene zarf` yalnızca oyunculuk planını gösterir.
 
 **Gülümseme ve tutulan gülüş** yeni kısa ve uzun uyarlamalarda otomatik çalışır. Kaynakta konuşanın ifadesi belirginse senarist `smile_hint` alanında içten gülümseme için `warm`, istemsiz tebessüm için `fleeting`, gülüşü tutma için `held` seçebilir. Ölçülü konuşan veya kuru mizahı olan karakterlerde oyuncudan daha hafif bir ifade istenir. Aynı sahnede bir oyuncuya aynı ifade en fazla bir kez verilir. Özel duygu, nefes ve dinleme yönergeleri önceliklidir.
 
@@ -1026,6 +1027,10 @@ Dinleme paneli öne alınan seslere öncelik verir ve kaç saniye taşındıklar
 Değişim sahnedeki diğer oyuncular için de geçerlidir. Anlatım, iç ses, telefon, özel mesafe ve fiziksel durum yönergeleri önceliklidir. Kısık bir replikte stüdyo kalabalığı veya yağmuru biraz daha geri çeker. `ses-kontrol.html` içindeki **Ortama göre konuşma** bölümünde, uygun kayıt varsa aynı oyuncuyu olağan sesiyle karşılaştırabilirsin. Ek seslendirme isteği gerekmez. Önceki bölümlerin kayıt düzeni korunur.
 
 **Ani seslere tepki** yeni kitapların kısa ve uzun uyarlamalarında çalışır. Senaryo yazarı beklenmedik kapı vuruşunu (`knock`), cam kırılmasını (`glass_break`) veya gök gürültüsünü (`thunder`) sahneye yerleştirdiğinde `sound_reaction=natural` ile oyuncunun alışkanlığını kullanabilir. O an için açıkça yazılan `listen` (dinle), `startle` (irkil) ve `none` (tepki verme) seçimleri önceliklidir. Yalnızca “cam kırıldı” denmesi veya bardağın masaya konması bu tepkiyi başlatmaz.
+
+**Dikkatin dağılıp söze dönmesi.** Yeni uyarlamalarda senaryo yazarı aynı repliğin içinde `during=knock`, `sound_reaction=listen` ve `attention_after=bıraktım` seçebilir. Sözcük, duraktan hemen önce gelmeli ve tek bir noktayı göstermeli. Oyuncu iki cümleyi tek seferde okur. Efekt ve kısa yön değişimi stüdyoda aynı durakla eşleşir. Açık bir sözcük işareti yoksa yalnızca tek bir uygun noktalama sınırı olan replikler bu şekilde işlenir.
+
+Ortak kayıtta ilgili sözcüklerin zamanları ve iki kanalda da temiz bir durak gerekir. Tek başına kaydedilen replikte sözcük zamanları yoksa tek bir durak ve hece dağılımı birlikte kontrol edilir. Güvenli yer bulunamazsa stüdyo o efekti atlar ve `zamanlama.json` içinde `attention_skipped` alanına kaydeder. Başarılı geçişi `ses-kontrol.html` ve `dinle.html` içinde **Sözüne dönüyor** etiketiyle bulabilirsin.
 
 **Aynı ses, farklı tepkiler.** Karakterin `speech.surprise` özelliği kitap veya seri kadrosunda adıyla saklanır. İsim, yaş, cinsiyet veya seçilen ses modeli kişiliği belirlemez. Kaynakta yeterli ipucu varsa üç eğilimden biri kullanılabilir.
 

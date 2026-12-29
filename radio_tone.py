@@ -458,7 +458,8 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
             dry_gain *= gain
             wet_gain *= send
         if (dry and "_attention" in row and not row.get("_overlap") and not row.get("_directed_motion")
-                and (row.get("motion") or {}).get("kind") in (None, "still") and row["boundary"] != "tahmini"):
+                and (row.get("motion") or {}).get("kind") in (None, "still")
+                and (row["boundary"] != "tahmini" or row["reaction"].get("cut"))):
             pan, facing = radio_startle.turn(row, t, pan)
             dry_gain = dry_gain*facing
         if dry and row.get("sound_reply") and row["boundary"] in ("tek", "ayrı") and not row.get("_overlap"):

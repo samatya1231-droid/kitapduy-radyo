@@ -128,6 +128,7 @@ _LINE_FIELDS = {
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
+    "attention_after": {"type": "string", "maxLength": 30},
     "trust_change": {"type": "string", "enum": ["lost", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "reply_intent": {"type": "string", "enum": REPLY_INTENTS},
@@ -725,6 +726,10 @@ def _prepare_performances(script):
                 if not isinstance(line["during"], str) or line["during"].strip() not in EVENTS:
                     raise ValueError("Eşzamanlı foley alanı geçersiz.")
                 line["during"] = line["during"].strip()
+            if line.get("attention_after") is None or line.get("during") not in radio_startle.NAMES:
+                line.pop("attention_after", None)
+            elif not isinstance(line["attention_after"], str) or len(line["attention_after"]) > 30:
+                line["attention_after"] = ""  # A malformed hint must never select another pause.
             if "music_cue" in line and line["music_cue"] is None:
                 line.pop("music_cue", None)
             # A missing or malformed optional staging note must not cost a new script request.

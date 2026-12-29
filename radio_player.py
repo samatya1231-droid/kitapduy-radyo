@@ -284,6 +284,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         reaction = r.get("reaction") or {}
         if reaction.get("kind") in radio_startle.LABELS:
             label += " · " + radio_startle.label(reaction)
+        elif r.get("attention_skipped") in radio_startle.NAMES:
+            label += " · Uygun durak bulunamadı · Efekt atlandı"
         follow = (r.get("sound_reply") or {}).get("manner")
         if follow in radio_startle.REPLIES:
             label += " · " + radio_startle.REPLIES[follow]

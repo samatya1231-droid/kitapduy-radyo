@@ -3,17 +3,22 @@ import re
 
 import radio_context
 import radio_habits
+import radio_wordmarks
 from radio_reaction import plain
 
 LEGACY_STYLE = "sound-reaction-v1"
 STYLE = "sound-reaction-v2"
+ATTENTION_STYLE = "attention-return-v1"
 KINDS = ("natural", "listen", "startle", "none")
 NAMES = {"knock": "Kapı vuruşu", "glass_break": "Cam kırılması", "thunder": "Gök gürültüsü"}
 LABELS = {"listen": "Kulak kesiliyor", "startle": "İrkilip toparlanıyor"}
 GUIDE = (
     "\nYalnız kaynakta o anda duyulan beklenmedik ses için tepki yaz. Kapı vuruşu knock, cam kırılması "
     "glass_break, gök gürültüsü thunder. Bardak bırakmak glass_set. Sesi bir kez yerleştir. "
-    "Konuşanın sözü bölünürse during kullan ve iki kısa cümle arasına doğal bir durak koy. "
+    "Ses konuşanın dikkatini bir an dağıtırsa aynı replikte during kullan. Sözü doğal bir durakta "
+    "böl, attention_after alanına duraktan hemen önceki tek sözcüğü noktalamasız yaz. "
+    "Örneğin 'Zarfı çekmeceye bıraktım. Sabah alırsın.' için attention_after=bıraktım. "
+    "Kişi sesi dinleyip aynı düşünceyi sürdürsün. Ayrıca hareket, efekt veya açıklama ekleme. "
     "Beklenmedik sesi duyan oyuncuya sound_reaction=natural ver, speech.surprise özelliğini gözet. "
     "Kaynak o anda özellikle dinlediğini veya irkildiğini söylüyorsa listen veya startle ile belirt. "
     "Aynı sesi karşısındaki de duyduysa ilk cevabında etkiyi hafifçe sürdür, sesi veya sözü tekrarlama. "
@@ -56,7 +61,41 @@ REPLIES = {"soğukkanlı": "Sakin cevap", "temkinli": "Temkinli cevap", "kolay i
 
 
 def label(beat):
-    return TRAITS.get(beat.get("manner"), LABELS.get(beat.get("kind"), ""))
+    title = TRAITS.get(beat.get("manner"), LABELS.get(beat.get("kind"), ""))
+    return title + " · Sözüne dönüyor" if beat.get("cut") else title
+
+
+_BREAK = re.compile(r"(?<![\w'’])([^\W\d_]{2,30})[.!?…;,]+\s+(?=\w)")
+_ABBREVIATIONS = {"dr", "prof", "doç", "vb", "vs", "av", "sn", "no", "örn", "bkz", "mah", "sok"}
+
+
+_TURKISH_CASE = str.maketrans("Iİ", "ıi")
+
+
+def _key(word):
+    return word.translate(_TURKISH_CASE).lower()
+
+
+def _anchor(line):
+    """Only use an actual clause boundary. The prompt never echoes free-form writer input."""
+    text = line["text"]
+    hint = line.get("attention_after")
+    if hint is not None and (not isinstance(hint, str) or not re.fullmatch(r"[^\W\d_]{2,30}", hint)):
+        return
+    matches = [m for m in _BREAK.finditer(text) if _key(m[1]) not in _ABBREVIATIONS
+               and (hint is None or _key(m[1]) == _key(hint))]
+    if len(matches) != 1:
+        return
+    point = matches[0]
+    cut = len(radio_wordmarks.words(text[:point.end()]).split())
+    if 0 < cut < len(radio_wordmarks.words(text).split()):
+        return cut, point[1]
+
+
+def _during(script, line):
+    return (script.get("attention_style") == ATTENTION_STYLE and line.get("during") in NAMES
+            and line.get("sound_reaction") != "none"
+            and (line.get("attention_after") is not None or line.get("sound_reaction") in (*LABELS, "natural")))
 
 
 def _manner(script, line, direction, kind):
@@ -91,7 +130,10 @@ def _reply(script, members, prior, line, direction, frame):
     # Don't carry a noise through a monologue or into an unrelated group.
     tail = prior["text"]
     if beat["slot"] == "during":
-        tail = re.split(r"[.!?…;,]\s+", tail, maxsplit=1)[-1]
+        if beat.get("cut"):
+            tail = " ".join(radio_wordmarks.words(tail).split()[beat["cut"]:])
+        else:
+            tail = re.split(r"[.!?…;,]\s+", tail, maxsplit=1)[-1]
     cast = script.get("cast") or {}
     if (len(tail.split()) > 10 or listener(prior, cast, members) != line["speaker"]
             or listener(line, cast, members) != prior["speaker"]):
@@ -104,6 +146,7 @@ def _reply(script, members, prior, line, direction, frame):
 def prepare(script):
     if script.get("reaction_style") not in (STYLE, LEGACY_STYLE):
         return
+    import radio_address
     import radio_emotion
 
     frames = radio_context.frames(script)
@@ -145,6 +188,15 @@ def prepare(script):
             if (slot == "after" and prior.get("speaker") == line["speaker"]
                     and _SELF.search(plain(prior["text"]))):
                 continue
+            anchor = None
+            if slot == "during" and _during(script, line):
+                anchor = _anchor(line)
+                if (not anchor or radio_address._QUOTED.search(line["text"])
+                        or radio_address._REPORT.search(plain(line["text"]))
+                        or line.get("movement") not in (None, "none", "still")
+                        or line.get("after") == cue or line.get("before") == cue):
+                    continue
+                kind = kind or "natural"
             manner = _manner(script, line, direction, kind)
             if kind not in LABELS:
                 if kind != "natural" and i-last < 3:
@@ -163,6 +215,8 @@ def prepare(script):
             if slot == "during" and not re.search(r"[.!?…;,]\s+\S", line["text"]):
                 continue
             line["sound_beat"] = {"kind": kind, "slot": slot, "cue": cue}
+            if anchor:
+                line["sound_beat"]["cut"] = anchor[0]
             if manner:
                 line["sound_beat"]["manner"] = manner
             last = i
@@ -172,6 +226,13 @@ def instruction(original, script):
     if script.get("reaction_style") not in (STYLE, LEGACY_STYLE):
         return None
     beat = original.get("sound_beat") or {}
+    if beat.get("cut") and _during(script, original):
+        anchor = _anchor(original)
+        if not anchor or anchor[0] != beat["cut"]:
+            return None
+        response = {"soğukkanlı": "sakince dinle", "temkinli": "kulak kesil"}.get(
+            beat.get("manner"), "hafif irkil" if beat["kind"] == "startle" else "bir an dinle")
+        return f"«{anchor[1]}» bitince {response}, aynı düşünceyi sürdür."
     if script["reaction_style"] == STYLE:
         reply = original.get("sound_reply") or {}
         if reply.get("manner") in _READINGS:
@@ -181,13 +242,18 @@ def instruction(original, script):
     return _CUES.get((beat.get("kind"), beat.get("slot") == "during"))
 
 
-def mark(script, rows, lines):
+def mark(script, rows, lines, *, dry=True):
     """Check the final edited cue again before reserving any space on the dry track."""
     if script.get("reaction_style") not in (STYLE, LEGACY_STYLE):
         return
     for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
         beat = line.get("sound_beat")
-        if (row["mode"] != "scene" or row.get("_overlap") or row.get("_intentional")
+        anchored = _during(script, line) and row.get("during") == line.get("during")
+        if anchored:
+            # Never let the generic foley fallback guess a different instant.
+            # Only place() may release this cue after checking the recording.
+            row["attention_skipped"] = line["during"]
+        if (not dry or row["mode"] != "scene" or row.get("_overlap") or row.get("_intentional")
                 or row.get("space") == "telephone" or row.get("action_frame") == "reported"):
             continue
         reply = line.get("sound_reply")
@@ -205,6 +271,10 @@ def mark(script, rows, lines):
         slot = beat.get("slot")
         if slot not in ("before", "during", "after"):
             continue
+        if anchored:
+            anchor = _anchor(line)
+            if slot != "during" or not anchor or anchor[0] != beat.get("cut"):
+                continue
         source = rows[i-1] if slot == "after" and i else row
         if (source.get(slot) != beat["cue"] or source["scene"] != row["scene"]
                 or source.get("action_frame") == "reported"
@@ -212,9 +282,41 @@ def mark(script, rows, lines):
                 or (slot == "before" and beat["cue"] != "knock")):
             continue
         row["_sound_beat"] = {"slot": slot, "kind": beat["kind"], "cue": beat["cue"]}
+        if anchored:
+            row["_sound_beat"]["cut"] = anchor[0]
         if script["reaction_style"] == STYLE and beat.get("manner") in _READINGS:
             row["_sound_beat"]["manner"] = beat["manner"]
         row["_projected"] = row["_keep_air"] = True
+
+
+def _at_word(row, line, base, cut):
+    """Align the requested word edge with one recorded pause, even in a joint take."""
+    import radio_pause
+    from radio_score import SR
+
+    a, b = row["start_frame"], row["end_frame"]
+    words = radio_wordmarks.words(line["text"]).split()
+    spans = list(radio_pause._pauses(base[a:b, 0], margin=55))
+    if row.get("_word_frames") is not None:
+        marks = radio_wordmarks.checked_frames(row["_word_frames"], len(words), b-a)
+        if not marks or not 0 < cut < len(marks):
+            return
+        low, high = marks[cut-1][1], marks[cut][0]
+        # Two gaps around a breath or another word are not a single clean break.
+        spans = [(max(lo, low), min(hi, high)) for lo, hi in spans if lo < high and hi > low]
+    elif (row.get("boundary") not in ("tek", "ayrı") or len(re.findall(r"[.!?…;,]+\s+", line["text"])) != 1):
+        return
+    if len(spans) != 1:
+        return
+    lo, hi = spans[0]
+    if row.get("_word_frames") is None:
+        # A solo take needs one unambiguous break near the spoken syllable ratio.
+        weights = [max(1, len(re.findall("[aeiou]", w))) for w in words]
+        duration = b-a-(hi-lo)
+        if abs(lo-duration*sum(weights[:cut])/sum(weights)) > min(.4*SR, .16*duration):
+            return
+    if radio_pause.clean_break(base, a+lo, a+hi):
+        return a+lo, a+hi
 
 
 def _inside(row, line, base):
@@ -226,6 +328,8 @@ def _inside(row, line, base):
     marks = row.get("_word_frames")
     if b-a < SR:
         return
+    if cut := row.get("_sound_beat", {}).get("cut"):
+        return _at_word(row, line, base, cut)
     if row.get("boundary") not in ("tek", "ayrı") and not (
             row.get("_sound_beat", {}).get("manner") and marks
             and len(marks) == len(plain(line["text"]).split())
@@ -319,6 +423,7 @@ def place(rows, remap):
         if beat["slot"] == "during":
             at = left+55*ms
             row["_during_frame"] = at
+            row.pop("attention_skipped", None)
         elif beat["slot"] == "before":
             lead = {"soğukkanlı": 980, "kolay irkilir": 1380}.get(beat.get("manner"), 1120)
             at = max(left, right-lead*ms)
@@ -351,6 +456,11 @@ def turn(row, frames, pan):
     strength, speed, recovery = {
         "soğukkanlı": (.48, .30, .32), "temkinli": (.9, .22, .63), "kolay irkilir": (1.16, .14, .68)
     }.get(row["reaction"].get("manner"), (1., .24, .55))
+    if row["reaction"].get("cut"):
+        # Even a short final phrase should reach the listener before the next voice.
+        marks = row.get("_word_frames")
+        end = row["start_frame"]+marks[-1][1] if marks else row["end_frame"]
+        recovery = min(recovery, max(.08, .85*(end-resume)/SR))
     attack = np.clip((t-at-.085*SR)/(speed*SR), 0., 1.)
     release = np.clip((resume+recovery*SR-t)/(recovery*SR), 0., 1.)
     weight = strength*np.sin(np.minimum(attack, release)*np.pi/2)**2

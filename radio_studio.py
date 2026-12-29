@@ -280,6 +280,24 @@ def timeline(script, meta, signal):
             if dialogue and not restart:
                 edges = [start, *(start+cut for cut in dialogue), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
+        if (script.get("attention_style") == radio_startle.ATTENTION_STYLE and count > 1
+                and not take.get("bounds") and all(marks)):
+            # A pause inside a sentence can attract the estimated change of speaker.
+            # Repair only affected edges, using actual silence between approved words.
+            for i in range(1, count):
+                pair = group[i-1:i+1]
+                if not any((t.get("sound_beat") or {}).get("cut") for t in pair):
+                    continue
+                a, edge, quality = parts[i-1]
+                _, b, _ = parts[i]
+                left = take["start"]+marks[i-1][-1][1]
+                right = take["start"]+marks[i][0][0]
+                if left <= edge <= right:
+                    continue
+                center = (left+right)//2
+                if (a < left < right < b and radio_rhythm.quiet_at(signal, a, b, center)):
+                    parts[i-1] = (a, center, quality)
+                    parts[i] = (center, b, quality)
         if script.get("unsaid_style") == radio_perception.UNSAID_STYLE:
             for i in range(1, count):
                 a, _, quality = parts[i-1]
@@ -1151,7 +1169,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_foley.mix_details(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         radio_staging.render(mix, r, raw_voice, lead_frames, events)
         during_name = r.get("during", "none")
-        if during_name and during_name != "none":
+        if during_name and during_name != "none" and r.get("attention_skipped") != during_name:
             if during_name not in EVENTS:
                 raise ValueError("Bilinmeyen efekt.")
             scene_no = r.get("scene", 1)
@@ -1755,7 +1773,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                     row["_disguise"] = True
         radio_affection.mark(script, rows, lines)
         radio_soundscape.mark(script, rows, lines, meta["takes"])
-        radio_startle.mark(script, rows, lines)
+    radio_startle.mark(script, rows, lines, dry=use_dry)
     references = {**local_references(rows), **locked}
     report = review(rows, references)
     if use_dry:
@@ -1778,6 +1796,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         print(f"Diksiyon · {len(edits)} kayıt doğrulanarak düzeltildi.")
         radio_context.apply(script, rows, config)
         base, meta, gaps = radio_rhythm.arrange(base, rows, lines, meta, script=script)
+    for row in rows:
+        if row.get("attention_skipped") and "during" in row.get("_directed_cues", ()):
+            row.pop("attention_skipped")  # Keep a manually placed cue.
+        if row.get("attention_skipped"):
+            print(f"Replik {row['line']} · Güvenli durak doğrulanamadı. "
+                  f"{radio_startle.NAMES[row['attention_skipped']]} eklenmedi.")
     clean_voice_mono = base.mean(axis=1) if use_dry else None
     delivery = []
     clicks = []
