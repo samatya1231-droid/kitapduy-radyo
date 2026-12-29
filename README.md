@@ -1022,7 +1022,19 @@ Kararları `ses-kontrol.html` içindeki **Sahne sürekliliği** bölümünden di
 
 Bir oyuncu “Gazeteyi Ece'ye verdim” dediğinde ve Ece sahnede tanımlıysa gazetenin sesi ona doğru gider. Ece'nin “Sayfayı çevirdim” sözü artık aynı gazeteyle ilişkilendirilir. Stüdyo yalnızca tanıdığı Türkçe eylem kalıplarını ve açık kişi adlarını izler. Belirsiz bir zamirden alıcı çıkarmaz. Her tür için bir nesne izler. “Diğer kitabı” gibi bir ifade o tür için yeni takip başlatır. Ayrı bir sahnede veya açık bir zaman atlamasında takip sıfırlanır.
 
-**Nesnenin bırakıldığı yer** yeni uyarlamalarda hatırlanır. “Anahtarı soldaki cam masaya bıraktım” dendiğinde temas soldan duyulur. Diğer oyuncu “Anahtarı masadan aldım” dediğinde ses önce aynı noktadan gelir, ardından o oyuncuya doğru hareket eder. Masa, sehpa, raf, tezgâh ve zemin takip edilir. Yön belirtilmemişse ilk temasın yeri oyuncunun konumundan tahmin edilir. Ahşap, cam ve taş bilgisi açıkça verilmişse nesnenin kaydına yüzeye uygun kısa bir temas eklenir.
+**Nesnenin bırakıldığı yer** yeni uyarlamalarda hatırlanır. “Anahtarı soldaki cam masaya bıraktım” dendiğinde temas soldan duyulur. Diğer oyuncu “Anahtarı masadan aldım” dediğinde ses önce aynı noktadan gelir, ardından o oyuncuya doğru hareket eder. Masa, sehpa, raf, tezgâh, tepsi, koltuk, kanepe, halı ve zemin takip edilir. Yön belirtilmemişse ilk temasın yeri oyuncunun konumundan tahmin edilir.
+
+**Temas yüzeyi** replikten veya sahne yönergesinden anlaşılır. Replikte “Kitabı masaya koydum” denirken aynı hareketin `direction` alanında “Kitabı soldaki örtülü masaya koy.” yazıyorsa tek bir efekt soldan gelir. Çelişki olduğunda replikteki açık tarif önceliklidir. Yüzey belirtilmemişse aynı mekânda açıkça tanımlanmış tek bir eşleşme aranır. Belirsizlik sürüyorsa nesnenin olağan sesi kullanılır.
+
+| Sahne yönergesi | Duyulan fark |
+| --- | --- |
+| Anahtarı mermer tezgâha bırak. | Kısa, sert taş teması ve anahtarın kendi şıngırtısı duyulur. |
+| Anahtarı örtülü cam masaya bırak. | Örtü camın çınlamasını bastırır ve anahtarın sekmesi kısalır. |
+| Anahtarı deri koltuğa bırak. | Kısa bir deri sürtünmesi anahtarın hareketine eşlik eder. |
+| Kitabı halıya koy. | Kapak daha boğuk inerken sayfa hışırtısı korunur. |
+| Bardağı çelik tepsiye koy. | Cam sesine kısa bir metal titreşimi katılır. |
+
+Ahşap, cam, taş, metal, kumaş, deri ve halı için mevcut kayıtlar yerel olarak işlenir. Mermer ve granit taş grubundadır. Sahne kesilince yer bilgisi sıfırlanır. Birbirini kesintisiz izleyen sahneler aynı konumları kullanabilir. Bu işlem ek seslendirme isteği gerektirmez.
 
 **Ağırlık ve hareketin kuvveti** için metin ve `direction` alanındaki açık eylem yönergesi kullanılır. “Kalın kitabı masaya usulca bırak.” dendiğinde kitabın tok sesi korunur, darbe ve sonrasındaki titreşim hafifler. “Anahtarı cam masaya sertçe bırak.” dendiğinde daha sert bir anahtar kaydı seçilir. Yalnızca oyuncunun öfkeli konuşması sert bir vuruşa yol açmaz. Eylem replikte de anlatılmışsa aynı hareket için tek efekt üretilir ve replikteki açık tarif önceliklidir.
 

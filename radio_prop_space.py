@@ -4,24 +4,40 @@ import wave
 
 import numpy as np
 
+import radio_floor
 import radio_foley
 import radio_motion
 import radio_prop_dynamics as dynamics
 from radio_score import SR, lay
 
 MATERIALS = {"tahta": "wood", "ahsap": "wood", "cam": "glass", "tas": "stone",
-             "mermer": "stone", "granit": "stone", "beton": "stone"}
-SURFACES = {"wood": "Ahşap", "glass": "Cam", "stone": "Taş"}
+             "mermer": "stone", "granit": "stone", "beton": "stone",
+             "metal": "metal", "celik": "metal", "teneke": "metal",
+             "deri": "leather", "kumas": "fabric", "kadife": "fabric", "hali": "carpet",
+             "kilim": "carpet", "parke": "wood", "seramik": "stone"}
+SURFACES = {"wood": "Ahşap", "glass": "Cam", "stone": "Taş", "metal": "Metal",
+            "fabric": "Kumaş", "leather": "Deri", "carpet": "Halı"}
 NAMES = {"table": "Masa", "counter": "Tezgâh", "side_table": "Sehpa",
-         "shelf": "Raf", "floor": "Zemin", "pocket": "Cep"}
+         "shelf": "Raf", "floor": "Zemin", "pocket": "Cep", "armchair": "Koltuk",
+         "sofa": "Kanepe", "tray": "Tepsi", "rug": "Zemin"}
+_TOP = r"(?:ustune|uzerine|ustunden|uzerinden)"
 _PLACE = re.compile(
     r"\b(?:(?P<side>sag|sol)(?:daki|imdaki|indaki|umdaki|undaki) )?"
-    r"(?:(?P<material>tahta|ahsap|cam|tas|mermer|granit|beton) )?"
-    r"(?:(?P<table>masa(?:ya|dan|nin (?:ustune|uzerine|ustunden|uzerinden)))|"
-    r"(?P<counter>tezgah(?:a|tan|in (?:ustune|uzerine|ustunden|uzerinden)))|"
-    r"(?P<side_table>sehpa(?:ya|dan|nin (?:ustune|uzerine|ustunden|uzerinden)))|"
-    r"(?P<shelf>raf(?:a|tan))|(?P<floor>yere|yerden|zemine|zeminden|dosemeye|dosemeden)|"
+    r"(?:(?P<cover>(?:uzeri )?(?:ortulu|ortu serili)) )?"
+    rf"(?:(?P<material>{'|'.join(MATERIALS)})(?: kapli| doseme(?:li)?)? )?"
+    rf"(?:(?P<table>masa(?:ya|dan|nin {_TOP}))|"
+    rf"(?P<tablecloth>masa(?:nin)? ortusu(?:ne|nden|nun {_TOP})|"
+    rf"masanin (?:ustundeki|uzerindeki) ortu(?:ye|den|nun {_TOP}))|"
+    rf"(?P<counter>tezgah(?:a|tan|in {_TOP}))|(?P<side_table>sehpa(?:ya|dan|nin {_TOP}))|"
+    rf"(?P<armchair>koltuga|koltuktan|koltugun {_TOP})|(?P<sofa>kanepe(?:ye|den|nin {_TOP}))|"
+    rf"(?P<tray>tepsi(?:ye|den|nin {_TOP}))|(?P<rug>hali(?:ya|dan|nin {_TOP})|kilim(?:e|den|in {_TOP}))|"
+    rf"(?P<shelf>rafa|raftan|rafin {_TOP})|"
+    rf"(?P<floor>{radio_floor.LANDING}|yerden|zeminden|dosemeden|kaldirimdan|parkeden|mermerden)|"
     r"(?P<pocket>cebi(?:me|ne|mden|nden)))\b")
+
+
+def is_place(text):
+    return bool(_PLACE.fullmatch(text))
 
 
 def target(prefix, bridge):
@@ -33,7 +49,26 @@ def target(prefix, bridge):
     match = (hits or matches)[0]
     if matches:
         bridge = " ".join((bridge[:match.start()] + " " + bridge[match.end():]).split())
-    return (match.lastgroup, match["side"], MATERIALS.get(match["material"])), bridge
+    place, material = match.lastgroup, MATERIALS.get(match["material"])
+    # The outer layer is what actually touches the object.
+    if place == "tablecloth":
+        place, material = "table", "fabric"
+    elif match["cover"]:
+        material = "fabric"
+    elif place == "rug":
+        material = "carpet"
+    elif place == "floor":
+        material = material or radio_floor.material(match[0])
+    return (place, match["side"], material), bridge
+
+
+def enrich(spoken, staged):
+    """Stage notes may fill gaps, but must not move an explicitly placed object."""
+    if not spoken or not staged:
+        return spoken or staged
+    if any(a and b and a != b for a, b in zip(spoken, staged)):
+        return spoken
+    return tuple(a or b for a, b in zip(spoken, staged))
 
 
 def route(state, spots, info, target, actor_pan):
@@ -45,18 +80,18 @@ def route(state, spots, info, target, actor_pan):
         state.pop("spot", None)
         return
     place, side, material = target or (None, None, None)
+    if action == "slide" and resting and not place:
+        place, side, material = resting[:3]
+    if place and side is None:
+        others = [k for k in spots if k[0] == place]
+        if len(others) == 1:
+            side = others[0][1]
+    key = (place, side)
+    pos = {"sol": -.32, "sag": .32}.get(side, round(actor_pan*.6, 3))
+    if place and key in spots:
+        pos, saved = spots[key]
+        material = material or saved
     if action in ("set", "slide"):
-        if action == "slide" and resting and not place:
-            place, side, material = resting[:3]
-        key = (place, side)
-        if place and side is None and key not in spots:
-            others = [k for k in spots if k[0] == place]
-            if len(others) == 1:
-                key = others[0]
-        pos = {"sol": -.32, "sag": .32}.get(side, round(actor_pan*.6, 3))
-        if place and key in spots:
-            pos, saved = spots[key]
-            material = material or saved
         if place:
             spots[key] = (pos, material)
         if action == "slide":
@@ -66,14 +101,13 @@ def route(state, spots, info, target, actor_pan):
         info["rest_pan"] = pos
     else:
         if resting and (not place or (resting[0] == place and (not side or resting[1] == side))):
-            place, side, material, pos = resting
+            place, side, previous, pos = resting
+            material = material or previous
             info["from_pan"] = pos
-        elif place and (place, side) in spots:
-            pos, known = spots[place, side]
-            material = material or known
+        elif place and (side or key in spots):
             info["from_pan"] = pos
-        elif side:
-            info["from_pan"] = -.32 if side == "sol" else .32
+        if action == "take" and place and material:
+            spots[place, side] = (pos, material)
         state.pop("spot", None)
     if place:
         info["place"] = place
@@ -81,33 +115,88 @@ def route(state, spots, info, target, actor_pan):
         info["material"] = material
 
 
-def contact(sound, material, item, variant):
-    """Blend the recorded object with a brief impact from the named surface."""
-    cue = {"wood": "wood_tap", "glass": "glass", "stone": "stone"}[material]
+_SOFT = {
+    # contact sample, retained treble, settling time in seconds, surface level
+    "fabric": ("cloth_drop", .52, .084, .32),
+    "leather": ("leather", .51, .066, .34),
+    "carpet": ("carpet", .35, .045, .20),
+}
+
+
+def _overlay(sound, tap, peak, level):
+    """Line up both contacts. Crop the lead-in, never delay the prop itself."""
+    offset = peak - int(np.argmax(abs(tap)))
+    if offset < 0:
+        tap, offset = tap[-offset:], 0
+    blend = np.zeros(max(len(sound), offset+len(tap)), np.float32)
+    blend[:len(sound)] = sound
+    blend[offset:offset+len(tap)] += tap*level
+    return blend
+
+
+def _damp(sound, material, item, variant, peak, action):
+    cue, treble, decay, level = _SOFT[material]
+    # A cloth absorbs the bounce, not the rustle of the sheet or the keys
+    # already moving in the hand. A lift has no new landing impact.
+    paper = item in ("letter", "sheet", "newspaper")
+    if paper:
+        treble = .85
+        level *= .22
+    if action != "set":
+        treble = (1.+treble)*.5
+    low = np.convolve(sound, np.hanning(13)/6, mode="same")
+    damped = (treble*sound + (1.-treble)*low).astype(np.float32)
+    if action == "take":
+        return damped
+    if action == "set":
+        t = np.maximum(np.arange(len(sound))-peak, 0)/SR
+        residual = .76 if paper else .22 if item in ("glass", "cup") else .38
+        damped *= residual + (1.-residual)*np.exp(-t/decay)
+        if item in ("book", "notebook", "glass", "cup"):
+            # A thin cloth leaves more of the recorded knock than upholstery.
+            damped *= {"fabric": .73, "leather": .49, "carpet": .34}[material]
+        elif item == "keys" and material == "fabric":
+            knock = np.convolve(damped, np.hanning(41)/20, mode="same")
+            damped -= .66*knock
+            damped *= .58 + .32*np.exp(-t/.042)
+        if material == "leather" and not paper:
+            level *= .78
+    elif material != "leather":
+        return damped
     tap = radio_foley.read_sample(cue, variant % len(radio_foley.INDEX[cue]))
+    return _overlay(damped, tap, peak, level)
+
+
+def contact(sound, material, item, variant, action="set"):
+    """Blend the recorded object with a brief response from the named surface."""
+    body = sound if item == "keys" else sound[:round(.14*SR)]
+    peak = int(np.argmax(abs(body)))
+    if material in _SOFT:
+        return _damp(sound, material, item, variant, peak, action)
+    if action != "set":
+        return sound
+    if material == "metal":
+        # The tray flexes once. Avoid long clangs, bell and tool recordings.
+        tap = radio_foley.read_sample("metal_hit", (5, 17)[variant % 2])
+    else:
+        cue = {"wood": "wood_tap", "glass": "glass", "stone": "stone"}[material]
+        tap = radio_foley.read_sample(cue, variant % len(radio_foley.INDEX[cue]))
     light = item in ("letter", "sheet", "newspaper")
     # Let the surface respond to the actual impact. Paper and book leaves
     # damp high frequencies, while a hard rim keeps a short bright contact.
-    body = sound[:round(.14*SR)]
-    lag = max(0, int(np.argmax(abs(body)))-int(np.argmax(abs(tap))))
     if light or item in ("book", "notebook"):
         width = 11 if light else 5
         tap = np.convolve(tap, np.ones(width)/width, mode="same")
     if item == "keys":
         # The take already includes a real landing and the ring settling.
         # Colour that contact once, keeping the small secondary bounces intact.
-        peak = int(np.argmax(abs(sound)))
-        lag = max(0, peak-int(np.argmax(abs(tap))))
         if material != "wood":
             low = np.convolve(sound, np.ones(31)/31, mode="same")
             sound = sound - (.65 if material == "glass" else .35)*low
-    blend = np.zeros(max(len(sound), lag+len(tap)), np.float32)
-    blend[:len(sound)] = sound
     level = .10 if light else .34 if material == "glass" else .42
     if item == "keys":
-        level = {"glass": .30, "wood": .22, "stone": .37}[material]
-    blend[lag:lag+len(tap)] += tap*level
-    return blend
+        level = {"glass": .30, "wood": .22, "stone": .37, "metal": .34}[material]
+    return _overlay(sound, tap, peak, level)
 
 
 def pocket_sound(action, variant=0):

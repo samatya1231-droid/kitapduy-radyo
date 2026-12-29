@@ -197,7 +197,10 @@ def _staged(row, line, cast, held, separated):
         if not match:
             continue
         obj = _ITEM.search(match["part"])
-        if not obj or dynamics.modifiers(obj.lastgroup, obj[0], match["part"][:obj.start()], "")[0]:
+        if not obj:
+            continue
+        head = dynamics.modifiers(obj.lastgroup, obj[0], match["part"][:obj.start()], "")[0]
+        if head and not space.is_place(head):
             continue
         subject = re.sub(r"\bcebine\b", "cebime", match["part"])
         subject = re.sub(r"\bcebinden\b", "cebimden", subject)
@@ -228,7 +231,8 @@ def _movements(row, line, names, held, spatial, separated):
         if (s.item == move.item and s.action == move.action and s.actor == move.actor
                 and s.recipient == move.recipient
                 and (not s.target or not move.target or s.target[0] == move.target[0])):
-            s = s._replace(weight=s.weight or move.weight, force=s.force or move.force)
+            s = s._replace(weight=s.weight or move.weight, force=s.force or move.force,
+                           target=space.enrich(s.target, move.target))
         yield s
 
 
@@ -258,8 +262,13 @@ def _advance(state, action, actor, recipient):
     return None
 
 
-def _key_bank(action, force):
+def _key_bank(action, force, material=None):
     if action == "set":
+        if material == "carpet":
+            return "key_pocket"  # fabric brushing against loose keys
+        if material == "leather":
+            # No hard tabletop hit beneath a cushion. Keep the keys themselves.
+            return "key_hand"
         return {"gentle":"key_hand", "normal":"key_set", "firm":"key_firm"}[force]
     return {"pass":"key_hand", "slide":"key_hand", "pocket":"key_pocket",
             "unpack":"key_hand"}.get(action, "keyring")
@@ -281,6 +290,13 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
         return "pocket_keys", space.pocket_sound(action, variant)
     if item in ("cup", "glass"):
         if spatial:
+            if material and action == "set":
+                # Use the short clink of actual glassware above the base
+                # contact. Do not let a long pitched note ring on upholstery.
+                rim = radio_foley.read_sample("glass", 7)
+                if item == "cup":
+                    rim = np.interp(np.arange(0, len(rim), .79), np.arange(len(rim)), rim).astype(np.float32)
+                return "glass_set", layer(sample("saucer")*.48, rim, 0, .31 if item == "glass" else .21)
             ring = sample("glass_put")
             if item == "cup":
                 ring = np.interp(np.arange(0, len(ring), .79), np.arange(len(ring)), ring).astype(np.float32)
@@ -295,8 +311,9 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
         return "glass_lift", layer(sample("cloth")*.39, ring, .04, .49)
     if item == "keys":
         if action == "set":
-            ring = sample(_key_bank(action, force))
-            if force != "normal":
+            bank = _key_bank(action, force, material)
+            ring = sample(bank)
+            if bank != "key_set":
                 # Equalise the energy of different field takes before shaping
                 # the gesture. A hotter recording must not decide the force.
                 ref = sample("key_set")
@@ -311,7 +328,14 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
         return "leaf", sample("leaf")
     if item in ("book","notebook"):
         if action == "set":
-            return "book_set", layer(sample("book_set"), sample("leaf"), .024, .16 if spatial else .29)
+            leaves = sample("leaf")
+            if spatial:
+                # A cover landing shakes the pages once. Longer takes include
+                # a separate page turn, very audible after a muted landing.
+                leaves = leaves[:round(.26*SR)].copy()
+                fade = min(len(leaves), round(.10*SR))
+                leaves[-fade:] *= np.linspace(1., 0., fade)
+            return "book_set", layer(sample("book_set"), leaves, .024, .16 if spatial else .29)
         if action in ("open","close"):
             return "book_"+action, layer(sample("book_"+action), sample("sheet"), .04, .42)
         return "book_lift", layer(sample("leather")*.76, sample("sheet"), .08, .54)
@@ -408,7 +432,7 @@ def _place(row, actions, seats, end, blocked):
             stop_pan *= .6
         info.update(status="mixed", cue=cue, pan=[start_pan, round(stop_pan,3)])
         row.setdefault("_props", {})[at] = info
-        bank = _key_bank(act,info.get("force","normal")) if item == "keys" else cue
+        bank = _key_bank(act, info.get("force", "normal"), info.get("material")) if item == "keys" else cue
         variation = variant % len(radio_foley.INDEX[bank]) if bank in radio_foley.INDEX else 0
         row["_details"].append((cue, at, sample[:duration], variation, "near", "prop"))
         if slots:
@@ -481,11 +505,11 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
             try:
                 clip = None
                 if not reason:
-                    material = info.get("material") if action == "set" else None
+                    material = info.get("material") if action in ("set", "slide", "take") else None
                     cue, sample = _sound(item, action, variant, material, spatial=spatial,
                                          force=info.get("force", "normal"))
                     if material:
-                        sample = space.contact(sample, material, item, variant)
+                        sample = space.contact(sample, material, item, variant, action)
                     if spatial:
                         sample = dynamics.shape(sample, item, action, info["weight"], info["force"])
                     clip = cue, sample, variant
