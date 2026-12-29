@@ -423,6 +423,11 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Bu Kez Ben** sahnesinde Kerem özür diler. Elif’in “Seni affetmek istiyorum” derken sesinin nasıl yumuşadığını, “ama hâlâ kırgınım” derken kendini nasıl topladığını ve Kerem’in cevaptan önce ne kadar beklediğini dinle.
 - **İki Bardak** sahnesinde Elif, “İki bardak çıkarmıştım” der. Kerem’in kalmaya ne zaman karar verdiğini dinle. **Kısa oyunculuk provası** altında bu sahne seçilebilir.
 - **Ayın Kaçı** sahnesinde Kerem’in “Niye kızıyorsun?” diye sorduğu anı, Elif’in doğum gününü hatırladıktan sonraki son yanıtıyla karşılaştır. İki ses de aynı ortak kayıtta üretilir.
+- **Üst Rafta** sahnesinde Elif’in “Sana kırıldım” sözünden çay teklifine, Kerem’in mahcup cevabından şekerin yerini tarif edişine geçişi dinle.
+
+**Konu değişince** yeni kısa ve uzun uyarlamalarda her oyuncu kendi duygusunu taşır. Kırgınlık, hüzün, mahcubiyet, korku, kaygı, öfke veya sevinç ilk gündelik replikte sezilir, aynı kişinin ikinci repliğinde hafifler. Birinin kırılması diğerinin de kırıldığı anlamına gelmez. Yeni bir duygu, sahne kesmesi, muhatap değişikliği ve özel oyunculuk yönergeleri önceliklidir. Senaryo tehlikenin sürdüğünü açıkça belirtiyorsa oyuncu sırf gündelik bir soru sordu diye rahatlamaz.
+
+Senarist sıradan soru ve cevapları `reply_intent=routine` ile işaretleyebilir. Çay ikramı, eşya isteme ve saat sorma gibi bazı durumları sistem işaret olmadan da tanır. Onaylı kayıtlarda **Ses kontrolü → Konu değişince → Geçişi dinle** ilk duygudan son gündelik yanıta kadar konuşmayı çalar. Bu özellik ek ses isteği gerektirmez.
 
 **Yanlış anlaşılan ses tonu.** Yeni kısa ve uzun uyarlamalarda bir karakter kırgınlığı veya korkuyu öfke, kaygıyı suçlama, çekinmeyi ilgisizlik sanabilir. İlk yanıtta o kişiye ait konuşma alışkanlıkları kullanılır. Karşısındaki gerçek duygusunu belli ettiğinde aynı oyuncu ilk vurgusunu gevşetip konuşma içinde tonunu değiştirebilir. Sistem metne özür veya barışma cümlesi eklemez.
 

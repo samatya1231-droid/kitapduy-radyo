@@ -471,6 +471,9 @@ def closing_moods(scenes, cast, *, planner=arc, memory_style=None, scene_emotion
 
 
 def label(beat):
+    if beat.get("lingering"):
+        name = "Kırgınlık" if beat["lingering"] == "hurt" else FEELING[beat["emotion"]][0]
+        return name + (" · gündelik söze taşınıyor" if beat["replies"] == 1 else " · hafifliyor")
     if beat.get("source") == "exchange":
         return beat["description"]
     name = FEELING[beat["emotion"]][0]

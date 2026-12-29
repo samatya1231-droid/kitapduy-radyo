@@ -251,7 +251,22 @@ def _birthday():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _sugar():
+    lines = [
+        turn("Elif", "Sana kırıldım.", "Kısa ve açık söyle."),
+        turn("Kerem", "Haklısın. Aramalıydım.", "Önce kabul et.", emotion="shame"),
+        turn("Elif", "Çay ister misin?", "Demliğe bakarak sor.", reply_intent="routine"),
+        turn("Kerem", "Olur, sağ ol.", "Ona dönerek söyle."),
+        turn("Elif", "Şeker nerede?", "Kısaca sor."),
+        turn("Kerem", "Üst rafta.", "Yerini gösterirken söyle.", pause_ms=800),
+    ]
+    return {"title": "Üst Rafta", "cast": _train_cast(),
+            "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "ust-rafta": _sugar,
           "ayin-kaci": _birthday,
           "iki-bardak": _two_glasses,
           "mektup": _letter, "cay": _tea, "ilk-tren": _first_train, "peron": _platform,
@@ -327,6 +342,7 @@ def prepare(scene="kapidaki"):
                   apology_reply_style=pilot.radio_rethink.REPLY_STYLE,
                   subtext_pair_style=pilot.radio_subtext_pairs.STYLE,
                   tone_repair_style=pilot.radio_misread.STYLE,
+                  lingering_style=pilot.radio_lingering.STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
@@ -367,6 +383,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_influence.freeze(script, scenes)
     pilot.radio_subtext_pairs.freeze(script, scenes)
     pilot.radio_misread.freeze(script, scenes)
+    pilot.radio_lingering.freeze(script, scenes)
     return script, scenes
 
 

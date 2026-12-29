@@ -22,6 +22,7 @@ import radio_soundscape
 import radio_startle
 import radio_subtext_pairs
 import radio_misread
+import radio_lingering
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (AFFECTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
                             SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
@@ -100,7 +101,7 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "söylüyorsa tekrarlama. Oturma daveti, anı veya niyet için hareket yazma. Aynı eyleme chair efekti ekleme."
 )
 
-REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG]
+REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
 _LINE_REQUIRED = ["character", "perspective", "text", "direction", "before", "after", "pause_ms"]
 _LINE_FIELDS = {
     "character": {"type": "string"},
@@ -602,6 +603,7 @@ def _prepare_performances(script):
     """Store the complete acting instruction once, before a new script is cached."""
     script.pop("subtext_pairs_locked", None)
     script.pop("tone_repairs_locked", None)
+    script.pop("lingering_locked", None)
     cast = script.get("cast")
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
@@ -735,7 +737,8 @@ def _prepare_performances(script):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
-            for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option", "tone_repair", "_tone_repair"):
+            for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option", "tone_repair", "_tone_repair",
+                          "lingering", "_lingering"):
                 line.pop(field, None)
             if (not isinstance(line.get("reply_intent"), str)
                     or line["reply_intent"] not in REPLY_INTENTS
@@ -889,7 +892,7 @@ Oyuncu, karşısındakinin sesinde sezdiği duyguya tepki versin. Öfkeyi yatı�
 Araya başkası girse de duygu sürsün. Yalnız scene'de olay duyguyu değiştirince emotion yaz.
 Sürüyorsa null, çözülürken relief, bitince neutral seç. Geçici tepkiyi direction ile oynat.
 Nedeni süren kaygı, korku, öfke, utanç veya hüzün başlarken emotion_hold true, yoksa null.
-Bitmiş tartışmanın etkisi azalsın.
+Gündeliğe dönüşte sıradan soru ve yanıtlara reply_intent=routine yaz. Duygu yavaşça dinsin.
 Teselliyi rahatlama sayma. Karar almak acıyı silmez.
 Hızlı atışmada itiraza hemen yanıt ver. İtirafı sindirmek için kısa, karar veya fark ediş için daha uzun bekle.
 Anlatıcı aynı anda kendi konuşmasına geçiyorsa "dedi" ekleme, pause_ms genellikle 300–550.

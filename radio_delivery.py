@@ -64,6 +64,8 @@ def _direction(parts, voice):
 def voice_intent(original, beat):
     """Use performance metadata only. A character can talk *about* fear calmly."""
     beat = beat or {}
+    if beat.get("lingering"):
+        return "recovery"
     if original.get("undertone") == "fear":
         return "hidden"
     if (original.get("perception") or {}).get("kind") == "probe":
@@ -113,12 +115,8 @@ def _identity(direction, narration):
         yield part
 
 
-def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,
-           recall=None, influence=None, pair_cue=None):
-    """Use the same voice prefix even when a long intention crowds out optional cues."""
+def _actor_card(original, script, narration):
     slot = original["speaker"]
-    mode = "narration" if slot == "N" else original.get("perspective", "scene")
-    narration = mode == "narration"
     actor = dict((script.get("cast") or {}).get(slot) or {})
     delivery = (script.get("performance") or {}).get(original.get("character")) or actor.get("delivery")
     delivery = delivery or (NARRATOR_DELIVERY if slot == "N" else "")
@@ -130,6 +128,44 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if persona and len(" ".join(base+persona)) <= 98:
         base += persona
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
+    return actor, base, local
+
+
+def _diction(base, line, script):
+    if script.get("diction_style") == "tr-v1" and any(
+            "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
+        base.append("Ş sesini net söyle.")
+    if script.get("articulation_style") == radio_articulation.STYLE:
+        note = radio_articulation.cue(line["text"])
+        if note and len(" ".join(base + [note])) <= 250:
+            base.append(note)
+
+
+def everyday(line, script, cue, *, serious):
+    """Replace a generic answer or repeated onset, keeping identity and every local cue."""
+    actor, parts, local = _actor_card(line, script, False)
+    if any(intentional(p) for p in local):
+        return
+    if serious:
+        parts = radio_attunement.serious(parts)
+    parts.append(_VOICE)
+    _diction(parts, line, script)
+    parts += [p for p in local if p not in parts]
+    pace = radio_habits.PACE.get(radio_habits.clean(actor.get("speech")).get("pace"))
+    if pace and pace not in parts and len(" ".join(parts+[pace, cue])) <= 250:
+        parts.append(pace)
+    direction = " ".join(parts+[cue])
+    if len(direction) <= 250:
+        return direction
+
+
+def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,
+           recall=None, influence=None, pair_cue=None):
+    """Use the same voice prefix even when a long intention crowds out optional cues."""
+    slot = original["speaker"]
+    mode = "narration" if slot == "N" else original.get("perspective", "scene")
+    narration = mode == "narration"
+    actor, base, local = _actor_card(original, script, narration)
     if script.get("effort_style") == radio_physical.EFFORT_STYLE and original.get("effort_repeat"):
         local = [p for p in local if not radio_physical.describes_effort(p)]
     # The writer tag only chooses a reading. Don't pass it on to the actor
@@ -230,13 +266,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             base.append(local[0])
         base.append(voice)
     voice_end = len(base)
-    if script.get("diction_style") == "tr-v1" and any(
-            "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
-        base.append("Ş sesini net söyle.")
-    if script.get("articulation_style") == radio_articulation.STYLE:
-        note = radio_articulation.cue(line["text"])
-        if note and len(" ".join(base + [note])) <= 250:
-            base.append(note)
+    _diction(base, line, script)
     if (influence and mode == "scene" and not (body or undertone or insight)
             and listening in (None, "take_in")
             and not any(intentional(p) for p in local)

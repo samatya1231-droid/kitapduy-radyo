@@ -797,6 +797,25 @@ def genre_clips(rows, pauses):
                f'Dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def everyday_clips(rows):
+    """Compare the source with both of the same actor's ordinary turns."""
+    by_line = {row["line"]: row for row in rows if "line" in row}
+    clips = {}
+    for row in rows:
+        note = row.get("lingering") or {}
+        source = by_line.get(note.get("origin"))
+        if (not source or source.get("scene") != row.get("scene") or source.get("name") != row.get("name")
+                or row.get("_overlap") or not row.get("acting")):
+            continue
+        clips[source["line"]] = row
+    for origin, last in list(clips.items())[:6]:
+        start, end = by_line[origin]["radio_start_ms"], last["radio_end_ms"]
+        yield (f'<article><b>{escape(last["name"])} · {escape(acting_label(last["acting"]))}</b>'
+               f'<p>{origin}. replikten {last["line"]}. repliğe</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+               f'Geçişi dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+
+
 def repair_clips(rows):
     """Hear the wrong guess and its resolution without revealing the script."""
     by_line = {row["line"]: row for row in rows if "line" in row}
@@ -1533,6 +1552,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
     repairs = "".join(repair_clips(rows))
+    everyday = "".join(everyday_clips(rows))
     genres = "".join(genre_clips(rows, pauses or {}))
     physical = "".join(physical_clips(rows, pauses or {}))
     distances = "".join(distance_clips(rows, pauses or {}))
@@ -1766,6 +1786,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "İkinci oyuncu ilkini gerçekten dinlemiş gibi geliyor mu?</p>" + perception if perception else "")
         + ("<h2>Yanlış anladığını ne zaman fark etti?</h2><p>Aynı kişinin sesi, gerçeği öğrendiği anda "
            "doğal biçimde değişiyor mu?</p>" + repairs if repairs else "")
+        + ("<h2>Konu değişince</h2><p>İlk duyguyu ve gündelik konuşmaya dönüşü karşılaştır. "
+           "Birkaç söz içinde doğal biçimde hafifliyor mu?</p>" + everyday if everyday else "")
         + ("<h2>Mikrofon patlamaları · De-Plosive</h2><p>P ve B seslerinin çevresini dinle. "
            "Bas darbesi hafiflerken sesin doğal dolgunluğu ve kelime başları korundu mu?</p>"
            + plosives if plosives else "")

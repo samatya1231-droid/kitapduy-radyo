@@ -163,6 +163,10 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
+        if curr.get("lingering"):
+            # Keep this actor's natural timing. In particular a residual
+            # ashamed tone should not trigger a second staged admission.
+            continue
         if any((curr.get(key) or {}).get("from_line") == prev["line"] for key in ("heard_request", "tone_repair")):
             # Never hurry a hesitation with the generic 'interrupt' rule.
             # Only the stereo pass may shorten measured surplus silence.

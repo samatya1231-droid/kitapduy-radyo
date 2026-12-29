@@ -31,7 +31,7 @@ class Listening(unittest.TestCase):
     def test_shared_guide_schema_and_untrusted_labels(self):
         self.assertIn("reply_intent", pilot_gemini.acting_guide(2, "Bir sahne.", 16, "final"))
         fields = pilot_gemini._SCENE_FIELDS["lines"]["items"]["properties"]
-        self.assertEqual(set(fields["reply_intent"]["enum"]), set(pairs.READINGS) | {"misread"})
+        self.assertEqual(set(fields["reply_intent"]["enum"]), set(pairs.READINGS) | {"misread", "routine"})
         self.assertNotIn("reply_intent", pilot_gemini._LINE_REQUIRED)
         for value in ("unknown", ["stay"], None, {"kind": "deflect"}):
             s = scene._two_glasses()
