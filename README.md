@@ -432,6 +432,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Zarf** sahnesinde Elif “Dur, zarfı çekmeceye bıraktım. Çıkarken almayı unutma.” diyor. Kapının “bıraktım”dan sonra bir kez çalmasını ve Elif’in kısa bir an dinleyip yeniden Kerem’e yönelmesini dinle. `python3 -B scene_rehearsal.py --scene zarf` yalnızca oyunculuk planını gösterir.
 - **Düğme** sahnesinde Elif ve Kerem aynı kapının üç ayrı kez çalındığını duyuyor. Elif’in ilk irkilmeden sabırsızlığa, ardından hafif bir siteme geçişini Kerem’in giderek sakinleşen cevaplarıyla karşılaştır. `python3 -B scene_rehearsal.py --scene dugme` ile kota kullanmadan altı repliğin oyunculuk planını inceleyebilirsin.
 - **İki Bilet** sahnesinde Elif “dakikan” derken paltosunu giyiyor. Kerem “aşağıda” derken bağcığını bağlamak için eğiliyor ve cevabını bitirmeden doğruluyor. `python3 -B scene_rehearsal.py --scene iki-bilet` ile ses üretmeden altı repliğin planını görebilirsin.
+- **Son Basamak** sahnesinde Kerem bağcığına eğilmişken Elif “Ne oldu, yine mi çözüldü?” diye soruyor. Kerem’in “Bu sefer çift düğüm” derken nasıl doğrulduğunu dinle. `python3 -B scene_rehearsal.py --scene son-basamak` ile ses üretmeden prova planını inceleyebilirsin.
 
 **Gülümseme ve tutulan gülüş** yeni kısa ve uzun uyarlamalarda otomatik çalışır. Kaynakta konuşanın ifadesi belirginse senarist `smile_hint` alanında içten gülümseme için `warm`, istemsiz tebessüm için `fleeting`, gülüşü tutma için `held` seçebilir. Ölçülü konuşan veya kuru mizahı olan karakterlerde oyuncudan daha hafif bir ifade istenir. Aynı sahnede bir oyuncuya aynı ifade en fazla bir kez verilir. Özel duygu, nefes ve dinleme yönergeleri önceliklidir.
 
@@ -581,11 +582,19 @@ Stüdyo aynı oyuncunun peş peşe iki kez oturmasını veya kalkmasını seslen
 
 ### Konuşurken giyinme ve eğilme
 
-Yeni kısa ve uzun uyarlamalarda stüdyo, karakterin konuşurken yaptığı hareketi sesiyle birlikte zamanlar. Paltosunu, montunu veya ceketini giyerken (`body_action=coat_on`) ya da çıkarırken (`coat_off`) sesi hafifçe omzuna doğru döner. Bağcığını bağlarken (`laces`) sesi aşağıya yönelir. Karakter doğrulunca ses aynı replik içinde eski konumuna döner. Ses perdesi ve replik süresi korunur.
+Yeni kısa ve uzun uyarlamalarda stüdyo, karakterin konuşurken yaptığı hareketi sesiyle birlikte zamanlar. Paltosunu, montunu veya ceketini giyerken (`body_action=coat_on`) ya da çıkarırken (`coat_off`) sesi hafifçe omzuna doğru döner. Bağcığını bağlarken (`laces`) sesi aşağıya yönelir. Karakter doğrulunca ses eski konumuna döner. Ses perdesi ve replik süresi korunur.
 
 Senarist hareketin ortasına denk gelen sözcüğü replikte bir kez geçecek şekilde seçer. Örneğin “Sen beni aşağıda bekle, hemen geliyorum.” için `gesture_word=aşağıda` seçildiğinde bağcık sesiyle eğilme aynı sözcüğe denk gelir. Stüdyo oyuncunun yönergesinden de hareketi tanıyabilir. Başkasına verilen emirler, anılar, telefondaki konuşmalar ve çakışan replikler için bu efekti eklemez. Elle ayarlanan efekt ve hareketler önceliklidir.
 
 Ortak kayıtta sözcük zamanları yoksa stüdyo yalnızca konuşmacının sınırlarını duraklamalardan ayırabildiğinde zamanlama tahmini yapar. Sözcük belirsizse veya doğrulmak için süre kalmıyorsa hareketi atlar. `zamanlama.json` içinde `word` sözcük işaretlerini, `speech` konuşmadan tahmin edilen zamanı gösterir. Hareketleri `dinle.html` ve `ses-kontrol.html` üzerinden dinleyebilirsin. Bu işlem ek seslendirme isteği gerektirmez. Eski senaryolarda `gesture_sync_style` işareti yoksa önceki miks davranışı korunur.
+
+**Hareket bir sonraki cevaba uzadığında** stüdyo ilk repliğin sonunda oyuncunun duruşunu korur. Diğer oyuncu kendi konumunda konuşur. İlk oyuncu cevap verirken yavaşça doğrulur veya yeniden karşısına döner. Giysi ya da bağcık sesi yalnızca hareketin başında duyulur.
+
+Senarist ilk repliğe `gesture_continues=true` yazar. Aynı kişinin ilk cevabındaki `gesture_word`, eski konumuna dönmeye başladığı sözcüktür. Bu cevapta `body_action` tekrarlanmaz. Stüdyo “eğik kal” gibi açık oyuncu yönergelerini de tanır. `gesture_continues=false` hareketi tek replikle sınırlar.
+
+Stüdyo aynı sahnede ve aynı mekânda araya en çok iki kısa replik girmesine izin verir. Bağcık hareketi için en çok 8 saniye, dış giysi için 5,5 saniye boyunca devamlılık arar. Kişi veya zamanlama belirsizse, bir kesinti varsa ya da oyuncu yeni bir harekete başladıysa önceki duruşu sonraki repliğe taşımaz. `gesture-sync-v1` ile kaydedilen eski senaryolarda hareket aynı replikte tamamlanır.
+
+`ses-kontrol.html` içindeki **Küçük hareketler** bölümünde **2 → 4. replik** gibi bir aralık gördüğünde **Hareketi dinle** düğmesiyle aradaki konuşmayı da dinleyebilirsin. `zamanlama.json` içindeki `continues_to` ve `resumes_from` alanları bu iki repliği birbirine bağlar.
 
 ### Pencereden gelen sesler
 

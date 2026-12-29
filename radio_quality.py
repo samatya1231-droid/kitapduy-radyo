@@ -669,17 +669,24 @@ def startle_clips(rows, pauses):
 def gesture_clips(events):
     from radio_profiles import BODY_ACTIONS
     labels = {"sit": "Oturma", "rise": "Oturduğu yerden doğrulma", "adjust": "Giysi hareketi", **BODY_ACTIONS}
+    replies = {e["resumes_from"]: e for e in events if e.get("resumes_from") and e.get("body_action")}
     seen = set()
     for event in sorted(events, key=lambda e: e.get("start_ms", 0)):
         kind = event.get("gesture")
-        if kind not in labels or kind in seen:
+        reply = replies.get(event.get("line"))
+        example = (kind, bool(reply))
+        if kind not in labels or example in seen:
             continue
-        seen.add(kind)
+        seen.add(example)
         minute, second = divmod(event["start_ms"]//1000, 60)
         actor = " · " + escape(event["actor"]) if event.get("actor") else ""
         start, end = max(0, event["start_ms"]-1900), event["end_ms"]+1700
+        turns = str(event["line"])
+        if reply:
+            turns += f' → {reply["line"]}'
+            end = reply["end_ms"]+1000
         yield (f'<article><b>{labels[kind]}{actor}</b>'
-               f'<p>{event["line"]}. replik · {minute:02}:{second:02}</p>{_timing(event)}'
+               f'<p>{turns}. replik · {minute:02}:{second:02}</p>{_timing(event)}'
                f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
 
 

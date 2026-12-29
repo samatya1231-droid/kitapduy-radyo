@@ -52,7 +52,7 @@ _BLOCK = re.compile(r"\b(?:durdugun yerde kal|hareket etme|hareketsiz|kipirdama|
                     r"diye|dedi\w*|demisti|emret\w*|isterken|eger|farz|keske|yapmadan|yapma)\b")
 
 
-def _body_action(script, row, line):
+def _body_action(script, row, line, *, resuming=None):
     if (row["mode"] != "scene" or not radio_continuity.present(row) or row.get("space") == "none"
             or line.get("speaker") == "N" or line.get("action_frame") == "reported"
             or line.get("perspective", "scene") != "scene" or row.get("reply_alignment") == "uncertain"
@@ -64,7 +64,9 @@ def _body_action(script, row, line):
     raw = radio_emotion._parts(line, script)[1]
     direction = words(raw)
     hits = [kind for kind, pattern in _DRESS.items() for _ in pattern.finditer(direction)]
-    kind = line.get("body_action") or (hits[0] if len(hits) == 1 else None)
+    if resuming and (line.get("body_action") or hits or line.get("gesture_continues")):
+        return  # A fresh action is never a continuation.
+    kind = resuming or line.get("body_action") or (hits[0] if len(hits) == 1 else None)
     if not isinstance(kind, str) or kind not in BODY_ACTIONS or (hits and hits != [kind]):
         return
     spoken = words(line["text"])
@@ -82,12 +84,12 @@ def _body_action(script, row, line):
     return kind
 
 
-def _contact(row, line, voice, pauses, *, separated=False):
+def _contact(row, line, voice, pauses, *, separated=False, returning=False):
     """Use the approved word clock. A separated take can also supply a single audible phrase break."""
     clock = row.get("_clock")
     a, b = row["start_frame"], row["end_frame"]
     hint = line.get("gesture_word")
-    if b-a < 1.15*SR:
+    if b-a < (.85 if returning else 1.15)*SR:
         return
     tokens = words(line["text"]).split()
     if not tokens:
@@ -117,6 +119,8 @@ def _contact(row, line, voice, pauses, *, separated=False):
             index = tokens.index(token)
         else:
             middle = (clock[0][2]+clock[-1][3])//2
+            if returning:
+                middle = min(middle, clock[0][2]+round(.72*SR))
             index = min(range(len(clock)), key=lambda i: abs((clock[i][2]+clock[i][3])//2-middle))
         _, _, left, right, source = clock[index]
         return (left+right)//2, (index+1, left, right, source), clock[0][2], clock[-1][3]
@@ -128,24 +132,89 @@ def _contact(row, line, voice, pauses, *, separated=False):
             return a+(u+v)//2, None, a, b
 
 
+def _separated(rows, i):
+    group = rows[i]["group"]
+    left = i > 0 and rows[i-1]["group"] == group
+    right = i+1 < len(rows) and rows[i+1]["group"] == group
+    return ((left or right) and (not left or rows[i].get("_dialogue_pause"))
+            and (not right or rows[i+1].get("_dialogue_pause")))
+
+
+def _stationary(row, action, start, end, center):
+    bend = action == "laces"
+    turn = dict(start=start, end=center, toward="bağcık" if bend else "omuz", object=True,
+                axis=.66 if bend else .53, listener_pan=None, listener_depth=0.)
+    mic = row.get("location_mic")
+    seat = row.get("_seat", 0.)
+    if not mic and not row.get("shared_room") and row.get("boundary") == "tahmini":
+        seat *= .65  # Same neutral position as an unmarked shared take in radio_tone.
+    origin = (row.get("motion") or {}).get("origin") or (
+        seat, mic["depth"] if mic and not row.get("shared_room") else 0., .34 if mic else 0.)
+    return dict(kind="bend" if bend else "turn_away", source="direction",
+                body_action=action, start=start, end=end, facing=turn, spatial=True,
+                origin=origin, target=origin)
+
+
+_FINISHED = re.compile(r"\b(?:dogrul\w*|dikles\w*|bitir\w*|tamamla\w*|geri don\w*|ayaga kalk\w*)\b")
+_HOLD = re.compile(r"\b(?:egik kal|egilmis halde kal|basin onde kalsin|omzun donuk kalsin)\b")
+
+
+def _reply(script, rows, lines, i, action, at, voice, pauses):
+    """Look ahead only to the actor's first reply. Commit both poses together or neither."""
+    row, line = rows[i], lines[i]
+    cue = words(radio_emotion._parts(line, script)[1])
+    intent = line.get("gesture_continues")
+    if intent is False or _FINISHED.search(cue) or not line.get("speaker") or not row.get("name"):
+        return
+    for j in range(i+1, min(i+4, len(rows))):
+        reply, part = rows[j], lines[j]
+        gap = reply["start_frame"]-rows[j-1]["end_frame"]
+        if (not 0 <= gap <= 1.8*SR or row["scene"] != reply["scene"] or row.get("space") != reply.get("space")
+                or reply["mode"] != "scene" or not radio_continuity.present(reply)
+                or part.get("action_frame") == "reported" or part.get("speaker") in (None, "", "N")
+                or not reply.get("name") or part.get("perspective", "scene") != "scene"
+                or reply.get("reply_alignment") == "uncertain"):
+            return
+        if reply["name"] != row["name"] and part.get("speaker") != line["speaker"]:
+            continue
+        if (j == i+1 or reply["name"] != row["name"] or part.get("speaker") != line["speaker"]
+                or not _body_action(script, reply, part, resuming=action)):
+            return
+        response = words(radio_emotion._parts(part, script)[1])
+        if (intent is not True and not _HOLD.search(cue)
+                and not (action == "laces" and re.search(r"\b(?:dogrul|dikles)(?:urken|irken|erek|arak)?\b", response))):
+            return
+        if _HOLD.search(response) or re.search(r"\b(?:dogrulup|dogrulduktan|ayaga kalkip|diklesip)\b", response):
+            return
+        timing = _contact(reply, part, voice, pauses, separated=_separated(rows, j), returning=True)
+        if not timing:
+            return
+        rise, hit, first, last = timing
+        if (not .20*SR <= rise-first <= 2.4*SR or last-rise < .32*SR
+                or rise-at > (8. if action == "laces" else 5.5)*SR):
+            return
+        return reply, rise, hit, last
+
+
 def synchronize(script, rows, lines, voice, pauses):
     """Reserve one movement on the edited dry track, before voice positioning and foley."""
-    if (script.get("gesture_sync_style") != radio_physical.SYNC_STYLE
+    if (script.get("gesture_sync_style") not in radio_physical.SYNC_STYLES
             or script.get("gesture_style") != radio_physical.GESTURE_STYLE):
         return
     for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
         action = _body_action(script, row, line)
         if not action:
             continue
-        inside = (i > 0 and rows[i-1]["group"] == row["group"],
-                  i+1 < len(rows) and rows[i+1]["group"] == row["group"])
-        separated = (any(inside) and (not inside[0] or row.get("_dialogue_pause"))
-                     and (not inside[1] or rows[i+1].get("_dialogue_pause")))
-        timing = _contact(row, line, voice, pauses, separated=separated)
+        timing = _contact(row, line, voice, pauses, separated=_separated(rows, i))
         if not timing:
             continue
         at, hit, first, last = timing
-        if at-first < .28*SR or last-at < .54*SR:
+        if at-first < .28*SR or last-at < .20*SR:
+            continue
+        link = None
+        if script["gesture_sync_style"] == radio_physical.SYNC_STYLE:
+            link = _reply(script, rows, lines, i, action, at, voice, pauses)
+        if not link and last-at < .54*SR:
             continue
         a = row["start_frame"]
         center = at-a
@@ -153,18 +222,20 @@ def synchronize(script, rows, lines, voice, pauses):
         approach, hold, release = (.60, .43, .58) if bend else (.38, .25, .43)
         start = max(first-a, center-round(approach*SR))
         end = min(last-a, center+round((hold+release)*SR))
-        turn = dict(start=start, end=center, return_start=min(center+round(hold*SR), end-round(.28*SR)),
-                    return_end=end, toward="bağcık" if bend else "omuz", object=True,
-                    axis=.66 if bend else .53, listener_pan=None, listener_depth=0.)
-        mic = row.get("location_mic")
-        seat = row.get("_seat", 0.)
-        if not mic and not row.get("shared_room") and row.get("boundary") == "tahmini":
-            seat *= .65  # Same neutral position as an unmarked shared take in radio_tone.
-        origin = (row.get("motion") or {}).get("origin") or (
-            seat, mic["depth"] if mic and not row.get("shared_room") else 0., .34 if mic else 0.)
-        row["motion"] = dict(kind="bend" if bend else "turn_away", source="direction",
-                             body_action=action, start=start, end=end, facing=turn, spatial=True,
-                             origin=origin, target=origin)
+        motion = row["motion"] = _stationary(row, action, start, end, center)
+        if link:
+            reply, rise, anchor, finish = link
+            motion.update(end=row["end_frame"]-a, continues_to=reply["line"])
+            lift = rise-reply["start_frame"]
+            stop = lift + min(finish-rise, round(release*SR))
+            resumed = reply["motion"] = _stationary(reply, action, 0, stop, 0)
+            resumed["resumes_from"] = row["line"]
+            resumed["facing"].update(return_start=lift, return_end=stop)
+            if anchor is not None:
+                reply.setdefault("_hits", {})[rise] = anchor
+        else:
+            motion["facing"].update(return_start=min(center+round(hold*SR), end-round(.28*SR)),
+                                    return_end=end)
         if hit is not None:
             row.setdefault("_hits", {})[at] = hit
 
@@ -324,6 +395,8 @@ def plan(script, rows, lines, voice, pauses, direction, continuous):
                 pose.pop(row["name"], None)
         synced = (row.get("motion") or {}).get("body_action")
         if synced:
+            if "resumes_from" in row["motion"]:
+                continue  # Only the first turn owns the contact sound.
             kind, actor = synced, row["name"]
         else:
             action = _read(script, row, line)
@@ -349,7 +422,7 @@ def plan(script, rows, lines, voice, pauses, direction, continuous):
         if synced:
             turn = row["motion"]["facing"]
             at = row["start_frame"]+turn["end"]
-            limit = turn["return_end"]-turn["end"]
+            limit = row["motion"]["end"]-turn["end"]
             clip = clip[:limit]
         else:
             at = _anchor(row, match, text, len(clip), voice, pauses)

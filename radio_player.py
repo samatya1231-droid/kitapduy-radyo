@@ -210,7 +210,14 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
                 label += f' · {sentence["final_ms"]} ms ara'
         motion = (r.get("motion") or {}).get("kind")
         if motion in MOVEMENTS and motion != "still":
-            label += " · " + BODY_ACTIONS.get(r["motion"].get("body_action"), MOVEMENTS[motion])
+            move = r["motion"]
+            if "resumes_from" in move:
+                label += " · " + ("Cevap verirken doğruluyor" if motion == "bend" else "Yeniden karşısına dönüyor")
+            elif "continues_to" in move:
+                action = "Bağcığına eğiliyor" if motion == "bend" else BODY_ACTIONS[move["body_action"]]
+                label += f' · {action} · {move["continues_to"]}. replikte tamamlıyor'
+            else:
+                label += " · " + BODY_ACTIONS.get(move.get("body_action"), MOVEMENTS[motion])
         acting = r.get("acting") or {}
         if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
             label += " · " + acting_label(acting)

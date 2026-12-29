@@ -3,6 +3,7 @@ import re
 
 import numpy as np
 
+import radio_alignment
 import radio_continuity as continuity
 import radio_distance
 import radio_floor
@@ -556,7 +557,8 @@ def voice_curve(row, frames):
         t = np.clip((frames-a)/max(1, b-a), 0., 1.)
         return t*t*(3.-2.*t)
 
-    amount = smooth(turn["start"], turn["end"])
+    amount = (np.ones_like(frames, dtype=float) if "resumes_from" in row["motion"]
+              else smooth(turn["start"], turn["end"]))
     if "return_start" in turn:
         amount *= 1.-smooth(turn["return_start"], turn["return_end"])
     spatial = row["motion"].get("spatial")
@@ -649,6 +651,11 @@ def event(row, lead):
     detail = {}
     if m.get("body_action"):
         detail["body_action"] = m["body_action"]
+        if "continues_to" in m:
+            detail["continues_to"] = m["continues_to"]
+        if "resumes_from" in m:
+            detail["resumes_from"] = m["resumes_from"]
+            radio_alignment.mark(detail, row, row["start_frame"] + m["facing"]["return_start"], lead)
     if "adjoining_space" in m:
         detail["adjoining_space"] = m["adjoining_space"]
     if "toward" in m:

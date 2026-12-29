@@ -389,7 +389,24 @@ def _two_tickets():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _last_step():
+    lines = [
+        turn("Elif", "Anahtarını aldın mı?", "Kapının yanında bekle."),
+        turn("Kerem", "Sen bir saniye kapıyı tutar mısın?", "Bağcığını bağlarken eğik kal.",
+             body_action="laces", gesture_word="saniye", gesture_continues=True),
+        turn("Elif", "Ne oldu, yine mi çözüldü?", "Gülümseyerek sor."),
+        turn("Kerem", "Bu sefer çift düğüm. Hadi, gidelim.", "Doğrulurken cevap ver.",
+             gesture_word="düğüm", action_frame="present"),
+        turn("Elif", "Peki, anahtar?", "Kısaca hatırlat."),
+        turn("Kerem", "İyi ki sordun. İçeride kaldı.", "Bir an duraksayıp itiraf et.", pause_ms=800),
+    ]
+    return {"title": "Son Basamak", "cast": _train_cast(),
+            "scenes": [{"id": "esik", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,

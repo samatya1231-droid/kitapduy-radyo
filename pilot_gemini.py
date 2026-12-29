@@ -111,6 +111,11 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Örneğin 'Sen beni aşağıda bekle, yetişirim.' sözünde bağcığı bağlarken gesture_word=aşağıda. "
     "Sesi veya hareketi ayrıca during, movement ya da text alanına ekleme. Başkasına verilen talimat, "
     "anı ve niyette iki alan da null olsun. Kaynakta olmayan hareketi uydurma."
+    "\nYalnızca hareket başkasının kısa sözü boyunca sürüyorsa başlangıç repliğinde gesture_continues=true "
+    "seç. Örneğin bağcığını bağlarken biri araya girer, aynı kişi hâlâ eğikken cevap verir ve doğrulur. "
+    "Aynı sahnede o kişinin sonraki cevabında doğrulmaya veya omzunu geri çevirmeye başladığı "
+    "tek sözcüğü gesture_word olarak yaz. İki replikte de hareket o an oluyorsa action_frame=present seç. "
+    "Cevapta body_action'ı tekrarlama. Araya girene bu hareketi verme. Diğer durumlarda gesture_continues null olsun."
 )
 
 REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
@@ -132,6 +137,7 @@ _LINE_FIELDS = {
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "body_action": {"type": "string", "enum": list(BODY_ACTIONS)},
+    "gesture_continues": {"type": "boolean"},
     "gesture_word": {"type": "string", "maxLength": 30},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
@@ -757,6 +763,8 @@ def _prepare_performances(script):
             if (not isinstance(line.get("body_action"), str) or line["body_action"] not in BODY_ACTIONS
                     or role_id == "N" or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
                 line.pop("body_action", None)
+            if type(line.get("gesture_continues")) is not bool:
+                line.pop("gesture_continues", None)
             if line.get("gesture_word") is None:
                 line.pop("gesture_word", None)
             elif not isinstance(line["gesture_word"], str) or len(line["gesture_word"]) > 30:
