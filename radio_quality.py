@@ -391,6 +391,10 @@ def prop_clips(events):
             actor += " · " + PROP_WEIGHTS[e["weight"]]
         if e.get("force") in PROP_FORCES:
             actor += " · " + PROP_FORCES[e["force"]]
+        if e.get("settling") == "bounce":
+            actor += f' · {len(e["contact_offsets_ms"])} sekme'
+        elif e.get("settling") == "wobble":
+            actor += " · Dönerek durma"
         start, end = max(0, e["start_ms"]-1400), e["end_ms"]+1100
         minute, second = divmod(e["start_ms"]//1000, 60)
         yield (f'<article><b>{PROP_LABELS[item]} · {PROP_ACTIONS[action]}</b>'

@@ -1036,6 +1036,19 @@ Bir oyuncu “Gazeteyi Ece'ye verdim” dediğinde ve Ece sahnede tanımlıysa g
 
 Ahşap, cam, taş, metal, kumaş, deri ve halı için mevcut kayıtlar yerel olarak işlenir. Mermer ve granit taş grubundadır. Sahne kesilince yer bilgisi sıfırlanır. Birbirini kesintisiz izleyen sahneler aynı konumları kullanabilir. Bu işlem ek seslendirme isteği gerektirmez.
 
+**Düşme, sekme ve dönme** için stüdyo ilk darbenin ardından ne duyulacağını replikten veya kısa bir sahne yönergesinden çıkarır. Bu hareketler için ikinci bir efekt yazmaya gerek yoktur.
+
+| Örnek yönerge | Beklenen ses |
+| --- | --- |
+| Anahtarı mermer zemine düşür. | Darbeden sonra araları kısalan, giderek hafifleyen en çok üç metal teması duyulur. |
+| Anahtarı halıya düşür. | Halı ilk darbeyi yumuşatır. Anahtarın kendi şıngırtısı kalır. |
+| Madeni parayı masada döndür. | Kenar temasları sıklaşır, para yatarken kısa ve tok bir ses duyulur. |
+| İki kitabı kaldırıma düşür. | İki ayrı iniş ve kapakların birbirine çarpması duyulur. |
+
+Sekme ve dönüş için eldeki süre ve zemin belirleyicidir. Halı, deri ve örtüde ikinci darbeler eklenmez. Dönüş için 400 milisaniyeden az zaman kaldığında ilk temas korunur. Para saymak, anahtarı kilitte çevirmek veya bir nesneyi masaya bırakmak kendiliğinden sekme ya da dönüş başlatmaz. Bir yığındaki kitaplar için en çok dört ayrı iniş kullanılır. Zemin, düşüşün süresini ve kapak seslerini etkiler.
+
+Dinleme raporunda anahtar ve madeni para hareketleri, zamanlama dosyasında ise hareketin türü ve ek temasların başlangıca göre milisaniye cinsinden konumları görülebilir. Kitapların inişleri tek bir olayda toplanır. Prova ve normal miks aynı yerel ses kayıtlarını kullanır.
+
 **Ağırlık ve hareketin kuvveti** için metin ve `direction` alanındaki açık eylem yönergesi kullanılır. “Kalın kitabı masaya usulca bırak.” dendiğinde kitabın tok sesi korunur, darbe ve sonrasındaki titreşim hafifler. “Anahtarı cam masaya sertçe bırak.” dendiğinde daha sert bir anahtar kaydı seçilir. Yalnızca oyuncunun öfkeli konuşması sert bir vuruşa yol açmaz. Eylem replikte de anlatılmışsa aynı hareket için tek efekt üretilir ve replikteki açık tarif önceliklidir.
 
 Stüdyo kitap, defter, gazete, mektup, kâğıt, fincan, bardak ve anahtarları izler. Ağırlık, nesne el değiştirince korunur. Yeni bir nesne veya zaman atlaması bu bilgiyi sıfırlar. Kuvvet her hareket için yeniden değerlendirilir. Ağırlık sınıfları yaklaşık değerlerdir. Belirsiz tariflerde nesnenin olağan sesi kullanılır. Aynı türden birden fazla nesnenin bağımsız takibi sınırlıdır.

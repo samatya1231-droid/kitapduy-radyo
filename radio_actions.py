@@ -9,7 +9,7 @@ import numpy as np
 import radio_floor
 import radio_alignment
 import radio_space
-from radio_score import SR, apply_space_to_sfx, lay
+from radio_score import SR, apply_space_to_sfx, lay, seed
 from radio_wordmarks import words
 
 ROOT = Path(__file__).resolve().parent / "audio" / "actions"
@@ -36,6 +36,24 @@ def visible(text, start, end):
     return False
 
 
+_BOOKS = (r"(?:(?P<count>iki|uc|dort|bes|2|3|4|5|birkac) (?:kitap|kitabi)|"
+          r"kitaplar(?:i|im|ini|imiz|imi|imizi)?) "
+          r"(?:elimden |elinden |kucagindan |kucagimdan )?"
+          r"(?:birbir(?:ine|lerine) carp(?:arak|ip|ti ve) )?"
+          rf"(?:(?P<target>{radio_floor.LANDING}) )?"
+          r"(?:birbir(?:ine|lerine) carp(?:arak|ip|ti ve) )?"
+          r"(?:sacildi|sacildilar|dustu|dustuler|dusurdu|dusurdum|dokuldu|yayildi|"
+          r"duserken birbir(?:ine|lerine) carpti(?:lar)?)")
+STACK = re.compile(r"\b"+_BOOKS+r"\b")
+
+
+def stack_info(row, text, match):
+    row["_book_floor"] = radio_floor.resolve(match["target"] or "", text[:match.start()],
+                                             row.get("_previous_floor"), row.get("space"))
+    # A large pile is represented by a handful of audible landings.
+    row["_book_count"] = {"iki": 2, "2": 2, "uc": 3, "3": 3, "birkac": 3}.get(match["count"], 4)
+
+
 # Match actions, not objects. In particular "kapı", "gazete" or "çalmadı" are not cues.
 ACTIONS = (
     ("newsprint", r"gazete(?:yi|mi|sini)? (?:elime |eline |elimize )?(?:aldim|aldi|aldik|ac(?:tim|ti|tigimda|tiginda)|katladim|actik|alip|acip)", .20),
@@ -45,9 +63,7 @@ ACTIONS = (
     ("underline", r"altini (?:cizdim|cizdi)", .91),
     ("pencil", r"(?:not (?:aldim|aldi)|bir kenara (?:yazdim|yazdi)|kalemle yazdim)", .60),
     ("coins", r"(?:bozuk |gumus |altin )?paralari (?:saydi|saydim|doktu|doktum|sacildi|sacildilar)", .73),
-    ("volumes", r"kitaplar(?:i|im|ini|imiz|imi|imizi)? (?:elimden |elinden |kucagindan |kucagimdan )?"
-                rf"(?P<target>{radio_floor.LANDING}) "
-                r"(?:sacildi|sacildilar|dustu|dustuler|dusurdu|dusurdum|dokuldu|yayildi)", .61),
+    ("volumes", _BOOKS, .61),
 )
 PAN = {"door_soft": radio_space.DOOR_SIDE, "door_urgent": radio_space.DOOR_SIDE,
        "latch": radio_space.DOOR_SIDE, "pair": -.19, "third": -.19,
@@ -133,6 +149,11 @@ def plan(rows, lines, voice, find_pauses):
                     continue
                 if name == "door_soft" and ("?" in line["text"] or explicit & {"knock", "bell"}):
                     continue
+                if name == "volumes":
+                    if (row.get("mode") == "inner" or row.get("space") == "telephone" or row.get("_overlap")
+                            or re.search(r"\b(?:az kalsin|neredeyse|dun|gecen hafta)\b", text[:match.start()])
+                            or (not match["target"] and match[0].endswith(("yayildi", "dokuldu")))):
+                        continue
                 if name == "latch" and explicit & {"handle_rattle", "lock_click"}:
                     continue
                 replaces = None
@@ -148,8 +169,7 @@ def plan(rows, lines, voice, find_pauses):
                 at = _anchor(row, text, match, fraction, pauses,
                              verb=name in {"door_soft", "latch", "underline", "pencil", "coins", "volumes"})
                 if name == "volumes":
-                    row["_book_floor"] = radio_floor.resolve(match["target"], text[:match.start()],
-                                                             row.get("_previous_floor"), row.get("space"))
+                    stack_info(row, text, match)
                 if name == "door_soft" and text.endswith(("kapiya vur", "kapiyi cal")):
                     following = rows[index + 1] if index + 1 < len(rows) else None
                     if following and (following["scene"] != row["scene"] or following["before"] == "knock"):
@@ -201,23 +221,45 @@ def surface_sample(name, row):
     return name, "wood" if name == "hurry" else None
 
 
-def falling_books(take, surface):
-    """Several staggered bindings, a sprung cover and sliding paper on the local surface."""
+def falling_books(take, surface, count=4, variant=0):
+    """A short cascade. The spine of the next volume catches the cover of the last."""
     from radio_foley import read_sample
-    dry = take * .69
-    weight = .42 if surface == "carpet" else 1.
-    for sample, variant, delay, gain in (
-            ("book_set", 2, .006, 1.13), ("bag_drop", 1, .041, 1.05),
-            ("book_close", 0, .141, .84), ("leaf", 1, .182, .42),
-            ("book_set", 0, .358, 1.08), ("bag_drop", 0, .409, .83),
-            ("book_open", 0, .469, .74), ("book_set", 1, .629, .92),
-            ("sheet", 4, .495, .46), ("leather", 0, .733, .32)):
-        layer = read_sample(sample, variant)
+    soft = surface == "carpet"
+    # Do not leave an entire pre-recorded pile under a two-book fall.
+    dry = take * (.34 if soft else .46)
+    rng = np.random.default_rng(variant)
+    times = [0., .145, .386, .653][:count]
+    for i in range(1, len(times)):
+        times[i] += rng.uniform(-.016, .016)
+    end = round((times[-1]+(.24 if soft else .45))*SR)
+    dry = dry[:end].copy()
+    if count < 4:
+        # Use the opening only. Keep later hits out of a counted fall.
+        dry *= np.clip((.146-np.arange(len(dry))/SR)/.055, 0., 1.)
+
+    def layer(sample, index, delay, gain, seconds):
+        clip = read_sample(sample, index)[:round(seconds*SR)].copy()
         start = round(delay * SR)
-        n = min(len(layer), len(dry) - start)
+        n = min(len(clip), len(dry)-start)
         if n > 0:
-            dry[start:start+n] += gain * weight * layer[:n]
+            fade = min(round(.037*SR), n)
+            clip[n-fade:n] *= np.linspace(1., 0., fade)
+            dry[start:start+n] += gain*clip[:n]
+
+    for i, at in enumerate(times):
+        # Spine against cover just before an independent ground impact.
+        if i:
+            layer("book_close", 0, at-.069, .32 if soft else .58, .11)
+        weight = (.36 if soft else 1.)*rng.uniform(.85, 1.03)*(1.-.08*i)
+        layer("book_set", (variant+i) % 3, at, 1.03*weight, .197)
+        layer("bag_drop", (variant+i) % 5, at+.026, .93*weight, .16)
+        layer("leaf", (i % 2)+1, at+.065, .23*weight, .16)
+    layer("leather", variant % 2, times[-1]+.032, .13 if soft else .29, .19)
+    layer("sheet", 4, times[-1]+.075, .10 if soft else .29, .34)
+    if soft:
+        dry = (.45*dry+.55*np.convolve(dry, np.hanning(13)/6, mode="same")).astype(np.float32)
     dry *= min(1., .37 / max(1e-6, float(np.max(np.abs(dry)))))
+    dry[-round(.06*SR):] *= np.linspace(1., 0., round(.06*SR))
     return dry
 
 
@@ -226,7 +268,12 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         sample, surface = surface_sample(name, row)
         take = _sample(sample)
         if name == "volumes":
-            take = falling_books(take, surface)
+            count = row.get("_book_count", 4)
+            try:
+                take = falling_books(take, surface, count, seed(row["scene"], row["line"], surface))
+            except (OSError, KeyError, ValueError, IndexError, wave.Error, EOFError):
+                # Optional layers must not stop the episode. Retain the base fall.
+                count = None
         # Keep the last verb intelligible. When replacing an authored trailing
         # rustle, let the books land in the gap, only if the entire hit fits.
         if name == "volumes" and row.get("_after") and row.get("after") == "pages_rapid":
@@ -274,5 +321,7 @@ def mix_actions(mix, voice, row, space, lead_frames, events):
         radio_alignment.mark(events[-1], row, frame, lead_frames)
         if surface:
             events[-1]["surface"] = surface
+        if name == "volumes" and count is not None:
+            events[-1].update(settling="collisions", book_impacts=count)
         if route is not None:
             events[-1]["pan"] = [round(float(route[0]), 3), round(float(route[-1]), 3)]

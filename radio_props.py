@@ -8,18 +8,20 @@ import numpy as np
 import radio_actions
 import radio_alignment
 import radio_continuity
+import radio_floor
 import radio_foley
 import radio_joint
 import radio_motion
 import radio_prop_dynamics as dynamics
 import radio_prop_space as space
+import radio_settling as settling
 from radio_actions import visible, words
 from radio_director import entries
 from radio_score import SR, seed
 
-LABELS = {"newspaper": "Gazete", "book": "Kitap", "notebook": "Defter", "letter": "Mektup",
+LABELS = {"coin": "Madeni para", "newspaper": "Gazete", "book": "Kitap", "notebook": "Defter", "letter": "Mektup",
           "sheet": "Kâğıt", "keys": "Anahtar", "glass": "Bardak", "cup": "Fincan"}
-ACTIONS = {"take": "Eline alma", "open": "Açma", "turn": "Sayfa çevirme", "fold": "Katlama",
+ACTIONS = {"drop": "Düşme", "spin": "Dönme", "take": "Eline alma", "open": "Açma", "turn": "Sayfa çevirme", "fold": "Katlama",
            "close": "Kapatma", "pass": "Elden ele verme", "set": "Bırakma", "slide": "Kenara itme",
            "pocket": "Cebe koyma", "unpack": "Cepten çıkarma", "walk": "Adımla birlikte"}
 PAPER = {"newspaper", "book", "notebook", "letter", "sheet"}
@@ -30,6 +32,9 @@ _ITEM = re.compile(r"\b(?:"
     r"(?P<sheet>kagid(?:i|imi|ini))|(?P<keys>anahtar(?:i|imi|ini|lari|larini|larimi|ligi| demetini| destesini))|"
     r"(?P<glass>bardag(?:i|imi|ini))|(?P<cup>fincan(?:i|imi|ini))|"
     r"(?P<page>sayfa(?:yi|sini|lari|larini)))\b")
+_SPATIAL_ITEM = re.compile(_ITEM.pattern +
+    r"|\b(?P<loose>anahtar(?:im|in|lar|larim| demeti| destesi)?)\b"
+    r"|\b(?P<coin>(?:madeni|bozuk|gumus|altin) para(?:yi|si|sini|mi|m)?|sikke(?:yi|m|si|sini)?)\b")
 _VERBS = (
     r"(?P<take>al(?:dim|di|ip|irken|digimda|diginda|iyorum|iyor))|"
     r"(?P<open>ac(?:tim|ti|ip|arken|tigimda|tiginda|iyorum|iyor))|"
@@ -41,24 +46,28 @@ _VERBS = (
     r"(?P<pass>ver(?:dim|di|ip|irken|iyorum|iyor)|uzat(?:tim|ti|ip|irken|iyorum|iyor))")
 _VERB = re.compile(rf"\b(?:{_VERBS})\b")
 _SPATIAL_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:dim|di|ip|irken|iyorum|iyor))|"
-                           r"(?P<throw>firlat(?:tim|ti|ip|irken|iyorum|iyor)))\b")
+                           r"(?P<throw>firlat(?:tim|ti|ip|irken|iyorum|iyor))|"
+                           r"(?P<drop>dusurdum|dusurdu|dusuruyorum|dusuruyor|dustu|dustuler|dusup|sekti)|"
+                           r"(?P<spin>dondurdum|dondurdu|donduruyorum|donduruyor|dondu|donuyor|donerek|donup|dondukten sonra durdu))\b")
+_SPIN_AFTER = re.compile(r" (?:ve )?(?:yerde )?(?:bir sure )?(?:dondu|donerek durdu|donup durdu)\b")
 _BRIDGE = re.compile(r"(?:(?:elime|eline|elimden|elinden|masaya|masadan|masanin (?:uzerine|ustune)|"
                      r"sehpaya|sehpadan|tezgaha|rafa|raftan|yere|yerden|koltuga|cebime|cebine|cebimden|"
                      r"cebinden|onume|onune|bir kenara|kenara|yavasca|usulca|soyle|dikkatle|sessizce|"
                      r"uzerine|tekrar|ve|sonra|ardindan|onu|geri|hemen|yavas yavas|sana|ona)(?: |$))*")
 _UNSURE = re.compile(r"\b(?:sanki|keske|farz|ruyamda|hayalimde|diyelim|anlattigina gore|dun|gecen hafta)\b")
-_STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar|firlat|ac|kapat|katla|cevir)")
-_PAST = {"al": "aldim", "koy": "koydum", "birak": "biraktim", "ver": "verdim",
+_STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar|firlat|ac|kapat|katla|cevir|dusur|dondur)")
+_PAST = {"dusur": "dusurdum", "dondur": "dondurdum", "al": "aldim", "koy": "koydum", "birak": "biraktim", "ver": "verdim",
          "uzat": "uzattim", "cikar": "cikardim", "firlat": "firlattim", "ac": "actim",
          "kapat": "kapattim", "katla": "katladim", "cevir": "cevirdim"}
 _FAMILIES = {"paper": {"paper", "pages", "pages_rapid", "page_single", "newsprint", "page_turn",
                         "book_set", "book_close", "book_open", "leaf", "sheet", "letter"},
-             "keys": {"keys", "keys_jingle", "keyring", "keys_set", "pocket_keys"},
+             "keys": {"keys", "keys_jingle", "keyring", "keys_set", "pocket_keys", "keys_drop"},
+             "coin": {"change", "coins", "coin_spin", "coin_drop", "chip", "chips"},
              "glass": {"glass", "glass_put", "glass_set", "glass_hit", "saucer"}}
 
 
 def _family(item):
-    return _FAMILIES["paper" if item in PAPER else "keys" if item == "keys" else "glass"]
+    return _FAMILIES["paper" if item in PAPER else item if item in ("keys", "coin") else "glass"]
 
 
 def _participant(part, cast, *, recipient=False):
@@ -98,12 +107,18 @@ def _actions(row, line, cast, held, spatial=False):
     for verb in (_SPATIAL_VERB if spatial else _VERB).finditer(text):
         start, cursor = cursor, verb.end()
         part = text[start:verb.start()]
-        targets = list(_ITEM.finditer(part))
+        targets = list((_SPATIAL_ITEM if spatial else _ITEM).finditer(part))
         action = verb.lastgroup
         who = row["name"]
         if targets:
             obj = targets[-1]
             item = obj.lastgroup
+            if item == "loose":
+                if action != "drop":
+                    continue
+                item = "keys"
+            if item == "coin" and action == "turn":
+                action = "spin"
             bridge = part[obj.end():].strip()
             anchor = start + obj.start()
             sentence_start = max(h for h in heads if h <= anchor)
@@ -126,8 +141,12 @@ def _actions(row, line, cast, held, spatial=False):
         else:
             # "Sayfasını çevirip bir kenara koydum." Keep the unspoken
             # object only within the same action or when one holder is certain.
-            if action not in ("set", "slide", "pass", "fold", "close"):
+            linked = (recent and ((action == "drop" and verb[0] == "dusurdum") or
+                                  (recent == "coin" and verb[0] in ("dondurdum", "cevirdim"))))
+            if action not in ("set", "slide", "pass", "fold", "close") and not linked:
                 continue
+            if linked and action == "turn":
+                action = "spin"
             possible = [k for k,v in held.items() if v.get("holder") == who]
             item = recent or (possible[0] if len(possible) == 1 else None)
             prefix, bridge, anchor = "", part.strip(), start
@@ -137,6 +156,18 @@ def _actions(row, line, cast, held, spatial=False):
         if (not visible(raw, anchor, verb.end()) or _UNSURE.search(part)
                 or re.match(r" (?:mi|mu)\b", text[cursor:])):
             continue
+        if action in ("drop", "spin"):
+            if item != "coin" and not (item == "keys" and action == "drop"):
+                continue
+            if re.search(r"\b(?:az kalsin|neredeyse|kil payi|gibi|dusmek uzere)\b", part):
+                continue
+            if verb[0] in ("dusup", "donup", "donerek") and not (
+                    re.match(r" (?:sekti|durdu|yavasladi|yere dustu)\b", text[cursor:]) or
+                    (item == "coin" and _SPIN_AFTER.match(text, cursor))):
+                continue
+            bridge = re.sub(r"\b(?:bir sure|biraz|bir kac kez|birkac kez|iki kez|"
+                            r"elimden kayip|elimden kaydi|elinden kayip|cebi(?:m|n)den)\b", "", bridge)
+            bridge = " ".join(bridge.split())
         if action in ("open","close","fold") and item not in PAPER:
             continue
         if action == "fold" and item in ("book","notebook"):
@@ -151,10 +182,19 @@ def _actions(row, line, cast, held, spatial=False):
             if action == "throw":
                 # A thrown object only lands here if the destination is explicit.
                 action, force = "set", "firm"
-        if spatial and action in ("set", "take", "unpack", "slide"):
+        if spatial and action in ("set", "take", "unpack", "slide", "drop", "spin"):
             target, bridge = space.target(prefix, bridge)
             if verb.lastgroup == "throw" and (not target or target[0] == "pocket"):
                 continue
+            if verb.lastgroup == "throw" and item in ("keys", "coin"):
+                action = "drop"
+            if action == "spin" and not target and verb.lastgroup == "turn":
+                continue  # In-hand turning is not a coin spinning on a surface.
+            if action == "drop" and not target:
+                target = ("floor", None, None)
+            spin = _SPIN_AFTER.match(text, cursor) if action == "drop" and item == "coin" else None
+            if spin and visible(raw, anchor, spin.end()):
+                action = "spin"
             if target and target[0] == "pocket":
                 if item != "keys" or action not in ("set", "take", "unpack"):
                     continue
@@ -163,6 +203,10 @@ def _actions(row, line, cast, held, spatial=False):
                 continue
         first = verb[0].endswith(("m", "digimda", "tigimda", "digimde"))
         actor = who if first else subject
+        if action in ("drop", "spin") and not actor and verb[0] in (
+                "dustu", "dustuler", "dusup", "sekti", "dondu", "donuyor", "donerek", "donup",
+                "dondukten sonra durdu"):
+            actor = held.get(item, {}).get("holder") or who
         if not actor and verb[0].endswith(("ip","up","ken")) and re.search(r"\b[a-z]+(?:dim|dum|tim|tum)\b",text[cursor:cursor+50]):
             actor = who
         recipient = None
@@ -196,7 +240,13 @@ def _staged(row, line, cast, held, separated):
         match = _STAGE.fullmatch(words(part))
         if not match:
             continue
-        obj = _ITEM.search(match["part"])
+        if match["verb"] == "dusur":
+            stack = radio_actions.STACK.fullmatch(match["part"]+" dusurdum")
+            if stack:
+                candidates.append(_Move("stack", "drop", row["name"], None, False, 0,
+                                        stack, None, None, None))
+                continue
+        obj = _SPATIAL_ITEM.search(match["part"])
         if not obj:
             continue
         head = dynamics.modifiers(obj.lastgroup, obj[0], match["part"][:obj.start()], "")[0]
@@ -222,7 +272,8 @@ def _movements(row, line, names, held, spatial, separated):
     if move is None or len(_SPATIAL_VERB.findall(text)) > 1:
         yield from spoken
         return
-    if not _ITEM.search(text) and not _SPATIAL_VERB.search(text):
+    if (not _SPATIAL_ITEM.search(text) and not _SPATIAL_VERB.search(text)
+            and not re.search(r"\bkitaplar\w*\b", text)):
         yield move
         return
     # If the same action is already spoken, keep its time and its own
@@ -244,7 +295,7 @@ def _advance(state, action, actor, recipient):
         return "held"
     if owner and owner != actor:
         return "other_holder"
-    if action in ("set", "slide") and state.get("rest") == action:
+    if action in ("set", "slide", "drop", "spin") and state.get("rest") == action:
         return "placed"
     if action == "open" and state.get("open") is True:
         return "open"
@@ -252,7 +303,7 @@ def _advance(state, action, actor, recipient):
         return "closed"
     if action == "turn" and state.get("open") is False:
         return "closed"
-    if action in ("set", "slide"):
+    if action in ("set", "slide", "drop", "spin"):
         state.update(holder=None, rest=action)
     else:
         state.update(holder=recipient or actor, rest=None)
@@ -263,6 +314,8 @@ def _advance(state, action, actor, recipient):
 
 
 def _key_bank(action, force, material=None):
+    if action == "drop":
+        return "key_hand" if material in ("leather", "fabric", "carpet") else "key_set"
     if action == "set":
         if material == "carpet":
             return "key_pocket"  # fabric brushing against loose keys
@@ -288,6 +341,10 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
 
     if action in ("pocket", "unpack"):
         return "pocket_keys", space.pocket_sound(action, variant)
+    if item == "coin":
+        if action == "take" or action == "pass":
+            return "change", sample("change")[:round(.25*SR)]*.37
+        return "coin_"+action, settling.coin_contact(variant)
     if item in ("cup", "glass"):
         if spatial:
             if material and action == "set":
@@ -310,6 +367,10 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
             return "glass_set", ring if material else layer(ring, sample("wood_tap"), .012, .42)
         return "glass_lift", layer(sample("cloth")*.39, ring, .04, .49)
     if item == "keys":
+        if action == "drop":
+            if _key_bank(action, force, material) == "key_hand":
+                return "keys_drop", sample("key_hand")*.58
+            return "keys_drop", settling.key_drop(variant)
         if action == "set":
             bank = _key_bank(action, force, material)
             ring = sample(bank)
@@ -366,8 +427,9 @@ def _time(row, text, anchor, verb, action, valleys):
     a, b = row["start_frame"], row["end_frame"]
     if row.get("_clock"):
         return radio_alignment.locate(row, verb.start(), progress=.08,
-                                      lead_ms=120 if action in ("take", "turn", "open") else 0, tail_ms=285)
-    if action in ("set", "slide", "pass", "close"):
+                                      lead_ms=120 if action in ("take", "turn", "open") else 0,
+                                      tail_ms=465 if action == "spin" else 285)
+    if action in ("set", "slide", "pass", "close", "drop", "spin"):
         pos = verb.start() + .28 * len(verb[0])
     elif action == "turn":
         pos = anchor
@@ -377,7 +439,7 @@ def _time(row, text, anchor, verb, action, valleys):
     breaths = [a+u+min(round(.025*SR), (v-u)//4) for u,v in valleys]
     near = min(breaths, key=lambda t: abs(t-guess), default=guess)
     at = near if abs(near-guess) < .22*SR else guess
-    return min(at, max(a, b-round(.36*SR)))
+    return min(at, max(a, b-round((.52 if action == "spin" else .36)*SR)))
 
 
 def _place(row, actions, seats, end, blocked):
@@ -417,16 +479,22 @@ def _place(row, actions, seats, end, blocked):
         for left,_ in occupied:
             if left > at:
                 stop = min(stop, left-round(.08*SR))
-        duration = min(len(sample), stop-at)
-        if duration < .105*SR or len(occupied) >= 3:
+        if min(len(sample), stop-at) < .105*SR or len(occupied) >= 3:
             info["status"] = "busy"
             continue
+        if act in ("drop", "spin"):
+            try:
+                sample = settling.settle(sample, info, variant, stop-at)
+            except (OSError, KeyError, ValueError, IndexError, wave.Error, EOFError):
+                # The initial contact is still usable if a secondary take is missing.
+                info["settling"] = "unavailable"
+        duration = min(len(sample), stop-at)
         start_pan = _position(owner, row, seats, at)
         stop_pan = _position(info.get("recipient", owner), row, seats, at+duration)
         start_pan = info.get("from_pan", start_pan)
         if "rest_pan" in info:
             stop_pan = info["rest_pan"]
-            if act == "set":
+            if act in ("set", "drop", "spin"):
                 start_pan = stop_pan
         elif act == "set":
             stop_pan *= .6
@@ -475,6 +543,15 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
         names = cast.get(scene, {})
         moves = _movements(row, line, names, held, spatial, radio_joint.separated(rows, index))
         for item, action, actor, recipient, fresh, anchor, verb, target, weight, force, staged in moves:
+            if item == "stack":
+                # The shared cascade also handles staged stacks. It needs a
+                # clear slot and must not duplicate a narrated or authored hit.
+                if (not row.get("_actions") and not row.get("_details") and b-a >= 1.25*SR
+                        and all(row.get(k, "none") == "none" for k in ("before", "during", "after"))
+                        and not (_family("book") | {"volumes"}) & skipped.get(row["line"], set())):
+                    radio_actions.stack_info(row, verb.string, verb)
+                    row["_actions"] = [("volumes", min(a+round(.34*(b-a)), b-round(1.14*SR)), 1.)]
+                continue
             if fresh:
                 held.pop(item, None)
             state = held.setdefault(item, {})
@@ -500,18 +577,22 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
             else:
                 at = _time(row, words(line["text"]), anchor, verb, action, valleys)
             if spatial and not reason:
+                if action in ("drop", "spin") and target and target[0] == "floor" and target[2] is None:
+                    target = (*target[:2], radio_floor.resolve("", previous=row.get("_previous_floor"),
+                                                               space=row.get("space")))
                 space.route(state, spots, info, target, _position(actor, row, seats, at))
             variant = seed(series, scene, row["line"], item, action, len(actions)) % 15
             try:
                 clip = None
                 if not reason:
-                    material = info.get("material") if action in ("set", "slide", "take") else None
+                    material = info.get("material") if action in ("set", "slide", "take", "drop", "spin") else None
                     cue, sample = _sound(item, action, variant, material, spatial=spatial,
                                          force=info.get("force", "normal"))
+                    gesture = "set" if action in ("drop", "spin") else action
                     if material:
-                        sample = space.contact(sample, material, item, variant, action)
+                        sample = space.contact(sample, material, item, variant, gesture)
                     if spatial:
-                        sample = dynamics.shape(sample, item, action, info["weight"], info["force"])
+                        sample = dynamics.shape(sample, item, gesture, info["weight"], info["force"])
                     clip = cue, sample, variant
             except (OSError, KeyError, ValueError, IndexError, wave.Error, EOFError):
                 info["status"] = "unavailable"

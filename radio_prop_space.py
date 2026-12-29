@@ -20,19 +20,19 @@ SURFACES = {"wood": "Ahşap", "glass": "Cam", "stone": "Taş", "metal": "Metal",
 NAMES = {"table": "Masa", "counter": "Tezgâh", "side_table": "Sehpa",
          "shelf": "Raf", "floor": "Zemin", "pocket": "Cep", "armchair": "Koltuk",
          "sofa": "Kanepe", "tray": "Tepsi", "rug": "Zemin"}
-_TOP = r"(?:ustune|uzerine|ustunden|uzerinden)"
+_TOP = r"(?:ustune|uzerine|ustunden|uzerinden|ustunde|uzerinde)"
 _PLACE = re.compile(
     r"\b(?:(?P<side>sag|sol)(?:daki|imdaki|indaki|umdaki|undaki) )?"
     r"(?:(?P<cover>(?:uzeri )?(?:ortulu|ortu serili)) )?"
     rf"(?:(?P<material>{'|'.join(MATERIALS)})(?: kapli| doseme(?:li)?)? )?"
-    rf"(?:(?P<table>masa(?:ya|dan|nin {_TOP}))|"
+    rf"(?:(?P<table>masa(?:ya|dan|da|nin {_TOP}))|"
     rf"(?P<tablecloth>masa(?:nin)? ortusu(?:ne|nden|nun {_TOP})|"
     rf"masanin (?:ustundeki|uzerindeki) ortu(?:ye|den|nun {_TOP}))|"
-    rf"(?P<counter>tezgah(?:a|tan|in {_TOP}))|(?P<side_table>sehpa(?:ya|dan|nin {_TOP}))|"
+    rf"(?P<counter>tezgah(?:a|tan|ta|in {_TOP}))|(?P<side_table>sehpa(?:ya|dan|da|nin {_TOP}))|"
     rf"(?P<armchair>koltuga|koltuktan|koltugun {_TOP})|(?P<sofa>kanepe(?:ye|den|nin {_TOP}))|"
-    rf"(?P<tray>tepsi(?:ye|den|nin {_TOP}))|(?P<rug>hali(?:ya|dan|nin {_TOP})|kilim(?:e|den|in {_TOP}))|"
+    rf"(?P<tray>tepsi(?:ye|den|de|nin {_TOP}))|(?P<rug>hali(?:ya|dan|da|nin {_TOP})|kilim(?:e|den|de|in {_TOP}))|"
     rf"(?P<shelf>rafa|raftan|rafin {_TOP})|"
-    rf"(?P<floor>{radio_floor.LANDING}|yerden|zeminden|dosemeden|kaldirimdan|parkeden|mermerden)|"
+    rf"(?P<floor>{radio_floor.LANDING}|{radio_floor.WALK}|yerde|yerden|zeminden|dosemeden|kaldirimdan|parkeden|mermerden)|"
     r"(?P<pocket>cebi(?:me|ne|mden|nden)))\b")
 
 
@@ -91,7 +91,7 @@ def route(state, spots, info, target, actor_pan):
     if place and key in spots:
         pos, saved = spots[key]
         material = material or saved
-    if action in ("set", "slide"):
+    if action in ("set", "slide", "drop", "spin"):
         if place:
             spots[key] = (pos, material)
         if action == "slide":
