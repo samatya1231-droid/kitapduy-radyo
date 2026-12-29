@@ -24,6 +24,7 @@ import radio_affection
 import radio_disclosure
 import radio_focus
 import radio_line_arc
+import radio_sentence
 import radio_rethink
 import radio_hurt
 import radio_dialogue
@@ -988,6 +989,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["admission_pause_style"] = radio_disclosure.PAUSE_STYLE
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
+            script["sentence_style"] = radio_sentence.STYLE
             script["rethink_style"] = radio_rethink.STYLE
             script["redirect_style"] = radio_rethink.REDIRECT_STYLE
             script["farewell_style"] = radio_rethink.FAREWELL_STYLE
@@ -1078,6 +1080,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_reaction.freeze_replies(script, scenes)
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
+        radio_sentence.freeze(script, scenes)
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)

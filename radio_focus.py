@@ -6,6 +6,7 @@ import unicodedata
 import radio_address
 import radio_emotion
 import radio_habits
+import radio_sentence
 import radio_turns
 from radio_profiles import name_key
 from radio_reaction import RESPONSES, plain
@@ -139,8 +140,10 @@ def direct(script, scene, turns, beats, members):
     for i, (line, turn, beat) in enumerate(zip(originals, turns, beats, strict=True)):
         before = originals[i-1] if i else None
         current = dict(turn)
-        current.pop("word_focus", None)
         result.append(current)
+        if turn.get("_sentence"):
+            continue  # A persuasive reading already carries its single verified focus.
+        current.pop("word_focus", None)
         if not _eligible(script, before, line, turn, beat):
             continue
         # Use explicit stage notes here. "Dün" can flag a past action for foley
@@ -149,7 +152,10 @@ def direct(script, scene, turns, beats, members):
             mark = saved(line)
         else:
             question = _partner(script, members, before, line)
-            mark = _choose(line["text"].strip(), question, line.get("focus_word"))
+            # A rejected persuasion cue must not reappear on the wrong
+            # clause as an ordinary writer-suggested emphasis.
+            persuasive = script.get("sentence_style") == radio_sentence.STYLE and line.get("phrase_intent") == "persuade"
+            mark = _choose(line["text"].strip(), question, None if persuasive else line.get("focus_word"))
         if not mark:
             continue
         direction = turn["direction"]

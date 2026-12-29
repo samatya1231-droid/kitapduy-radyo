@@ -15,6 +15,7 @@ import radio_interplay
 import radio_habits
 import radio_focus
 import radio_line_arc
+import radio_sentence
 import radio_rethink
 import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
@@ -955,6 +956,24 @@ def rethink_clips(rows):
             break
 
 
+def sentence_clips(rows):
+    seen = set()
+    for row in rows:
+        note = row.get("sentence_rhythm") or {}
+        kind = note.get("kind")
+        if kind not in radio_sentence.LABELS or (row["name"], kind) in seen:
+            continue
+        seen.add((row["name"], kind))
+        start, end = row["radio_start_ms"], row["radio_end_ms"]
+        change = note.get("change_ms")
+        detail = f"Cümle içindeki ara {change:+d} ms" if change else "Oyuncunun kendi ritmi korundu"
+        yield (f'<article><b>{escape(row["name"])} · {radio_sentence.LABELS[kind]}</b>'
+               f'<p>{row["line"]}. replik · {detail}</p>'
+               f'<button data-start="{max(0,start-80)}" data-end="{end}">Cümleyi dinle</button></article>')
+        if len(seen) == 9:
+            break
+
+
 def line_arc_clips(rows):
     """Keep the full performance together, including the quiet ending."""
     seen = set()
@@ -1580,6 +1599,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     focus = "".join(focus_clips(rows))
     line_arcs = "".join(line_arc_clips(rows))
+    sentences = "".join(sentence_clips(rows))
     rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
@@ -1806,6 +1826,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            "nasıl değiştiğini dinle.</p>" + affections if affections else "")
         + ("<h2>Kim neyi biliyor?</h2><p>Soruyu, açıklamayı ve öğrenen kişinin cevabını konuya göre dinle.</p>"
            + knowledge if knowledge else "")
+        + ("<h2>Cümle içindeki ritim</h2><p>İlk düşünceden ikinciye geçerken hız ve vurgu nasıl değişiyor? "
+           "Sözcüklerin sonları net mi?</p>" + sentences if sentences else "")
         + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "
            "ve duygu geçişini dinle.</p>" + line_arcs if line_arcs else "")
         + ("<h2>Duraksamalar ve söz değişiklikleri</h2><p>Oyuncunun duraksamasını ve sonraki söze nasıl girdiğini dinle.</p>"

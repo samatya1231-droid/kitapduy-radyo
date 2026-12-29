@@ -8,6 +8,7 @@ import radio_habits
 import radio_affection
 import radio_hurt
 import radio_line_arc
+import radio_sentence
 import radio_rethink
 import radio_listener
 import radio_completion
@@ -219,6 +220,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         hurt = r.get("hurt") or {}
         if hurt.get("phase") in ("onset", "declined", "accepted") and not (r.get("address") or {}).get("hurt"):
             label += f' → {hurt["name"]} · {radio_hurt.LABELS[hurt["phase"]]}'
+        intention = (r.get("sentence_rhythm") or {}).get("kind")
+        if intention in radio_sentence.LABELS:
+            label += " · " + radio_sentence.LABELS[intention]
         if r.get("word_focus"):
             label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'
         arc = (r.get("emotion_arc") or {}).get("kind")

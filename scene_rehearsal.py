@@ -279,7 +279,23 @@ def _last_bus():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _first_ticket():
+    lines = [
+        turn("Elif", "Sana bir haberim var, sinemayı bize vermişler.", "Gözlerine bak.", phrase_intent="reveal"),
+        turn("Kerem", "İlk gösterim bizim mi?", "Ona dönerek sor."),
+        turn("Elif", "Afişler bile hazır, sabah bütün mahalleye dağıtırız!", "Planını anlat.", phrase_intent="excited"),
+        turn("Kerem", "Peki ya babam?", "Sakin sor."),
+        turn("Elif", "Onu da çağıralım, bu film onun hayaliydi.", "İkna et.",
+             focus_word="onun", phrase_intent="persuade"),
+        turn("Kerem", "İlk bileti ona ben veririm.", "Kararını söyle.", pause_ms=800),
+    ]
+    return {"title": "İlk Bilet", "cast": _train_cast(),
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "ilk-bilet": _first_ticket,
           "son-otobus": _last_bus,
           "ust-rafta": _sugar,
           "ayin-kaci": _birthday,
@@ -350,6 +366,7 @@ def prepare(scene="kapidaki"):
                   admission_pause_style=pilot.radio_disclosure.PAUSE_STYLE,
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
+                  sentence_style=pilot.radio_sentence.STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
                   redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
                   farewell_style=pilot.radio_rethink.FAREWELL_STYLE,
@@ -387,6 +404,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_reaction.freeze_replies(script, scenes)
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
+    pilot.radio_sentence.freeze(script, scenes)
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)

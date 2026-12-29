@@ -3,6 +3,7 @@
 import re
 
 import radio_line_arc
+import radio_sentence
 from radio_profiles import actor_index, plain
 from radio_reaction import plain as fold
 
@@ -106,7 +107,7 @@ SCHEMA = {"type": "object", "properties": {
 WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı ve kelimeleri kişiye, "
          "hitabı muhataba göre kur. Aynı kişi farklı muhataplara farklı yakınlıkta konuşabilir. "
          "O anki niyet önceliklidir. Hitabı belli etmek için isim ekleme. "
-         "Yalnız anlamı değiştiren bir karşıtlık, düzeltme veya belirgin bir sorunun cevabında "
+         "Anlamı değiştiren bir karşıtlık, düzeltme, ikna gerekçesi veya belirgin bir sorunun cevabında "
          "focus_word için replikte bir kez geçen tek sözcüğü aynen seç. Kişi soruluyorsa kişiyi, "
          "zaman soruluyorsa zamanı öne çıkar. Belirsiz veya sıradan sözlerde null bırak. "
          "Vurguyu text içinde işaretleme, direction içinde tekrarlama. "
@@ -181,7 +182,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Sırrı direction içine yazma, sır veya inkâr uydurma. "
          "Duyum veya blöfü gerçek sayma. İlk öğrenişi, bilinen bir şeyi sınamaktan ayır. "
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
-         "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE
+         "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE + radio_sentence.GUIDE
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "

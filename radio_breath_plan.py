@@ -139,7 +139,7 @@ def plan(rows, lines, base, gaps):
     for row, line in zip(rows, lines, strict=True):
         a, b = row["start_frame"], row["end_frame"]
         if (b-a < 3*SR or row.get("space") == "telephone" or row.get("action_frame") == "reported"
-                or any(row.get(k) for k in ("_overlap", "_intentional", "_keep_air", "physical_beat",
+                or any(row.get(k) for k in ("_overlap", "_intentional", "_keep_air", "physical_beat", "sentence_rhythm",
                                              "response", "impulse", "handoff", "listening", "hesitation_after",
                                              "_sound_beat", "reaction", "projection", "subtext"))
                 or any(row.get(k, "none") != "none" for k in ("during", "music_cue"))

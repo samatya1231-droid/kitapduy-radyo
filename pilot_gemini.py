@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import radio_habits
 import radio_line_arc
+import radio_sentence
 import radio_rethink
 import radio_genre
 import radio_soundscape
@@ -115,6 +116,7 @@ _LINE_FIELDS = {
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
+    "phrase_intent": {"type": "string", "enum": list(radio_sentence.LABELS)},
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
@@ -773,6 +775,8 @@ def _prepare_performances(script):
                 line.pop("subtext", None)
             marker = line.get("knowledge")
             line.pop("word_focus", None)
+            line.pop("sentence_rhythm", None)
+            line.pop("_sentence", None)
             if (not isinstance(line.get("focus_word"), str) or not 2 <= len(line["focus_word"]) <= 30
                     or line.get("perspective") != "scene" or role_id == "N"):
                 line.pop("focus_word", None)
@@ -800,7 +804,9 @@ def _prepare_performances(script):
                 raise ValueError("Repliğin direction alanı temel söyleyişi tekrar edemez; yalnız o ana özgü ton yaz.")
             line["character"] = canonical[char_key]
             line["speaker"] = role_id
+            radio_sentence.normalize(line, direction)
             if scene.get("space") == "telephone":
+                line.pop("phrase_intent", None)
                 line.pop("emotion_arc", None)
             radio_line_arc.normalize(line, direction)
             line["direction"] = compose_direction(voice, direction, personas.get(role_id, ""))

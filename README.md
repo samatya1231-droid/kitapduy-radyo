@@ -425,6 +425,14 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Ayın Kaçı** sahnesinde Kerem’in “Niye kızıyorsun?” diye sorduğu anı, Elif’in doğum gününü hatırladıktan sonraki son yanıtıyla karşılaştır. İki ses de aynı ortak kayıtta üretilir.
 - **Üst Rafta** sahnesinde Elif’in “Sana kırıldım” sözünden çay teklifine, Kerem’in mahcup cevabından şekerin yerini tarif edişine geçişi dinle.
 - **Son Otobüs** sahnesinde Kerem’in üç cevabını karşılaştır. Elif’in hüznüne biraz zaman tanır, otobüs kalkarken sözü çabuk alır, sevinci duyunca sesi canlanır.
+- **İlk Bilet** sahnesinde Elif’in haberi nasıl verdiğini, afişleri anlatırken heyecanının nasıl arttığını ve babasından söz ederken “onun” kelimesine nasıl ağırlık verdiğini dinle.
+
+**Cümle içindeki ritim** kısa ve uzun uyarlamalarda otomatik çalışır. İki düşünceli bir replikte senarist
+önemli haber için `phrase_intent=reveal`, artan heyecan için `excited`, ikna için `persuade` seçebilir.
+İkna gerekçesinde vurgulanacak kelime `focus_word` ile bir kez işaretlenir. Yazılı replik olduğu gibi okunur.
+Oyuncuya hız ve vurgu yönergesi verilir. Stüdyo, kelime zamanlarıyla doğrulanan temiz bir arayı
+haber öncesinde en fazla 85 ms uzatabilir veya heyecanlı bir cümlede en fazla 90 ms kısaltabilir.
+Sözcükler hızlandırılmaz. Uygulanan değişikliği **ses-kontrol.html** içinde **Cümle içindeki ritim** bölümünden dinleyebilirsin.
 
 Yeni uyarlamalarda oyuncu, doğrudan kendisine konuşan kişinin oynadığı duyguya göre cevap verir.
 Hız ve ses gücü oyunculuk yönergesine girer. Kayıt hızlandırılmaz. Oyuncunun kendi duygusu,

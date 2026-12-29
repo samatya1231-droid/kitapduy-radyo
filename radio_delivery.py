@@ -22,6 +22,7 @@ import radio_influence
 import radio_outburst
 import radio_listener
 import radio_line_arc
+import radio_sentence
 import radio_rethink
 import radio_rejoin
 import radio_pacing
@@ -509,6 +510,20 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         parts = base + [p for p in local if p not in base] + [radio_reaction.ATTUNED[attuned].cue]
         if len(" ".join(parts)) <= 250:
             return dict(line, direction=_direction(parts, voice), _expressive=True, _reply_shape=attuned)
+    if (script.get("sentence_style") == radio_sentence.STYLE and original.get("phrase_intent")
+            and mode == "scene" and space != "telephone" and not pair_cue
+            and not (attuned or listening or change or impulse or body or carry or insight or undertone)
+            and not (address and (address.get("rapport") or address.get("relation") or not address.get("reply")))
+            and not intentional(original["direction"]) and not radio_habits.in_disguise(script, previous, original)):
+        phrase = radio_sentence.reading(script, original, line, beat, " ".join(local), actor)
+        if phrase:
+            info, cue, focus = phrase
+            parts = base + [p for p in local if p not in base] + [cue]
+            if len(" ".join(parts)) <= 250:
+                result = dict(line, direction=_direction(parts, voice), _expressive=True, _sentence=info)
+                if focus:
+                    result["word_focus"] = focus
+                return result
     aftermath = (beat and beat.get("source") == "exchange" and not line.get("_wait")
                  and not line.get("_interrupted") and not line.get("_handoff") and not line.get("_response")
                  and not any(intentional(p) for p in local))
