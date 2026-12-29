@@ -1,6 +1,7 @@
 """Follow a physical prop within one uninterrupted scene, without changing dialogue."""
 import re
 import wave
+from typing import NamedTuple
 
 import numpy as np
 
@@ -10,6 +11,7 @@ import radio_continuity
 import radio_foley
 import radio_joint
 import radio_motion
+import radio_prop_dynamics as dynamics
 import radio_prop_space as space
 from radio_actions import visible, words
 from radio_director import entries
@@ -25,7 +27,7 @@ PAGES = {"newspaper", "book", "notebook"}
 _ITEM = re.compile(r"\b(?:"
     r"(?P<newspaper>gazete(?:yi|mi|sini|nin|sinin))|(?P<book>kitab(?:i|imi|ini|in|inin))|"
     r"(?P<notebook>defter(?:i|imi|ini|in|inin))|(?P<letter>mektub(?:u|umu|unu|un))|"
-    r"(?P<sheet>kagid(?:i|imi|ini))|(?P<keys>anahtar(?:i|imi|ini|lari|larini|larimi|ligi))|"
+    r"(?P<sheet>kagid(?:i|imi|ini))|(?P<keys>anahtar(?:i|imi|ini|lari|larini|larimi|ligi| demetini| destesini))|"
     r"(?P<glass>bardag(?:i|imi|ini))|(?P<cup>fincan(?:i|imi|ini))|"
     r"(?P<page>sayfa(?:yi|sini|lari|larini)))\b")
 _VERBS = (
@@ -38,15 +40,17 @@ _VERBS = (
     r"(?P<slide>ittim|itti|itip|itiyorum|itiyor)|"
     r"(?P<pass>ver(?:dim|di|ip|irken|iyorum|iyor)|uzat(?:tim|ti|ip|irken|iyorum|iyor))")
 _VERB = re.compile(rf"\b(?:{_VERBS})\b")
-_SPATIAL_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:dim|di|ip|irken|iyorum|iyor)))\b")
+_SPATIAL_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:dim|di|ip|irken|iyorum|iyor))|"
+                           r"(?P<throw>firlat(?:tim|ti|ip|irken|iyorum|iyor)))\b")
 _BRIDGE = re.compile(r"(?:(?:elime|eline|elimden|elinden|masaya|masadan|masanin (?:uzerine|ustune)|"
                      r"sehpaya|sehpadan|tezgaha|rafa|raftan|yere|yerden|koltuga|cebime|cebine|cebimden|"
                      r"cebinden|onume|onune|bir kenara|kenara|yavasca|usulca|soyle|dikkatle|sessizce|"
                      r"uzerine|tekrar|ve|sonra|ardindan|onu|geri|hemen|yavas yavas|sana|ona)(?: |$))*")
 _UNSURE = re.compile(r"\b(?:sanki|keske|farz|ruyamda|hayalimde|diyelim|anlattigina gore|dun|gecen hafta)\b")
-_STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar)")
+_STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar|firlat|ac|kapat|katla|cevir)")
 _PAST = {"al": "aldim", "koy": "koydum", "birak": "biraktim", "ver": "verdim",
-         "uzat": "uzattim", "cikar": "cikardim"}
+         "uzat": "uzattim", "cikar": "cikardim", "firlat": "firlattim", "ac": "actim",
+         "kapat": "kapattim", "katla": "katladim", "cevir": "cevirdim"}
 _FAMILIES = {"paper": {"paper", "pages", "pages_rapid", "page_single", "newsprint", "page_turn",
                         "book_set", "book_close", "book_open", "leaf", "sheet", "letter"},
              "keys": {"keys", "keys_jingle", "keyring", "keys_set", "pocket_keys"},
@@ -64,10 +68,31 @@ def _participant(part, cast, *, recipient=False):
     return hits[0] if len(hits) == 1 else None
 
 
+class _Move(NamedTuple):
+    item: str
+    action: str
+    actor: str
+    recipient: str | None
+    fresh: bool
+    anchor: int
+    verb: re.Match
+    target: tuple | None
+    weight: str | None
+    force: str | None
+    staged: bool = False
+
+
 def _actions(row, line, cast, held, spatial=False):
     """Parse only short, grounded Turkish actions. A mention alone has no effect."""
     raw = line["text"]
     text = words(raw)
+    # Prefixes may describe the last sentence, even when punctuation was
+    # stripped for word alignment. Keep those adjectives with their sentence.
+    heads = [0]
+    if spatial:
+        for sentence in re.split(r"[.!?;…]+", raw):
+            if plain := words(sentence):
+                heads.append(heads[-1]+len(plain)+1)
     cursor = 0
     recent, subject = None, None
     for verb in (_SPATIAL_VERB if spatial else _VERB).finditer(text):
@@ -79,8 +104,10 @@ def _actions(row, line, cast, held, spatial=False):
         if targets:
             obj = targets[-1]
             item = obj.lastgroup
-            prefix, bridge = part[:obj.start()], part[obj.end():].strip()
+            bridge = part[obj.end():].strip()
             anchor = start + obj.start()
+            sentence_start = max(h for h in heads if h <= anchor)
+            prefix = text[max(start, sentence_start):anchor]
             subject = _participant(prefix, cast)
             if item == "page":
                 if action != "turn":
@@ -116,9 +143,18 @@ def _actions(row, line, cast, held, spatial=False):
             continue
         if action == "slide" and "kenara" not in bridge:
             continue
-        target = None
+        weight = force = target = None
+        if spatial:
+            head, bridge, weight, force = dynamics.modifiers(
+                item, targets[-1][0] if targets else "", prefix, bridge)
+            prefix = head+" " if head else ""
+            if action == "throw":
+                # A thrown object only lands here if the destination is explicit.
+                action, force = "set", "firm"
         if spatial and action in ("set", "take", "unpack", "slide"):
             target, bridge = space.target(prefix, bridge)
+            if verb.lastgroup == "throw" and (not target or target[0] == "pocket"):
+                continue
             if target and target[0] == "pocket":
                 if item != "keys" or action not in ("set", "take", "unpack"):
                     continue
@@ -141,7 +177,7 @@ def _actions(row, line, cast, held, spatial=False):
         if not actor:
             continue
         fresh = bool(re.search(r"\b(?:yeni bir|baska bir|diger|ikinci|obur) $", prefix))
-        yield item, action, actor, recipient, fresh, anchor, verb, target, False
+        yield _Move(item, action, actor, recipient, fresh, anchor, verb, target, weight, force)
         recent = item
 
 
@@ -158,14 +194,42 @@ def _staged(row, line, cast, held, separated):
     candidates = []
     for part in re.split(r"[.;…]", raw):
         match = _STAGE.fullmatch(words(part))
-        if not match or not _ITEM.match(match["part"]):
+        if not match:
+            continue
+        obj = _ITEM.search(match["part"])
+        if not obj or dynamics.modifiers(obj.lastgroup, obj[0], match["part"][:obj.start()], "")[0]:
             continue
         subject = re.sub(r"\bcebine\b", "cebime", match["part"])
         subject = re.sub(r"\bcebinden\b", "cebimden", subject)
         action = subject+" "+_PAST[match["verb"]]
         candidates.extend(_actions(row, {"text": action}, cast, held, True))
     if len(candidates) == 1:
-        yield (*candidates[0][:-1], True)
+        yield candidates[0]._replace(staged=True)
+
+
+def _movements(row, line, names, held, spatial, separated):
+    # Keep this iterator lazy. A later action such as turning a page needs
+    # the owner established by picking up the book earlier in this sentence.
+    spoken = _actions(row, line, names, held, spatial)
+    if not spatial or not line.get("direction"):
+        yield from spoken
+        return
+    move = next(_staged(row, line, names, held, separated), None)
+    text = words(line["text"])
+    if move is None or len(_SPATIAL_VERB.findall(text)) > 1:
+        yield from spoken
+        return
+    if not _ITEM.search(text) and not _SPATIAL_VERB.search(text):
+        yield move
+        return
+    # If the same action is already spoken, keep its time and its own
+    # qualifiers. Only fill missing detail from an unambiguous stage note.
+    for s in spoken:
+        if (s.item == move.item and s.action == move.action and s.actor == move.actor
+                and s.recipient == move.recipient
+                and (not s.target or not move.target or s.target[0] == move.target[0])):
+            s = s._replace(weight=s.weight or move.weight, force=s.force or move.force)
+        yield s
 
 
 def _advance(state, action, actor, recipient):
@@ -194,7 +258,14 @@ def _advance(state, action, actor, recipient):
     return None
 
 
-def _sound(item, action, variant, material=None, *, spatial=False):
+def _key_bank(action, force):
+    if action == "set":
+        return {"gentle":"key_hand", "normal":"key_set", "firm":"key_firm"}[force]
+    return {"pass":"key_hand", "slide":"key_hand", "pocket":"key_pocket",
+            "unpack":"key_hand"}.get(action, "keyring")
+
+
+def _sound(item, action, variant, material=None, *, spatial=False, force="normal"):
     """A short real recording plus the contact appropriate to the weight of the prop."""
     def sample(name):
         return radio_foley.read_sample(name, variant % len(radio_foley.INDEX[name]))
@@ -224,7 +295,13 @@ def _sound(item, action, variant, material=None, *, spatial=False):
         return "glass_lift", layer(sample("cloth")*.39, ring, .04, .49)
     if item == "keys":
         if action == "set":
-            return "keys_set", sample("key_set")*.69
+            ring = sample(_key_bank(action, force))
+            if force != "normal":
+                # Equalise the energy of different field takes before shaping
+                # the gesture. A hotter recording must not decide the force.
+                ref = sample("key_set")
+                ring = ring * min(1.2, float(np.linalg.norm(ref))/max(.001, float(np.linalg.norm(ring))))
+            return "keys_set", ring*.69
         if action in ("pass", "slide"):
             return "keyring", sample("key_hand")*.57
         return "keyring", sample("keyring")*.67
@@ -234,7 +311,7 @@ def _sound(item, action, variant, material=None, *, spatial=False):
         return "leaf", sample("leaf")
     if item in ("book","notebook"):
         if action == "set":
-            return "book_set", layer(sample("book_set"), sample("leaf"), .024, .29)
+            return "book_set", layer(sample("book_set"), sample("leaf"), .024, .16 if spatial else .29)
         if action in ("open","close"):
             return "book_"+action, layer(sample("book_"+action), sample("sheet"), .04, .42)
         return "book_lift", layer(sample("leather")*.76, sample("sheet"), .08, .54)
@@ -331,10 +408,7 @@ def _place(row, actions, seats, end, blocked):
             stop_pan *= .6
         info.update(status="mixed", cue=cue, pan=[start_pan, round(stop_pan,3)])
         row.setdefault("_props", {})[at] = info
-        bank = cue
-        if item == "keys":
-            bank = {"set":"key_set", "pass":"key_hand", "slide":"key_hand",
-                    "pocket":"key_pocket", "unpack":"key_hand"}.get(act, cue)
+        bank = _key_bank(act,info.get("force","normal")) if item == "keys" else cue
         variation = variant % len(radio_foley.INDEX[bank]) if bank in radio_foley.INDEX else 0
         row["_details"].append((cue, at, sample[:duration], variation, "near", "prop"))
         if slots:
@@ -373,19 +447,21 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
         a, b = row["start_frame"], row["end_frame"]
         if b <= a:
             continue
-        text = words(line["text"])
         actions, valleys = [], None
         names = cast.get(scene, {})
-        spoken = _actions(row, line, names, held, spatial)
-        if spatial and not _ITEM.search(text) and not _SPATIAL_VERB.search(text):
-            spoken = _staged(row, line, names, held, radio_joint.separated(rows, index))
-        for item, action, actor, recipient, fresh, anchor, verb, target, staged in spoken:
+        moves = _movements(row, line, names, held, spatial, radio_joint.separated(rows, index))
+        for item, action, actor, recipient, fresh, anchor, verb, target, weight, force, staged in moves:
             if fresh:
                 held.pop(item, None)
             state = held.setdefault(item, {})
             reason = _advance(state, action, actor, recipient)
             info = dict(line=row["line"], scene=scene, actor=actor, item=item, action=action,
                         status=reason or "ready", holder=state.get("holder"))
+            if spatial and not reason:
+                if weight:
+                    state["weight"] = weight
+                info["weight"] = "light" if action == "turn" else state.get("weight", dynamics.default_weight(item))
+                info["force"] = force or "normal"
             if recipient:
                 info["recipient"] = recipient
             report.append(info)
@@ -398,7 +474,7 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
                 if gaps:
                     at = min(gaps, key=lambda pos: abs(pos-at))
             else:
-                at = _time(row, text, anchor, verb, action, valleys)
+                at = _time(row, words(line["text"]), anchor, verb, action, valleys)
             if spatial and not reason:
                 space.route(state, spots, info, target, _position(actor, row, seats, at))
             variant = seed(series, scene, row["line"], item, action, len(actions)) % 15
@@ -406,9 +482,12 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
                 clip = None
                 if not reason:
                     material = info.get("material") if action == "set" else None
-                    cue, sample = _sound(item, action, variant, material, spatial=spatial)
+                    cue, sample = _sound(item, action, variant, material, spatial=spatial,
+                                         force=info.get("force", "normal"))
                     if material:
                         sample = space.contact(sample, material, item, variant)
+                    if spatial:
+                        sample = dynamics.shape(sample, item, action, info["weight"], info["force"])
                     clip = cue, sample, variant
             except (OSError, KeyError, ValueError, IndexError, wave.Error, EOFError):
                 info["status"] = "unavailable"
@@ -423,7 +502,8 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
                        or row.get("_attention") or row.get("_hearing") or row.get("reply_alignment") == "uncertain")
               and not (_family("keys") & (skipped.get(row["line"], set()) | {row.get("before"),row.get("after")}))):
             note = dict(line=row["line"], scene=scene, item="keys", actor=row["name"], holder=row["name"],
-                        action="walk", place="pocket", status="quiet")
+                        action="walk", place="pocket", status="quiet",
+                        weight=held["keys"].get("weight", dynamics.default_weight("keys")), force="normal")
             row["_pocket_keys"] = note
             report.append(note)
             last_ring = a

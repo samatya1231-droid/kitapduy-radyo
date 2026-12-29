@@ -40,6 +40,7 @@
   "gong": [["rubberduck/gong_01.ogg", 27495], ["rubberduck/gong_02.ogg", 45706]],
   "grass": [["impact/footstep_grass_000.ogg", 2637], ["impact/footstep_grass_001.ogg", 6846], ["impact/footstep_grass_002.ogg", 11098], ["impact/footstep_grass_003.ogg", 13735], ["impact/footstep_grass_004.ogg", 16602]],
   "horse": [["ezduzziteh/Trot_0.ogg", 264000]],
+  "key_firm": [["kyles/450357-5991ms", 13632], ["kyles/450357-2485ms", 26376]],
   "key_hand": [["moxobna/32940-1020ms", 8448], ["kyles/450357-30510ms", 20040]],
   "key_pocket": [["moxobna/32940-5705ms", 14160], ["moxobna/32940-6180ms", 28320]],
   "key_set": [["kyles/450357-14973ms", 11736], ["kyles/450357-7405ms", 23832]],

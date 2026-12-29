@@ -117,7 +117,8 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "tek sözcüğü gesture_word olarak yaz. İki replikte de hareket o an oluyorsa action_frame=present seç. "
     "Cevapta body_action'ı tekrarlama. Araya girene bu hareketi verme. Diğer durumlarda gesture_continues null olsun."
     "\nDuyulmayan nesne eylemini direction'a yaz. ‘Anahtarı soldaki cam masaya bırak.’ ‘Anahtarı cebine koy.’ "
-    "Yön, yüzey, alıcı uydurma veya aynı efekti ekleme."
+    "Kaynakta varsa ağırlığı ve hareketin kuvvetini koru. ‘Kalın kitabı masaya usulca bırak.’ "
+    "‘Anahtarı masaya sertçe koy.’ Konuşma tonundan kuvvet çıkarma. Yön, yüzey, alıcı uydurma veya aynı efekti ekleme."
     "\nDinleyenin kaynakta belirgin tepkisini sahnede en çok bir cevapta listener_beat ile belirt. "
     "Soluk breath, kıpırdanma shift, nefesi kesilme catch, söze girmekten vazgeçme withhold. Yoksa null."
 )

@@ -1024,6 +1024,12 @@ Bir oyuncu “Gazeteyi Ece'ye verdim” dediğinde ve Ece sahnede tanımlıysa g
 
 **Nesnenin bırakıldığı yer** yeni uyarlamalarda hatırlanır. “Anahtarı soldaki cam masaya bıraktım” dendiğinde temas soldan duyulur. Diğer oyuncu “Anahtarı masadan aldım” dediğinde ses önce aynı noktadan gelir, ardından o oyuncuya doğru hareket eder. Masa, sehpa, raf, tezgâh ve zemin takip edilir. Yön belirtilmemişse ilk temasın yeri oyuncunun konumundan tahmin edilir. Ahşap, cam ve taş bilgisi açıkça verilmişse nesnenin kaydına yüzeye uygun kısa bir temas eklenir.
 
+**Ağırlık ve hareketin kuvveti** için metin ve `direction` alanındaki açık eylem yönergesi kullanılır. “Kalın kitabı masaya usulca bırak.” dendiğinde kitabın tok sesi korunur, darbe ve sonrasındaki titreşim hafifler. “Anahtarı cam masaya sertçe bırak.” dendiğinde daha sert bir anahtar kaydı seçilir. Yalnızca oyuncunun öfkeli konuşması sert bir vuruşa yol açmaz. Eylem replikte de anlatılmışsa aynı hareket için tek efekt üretilir ve replikteki açık tarif önceliklidir.
+
+Stüdyo kitap, defter, gazete, mektup, kâğıt, fincan, bardak ve anahtarları izler. Ağırlık, nesne el değiştirince korunur. Yeni bir nesne veya zaman atlaması bu bilgiyi sıfırlar. Kuvvet her hareket için yeniden değerlendirilir. Ağırlık sınıfları yaklaşık değerlerdir. Belirsiz tariflerde nesnenin olağan sesi kullanılır. Aynı türden birden fazla nesnenin bağımsız takibi sınırlıdır.
+
+Dinleme raporunda nesne hareketlerinin yanında ağırlık ve kuvvet gösterilir. `kontrol.json` içindeki `props` ve `zamanlama.json` içindeki efekt kayıtlarında `weight` alanı `light`, `medium` veya `heavy`, `force` alanı `gentle`, `normal` veya `firm` olur. İşlem yerel miks sırasında gerçekleşir.
+
 Yalnızca sahne yönergesinde yapılan hareketler için `direction` içinde “Anahtarı masadan al.” veya “Anahtarı cebine koy.” gibi kısa bir cümle yeterlidir. Ortak kayıtta konuşma sınırları belirsizse stüdyo bu hareketi atlar. Anahtar cebindeyken yürüyen oyuncunun gerçek adımlarından birine hafif bir şıngırtı eşlik edebilir. Tekrarlar arasında en az beş saniye bırakılır. Anahtar çıkarıldığında, birine verildiğinde veya bırakıldığında cep sesi kesilir.
 
 Bu kontrol ayrı ses kanalı olan stüdyo miksinde yerel olarak çalışır. `kontrol.json` dosyasındaki `props` listesi her eylem için nesneyi, yapan kişiyi, varsa alıcıyı, son sahibini ve ses kararını gösterir. `zamanlama.json` içindeki `source: "prop"` kayıtlarında gerçek miks zamanları ve ses yönü bulunur. `place`, `material` ve `pan` alanları konumu, yüzeyi ve sesin izlediği yolu gösterir.

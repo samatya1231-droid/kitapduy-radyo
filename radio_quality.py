@@ -42,6 +42,7 @@ from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
 from radio_prop_space import NAMES as PROP_PLACES, SURFACES as PROP_MATERIALS
+from radio_prop_dynamics import WEIGHTS as PROP_WEIGHTS, FORCES as PROP_FORCES
 from radio_profiles import LISTENER_BEATS
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
@@ -375,7 +376,7 @@ def prop_clips(events):
     shown = set()
     for e in sorted(events, key=lambda e: e.get("start_ms", 0)):
         item, action = e.get("prop"), e.get("action")
-        kind = (item, action, e.get("material"), e.get("place"))
+        kind = (item, action, e.get("material"), e.get("place"), e.get("weight"), e.get("force"))
         if item not in PROP_LABELS or action not in PROP_ACTIONS or kind in shown:
             continue
         shown.add(kind)
@@ -386,6 +387,10 @@ def prop_clips(events):
             actor += " · " + PROP_PLACES[e["place"]]
         if e.get("material") in PROP_MATERIALS:
             actor += " · " + PROP_MATERIALS[e["material"]]
+        if e.get("weight") in PROP_WEIGHTS:
+            actor += " · " + PROP_WEIGHTS[e["weight"]]
+        if e.get("force") in PROP_FORCES:
+            actor += " · " + PROP_FORCES[e["force"]]
         start, end = max(0, e["start_ms"]-1400), e["end_ms"]+1100
         minute, second = divmod(e["start_ms"]//1000, 60)
         yield (f'<article><b>{PROP_LABELS[item]} · {PROP_ACTIONS[action]}</b>'

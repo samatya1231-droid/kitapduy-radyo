@@ -6,6 +6,7 @@ import numpy as np
 
 import radio_foley
 import radio_motion
+import radio_prop_dynamics as dynamics
 from radio_score import SR, lay
 
 MATERIALS = {"tahta": "wood", "ahsap": "wood", "cam": "glass", "tas": "stone",
@@ -133,7 +134,7 @@ def on_step(mix, row, steps, space, offset, lead, events):
     if not note or len(steps) < .65*SR or not row.get("_walk"):
         return
     try:
-        clip = pocket_sound("walk", row["line"])
+        clip = dynamics.shape(pocket_sound("walk", row["line"]), "keys", "walk", note["weight"], "normal")
     except (OSError, ValueError, KeyError, IndexError, wave.Error, EOFError):
         note["status"] = "unavailable"
         return
@@ -151,4 +152,5 @@ def on_step(mix, row, steps, space, offset, lead, events):
     note.update(status="mixed", pan=pan, cue="pocket_keys")
     events.append(dict(line=row["line"], when="during", cue="pocket_keys", prop="keys",
                        action="walk", place="pocket", source="prop", actor=row["name"], pan=pan,
+                       weight=note["weight"], force="normal",
                        start_ms=round(frame*1000/SR), end_ms=round((frame+len(clip))*1000/SR)))
