@@ -11,6 +11,7 @@ from radio_reaction import plain
 
 STYLE = "physical-v1"
 GESTURE_STYLE = "gesture-v1"
+PROP_STYLE = "prop-space-v1"
 SYNC_STYLE = "gesture-sync-v2"
 SYNC_STYLES = ("gesture-sync-v1", SYNC_STYLE)
 TEARS_STYLE = "held-tears-v1"

@@ -1,0 +1,153 @@
+"""Resting places and small contacts for objects in a single continuous location."""
+import re
+import wave
+
+import numpy as np
+
+import radio_foley
+import radio_motion
+from radio_score import SR, lay
+
+MATERIALS = {"tahta": "wood", "ahsap": "wood", "cam": "glass", "tas": "stone",
+             "mermer": "stone", "granit": "stone", "beton": "stone"}
+SURFACES = {"wood": "Ahşap", "glass": "Cam", "stone": "Taş"}
+NAMES = {"table": "Masa", "counter": "Tezgâh", "side_table": "Sehpa",
+         "shelf": "Raf", "floor": "Zemin", "pocket": "Cep"}
+_PLACE = re.compile(
+    r"\b(?:(?P<side>sag|sol)(?:daki|imdaki|indaki|umdaki|undaki) )?"
+    r"(?:(?P<material>tahta|ahsap|cam|tas|mermer|granit|beton) )?"
+    r"(?:(?P<table>masa(?:ya|dan|nin (?:ustune|uzerine|ustunden|uzerinden)))|"
+    r"(?P<counter>tezgah(?:a|tan|in (?:ustune|uzerine|ustunden|uzerinden)))|"
+    r"(?P<side_table>sehpa(?:ya|dan|nin (?:ustune|uzerine|ustunden|uzerinden)))|"
+    r"(?P<shelf>raf(?:a|tan))|(?P<floor>yere|yerden|zemine|zeminden|dosemeye|dosemeden)|"
+    r"(?P<pocket>cebi(?:me|ne|mden|nden)))\b")
+
+
+def target(prefix, bridge):
+    """Interpret a location only when adjacent to the object or inside its verb phrase."""
+    hits = [m for m in _PLACE.finditer(prefix.rstrip()) if m.end() == len(prefix.rstrip())]
+    matches = list(_PLACE.finditer(bridge))
+    if len(hits)+len(matches) != 1:
+        return None, bridge
+    match = (hits or matches)[0]
+    if matches:
+        bridge = " ".join((bridge[:match.start()] + " " + bridge[match.end():]).split())
+    return (match.lastgroup, match["side"], MATERIALS.get(match["material"])), bridge
+
+
+def route(state, spots, info, target, actor_pan):
+    """Keep world coordinates even when the first actor walks away or the cue is muted."""
+    action = info["action"]
+    resting = state.get("spot")
+    if action in ("pocket", "unpack"):
+        info["place"] = "pocket"
+        state.pop("spot", None)
+        return
+    place, side, material = target or (None, None, None)
+    if action in ("set", "slide"):
+        if action == "slide" and resting and not place:
+            place, side, material = resting[:3]
+        key = (place, side)
+        if place and side is None and key not in spots:
+            others = [k for k in spots if k[0] == place]
+            if len(others) == 1:
+                key = others[0]
+        pos = {"sol": -.32, "sag": .32}.get(side, round(actor_pan*.6, 3))
+        if place and key in spots:
+            pos, saved = spots[key]
+            material = material or saved
+        if place:
+            spots[key] = (pos, material)
+        if action == "slide":
+            info["from_pan"] = resting[3] if resting else actor_pan
+            pos = round(float(np.clip(pos+(.13 if actor_pan >= 0 else -.13), -.45, .45)), 3)
+        state["spot"] = (place, side, material, pos)
+        info["rest_pan"] = pos
+    else:
+        if resting and (not place or (resting[0] == place and (not side or resting[1] == side))):
+            place, side, material, pos = resting
+            info["from_pan"] = pos
+        elif place and (place, side) in spots:
+            pos, known = spots[place, side]
+            material = material or known
+            info["from_pan"] = pos
+        elif side:
+            info["from_pan"] = -.32 if side == "sol" else .32
+        state.pop("spot", None)
+    if place:
+        info["place"] = place
+    if material:
+        info["material"] = material
+
+
+def contact(sound, material, item, variant):
+    """Blend the recorded object with a brief impact from the named surface."""
+    cue = {"wood": "wood_tap", "glass": "glass", "stone": "stone"}[material]
+    tap = radio_foley.read_sample(cue, variant % len(radio_foley.INDEX[cue]))
+    light = item in ("letter", "sheet", "newspaper")
+    lag = round(SR*(.035 if item in ("book", "notebook") else .012))
+    if item == "keys":
+        # One initial impact, a smaller metallic bounce and a short settling tail.
+        lag = round(.022*SR)
+        sound = sound.copy()
+        sound *= np.interp(np.arange(len(sound))/SR, [0., .07, .14, .18, .26], [.14, .24, .55, .38, .14])
+        if material == "wood":
+            tap = np.interp(np.arange(0, len(tap), .8), np.arange(len(tap)), tap)
+        elif material == "stone":
+            tap = np.interp(np.arange(0, len(tap), 1.32), np.arange(len(tap)), tap)
+            tap = tap-.66*np.convolve(tap, np.ones(17)/17, mode="same")
+            # A second short contact on hard stone, before the ring settles.
+            tap = np.pad(tap, (0, 810))+.43*np.pad(tap, (810, 0))
+    blend = np.zeros(max(len(sound), lag+len(tap)), np.float32)
+    blend[:len(sound)] = sound
+    level = .12 if light else .42 if material == "glass" else .57
+    if item == "keys":
+        level = {"glass": .52, "wood": .96, "stone": 1.32}[material]
+    blend[lag:lag+len(tap)] += tap*level
+    return blend
+
+
+def pocket_sound(action):
+    # The fabric dampens the high end. Leave the original key recording unchanged.
+    ring = radio_foley.read_sample("keyring", 0)
+    window = np.hanning(19)
+    muffled = np.convolve(ring, window/window.sum(), mode="same")
+    if action == "walk":
+        part = (.74*muffled+.26*ring)[round(.074*SR):round(.167*SR)].copy()
+        part *= np.minimum(1., np.minimum(np.arange(len(part)), np.arange(len(part))[::-1])/(.018*SR))
+        return part.astype(np.float32)*.24
+    fade = np.linspace(1., 0., len(ring))
+    if action == "unpack":
+        fade = 1.-fade
+    rustle = radio_foley.read_sample("leather", 1)
+    blend = (.32*(fade**2*ring+(1.-fade**2)*muffled)).astype(np.float32)
+    n = min(len(blend), len(rustle))
+    blend[:n] += rustle[:n]*.16
+    return blend
+
+
+def on_step(mix, row, steps, space, offset, lead, events):
+    """One quiet answer to an actual footfall, never an independent loop."""
+    note = row.get("_pocket_keys")
+    if not note or len(steps) < .65*SR or not row.get("_walk"):
+        return
+    try:
+        clip = pocket_sound("walk")
+    except (OSError, ValueError, KeyError, IndexError, wave.Error, EOFError):
+        note["status"] = "unavailable"
+        return
+    lo, hi = round(.14*SR), len(steps)-len(clip)-round(.08*SR)
+    if hi <= lo or np.max(np.abs(steps[lo:hi])) < .014:
+        return
+    # Pick a strong step after the actor has started moving.
+    at = lo+int(np.argmax(np.abs(steps[lo:hi])))+round(.035*SR)
+    start = offset+at
+    frames = np.array([start, start+len(clip)])
+    pan = radio_motion.curve(row, frames)[0].round(3).tolist()
+    placed = radio_motion.walking_sound(clip, row, space, start)[:len(clip)]
+    frame = lead+row["start_frame"]+start
+    lay(mix, frame/SR, placed, 1.)
+    note.update(status="mixed", pan=pan, cue="pocket_keys")
+    events.append(dict(line=row["line"], when="during", cue="pocket_keys", prop="keys",
+                       action="walk", place="pocket", source="prop", actor=row["name"], pan=pan,
+                       start_ms=round(frame*1000/SR), end_ms=round((frame+len(clip))*1000/SR)))

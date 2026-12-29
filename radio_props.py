@@ -8,7 +8,9 @@ import radio_actions
 import radio_alignment
 import radio_continuity
 import radio_foley
+import radio_joint
 import radio_motion
+import radio_prop_space as space
 from radio_actions import visible, words
 from radio_director import entries
 from radio_score import SR, seed
@@ -16,7 +18,8 @@ from radio_score import SR, seed
 LABELS = {"newspaper": "Gazete", "book": "Kitap", "notebook": "Defter", "letter": "Mektup",
           "sheet": "Kâğıt", "keys": "Anahtar", "glass": "Bardak", "cup": "Fincan"}
 ACTIONS = {"take": "Eline alma", "open": "Açma", "turn": "Sayfa çevirme", "fold": "Katlama",
-           "close": "Kapatma", "pass": "Elden ele verme", "set": "Bırakma", "slide": "Kenara itme"}
+           "close": "Kapatma", "pass": "Elden ele verme", "set": "Bırakma", "slide": "Kenara itme",
+           "pocket": "Cebe koyma", "unpack": "Cepten çıkarma", "walk": "Adımla birlikte"}
 PAPER = {"newspaper", "book", "notebook", "letter", "sheet"}
 PAGES = {"newspaper", "book", "notebook"}
 _ITEM = re.compile(r"\b(?:"
@@ -25,7 +28,7 @@ _ITEM = re.compile(r"\b(?:"
     r"(?P<sheet>kagid(?:i|imi|ini))|(?P<keys>anahtar(?:i|imi|ini|lari|larini|larimi|ligi))|"
     r"(?P<glass>bardag(?:i|imi|ini))|(?P<cup>fincan(?:i|imi|ini))|"
     r"(?P<page>sayfa(?:yi|sini|lari|larini)))\b")
-_VERB = re.compile(r"\b(?:"
+_VERBS = (
     r"(?P<take>al(?:dim|di|ip|irken|digimda|diginda|iyorum|iyor))|"
     r"(?P<open>ac(?:tim|ti|ip|arken|tigimda|tiginda|iyorum|iyor))|"
     r"(?P<turn>cevir(?:dim|di|ip|irken|digimde|iyorum|iyor))|"
@@ -33,15 +36,20 @@ _VERB = re.compile(r"\b(?:"
     r"(?P<fold>katla(?:dim|di|yip|rken)|katliyorum|katliyor)|"
     r"(?P<set>koy(?:dum|du|up|arken|uyorum|uyor)|birak(?:tim|ti|ip|irken|iyorum|iyor))|"
     r"(?P<slide>ittim|itti|itip|itiyorum|itiyor)|"
-    r"(?P<pass>ver(?:dim|di|ip|irken|iyorum|iyor)|uzat(?:tim|ti|ip|irken|iyorum|iyor)))\b")
+    r"(?P<pass>ver(?:dim|di|ip|irken|iyorum|iyor)|uzat(?:tim|ti|ip|irken|iyorum|iyor))")
+_VERB = re.compile(rf"\b(?:{_VERBS})\b")
+_SPATIAL_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:dim|di|ip|irken|iyorum|iyor)))\b")
 _BRIDGE = re.compile(r"(?:(?:elime|eline|elimden|elinden|masaya|masadan|masanin (?:uzerine|ustune)|"
                      r"sehpaya|sehpadan|tezgaha|rafa|raftan|yere|yerden|koltuga|cebime|cebine|cebimden|"
                      r"cebinden|onume|onune|bir kenara|kenara|yavasca|usulca|soyle|dikkatle|sessizce|"
                      r"uzerine|tekrar|ve|sonra|ardindan|onu|geri|hemen|yavas yavas|sana|ona)(?: |$))*")
 _UNSURE = re.compile(r"\b(?:sanki|keske|farz|ruyamda|hayalimde|diyelim|anlattigina gore|dun|gecen hafta)\b")
+_STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar)")
+_PAST = {"al": "aldim", "koy": "koydum", "birak": "biraktim", "ver": "verdim",
+         "uzat": "uzattim", "cikar": "cikardim"}
 _FAMILIES = {"paper": {"paper", "pages", "pages_rapid", "page_single", "newsprint", "page_turn",
                         "book_set", "book_close", "book_open", "leaf", "sheet", "letter"},
-             "keys": {"keys", "keys_jingle", "keyring"},
+             "keys": {"keys", "keys_jingle", "keyring", "keys_set", "pocket_keys"},
              "glass": {"glass", "glass_put", "glass_set", "glass_hit", "saucer"}}
 
 
@@ -56,13 +64,13 @@ def _participant(part, cast, *, recipient=False):
     return hits[0] if len(hits) == 1 else None
 
 
-def _actions(row, line, cast, held):
+def _actions(row, line, cast, held, spatial=False):
     """Parse only short, grounded Turkish actions. A mention alone has no effect."""
     raw = line["text"]
     text = words(raw)
     cursor = 0
     recent, subject = None, None
-    for verb in _VERB.finditer(text):
+    for verb in (_SPATIAL_VERB if spatial else _VERB).finditer(text):
         start, cursor = cursor, verb.end()
         part = text[start:verb.start()]
         targets = list(_ITEM.finditer(part))
@@ -96,7 +104,8 @@ def _actions(row, line, cast, held):
             possible = [k for k,v in held.items() if v.get("holder") == who]
             item = recent or (possible[0] if len(possible) == 1 else None)
             prefix, bridge, anchor = "", part.strip(), start
-            if not item or (not recent and not re.search(r"\b(?:onu|masaya|kenara|sehpaya|rafa)\b", bridge)):
+            if not item or (not recent and not re.search(r"\b(?:onu|masaya|kenara|sehpaya|rafa)\b", bridge)
+                            and not (spatial and item == "keys" and bridge == "cebime")):
                 continue
         if (not visible(raw, anchor, verb.end()) or _UNSURE.search(part)
                 or re.match(r" (?:mi|mu)\b", text[cursor:])):
@@ -107,6 +116,15 @@ def _actions(row, line, cast, held):
             continue
         if action == "slide" and "kenara" not in bridge:
             continue
+        target = None
+        if spatial and action in ("set", "take", "unpack", "slide"):
+            target, bridge = space.target(prefix, bridge)
+            if target and target[0] == "pocket":
+                if item != "keys" or action not in ("set", "take", "unpack"):
+                    continue
+                action = "pocket" if action == "set" else "unpack"
+            elif action == "unpack":
+                continue
         first = verb[0].endswith(("m", "digimda", "tigimda", "digimde"))
         actor = who if first else subject
         if not actor and verb[0].endswith(("ip","up","ken")) and re.search(r"\b[a-z]+(?:dim|dum|tim|tum)\b",text[cursor:cursor+50]):
@@ -123,12 +141,37 @@ def _actions(row, line, cast, held):
         if not actor:
             continue
         fresh = bool(re.search(r"\b(?:yeni bir|baska bir|diger|ikinci|obur) $", prefix))
-        yield item, action, actor, recipient, fresh, anchor, verb
+        yield item, action, actor, recipient, fresh, anchor, verb, target, False
         recent = item
+
+
+def _staged(row, line, cast, held, separated):
+    """Accept one explicit instruction to this actor, never an order in the dialogue."""
+    if (row["mode"] != "scene" or line.get("speaker") == "N" or row.get("reply_alignment") == "uncertain"
+            or row.get("_directed_cues") or row.get("_attention") or row.get("_walk")
+            or (row.get("boundary") == "tahmini" and not row.get("_clock") and not separated)
+            or row["end_frame"]-row["start_frame"] < .95*SR):
+        return
+    raw = line.get("direction", "")
+    if any(c in raw for c in '«»“”"?!') or _UNSURE.search(words(raw)):
+        return
+    candidates = []
+    for part in re.split(r"[.;…]", raw):
+        match = _STAGE.fullmatch(words(part))
+        if not match or not _ITEM.match(match["part"]):
+            continue
+        subject = re.sub(r"\bcebine\b", "cebime", match["part"])
+        subject = re.sub(r"\bcebinden\b", "cebimden", subject)
+        action = subject+" "+_PAST[match["verb"]]
+        candidates.extend(_actions(row, {"text": action}, cast, held, True))
+    if len(candidates) == 1:
+        yield (*candidates[0][:-1], True)
 
 
 def _advance(state, action, actor, recipient):
     owner = state.get("holder")
+    if action == "pocket" and state.get("pocket") == actor:
+        return "pocketed"
     if action == "take" and owner == actor:
         return "held"
     if owner and owner != actor:
@@ -145,12 +188,13 @@ def _advance(state, action, actor, recipient):
         state.update(holder=None, rest=action)
     else:
         state.update(holder=recipient or actor, rest=None)
+    state["pocket"] = actor if action == "pocket" else None
     if action in ("open", "turn", "fold", "close"):
         state["open"] = action in ("open", "turn")
     return None
 
 
-def _sound(item, action, variant):
+def _sound(item, action, variant, material=None, *, spatial=False):
     """A short real recording plus the contact appropriate to the weight of the prop."""
     def sample(name):
         return radio_foley.read_sample(name, variant % len(radio_foley.INDEX[name]))
@@ -162,15 +206,29 @@ def _sound(item, action, variant):
         sound[at:at+len(other)] += level*other
         return sound
 
+    if action in ("pocket", "unpack"):
+        return "pocket_keys", space.pocket_sound(action)
     if item in ("cup", "glass"):
+        if spatial:
+            ring = sample("glass_put")
+            if item == "cup":
+                ring = np.interp(np.arange(0, len(ring), .79), np.arange(len(ring)), ring).astype(np.float32)
+            if action == "set":
+                tap = ring*.71
+                return "glass_set", tap if material else layer(tap, sample("wood_tap"), .014, .30)
+            # A soft finger movement followed by one short rim contact.
+            brush = sample("leather")*.11
+            return "glass_lift", layer(brush, ring, .116, .36)
         ring = sample("saucer" if item == "cup" else "glass_put")
         if action == "set":
-            return "glass_set", layer(ring, sample("wood_tap"), .012, .42)
+            return "glass_set", ring if material else layer(ring, sample("wood_tap"), .012, .42)
         return "glass_lift", layer(sample("cloth")*.39, ring, .04, .49)
     if item == "keys":
         ring = sample("keyring")*.86
         if action == "set":
-            return "keys_set", layer(ring, sample("wood_tap"), .09, .7)
+            return "keys_set", ring if material else layer(ring, sample("wood_tap"), .09, .7)
+        if spatial and action == "pass":
+            return "keyring", ring[round(.064*SR):]*.60
         return "keyring", ring
     if action == "turn":
         if item == "newspaper":
@@ -266,7 +324,12 @@ def _place(row, actions, seats, end, blocked):
             continue
         start_pan = _position(owner, row, seats, at)
         stop_pan = _position(info.get("recipient", owner), row, seats, at+duration)
-        if act == "set":
+        start_pan = info.get("from_pan", start_pan)
+        if "rest_pan" in info:
+            stop_pan = info["rest_pan"]
+            if act == "set":
+                start_pan = stop_pan
+        elif act == "set":
             stop_pan *= .6
         info.update(status="mixed", cue=cue, pan=[start_pan, round(stop_pan,3)])
         row.setdefault("_props", {})[at] = info
@@ -282,7 +345,7 @@ def _place(row, actions, seats, end, blocked):
         row.pop("_details")
 
 
-def plan(rows, lines, voice, pauses, series, direction, *, continuous=()):
+def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatial=True):
     """Run after actor placement, before the existing foley, clarity and master stages."""
     cast, homes, skipped = {}, {}, {}
     for row in rows:
@@ -292,12 +355,14 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=()):
     for effect in entries(direction, "effects"):
         if effect.get("distance") == "skip" and isinstance(effect.get("cue"), str):
             skipped.setdefault(effect["line"], set()).add(effect["cue"])
-    report, held, seats = [], {}, {}
+    report, held, seats, spots = [], {}, {}, {}
+    last_ring = -10*SR
     scene = None
-    for row, line in zip(rows, lines, strict=True):
+    for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
         if scene != row["scene"] or radio_continuity.time_cut(row, line):
             if scene == row["scene"] or row["scene"] not in continuous:
-                held, seats = {}, {}
+                held, seats, spots = {}, {}, {}
+                last_ring = -10*SR
             scene = row["scene"]
             for name, home in homes.get(scene, {}).items():
                 seats.setdefault(name, home)
@@ -308,7 +373,11 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=()):
             continue
         text = words(line["text"])
         actions, valleys = [], None
-        for item, action, actor, recipient, fresh, anchor, verb in _actions(row,line,cast.get(scene,{}),held):
+        names = cast.get(scene, {})
+        spoken = _actions(row, line, names, held, spatial)
+        if spatial and not _ITEM.search(text) and not _SPATIAL_VERB.search(text):
+            spoken = _staged(row, line, names, held, radio_joint.separated(rows, index))
+        for item, action, actor, recipient, fresh, anchor, verb, target, staged in spoken:
             if fresh:
                 held.pop(item, None)
             state = held.setdefault(item, {})
@@ -320,16 +389,42 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=()):
             report.append(info)
             if valleys is None:
                 valleys = pauses(voice[a:b], min_ms=92, thresh_db=-41)
-            at = _time(row, text, anchor, verb, action, valleys)
+            if staged:
+                info["staged"] = True
+                at = a+round(.40*(b-a))
+                gaps = [a+u for u,v in valleys if .23*(b-a) <= u <= .65*(b-a)]
+                if gaps:
+                    at = min(gaps, key=lambda pos: abs(pos-at))
+            else:
+                at = _time(row, text, anchor, verb, action, valleys)
+            if spatial and not reason:
+                space.route(state, spots, info, target, _position(actor, row, seats, at))
             variant = seed(series, scene, row["line"], item, action, len(actions)) % 15
             try:
-                clip = (*_sound(item, action, variant), variant) if not reason else None
-            except (OSError, KeyError, ValueError, wave.Error, EOFError):
+                clip = None
+                if not reason:
+                    material = info.get("material") if action == "set" else None
+                    cue, sample = _sound(item, action, variant, material, spatial=spatial)
+                    if material:
+                        sample = space.contact(sample, material, item, variant)
+                    clip = cue, sample, variant
+            except (OSError, KeyError, ValueError, IndexError, wave.Error, EOFError):
                 info["status"] = "unavailable"
                 continue
             actions.append((info, at, clip))
         if actions:
             _place(row, actions, seats, b, skipped.get(row["line"], set()))
+        elif (spatial and held.get("keys", {}).get("pocket") == row["name"] and row["mode"] == "scene"
+              and row.get("_walk") and row.get("motion", {}).get("kind") in radio_motion.TRAVEL
+              and row.get("during") in radio_motion.WALK and a-last_ring >= 5*SR
+              and not (row.get("_details") or row.get("_actions") or row.get("_directed_cues")
+                       or row.get("_attention") or row.get("_hearing") or row.get("reply_alignment") == "uncertain")
+              and not (_family("keys") & (skipped.get(row["line"], set()) | {row.get("before"),row.get("after")}))):
+            note = dict(line=row["line"], scene=scene, item="keys", actor=row["name"], holder=row["name"],
+                        action="walk", place="pocket", status="quiet")
+            row["_pocket_keys"] = note
+            report.append(note)
+            last_ring = a
         if row["mode"] == "scene":
             seats[row["name"]] = _position(row["name"], row, seats, b)
     return report

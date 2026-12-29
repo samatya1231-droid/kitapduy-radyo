@@ -41,6 +41,8 @@ import radio_startle
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
+from radio_prop_space import NAMES as PROP_PLACES, SURFACES as PROP_MATERIALS
+from radio_profiles import LISTENER_BEATS
 
 MODE = {"scene": "Diyalog", "narration": "Anlatım", "inner": "İç ses"}
 
@@ -345,17 +347,40 @@ def timed_clips(events):
             break
 
 
+def performance_clips(events):
+    seen = set()
+    for event in events:
+        kind = event.get("listener_beat")
+        label = LISTENER_BEATS.get(kind)
+        if event.get("cue") == "role_motif":
+            label = "Karakterin müzik motifi"
+        key = (label, event.get("actor"))
+        if not label or key in seen:
+            continue
+        seen.add(key)
+        begin, end = max(0, event["start_ms"]-1400), event["end_ms"]+1500
+        yield (f'<article><b>{escape(event["actor"])} · {label}</b>'
+               f'<button data-start="{begin}" data-end="{end}">Sahneyi dinle</button></article>')
+        if len(seen) >= 6:
+            break
+
+
 def prop_clips(events):
     """Give priority to distinct gestures, including the receiver of a handoff."""
     shown = set()
     for e in sorted(events, key=lambda e: e.get("start_ms", 0)):
         item, action = e.get("prop"), e.get("action")
-        if item not in PROP_LABELS or action not in PROP_ACTIONS or (item, action) in shown:
+        kind = (item, action, e.get("material"), e.get("place"))
+        if item not in PROP_LABELS or action not in PROP_ACTIONS or kind in shown:
             continue
-        shown.add((item, action))
+        shown.add(kind)
         actor = escape(e["actor"])
         if e.get("recipient"):
             actor += " → " + escape(e["recipient"])
+        if e.get("place") in PROP_PLACES:
+            actor += " · " + PROP_PLACES[e["place"]]
+        if e.get("material") in PROP_MATERIALS:
+            actor += " · " + PROP_MATERIALS[e["material"]]
         start, end = max(0, e["start_ms"]-1400), e["end_ms"]+1100
         minute, second = divmod(e["start_ms"]//1000, 60)
         yield (f'<article><b>{PROP_LABELS[item]} · {PROP_ACTIONS[action]}</b>'
@@ -1646,6 +1671,13 @@ def page(path, rows, report, pauses=None, *, events=()):
                      f'{echoes["limited"]} replikte yankı azaltıldı. Yansımalar konuşmadan '
                      f'en az {abs(echoes["ceiling_db"]):g} dB aşağıda tutuldu.</p>' + "".join(room_clips(rows)))
     props = "".join(prop_clips(events))
+    performance_examples = "".join(performance_clips(events))
+    suggestions = {"audible_action": "Ses efekti bu hareketi tek başına anlatıyor mu?",
+                   "long_narration": "Bu bölümün bir kısmını karakterler konuşarak aktarabilir mi?",
+                   "same_words": "Anlatıcı ve oyuncunun aynı sözleri tekrarlaması gerekli mi?"}
+    notes = [note for scene in report.get("adaptation", ()) for note in scene["checks"]]
+    adaptation = "".join(f'<article><p>{suggestions[n["reason"]]}</p>'
+                         + jump(n["line"], f'{n["line"]}. repliği dinle') + '</article>' for n in notes[:6])
     timed = "".join(timed_clips(events))
     clarity = "".join(clarity_clips(rows, events, pauses or {}))
     reactions = "".join(reaction_clips(rows, events, pauses or {}))
@@ -1924,6 +1956,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Konuşma ve efekt dengesi</h2><p>Efektin geri çekildiği anlarda kelimeler net mi? "
            "Hareketin sesini hâlâ duyabiliyor musun?</p>" + clarity if clarity else "")
         + ("<h2>Efekt zamanlaması</h2><p>Hareketin sesi ilgili sözle örtüşüyor mu?</p>" + timed if timed else "")
+        + ("<h2>Uyarlama kontrolü</h2><p>Bu öneriler senaryoyu değiştirmez.</p>" + adaptation if adaptation else "")
+        + ("<h2>Dinleyen oyuncu ve karakter müziği</h2>" + performance_examples if performance_examples else "")
         + ("<h2>Nesne hareketleri</h2><p>Nesneyi kimin tuttuğunu ve hareketin zamanlamasını dinle.</p>"
            + props if props else "")
         + ("<h2>Sahne sürekliliği</h2><p>Kapı seslerini ve oyuncu konumlarını kontrol et. "

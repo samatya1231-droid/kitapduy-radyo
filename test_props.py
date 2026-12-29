@@ -15,7 +15,7 @@ from radio_studio import SR, find_speech_valleys, score
 from test_radio_actions import setup
 
 
-def play(*parts, continuous=(), manual=None, plan=None, seconds=3):
+def play(*parts, continuous=(), manual=None, plan=None, seconds=3, spatial=True):
     parts = [dict(text=p) if isinstance(p, str) else p for p in parts]
     rows, lines, voice = setup([p["text"] for p in parts], seconds=seconds, name="Deniz",
                                space="wood_room", boundary="tek", measure=None)
@@ -33,7 +33,8 @@ def play(*parts, continuous=(), manual=None, plan=None, seconds=3):
     radio_actions.plan(rows, lines, voice, find_speech_valleys)
     radio_foley.apply(rows, lines, plan or {}, voice, find_speech_valleys, "Kıyı")
     radio_motion.plan(rows, lines, voice, find_speech_valleys, continuous=continuous)
-    decisions = radio_props.plan(rows, lines, voice, find_speech_valleys, "Kıyı", plan or {}, continuous=continuous)
+    decisions = radio_props.plan(rows, lines, voice, find_speech_valleys, "Kıyı", plan or {},
+                                 continuous=continuous, spatial=spatial)
     assert lines == original
     mix, _, events = score(np.zeros((len(voice), 2), np.float32), rows, "kapali", "Kıyı", 0, voice)
     json.dumps([events,decisions], allow_nan=False)

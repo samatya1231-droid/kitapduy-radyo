@@ -10,6 +10,17 @@ from radio_wordmarks import words
 MS = HOP // 10
 
 
+def separated(rows, i):
+    """Both internal edges of this turn coincide with measured dialogue pauses."""
+    group = rows[i].get("group")
+    if group is None:
+        return False
+    left = i > 0 and rows[i-1].get("group") == group
+    right = i+1 < len(rows) and rows[i+1].get("group") == group
+    return ((left or right) and (not left or rows[i].get("_dialogue_pause"))
+            and (not right or rows[i+1].get("_dialogue_pause")))
+
+
 def _pauses(signal, speech, timed):
     """Keep both sides of a break, ignoring short stops and noisy valleys."""
     frames = signal[:len(signal)//HOP*HOP].reshape(-1, HOP)

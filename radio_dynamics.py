@@ -1,4 +1,5 @@
 """Shape only the underscore at story beats, on the final, retimed dialogue clock."""
+from collections import Counter
 from itertools import groupby
 import subprocess
 
@@ -6,6 +7,7 @@ import numpy as np
 
 import radio_chamber
 import radio_motion
+import radio_score
 from radio_score import SR, apply_space_to_sfx, _decode_stem_file
 
 MS = SR // 1000
@@ -173,6 +175,112 @@ def _suspicion(bus, row, lead, events):
         _gain(bus, stop-fade, stop, 1.24, 1.)
         _event(events, row, "suspicion", start, stop)
         return
+
+
+def _chord(music):
+    """Derive playable pitch classes from the actual bed, including imported stems."""
+    signal = np.mean(music, axis=1)
+    if len(signal) < SR or np.std(signal) < .001:
+        return ()
+    power = np.abs(np.fft.rfft(signal*np.hanning(len(signal))))
+    hz = np.fft.rfftfreq(len(signal), 1/SR)
+    peaks = np.flatnonzero((hz > 62) & (hz < 710) & (power > np.roll(power, 1))
+                           & (power > np.roll(power, -1)))
+    if not len(peaks):
+        return ()
+    strongest = peaks[np.argsort(power[peaks])[::-1]]
+    if power[strongest[0]] < 9*np.median(power[(hz > 62) & (hz < 710)]):
+        return ()
+    notes = []
+    for p in strongest:
+        if power[p] < .13*power[strongest[0]]:
+            break
+        pitch = round(69+12*np.log2(hz[p]/440)) % 12
+        if all((pitch-q) % 12 not in (0, 1, 6, 11) for q in notes):
+            notes.append(pitch)
+        if len(notes) == 3:
+            break
+    return tuple(sorted(51+(n-51)%12 for n in notes))
+
+
+def _signature(series, actor, theme, notes, frames):
+    """Keep the actor's rhythm and contour when the underlying chord changes."""
+    rng = np.random.default_rng(radio_score.seed("role", series, actor))
+    chord = (*notes, notes[0]+12)
+    contour = (0, -1, 1) if rng.random() < .5 else (-1, 0, 1)
+    beat = float(np.clip(radio_score.PALETTES[theme][-1], .42, .80))
+    pulse = beat*rng.uniform(.84, 1.06)
+    times = (0., pulse*rng.uniform(.62, 1.04), pulse*1.8)
+    phrase = np.zeros((frames, 2), np.float32)
+    for i, (pos, at) in enumerate(zip(contour, times)):
+        note = radio_score._karplus_pluck(radio_score.hz(chord[pos]), 1.8, rng, brightness=.48)
+        note = np.convolve(note, np.hanning(17)/8, mode="same")
+        radio_score.lay(phrase, at, note, (.74, .54, .37)[i], (-.12, .1, -.03)[i])
+    return radio_score._finalize_cue(phrase, frames)
+
+
+def role_music(bus, rows, series, theme, lead, gate, events, moments):
+    """Underlay an entrance or return only when the director has left music there."""
+    cast = Counter(r["name"] for r in rows if r.get("mode") == "scene")
+    leads = {actor for actor, count in cast.most_common(2) if count >= 2}
+    heard = {}
+    last = -32*SR
+    for _, sequence in groupby(rows, lambda r:r["scene"]):
+        scene = list(sequence)
+        end = lead+scene[-1]["end_frame"]
+        muted = False
+        for r in scene:
+            cue = r.get("music_cue", "none")
+            if cue == "cut_to_silence":
+                muted = True
+            elif cue == "theme_enter":
+                muted = False
+            if r.get("mode") != "scene" or r.get("name") not in leads:
+                continue
+            actor = r["name"]
+            a = lead+r["start_frame"]
+            previous = heard.get(actor)
+            heard[actor] = lead+r["end_frame"]
+            if (muted or cue != "none" or r.get("music_mode") == "none" or a-last < 32*SR
+                    or r.get("space") == "telephone" or r.get("_overlap") or r.get("_holds")
+                    or r.get("action_frame") == "reported" or r.get("_admission_window")
+                    or (previous is not None and a-previous < 22*SR)):
+                continue
+            b = min(end, a+round(2.8*SR))
+            if (b-a < 2*SR or b > len(bus) or np.min(gate[a:b]) < .99 or reserved(events, a, b)
+                    or any(m.start+lead < b and m.end+lead > a for m in moments)
+                    or any(s.get("_holds") or s.get("music_cue", "none") != "none"
+                           for s in scene if lead+s["start_frame"] < b and lead+s["end_frame"] > a)):
+                continue
+            bed = bus[a:b]
+            notes = _chord(bed)
+            if not notes:
+                continue
+            phrase = _signature(series, actor, r.get("score_theme", theme), notes, b-a)
+            # Keep the contour below the bed. Never open up a silent section.
+            power = np.mean(bed**2, axis=1)
+            energy = np.cumsum(np.r_[0., power], dtype=np.float64)
+            center = np.arange(len(bed))
+            lo, hi = np.maximum(center-120*MS, 0), np.minimum(center+120*MS, len(bed))
+            envelope = np.sqrt((energy[hi]-energy[lo])/(hi-lo))
+            gain = .30*np.minimum(envelope, radio_score.TARGET_RMS)/max(.001, np.std(phrase))
+            bed += phrase*gain[:, None]
+            _event(events, r, "role_motif", a, b, actor=actor, entrance=previous is None)
+            last = b
+
+
+def leave_room_for_listener(bus, events):
+    """Only dip an existing bed when the listener sound actually made the mix."""
+    for event in events:
+        if not event.get("listener_beat"):
+            continue
+        a, b = event["start_ms"]*MS, event["end_ms"]*MS
+        if a >= b or b > len(bus) or reserved(events, a, b):
+            continue
+        start, stop = max(0, a-260*MS), min(len(bus), b+410*MS)
+        _gain(bus, start, a, 1., .60)
+        bus[a:b] *= .60
+        _gain(bus, b, stop, .60, 1.)
 
 
 def shape(bus, rows, lead, events, *, chamber=False):

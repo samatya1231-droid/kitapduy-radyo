@@ -405,7 +405,23 @@ def _last_step():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _spare_key():
+    lines = [
+        turn("Elif", "Al, bundan sonra kapıda kalmazsın.", "Anahtarı soldaki cam masaya bırak."),
+        turn("Kerem", "Yenisini mi yaptırdın sen?", "Anahtarı masadan al."),
+        turn("Elif", "Geçen ay kaybettiğini buldum.", "Biraz beklet, gülmeden söyle."),
+        turn("Kerem", "Ben de günlerce aradım. Neredeymiş?", "Anahtarı cebine koy."),
+        turn("Elif", "Az önce koyduğun yerde.", "Sakin cevap ver."),
+        turn("Kerem", "O zaman öbür cebime koyayım.", "Ciddiyetini bozmadan söyle.",
+             listener_beat="withhold", pause_ms=840),
+    ]
+    return {"title": "Yedek Anahtar", "theme": "komedi", "cast": _train_cast(),
+            "scenes": [{"id": "masa", "ambience": "room", "space": "wood_room", "scene_tone": "komedi",
+                        "soundscape": "normal", "music_mode": "theme", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
           "dugme": _button,
@@ -461,6 +477,8 @@ def prepare(scene="kapidaki"):
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,
                   spatial_style=pilot.radio_distance.SPATIAL_STYLE,
                   gesture_style=pilot.radio_physical.GESTURE_STYLE,
+                  prop_space_style=pilot.radio_physical.PROP_STYLE,
+                  role_motif_style=pilot.radio_genre.MOTIF_STYLE,
                   gesture_sync_style=pilot.radio_physical.SYNC_STYLE,
                   window_style=pilot.radio_soundscape.WINDOW_STYLE,
                   environment_style=pilot.radio_soundscape.ENVIRONMENT_STYLE,

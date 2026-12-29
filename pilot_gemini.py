@@ -26,7 +26,7 @@ import radio_subtext_pairs
 import radio_misread
 import radio_lingering
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import (AFFECTIONS, BODY_ACTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
+from radio_profiles import (AFFECTIONS, BODY_ACTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, LISTENER_BEATS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
                             SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
 
 
@@ -116,6 +116,10 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Aynı sahnede o kişinin sonraki cevabında doğrulmaya veya omzunu geri çevirmeye başladığı "
     "tek sözcüğü gesture_word olarak yaz. İki replikte de hareket o an oluyorsa action_frame=present seç. "
     "Cevapta body_action'ı tekrarlama. Araya girene bu hareketi verme. Diğer durumlarda gesture_continues null olsun."
+    "\nDuyulmayan nesne eylemini direction'a yaz. ‘Anahtarı soldaki cam masaya bırak.’ ‘Anahtarı cebine koy.’ "
+    "Yön, yüzey, alıcı uydurma veya aynı efekti ekleme."
+    "\nDinleyenin kaynakta belirgin tepkisini sahnede en çok bir cevapta listener_beat ile belirt. "
+    "Soluk breath, kıpırdanma shift, nefesi kesilme catch, söze girmekten vazgeçme withhold. Yoksa null."
 )
 
 REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
@@ -139,6 +143,7 @@ _LINE_FIELDS = {
     "body_action": {"type": "string", "enum": list(BODY_ACTIONS)},
     "gesture_continues": {"type": "boolean"},
     "gesture_word": {"type": "string", "maxLength": 30},
+    "listener_beat": {"type": "string", "enum": list(LISTENER_BEATS)},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
@@ -765,6 +770,9 @@ def _prepare_performances(script):
                 line.pop("body_action", None)
             if type(line.get("gesture_continues")) is not bool:
                 line.pop("gesture_continues", None)
+            if (not isinstance(line.get("listener_beat"), str) or line["listener_beat"] not in LISTENER_BEATS
+                    or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
+                line.pop("listener_beat", None)
             if line.get("gesture_word") is None:
                 line.pop("gesture_word", None)
             elif not isinstance(line["gesture_word"], str) or len(line["gesture_word"]) > 30:
@@ -905,24 +913,22 @@ hissettir. Sonraki bölüm yalnız bağlamdır.
 {duration} Sayıları, sıra sayılarını, saatleri ve kısaltmaları doğal Türkçe okunuşlarıyla yaz.
 En çok {line_limit} replik, her biri en çok 450 karakter, genellikle 1–2 cümle.
 Sıra scene-01, scene-02. Mekân ve zaman değişimini ses ve tepkiyle hemen duyur.
-Seçilen anlatıcı yalnız seslerden anlaşılmayanı kısaca aktarsın, sırrı erken açmasın.
-Başlık ve yönergeler okunmaz.
+Anlatıcı duyulanı tekrarlamasın. Anlaşılmayan zamanı, kişiyi veya ipucunu sırrı açmadan belirt.
+Ortak bilgiyi karşılıklı açıklatma. Başlık ve yönergeler okunmaz.
 
-İlişkiyi mümkünse ilk yarım dakikada kısa bir atışmayla duyur. Cümle ritimleri farklı olsun.
-Önce merak uyandır, sonra arka planı aç. Mizahı, olay sırasını, ipuçlarının kaynağını ve
-öğrenilme anını koru. Kanıt, suç, tehdit, olay veya son uydurma. continuity alanında kronolojiyi,
-kimin ne bildiğini ve açık ipuçlarını özetle. theme türe uygun tek müzik. Yalnız şemayı ver.
+İlk 30 saniyede uygunsa ilişkiyi kısa atışmayla duyur. Ritimleri çeşitlendir. Önce merak uyandır.
+Mizahı, olay sırasını, ipuçlarının kaynağını ve öğrenilme anını koru. Olay, kanıt veya son uydurma.
+continuity için kronoloji, kişilerin bilgisi ve açık ipuçlarını özetle. theme türe uysun. Yalnız şemayı ver.
 
 Oyuncu dağılımı oyun boyunca sabit. {narration}
-cast içinde her oyuncuya tek yuva ayır (A zorunlu, B–F kullanılmıyorsa null). name kaynaktaki ad
-veya adsız kişinin rolü olsun. voice_type için kaynağa göre erkekse male, kadınsa female,
-belirsizse unknown seç. A–F cinsiyet belirtmez. İsteğe bağlı archetype ile ses tipini (male_authority_baritone,
+cast içinde kişiye tek yuva ayır (A zorunlu, boş B–F null). name kaynaktaki ad veya rol.
+voice_type erkekse male, kadınsa female, belirsizse unknown. A–F cinsiyet belirtmez.
+İsteğe bağlı archetype ile ses tipini (male_authority_baritone,
 male_crisp_adult, male_young_agile, male_rough_older, female_warm_mature, female_crisp_young) ve
 vocal_persona alanıyla (en çok 95 karakter) yaş, hafif yöresel ritim/şive ve mizacı belirtebilirsin.
-İki erkek veya iki kadın karşılıklı konuşabilir. Geri dönen karakterin sesi adıyla eşleştirilir.
-aliases listesine sadece metinde aynı kişiye ait olduğu kesin olan diğer adları ekle.
-Yoksa boş liste kullan. profile alanında yaş izlenimi, mizaç, ilişkiler ve özel isimlerin
-Türkçe okunuşunu kısaca sabitle. speech ayrıntılarını burada tekrarlama.
+Aynı cinsiyetten kişiler konuşabilir. Geri dönen kişinin sesi adıyla eşleşir.
+aliases yalnız kesin diğer adlar, yoksa []. profile yaş, mizaç, ilişkiler ve özel adların Türkçe okunuşu.
+speech ayrıntılarını tekrarlama.
 direction ile repliğin tek niyetini, vurguyu ve gerekli telaffuzu ver.
 Her repliğin character alanında bu adı birebir kullan.
 Birinci şahısta kahramanın bakışını ve adını koru. Hem anlatıda hem sahnede aynı oyuncuyu kullan. Dış ses ekleme.

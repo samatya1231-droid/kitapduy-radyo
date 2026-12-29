@@ -33,6 +33,7 @@ import radio_door
 import radio_context
 import radio_entry
 import radio_dynamics
+import radio_drama
 import radio_diction
 import radio_director
 import radio_emotion
@@ -58,6 +59,7 @@ import radio_line_arc
 import radio_affection
 import radio_outburst
 import radio_props
+import radio_prop_space
 import radio_motion
 import radio_pronunciation
 import radio_quality
@@ -1125,7 +1127,7 @@ def _after_position(rows, idx, lead):
 
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
-          presenter=None, programme_title=None, ident=None, continues=False):
+          presenter=None, programme_title=None, ident=None, continues=False, role_motifs=False):
     if voice_mono is None:
         moments = ()
     elif theme == "kapali":
@@ -1233,6 +1235,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                     )
                     if surface:
                         events[-1].update(surface=surface, source="movement")
+                    if r.get("_pocket_keys") and during_name in radio_motion.WALK:
+                        radio_prop_space.on_step(mix, r, bed_mono, foley_space, offset_frames, lead_frames, events)
                 else:
                     valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
                     base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
@@ -1379,6 +1383,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_foley.street_tail(mix, rows, lead_frames, events)
         radio_window.mix(mix, rows, events, lead_frames)
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
+        radio_reply_mix.mix_listeners(mix, rows, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
             effects = mix[lead_frames:lead_frames+len(stereo)]
@@ -1642,6 +1647,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         duck_env, pocket_weight = speech_duck_envelope(padded_voice, rows, lead_s=lead, sr=SR)
         if voice_mono is not None:
             radio_dynamics.shape(bed_bus, rows, lead_frames, events, chamber=chamber)
+            if role_motifs:
+                radio_dynamics.role_music(bed_bus, rows, series, theme, lead_frames, bed_gate, events, moments)
         bed_bus *= bed_gate[:, None]
         music_moments = [m for m in moments if not isinstance(m, radio_cinema.Reaction)
                          or not radio_dynamics.reserved(events, lead_frames+m.start, lead_frames+m.end)]
@@ -1650,6 +1657,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         shaped_bed *= bed_gate[:, None]
         radio_space.quieten(shaped_bed, rows, lead_frames)
         radio_dynamics.after_admission(shaped_bed, rows, lead_frames, duck_env, events, moments)
+        radio_dynamics.leave_room_for_listener(shaped_bed, events)
         if cue_bus is not None and np.any(cue_bus):
             shaped_cues = _apply_voice_pocket(cue_bus, pocket_weight, dip_db=-3.5)
             shaped_cues *= cue_post_gate[:, None]
@@ -1776,6 +1784,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     radio_startle.mark(script, rows, lines, dry=use_dry)
     references = {**local_references(rows), **locked}
     report = review(rows, references)
+    report["adaptation"] = radio_drama.adaptation(script)
     if use_dry:
         import radio_identity
         check = radio_identity.audit(dry_mono, rows, lines)
@@ -1823,7 +1832,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         continuous = radio_distance.links(script)
         radio_distance.stage(script, rows, clean_voice_mono, find_speech_valleys, continuous)
         report["props"] = radio_props.plan(rows, lines, clean_voice_mono, find_speech_valleys,
-                                          script.get("series_cast", script["title"]), plan, continuous=continuous)
+                                          script.get("series_cast", script["title"]), plan, continuous=continuous,
+                                          spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE)
         radio_foley.retime_after(rows, lines, clean_voice_mono, find_speech_valleys)
         report["stage_continuity"] = [dict(scene=r["scene"], line=r["line"], **item)
                                       for r in rows for item in r.get("stage_notes", ())]
@@ -1883,6 +1893,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         final_check.dialogue(base, rows, clean_voice_mono, edits)
         if script.get("intake_style") == radio_listener.INTAKE_STYLE:
             radio_reply_mix.mix_intakes(base, rows, clean_voice_mono, radio_rhythm.quiet_at)
+            radio_reply_mix.listeners(rows, lines, base, clean_voice_mono, radio_rhythm.shared_quiet,
+                                      find_speech_valleys)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 
@@ -1900,6 +1912,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         programme_title=(meta.get("announcements") or {}).get("title"),
         ident=(meta.get("announcements") or {}).get("ident"),
         continues=(meta.get("announcements") or {}).get("continues", False),
+        role_motifs=automatic and script.get("role_motif_style") == radio_genre.MOTIF_STYLE,
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))
@@ -1993,6 +2006,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_actions", None)
         r.pop("_details", None)
         r.pop("_gesture", None)
+        r.pop("_pocket_keys", None)
         r.pop("_pre_fx", None)
         r.pop("_attention", None)
         r.pop("_knock_at", None)

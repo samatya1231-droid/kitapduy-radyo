@@ -32,6 +32,7 @@ on:
           - Düğme
           - İki Bilet
           - Son Basamak
+          - Yedek Anahtar
 
 permissions:
   contents: read
@@ -63,6 +64,7 @@ jobs:
             inputs.sahne == 'Düğme' && 'dugme' ||
             inputs.sahne == 'İki Bilet' && 'iki-bilet' ||
             inputs.sahne == 'Son Basamak' && 'son-basamak' ||
+            inputs.sahne == 'Yedek Anahtar' && 'yedek-anahtar' ||
             inputs.sahne == 'Peron' && 'peron' || inputs.sahne == 'İlk Tren' && 'ilk-tren' ||
             inputs.sahne == 'Anahtar' && 'anahtar' ||
             inputs.sahne == 'Boş Sandalye' && 'bos-sandalye' || 'kapidaki' }}
@@ -85,6 +87,7 @@ jobs:
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion
           test_smile test_natural_replies test_attention test_sound_memory test_gesture_sync test_gesture_reply
+          test_prop_space test_listener_beat test_role_music test_adaptation_review
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

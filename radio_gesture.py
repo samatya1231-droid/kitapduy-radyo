@@ -9,6 +9,7 @@ import radio_address
 import radio_continuity
 import radio_emotion
 import radio_foley
+import radio_joint
 import radio_motion
 import radio_physical
 from radio_actions import visible, words
@@ -132,14 +133,6 @@ def _contact(row, line, voice, pauses, *, separated=False, returning=False):
             return a+(u+v)//2, None, a, b
 
 
-def _separated(rows, i):
-    group = rows[i]["group"]
-    left = i > 0 and rows[i-1]["group"] == group
-    right = i+1 < len(rows) and rows[i+1]["group"] == group
-    return ((left or right) and (not left or rows[i].get("_dialogue_pause"))
-            and (not right or rows[i+1].get("_dialogue_pause")))
-
-
 def _stationary(row, action, start, end, center):
     bend = action == "laces"
     turn = dict(start=start, end=center, toward="bağcık" if bend else "omuz", object=True,
@@ -186,7 +179,7 @@ def _reply(script, rows, lines, i, action, at, voice, pauses):
             return
         if _HOLD.search(response) or re.search(r"\b(?:dogrulup|dogrulduktan|ayaga kalkip|diklesip)\b", response):
             return
-        timing = _contact(reply, part, voice, pauses, separated=_separated(rows, j), returning=True)
+        timing = _contact(reply, part, voice, pauses, separated=radio_joint.separated(rows, j), returning=True)
         if not timing:
             return
         rise, hit, first, last = timing
@@ -205,7 +198,7 @@ def synchronize(script, rows, lines, voice, pauses):
         action = _body_action(script, row, line)
         if not action:
             continue
-        timing = _contact(row, line, voice, pauses, separated=_separated(rows, i))
+        timing = _contact(row, line, voice, pauses, separated=radio_joint.separated(rows, i))
         if not timing:
             continue
         at, hit, first, last = timing

@@ -314,8 +314,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                             f"\nAnlatım gerekirse yalnız {narrator} kendi adıyla narration kipinde konuşur.")
         brief = (f"Şimdi yalnız {index + 1}. sahneyi yaz. Bu sahne için yaklaşık {target} konuşulan "
                  f"sözcük kullan. {example_lines}–32 replik yaz. Toplam en az {minimum}, en çok {maximum} sözcük gerekli. "
-                 "Kısa tepkileri kaynaktaki gözlemler, duygular ve somut ayrıntıları anlatan daha uzun "
-                 "konuşmalarla dengele. Replik başına ortalama 14 sözcük hedefle. "
+                 "Kısa tepkileri karakterin isteği ve engeliyle ilişkilendir. Kaynağın izin verdiği "
+                 "yerlerde birinin sözü diğerinin kararını değiştirsin. Süreyi doldurmak için anlatıcının "
+                 "sözlerini veya duyulan hareketi tekrarlama. Replik başına ortalama 14 sözcük hedefle. "
                  "Sayarken yalnız text alanını hesaba kat. Diğer sahnelerin olaylarına ilerleme. "
                  "Plana ve oyuncu adlarına bağlı kal. Önceki replikleri tekrar okuma.")
         context = {"kaynak": passage, "plan": plan, "bu_sahne": plan["beats"][index], "önceki_sahnenin_son_sözleri":

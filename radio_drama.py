@@ -28,6 +28,46 @@ TURNS = (
 )
 
 
+_AUDIBLE = (
+    ({"knock", "door_knock"}, {"kapi calindi", "kapi caldi", "kapiya vuruldu"}),
+    ({"door_open"}, {"kapi acildi", "kapiyi acti", "kapiyi actim"}),
+    ({"door_close"}, {"kapi kapandi", "kapiyi kapatti", "kapiyi kapattim"}),
+    ({"telephone"}, {"telefon caldi", "telefon caliyordu"}),
+)
+
+
+def adaptation(script):
+    """Flag listening candidates, without rewriting dialogue or sending it anywhere."""
+    result = []
+    base = 0
+    for scene in script["scenes"]:
+        lines = scene["lines"]
+        modes = ["narration" if l.get("speaker") == "N" else l.get("perspective","scene") for l in lines]
+        spoken = [words(l["text"]).split() for l in lines]
+        total = sum(map(len, spoken))
+        narr = sum(len(w) for w,m in zip(spoken, modes) if m == "narration")
+        players = {l.get("speaker") for l,m in zip(lines, modes) if m == "scene"}
+        checks = []
+        if len(players) > 1 and total >= 80 and narr/total >= .55:
+            idx = max((i for i,m in enumerate(modes) if m=="narration"),key=lambda i:len(spoken[i]))
+            checks.append(dict(line=base+idx+1, reason="long_narration"))
+        for i, (line, mode, phrase) in enumerate(zip(lines, modes, spoken, strict=True)):
+            if (mode != "narration" or line.get("action_frame") == "reported"
+                    or "?" in line["text"] or not phrase):
+                continue
+            around = [j for j in (i-1, i+1) if 0 <= j < len(lines) and modes[j] == "scene"]
+            nearby = {line.get("before"), line.get("during"), line.get("after")}
+            for j in around:
+                nearby.add(lines[j].get("after" if j < i else "before"))
+            if any(nearby & cues and " ".join(phrase) in texts for cues,texts in _AUDIBLE):
+                checks.append(dict(line=base+i+1, reason="audible_action"))
+            elif len(phrase)>=4 and any(spoken[j] == phrase for j in around):
+                checks.append(dict(line=base+i+1, reason="same_words"))
+        result.append(dict(scene=len(result)+1, words=total, narration_words=narr, checks=checks))
+        base += len(lines)
+    return result
+
+
 def period(script):
     """Only use a date grounded in the opening, an explicit setting, or strong period evidence."""
     if script.get("period") in PERIODS:
