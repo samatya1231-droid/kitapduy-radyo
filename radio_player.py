@@ -33,7 +33,7 @@ import radio_distance
 import radio_soundscape
 import radio_startle
 from radio_reaction import PLAYS
-from radio_profiles import DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
+from radio_profiles import BODY_ACTIONS, DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
 
 _PERSP_LABELS = {"narration": "anlatım", "scene": "sahne", "inner": "iç ses"}
 _PERSP_KNOWN = frozenset(_PERSP_LABELS)
@@ -210,7 +210,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
                 label += f' · {sentence["final_ms"]} ms ara'
         motion = (r.get("motion") or {}).get("kind")
         if motion in MOVEMENTS and motion != "still":
-            label += " · " + MOVEMENTS[motion]
+            label += " · " + BODY_ACTIONS.get(r["motion"].get("body_action"), MOVEMENTS[motion])
         acting = r.get("acting") or {}
         if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
             label += " · " + acting_label(acting)

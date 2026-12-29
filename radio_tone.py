@@ -409,8 +409,12 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
         pan = 0.
         room = row.get("shared_room") if dry else None
         location = row.get("location_mic") if dry and located else None
-        if mode == "scene" and (row.get("motion") or room) and space not in ("none", "telephone") and not row.get("_overlap"):
-            if row.get("motion"):
+        # A short gesture lives on top of the stationary microphone balance.
+        # Keep the same room and azimuth before it begins and after it ends.
+        gesture = (row.get("motion") or {}).get("body_action")
+        if (mode == "scene" and ((row.get("motion") and not gesture) or room)
+                and space not in ("none", "telephone") and not row.get("_overlap")):
+            if row.get("motion") and not gesture:
                 pan, depth, off = radio_motion.voice_curve(row, t)
             else:
                 pan, depth, off = row.get("_seat", positions.get(name, 0.)), 0., 0.
@@ -429,7 +433,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
                 shaped += obstruction * (barrier-shaped)
                 if row.get("projection") or row["motion"].get("spatial"):
                     wall = obstruction
-            if (row.get("motion") or {}).get("spatial"):
+            if (row.get("motion") or {}).get("spatial") and not gesture:
                 reflected = shaped
                 shaped, dry_gain, wet_gain = _moving_voice(shaped, depth, off, wall)
             else:
@@ -449,12 +453,15 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
             pan = row["_seat"]
         elif mode == "scene":
             pan = row.get("_seat", positions.get(name, 0.0)) * (0.65 if row.get("boundary") == "tahmini" else 1.0)
-        if location:
+        if location or gesture:
             # Actors face each other slightly off the microphone axis. Leave
             # the room send bright and keep the existing distance on shared rooms.
             reflected = shaped
-            depth = 0. if room else location["depth"]
-            shaped, gain, send = _moving_voice(shaped, depth, .34, 0.)
+            if gesture:
+                pan, depth, off = radio_motion.voice_curve(row, t)
+            else:
+                depth, off = (0. if room else location["depth"]), .34
+            shaped, gain, send = _moving_voice(shaped, depth, off, 0.)
             dry_gain *= gain
             wet_gain *= send
         if (dry and "_attention" in row and not row.get("_overlap") and not row.get("_directed_motion")

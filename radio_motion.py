@@ -541,7 +541,7 @@ def curve(row, frames):
         if motion["kind"] == "lean_in":
             x *= 1-.26*near
     # Joint recordings can have estimated turn boundaries. Narrow the movement.
-    scale = .68 if row.get("boundary") == "tahmini" else 1.
+    scale = .68 if row.get("boundary") == "tahmini" and not motion.get("body_action") else 1.
     return np.clip(x*scale, -.48, .48), depth*scale, off*scale
 
 
@@ -567,10 +567,12 @@ def voice_curve(row, frames):
             x = np.full_like(x, row["dialogue_contrast"]["pan"])
         if turn["listener_pan"] is not None:
             x += _head_shift(x, turn["listener_pan"], .56, .18, spatial)*amount
+        elif turn["toward"] == "omuz":
+            x += np.sign(x)*.055*amount
         elif turn["toward"] == "arka":
             x += np.sign(x)*(.025 if spatial else .10)*amount
         if row["motion"]["kind"] == "bend":
-            depth = depth+.21*amount
+            depth = depth+(.15 if row["motion"].get("body_action") else .21)*amount
         return np.clip(x, -.48, .48), depth, off + (turn["axis"]-off)*amount
     # Keep the voice on the speaker's side. A distant actor looking back to
     # the mic regains clarity, but the distance and the room remain audible.
@@ -645,6 +647,8 @@ def event(row, lead):
     m = row["motion"]
     pan, depth, _ = curve(row, np.array([m["start"], m["end"]]))
     detail = {}
+    if m.get("body_action"):
+        detail["body_action"] = m["body_action"]
     if "adjoining_space" in m:
         detail["adjoining_space"] = m["adjoining_space"]
     if "toward" in m:

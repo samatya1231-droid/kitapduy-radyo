@@ -1000,6 +1000,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["effort_style"] = radio_physical.EFFORT_STYLE
             script["tears_style"] = radio_physical.TEARS_STYLE
             script["gesture_style"] = radio_physical.GESTURE_STYLE
+            script["gesture_sync_style"] = radio_physical.SYNC_STYLE
             script["distance_style"] = radio_distance.STYLE
             script["facing_style"] = radio_distance.FACING_STYLE
             script["movement_style"] = radio_distance.MOVEMENT_STYLE

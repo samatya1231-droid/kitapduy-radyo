@@ -16,6 +16,8 @@ NOTICES = ("probe", "comfort", "tact", "miss")
 WORD_REACTIONS = ("hurt", "moved", "support")
 AFFECTIONS = ("love", "longing", "admiration", "reunion")
 PHYSICAL_STATES = ("winded", "rising_angry", "waking", "holding_tears", "steady")
+BODY_ACTIONS = {"coat_on": "Dış giysisini giyiyor", "coat_off": "Dış giysisini çıkarıyor",
+                "laces": "Bağcığını bağlayıp doğruluyor"}
 EMOTIONS = ("worry", "fear", "anger", "sorrow", "shame", "joy", "surprise",
             "urgency", "resolve", "doubt", "relief", "neutral")
 EVENTS = (

@@ -373,7 +373,24 @@ def _button():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _two_tickets():
+    lines = [
+        turn("Elif", "Vapur kaçta kalkıyordu?", "Saate bak."),
+        turn("Kerem", "On dakika var, yetişiriz.", "Elif'i rahatlat."),
+        turn("Elif", "Senin o on dakikan hiç bitmiyor zaten.", "Paltonu giyerken takıl.",
+             body_action="coat_on", gesture_word="dakikan"),
+        turn("Kerem", "Sen beni aşağıda bekle, hemen geliyorum.", "Bağcığını bağlayıp doğrul.",
+             body_action="laces", gesture_word="aşağıda"),
+        turn("Elif", "İki bilet de sende, biliyorsun.", "Gülümseyerek uyar."),
+        turn("Kerem", "O zaman beraber koşacağız.", "Şakaya karşılık ver.", pause_ms=800),
+    ]
+    return {"title": "İki Bilet", "cast": _train_cast(),
+            "scenes": [{"id": "antre", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,
           "papyon": _bow_tie,
@@ -427,6 +444,7 @@ def prepare(scene="kapidaki"):
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,
                   spatial_style=pilot.radio_distance.SPATIAL_STYLE,
                   gesture_style=pilot.radio_physical.GESTURE_STYLE,
+                  gesture_sync_style=pilot.radio_physical.SYNC_STYLE,
                   window_style=pilot.radio_soundscape.WINDOW_STYLE,
                   environment_style=pilot.radio_soundscape.ENVIRONMENT_STYLE,
                   room_style=pilot.radio_distance.ROOM_STYLE,

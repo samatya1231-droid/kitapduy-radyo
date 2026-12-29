@@ -5,6 +5,7 @@ import wave
 import numpy as np
 
 import radio_alignment
+import radio_address
 import radio_continuity
 import radio_emotion
 import radio_foley
@@ -12,6 +13,7 @@ import radio_motion
 import radio_physical
 from radio_actions import visible, words
 from radio_director import entries
+from radio_profiles import BODY_ACTIONS
 from radio_score import SR, seed
 
 _SOFT = r"(?:(?:usulca|yavasca|agir agir|sessizce|biraz|hafifce|aceleyle|hizla) )?"
@@ -35,6 +37,136 @@ _UNREAL = re.compile(r"\b(?:dun|eskiden|o gun|o zaman|gecen \w+|hatir\w*|anlat\w
                      r"farz|iste\w*|dedi\w*|diye|taklit\w*|emret\w*|demisti|mi|mu|"
                      r"desin|deyin|dersin|soyle\w*|olabil\w*|olsa\w*|eger|dusun\w*)\b")
 _CONFLICTS = {"chair", "chair_sit", "cloth", "cloth_drop", "leather", "creak", "creaky_floor", "spring"}
+
+# Local stage directions only. A character telling someone to get dressed is not moving.
+_COAT = r"(?:palto(?:nu|sunu|mu)|ceket(?:ini|imi)|mont(?:unu|umu))"
+_LACES = r"(?:ayakkabi(?:ni|larini|sini|larimi|mi)|(?:ayakkabi\w* )?bagcik(?:larini|larimi)|bagcigini|bagcigimi)"
+_DRESS = {
+    "coat_on": re.compile(rf"\b{_COAT} {_SOFT}giy(?:erken|ip|erek)?\b"),
+    "coat_off": re.compile(rf"\b{_COAT} {_SOFT}cikar(?:irken|ip|arak)?\b"),
+    "laces": re.compile(rf"\b{_LACES} {_SOFT}bagla(?:rken|yip|yarak)?\b"),
+}
+_BLOCK = re.compile(r"\b(?:durdugun yerde kal|hareket etme|hareketsiz|kipirdama|donme|egilme|dogrulma|"
+                    r"giyme\w*|cikarma\w*|baglama\w*|niyet\w*|yapacakmis|sanki|gibi|hayal\w*|hatirla\w*|"
+                    r"taklit\w*|dun|eskiden|anlat\w*|degil\w*|baskasina|baskasinin|"
+                    r"diye|dedi\w*|demisti|emret\w*|isterken|eger|farz|keske|yapmadan|yapma)\b")
+
+
+def _body_action(script, row, line):
+    if (row["mode"] != "scene" or not radio_continuity.present(row) or row.get("space") == "none"
+            or line.get("speaker") == "N" or line.get("action_frame") == "reported"
+            or line.get("perspective", "scene") != "scene" or row.get("reply_alignment") == "uncertain"
+            or any(row.get(k) for k in ("_directed_motion", "_directed_cues", "_attention", "_intentional",
+                                        "_hearing", "_window", "_walk", "_actions", "_details", "projection"))
+            or any(line.get(k) for k in ("physical_beat", "sound_beat", "projection"))
+            or any(row.get(k, "none") != "none" for k in ("before", "during", "after"))):
+        return
+    raw = radio_emotion._parts(line, script)[1]
+    direction = words(raw)
+    hits = [kind for kind, pattern in _DRESS.items() for _ in pattern.finditer(direction)]
+    kind = line.get("body_action") or (hits[0] if len(hits) == 1 else None)
+    if not isinstance(kind, str) or kind not in BODY_ACTIONS or (hits and hits != [kind]):
+        return
+    spoken = words(line["text"])
+    if (_BLOCK.search(direction) or radio_address._QUOTED.search(raw)
+            or any(pattern.search(spoken) for pattern in _DRESS.values())
+            or radio_address._QUOTED.search(line["text"]) or radio_address._REPORT.search(spoken)):
+        return
+    expected = "bend" if kind == "laces" else "turn_away"
+    if line.get("movement") not in (None, expected):
+        return
+    existing = row.get("motion")
+    if existing and (existing["kind"] != expected or existing.get("from_room") or existing.get("body_action")
+                     or existing.get("origin") != existing.get("target")):
+        return
+    return kind
+
+
+def _contact(row, line, voice, pauses, *, separated=False):
+    """Use the approved word clock. A separated take can also supply a single audible phrase break."""
+    clock = row.get("_clock")
+    a, b = row["start_frame"], row["end_frame"]
+    hint = line.get("gesture_word")
+    if b-a < 1.15*SR:
+        return
+    tokens = words(line["text"]).split()
+    if not tokens:
+        return
+    if row.get("boundary") == "tahmini" and not clock:
+        if not separated:
+            return
+        # Only a unique match of all dialogue pauses can establish the two
+        # edges of this voice. Keep the estimate private to this gesture.
+        speech = radio_alignment._speech(voice[a:b])
+        spans = radio_alignment._estimate(line["text"], tokens, speech) if speech is not None else None
+        if not spans:
+            return
+        clock = [(None, None, a+left, a+right, "speech") for left, right in spans]
+    if clock:
+        if (len(tokens) != len(clock) or not a <= clock[0][2] < clock[-1][3] <= b
+                or any(p[3] > q[2] for p, q in zip(clock, clock[1:]))):
+            return
+        if row.get("boundary") == "tahmini" and not separated and any(c[4] != "word" for c in clock):
+            return
+        if hint is not None:
+            if not isinstance(hint, str) or not re.fullmatch(r"[^\W\d_]{2,30}", hint):
+                return
+            token = words(hint)
+            if tokens.count(token) != 1:
+                return
+            index = tokens.index(token)
+        else:
+            middle = (clock[0][2]+clock[-1][3])//2
+            index = min(range(len(clock)), key=lambda i: abs((clock[i][2]+clock[i][3])//2-middle))
+        _, _, left, right, source = clock[index]
+        return (left+right)//2, (index+1, left, right, source), clock[0][2], clock[-1][3]
+    if hint is None and row.get("boundary") in ("tek", "ayrı"):
+        gaps = [(u, v) for u, v in pauses(voice[a:b], min_ms=140, thresh_db=-42)
+                if u >= .45*SR and b-a-v >= .55*SR and v-u <= .60*SR]
+        if len(gaps) == 1:
+            u, v = gaps[0]
+            return a+(u+v)//2, None, a, b
+
+
+def synchronize(script, rows, lines, voice, pauses):
+    """Reserve one movement on the edited dry track, before voice positioning and foley."""
+    if (script.get("gesture_sync_style") != radio_physical.SYNC_STYLE
+            or script.get("gesture_style") != radio_physical.GESTURE_STYLE):
+        return
+    for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
+        action = _body_action(script, row, line)
+        if not action:
+            continue
+        inside = (i > 0 and rows[i-1]["group"] == row["group"],
+                  i+1 < len(rows) and rows[i+1]["group"] == row["group"])
+        separated = (any(inside) and (not inside[0] or row.get("_dialogue_pause"))
+                     and (not inside[1] or rows[i+1].get("_dialogue_pause")))
+        timing = _contact(row, line, voice, pauses, separated=separated)
+        if not timing:
+            continue
+        at, hit, first, last = timing
+        if at-first < .28*SR or last-at < .54*SR:
+            continue
+        a = row["start_frame"]
+        center = at-a
+        bend = action == "laces"
+        approach, hold, release = (.60, .43, .58) if bend else (.38, .25, .43)
+        start = max(first-a, center-round(approach*SR))
+        end = min(last-a, center+round((hold+release)*SR))
+        turn = dict(start=start, end=center, return_start=min(center+round(hold*SR), end-round(.28*SR)),
+                    return_end=end, toward="bağcık" if bend else "omuz", object=True,
+                    axis=.66 if bend else .53, listener_pan=None, listener_depth=0.)
+        mic = row.get("location_mic")
+        seat = row.get("_seat", 0.)
+        if not mic and not row.get("shared_room") and row.get("boundary") == "tahmini":
+            seat *= .65  # Same neutral position as an unmarked shared take in radio_tone.
+        origin = (row.get("motion") or {}).get("origin") or (
+            seat, mic["depth"] if mic and not row.get("shared_room") else 0., .34 if mic else 0.)
+        row["motion"] = dict(kind="bend" if bend else "turn_away", source="direction",
+                             body_action=action, start=start, end=end, facing=turn, spatial=True,
+                             origin=origin, target=origin)
+        if hit is not None:
+            row.setdefault("_hits", {})[at] = hit
 
 
 def _read(script, row, line):
@@ -98,7 +230,18 @@ def _sound(kind, variant, upholstered):
         parts.append((round(delay*SR), piece*level))
 
     rate = (.92, 1., .95, .88)[variant % 4]
-    if kind == "adjust":
+    if kind in ("coat_on", "coat_off"):
+        # The cloth samples include a hard landing. Use only friction from
+        # the leather recordings, with a softer second pass over the sleeve.
+        wearing = kind == "coat_on"
+        add("leather", variant, 0., .27, speed=rate*(.91 if wearing else .75), smooth=7)
+        add("leather", variant+1, .19 if wearing else .16, .20,
+            speed=rate*(.73 if wearing else .90), smooth=9)
+    elif kind == "laces":
+        # A pair of short, lighter pulls between the dip and the rise.
+        add("leather", variant, 0., .26, duration=.195, speed=rate*1.20, smooth=5)
+        add("leather", variant+1, .24, .22, duration=.18, speed=rate*1.27, smooth=5)
+    elif kind == "adjust":
         # Two short swishes, no buckle or impact.
         add("leather", 1, 0, .47, speed=rate*.91, smooth=5)
         add("leather", 0, .16 + .015*(variant % 3), .32, speed=rate*.86, smooth=5)
@@ -116,6 +259,11 @@ def _sound(kind, variant, upholstered):
     clip = np.zeros(max(at+len(piece) for at, piece in parts), np.float32)
     for at, piece in parts:
         clip[at:at+len(piece)] += piece
+    if kind in BODY_ACTIONS:
+        # Trim handling rumble and leave the word onset clear.
+        low = np.hanning(121)
+        clip -= np.convolve(clip, low/low.sum(), mode="same")
+        clip *= np.sin(np.minimum(1., np.arange(len(clip))/(.090*SR))*np.pi/2)**2
     return clip * min(1., .10/max(1e-5, float(np.max(np.abs(clip)))))
 
 
@@ -174,15 +322,19 @@ def plan(script, rows, lines, voice, pauses, direction, continuous):
             seats[row["name"]] = round(float(x), 3)
             if row["motion"]["kind"] in radio_motion.TRAVEL:
                 pose.pop(row["name"], None)
-        action = _read(script, row, line)
-        if not action:
-            continue
-        kind, match, text = action
-        actor = _actor(row, match, text, actors)
-        if actor and kind != "adjust":
-            if pose.get(actor) == kind:
+        synced = (row.get("motion") or {}).get("body_action")
+        if synced:
+            kind, actor = synced, row["name"]
+        else:
+            action = _read(script, row, line)
+            if not action:
                 continue
-            pose[actor] = kind
+            kind, match, text = action
+            actor = _actor(row, match, text, actors)
+            if actor and kind != "adjust":
+                if pose.get(actor) == kind:
+                    continue
+                pose[actor] = kind
         if (row["line"] in skipped or row.get("_directed_cues") or row.get("_window")
                 or row.get("_hearing")
                 or row.get("_actions") or row.get("_details") or row.get("_walk")
@@ -191,11 +343,17 @@ def plan(script, rows, lines, voice, pauses, direction, continuous):
             continue
         variant = seed(series, scene, row["line"], kind, actor) % 12
         try:
-            clip = _sound(kind, variant, match[1].startswith(("koltu", "kanepe")))
+            clip = _sound(kind, variant, not synced and match[1].startswith(("koltu", "kanepe")))
         except (OSError, ValueError, KeyError, IndexError, EOFError, wave.Error):
             continue
-        at = _anchor(row, match, text, len(clip), voice, pauses)
-        if at is None or at-last < 2.2*SR:
+        if synced:
+            turn = row["motion"]["facing"]
+            at = row["start_frame"]+turn["end"]
+            limit = turn["return_end"]-turn["end"]
+            clip = clip[:limit]
+        else:
+            at = _anchor(row, match, text, len(clip), voice, pauses)
+        if at is None or at-last < (.85 if synced else 2.2)*SR:
             continue
         last = at
         pan = seats.get(actor, 0.)
@@ -205,5 +363,9 @@ def plan(script, rows, lines, voice, pauses, direction, continuous):
             pan = round(float(x[0]), 3)
             if depth[0] > .4:
                 distance = "far"
-        row["_gesture"] = dict(gesture=kind, actor=actor, pan=[pan, pan])
+        track = [pan, pan]
+        if synced:
+            positions = at-row["start_frame"]+np.array([0, len(clip)])
+            track = radio_motion.voice_curve(row, positions)[0].round(3).tolist()
+        row["_gesture"] = dict(gesture=kind, actor=actor, pan=track)
         row["_details"] = [("fabric_" + kind, at, clip, variant, distance, "gesture")]

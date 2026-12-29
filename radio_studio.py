@@ -1845,6 +1845,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             report["shared_rooms"] = radio_shared_room.plan(base, rows, resolve_space, continuous)
         if script.get("location_style") == radio_soundscape.LOCATION_STYLE:
             radio_shared_room.position(rows, resolve_space)
+        radio_gesture.synchronize(script, rows, lines, clean_voice_mono, find_speech_valleys)
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     checks = report.get("identity", {}).get("findings", ())

@@ -26,7 +26,7 @@ import radio_subtext_pairs
 import radio_misread
 import radio_lingering
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import (AFFECTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
+from radio_profiles import (AFFECTIONS, BODY_ACTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
                             SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
 
 
@@ -105,6 +105,12 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "\nYalnız kaynakta gerçekten o an yapılan küçük hareketi oyuncunun direction alanına bir kez yaz. "
     "Örneğin ‘Koltuğa otur.’, ‘Koltuktan kalk.’, ‘Ceketini düzelt.’ Anlatıcı hareketi zaten "
     "söylüyorsa tekrarlama. Oturma daveti, anı veya niyet için hareket yazma. Aynı eyleme chair efekti ekleme."
+    "\nKonuşan kişi repliği sırasında gerçekten palto, mont veya ceket giyiyorsa body_action=coat_on, "
+    "çıkarıyorsa coat_off, ayakkabı bağcığını bağlayıp doğruluyorsa laces seç. Hareketin ortasına "
+    "denk gelen, replikte bir kez geçen sözcüğü noktalamasız gesture_word alanına yaz. "
+    "Örneğin 'Sen beni aşağıda bekle, yetişirim.' sözünde bağcığı bağlarken gesture_word=aşağıda. "
+    "Sesi veya hareketi ayrıca during, movement ya da text alanına ekleme. Başkasına verilen talimat, "
+    "anı ve niyette iki alan da null olsun. Kaynakta olmayan hareketi uydurma."
 )
 
 REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
@@ -125,6 +131,8 @@ _LINE_FIELDS = {
     "smile_hint": {"type": "string", "enum": list(radio_smile.LABELS)},
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
+    "body_action": {"type": "string", "enum": list(BODY_ACTIONS)},
+    "gesture_word": {"type": "string", "maxLength": 30},
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
@@ -746,6 +754,13 @@ def _prepare_performances(script):
                 line.pop("emotion_hold", None)
             if line.get("action_frame") not in ("reported", "present"):
                 line.pop("action_frame", None)
+            if (not isinstance(line.get("body_action"), str) or line["body_action"] not in BODY_ACTIONS
+                    or role_id == "N" or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
+                line.pop("body_action", None)
+            if line.get("gesture_word") is None:
+                line.pop("gesture_word", None)
+            elif not isinstance(line["gesture_word"], str) or len(line["gesture_word"]) > 30:
+                line["gesture_word"] = ""  # Preserve the veto of a malformed timing hint.
             if (line.get("affection_hint") not in AFFECTIONS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("affection_hint", None)
