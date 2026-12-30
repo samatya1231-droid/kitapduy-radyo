@@ -161,7 +161,7 @@ _LINE_FIELDS = {
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
     "attention_after": {"type": "string", "maxLength": 30},
     "sound_source": {"type": "string", "maxLength": 30},
-    "trust_change": {"type": "string", "enum": ["lost", "restored"]},
+    "trust_change": {"type": "string", "enum": ["lost", "repair", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
     "reply_intent": {"type": "string", "enum": REPLY_INTENTS},
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
@@ -737,6 +737,10 @@ def _prepare_performances(script):
             line.pop("_hurt", None)
             line.pop("rapport", None)
             line.pop("_rapport", None)
+            line.pop("_trust_form", None)
+            line.pop("trust_played", None)
+            line.pop("held_address", None)
+            line.pop("trust", None)
             line.pop("affection", None)
             line.pop("_affection", None)
             line.pop("ambient_state", None)
@@ -794,7 +798,7 @@ def _prepare_performances(script):
             if (line.get("affection_hint") not in AFFECTIONS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("affection_hint", None)
-            if (line.get("trust_change") not in ("lost", "restored")
+            if (line.get("trust_change") not in ("lost", "repair", "restored")
                     or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
                 line.pop("trust_change", None)
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.

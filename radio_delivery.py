@@ -542,7 +542,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     breath_candidate = natural and (beat or original.get("phrase_intent") == "excited")
     available = ((sentence or breath_candidate) and mode == "scene" and space != "telephone" and not pair_cue
                  and not (attuned or listening or change or impulse or body or insight or undertone)
-                 and not (address and (address.get("rapport") or address.get("relation") or not address.get("reply")))
+                 and not (address and (address.get("rapport") or address.get("rebuild")
+                                       or address.get("relation") or not address.get("reply")))
                  and not intentional(original["direction"]) and not radio_habits.in_disguise(script, previous, original))
     if available and sentence and not carry:
         phrase = radio_sentence.reading(script, original, line, beat, " ".join(local), actor)
@@ -606,11 +607,13 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             cue = insight.cue
         elif address:
             cue = radio_address.performance(address).cue
-            if address.get("rapport"):
+            if address.get("rapport") or address.get("rebuild"):
                 # Never make room for optional warmth by losing a local direction.
                 parts = base + [p for p in local if p not in base]
                 if len(" ".join(parts + [cue])) <= 250:
-                    return dict(line, direction=_direction(parts + [cue], voice), _rapport=address["rapport"])
+                    tag = ({"_trust_form": address.get("event", address["form"])} if address.get("rebuild")
+                           else {"_rapport": address["rapport"]})
+                    return dict(line, direction=_direction(parts + [cue], voice), **tag)
                 if len(" ".join(parts)) <= 250:
                     return dict(line, direction=_direction(parts, voice))
                 cue = ""

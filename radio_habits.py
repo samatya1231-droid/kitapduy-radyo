@@ -123,6 +123,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Kaynakta gerçekten karşısındakini yatıştırıyorsa o repliğin direction alanına ‘Onu yatıştır.’ yaz. "
          "Gerilim yavaşça çözülsün. Özrü ve barışmayı ayır. "
          "Yalnız konuşanın muhatabına güveni o anda açıkça sarsılırsa trust_change=lost, "
+         "sarsılan güvenin onarıldığına dair ilk somut adımı kendisi kabul ederse repair, "
          "yeniden güvendiği kesinleşirse restored yaz. Özür, söylenti, soru ve tahminde null bırak. "
          "Güven değişimini sonraki konuşmalara yansıt, göstermek için replik uydurma. "
          "Yakınlık gelişirse yalnız o muhataba karşı tonu kademeli yumuşat. Unvanları ve hitap biçimini koru. "
@@ -323,9 +324,13 @@ def describe(speech):
 
 
 RAPPORT_LABELS = {"opening": "İlk yumuşama", "easy": "Yerleşen yakınlık", "reserved": "Mesafe koyma"}
+REBUILD_LABELS = {"temkinli": "İlk temkin", "mesafeli": "Mesafe sürüyor", "ölçülü": "Temkinli yakınlaşma",
+                  "yumuşayan": "İlk yumuşama", "rahatlayan": "Eski konuşma tonuna dönüş"}
 
 
 def address_label(contact):
+    if contact.get("rebuild") and contact["form"] in REBUILD_LABELS:
+        return REBUILD_LABELS[contact["form"]]
     relation = contact.get("relation")
     label = contact["form"] + (f" · {relation}" if relation else "")
     stage = RAPPORT_LABELS.get(contact.get("rapport"))

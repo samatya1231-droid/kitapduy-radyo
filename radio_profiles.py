@@ -230,10 +230,20 @@ def continuity(script, number):
     }
 
 
+def active_rapport(records, trust):
+    """Keep past closeness out of writing prompts until this speaker is at ease again."""
+    paused = {(t["speaker"], t["listener"]) for t in trust if isinstance(t, dict)
+              and isinstance(t.get("speaker"), str) and isinstance(t.get("listener"), str)}
+    return [r for r in records if isinstance(r, dict) and isinstance(r.get("speaker"), str)
+            and isinstance(r.get("listener"), str) and (r["speaker"], r["listener"]) not in paused]
+
+
 def story_guide(roster, number):
     previous = (roster or {}).get("previous", {})
     if previous.get("episode") != number - 1:
         return ""
+    if isinstance(previous.get("rapport"), list) and isinstance(previous.get("trust"), list):
+        previous = dict(previous, rapport=active_rapport(previous["rapport"], previous["trust"]))
     return (
         "\nÖnceki oyunun sonu ve açık ipuçları aşağıda. Yeni olayı yalnız kaynaktan al. "
         "Aynı konuşmayı tekrar oynama. Kimin neyi bildiğini ve olay sırasını koru.\n"

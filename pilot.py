@@ -994,6 +994,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["address_priority"] = radio_address.PRIORITY
             script["relationship_style"] = radio_habits.RELATION_STYLE
             script["trust_style"] = radio_address.TRUST_STYLE
+            script["rebuild_style"] = radio_address.REBUILD_STYLE
             script["trust_start"] = trust_start
             script["rapport_style"] = radio_address.RAPPORT_STYLE
             script["rapport_start"] = rapport_start
@@ -1142,6 +1143,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_rethink.freeze(script, scenes)
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)
+        radio_trust.freeze(script, scenes)
         radio_knowledge.freeze(script, scenes)
         radio_listener.freeze_intakes(script, scenes)
         radio_subtext.freeze_mixed(script, scenes)

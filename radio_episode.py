@@ -17,7 +17,7 @@ import radio_trust
 import radio_rapport
 import radio_hurt
 import radio_knowledge
-from radio_profiles import THEMES, align_cast, name_key
+from radio_profiles import THEMES, active_rapport, align_cast, name_key
 from radio_emotion import closing_moods
 from pilot_writer import request_json, writing_session
 
@@ -323,7 +323,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                    [line["text"] for line in scenes[-1]["lines"][-3:]] if scenes else []}
         moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan, memory_style=radio_memory.STYLE,
                               scene_emotion_style=radio_memory.SCENE_STYLE)
-        history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE}
+        history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE,
+                   "rebuild_style": radio_address.REBUILD_STYLE}
         _, known = radio_knowledge.track(history, knowledge_start)
         if known:
             context["kişilerin_bilgisi"] = known
@@ -335,6 +336,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         current = history.get("trust_end", [])
         hurts = radio_hurt.writer_context(history)
         rapport = radio_rapport.track(history, rapport_start or [], trust_start or [])
+        rapport = active_rapport(rapport, current)
         if rapport:
             context["yakınlık"] = radio_rapport.writer_notes(rapport)
             brief += (" Yakınlığı yalnız belirtilen yönde, olağan cevapların tonunda hissettir. "

@@ -29,6 +29,7 @@ MANNERS = {
     "şefkatli": Manner("Yumuşak gir. Son sözde güven ver, fısıldama.", 35, (-.75, .25)),
 }
 TRUST_STYLE = "trust-v1"
+REBUILD_STYLE = "trust-return-v1"
 RAPPORT_STYLE = "partner-warmth-v1"
 # Same actor and form of address. Ease the attack and release rather than changing pitch.
 RAPPORT = {
@@ -44,6 +45,26 @@ FORMAL_RAPPORT = {
 TRANSITIONS = {
     "temkinli": Manner("Sözü tartarak gir. İlk tereddüdü son söze taşıma.", 65, (-.4, -.15)),
     "yumuşayan": Manner("Temkini yavaşça bırak. Son sözü daha rahat söyle.", 20, (-.35, .2)),
+}
+
+# Only after the injured speaker acknowledges a change. The original form of
+# address remains on the cast card, including after the last settling reply.
+REBUILD = {
+    "temkinli": Manner("İlk sözü tart. Biraz geri çekil, sesini kısmadan bitir.", 65, (-.4, -.15)),
+    "mesafeli": MANNERS["mesafeli"],
+    "ölçülü": Manner("Mesafeni koru. Son vurgudaki gerginliği biraz bırak.", 100, (-.15, -.45)),
+    "yumuşayan": Manner("Söze temkinli gir. Son kelimede sesin hafifçe yumuşasın.", 60, (-.3, -.1)),
+    "rahatlayan": Manner("Daha rahat gir. Onunla alıştığın konuşma ritmine dön.", 15, (-.1, .1)),
+}
+_TURNING_POINT = {
+    "lost": "Kırılmayı bir an duyur. Suçlamayı büyütmeden geri çekil.",
+    "repair": "Biraz rahatladığın duyulsun. Son sözü hâlâ temkinli bırak.",
+    "restored": "İlk sözü tart. Kararını içtenlikle, abartmadan söyle.",
+}
+_FAMILIAR_RETURN = {
+    "samimi": Manner("Rahatça karşılık ver. Son sözünde eski sıcaklığın duyulsun.", -20, (.15, -.15)),
+    "şefkatli": Manner("Sesin yumuşasın. Eskisi gibi özenle, açık ve dolgun bitir.", 25, (-.4, .2)),
+    "resmi": Manner("Gerginliği çöz. Alıştığın saygılı ve ölçülü tona dön.", 35, (-.2, .3)),
 }
 
 # Only a temporary change in how one actor addresses another. These forms
@@ -81,6 +102,12 @@ def manner(form, relation=None):
 
 
 def performance(contact):
+    if contact.get("rebuild"):
+        if contact.get("event") in _TURNING_POINT:
+            return Manner(_TURNING_POINT[contact["event"]], 0, (0., 0.))
+        if contact["form"] == "rahatlayan" and contact.get("usual") in _FAMILIAR_RETURN:
+            return _FAMILIAR_RETURN[contact["usual"]]
+        return REBUILD[contact["form"]]
     if contact.get("hurt") in HURT:
         return HURT[contact["hurt"]]
     if contact.get("rapport") in RAPPORT:
@@ -166,7 +193,23 @@ def choose(before, line, beat, script, members, *, heard=None, studio=False):
     role = cast.get(target) or {}
     if not role.get("name"):
         return None
+    if script.get("rebuild_style") == REBUILD_STYLE and line.get("held_address") == role["name"]:
+        return None
     if shift and shift.get("name") == role["name"]:
+        if script.get("rebuild_style") == REBUILD_STYLE:
+            if radio_habits.in_disguise(script, before, line) or _CAUTION.search(cue):
+                return None
+            if shift.get("event") in _TURNING_POINT:
+                if studio or target != before["speaker"]:
+                    return None
+                return {"name": role["name"], "form": "doğal", "reply": True,
+                        "trust": True, "rebuild": True, "event": shift["event"]}
+            if shift.get("form") not in REBUILD or (studio and not line.get("trust_played")):
+                return None
+            aliases = {name_key(n) for n in (role["name"], *role.get("aliases", []))}
+            forms = {c["form"] for c in contacts if name_key(c["name"]) in aliases}
+            return {"name": role["name"], "form": shift["form"], "reply": target == before["speaker"],
+                    "trust": True, "rebuild": True, "usual": forms.pop() if len(forms) == 1 else None}
         if shift.get("event") or shift.get("form") not in (*TRANSITIONS, "mesafeli"):
             return None
         return {"name": role["name"], "form": shift["form"], "reply": target == before["speaker"],

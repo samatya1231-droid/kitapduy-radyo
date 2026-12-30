@@ -353,9 +353,18 @@ Ayrı konuşma kanalıyla yapılan stüdyo kurgusunda, uygun cevaplarda iki kana
 
 ### Güvenin değişimi
 
-Yeni uyarlamalarda güven ilişkisi iki yönde ayrı izlenir. Deniz, Can’a “Bana yalan söyledin” derse Deniz’in Can’a vereceği ilk uygun cevap temkinli, sonrakiler mesafeli olur. Can’ın hitabı ve Deniz’in diğer kişilerle konuşması korunur. “Özrünü kabul ediyorum” tek başına bu durumu değiştirmez. Deniz “Sana yeniden güveniyorum” dediğinde ilk uygun cevabı yumuşar. Daha sonraki cevaplarda ikisinin arasındaki yakınlık da dikkate alınır.
+Yeni uyarlamalarda sistem her karakterin kime güvendiğini ayrı izler. Deniz, Can’a “Bana yalan söyledin” derse Deniz’in Can’a vereceği ilk uygun cevap temkinli, sonrakiler mesafeli olur. Can’ın hitabı ve Deniz’in diğer kişilerle konuşması korunur.
 
-Sistem sınırlı bir Türkçe ifade listesi kullanır. “Bunu benden sakladın” gibi yoruma açık ifadelerde ayrıca senaristin `trust_change` işaretini arar. Tek başına model işareti, soru, alıntı veya belirsiz bir muhatap güven kaydını değiştirmez. Üç veya daha fazla konuşmacı varsa replikte ad ya da kayıtlı lakap gerekir. Üstü kapalı imalar ve bazı uzun cümleler gözden kaçabilir. Açık oyunculuk talimatı, duygu ve söz kesme önceliğini korur.
+| Deniz’in Can’a söylediği söz | Sonraki konuşmalarda duyulan değişim |
+| --- | --- |
+| “Özrünü kabul ediyorum.” | Özür tek başına güveni geri getirmez. |
+| “Bu kez sözünü tuttun.” | Deniz’in son vurgusu biraz gevşer. Kaynakta daha güçlü bir işaret gelene kadar temkin sürer. |
+| “Sana yeniden güveniyorum.” | İlk uygun cevap ölçülü başlar ve yumuşar. İkinci cevapta Deniz eski ritmine, ardından alıştığı hitaba döner. |
+| “Sana artık güvenmiyorum.” | Yumuşama yarıda kesilir. Mesafe yeniden hissedilir. |
+
+Karakterin geçmişte kurduğu yakınlık, güven sarsıldığında saklanır. Güven geri geldikçe dostlar eski sıcaklıklarına dönebilir. Resmî konuşan biri saygılı tavrını korur. Sistem replikleri ve oyuncu seçimini değiştirmez. Ses modeli bu küçük farkları her kayıtta aynı ölçüde duyuramayabilir.
+
+Sistem sınırlı bir Türkçe ifade listesi kullanır. “Bunu benden sakladın” gibi yoruma açık ifadelerde ayrıca senaristin `trust_change` işaretini arar. Bu alan güven kaybında `lost`, toparlanmanın ilk somut işaretinde `repair`, açıkça yeniden güvenildiğinde `restored` değerini alabilir. Tek başına model işareti, soru, alıntı veya belirsiz bir muhatap güven kaydını değiştirmez. Üç veya daha fazla konuşmacı varsa replikte ad ya da kayıtlı lakap gerekir. Üstü kapalı imalar ve bazı uzun cümleler gözden kaçabilir. Açık oyunculuk talimatı, duygu ve söz kesme önceliğini korur.
 
 Kararlar bölüm kaydında saklanır. Uzun senaryolarda önceki sahnelerin durumu sonraki sahneyi yazan modele iletilir. Normal üretimde tamamlanan MP3’ün bölüm notu aynı serinin hemen sonraki bölümüne aktarılır. Bölüm atlanırsa aktarım yapılmaz. Önizleme ve bağımsız denemeler serinin durumunu güncellemez. Önceden kaydedilmiş senaryoların oyunculuk kararları korunur. Ek model isteği gerekmez.
 
@@ -418,6 +427,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 
 - **Anahtar** sahnesinde Murat’ın kaçamak cevabını, Ece’nin kuşkusunu ve Murat’ın kendini toparlamasını dinleyebilirsin.
 - **İmza** sahnesinde Murat’ın “Bilmiyorum” derken verdiği küçük arayı, Ece’nin teslim fişini sorma biçimini ve imza gösterildikten sonra Murat’ın “Peki” derken savunmayı bırakmasını karşılaştır.
+- **Dükkân** sahnesinde Ece’nin Murat’a güveni yeniden oluşuyor. “Sana yeniden güveniyorum” dedikten sonra “Anahtar çekmecede” cevabının başındaki temkini ve son replikte çayla simitten söz ederken geri gelen sıcaklığı dinle.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 

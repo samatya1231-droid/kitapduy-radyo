@@ -90,7 +90,8 @@ def _ordinary(line, script):
 def track(script, initial, initial_trust):
     """Annotate a fresh script or a private draft copy in story order."""
     states = {(r["speaker"], r["listener"]): r["state"] for r in initial}
-    blocked = {(r["speaker"], r["listener"]) for r in initial_trust if r["form"] != "yumuşayan"}
+    rebuild = script.get("rebuild_style") == address.REBUILD_STYLE
+    blocked = {(r["speaker"], r["listener"]) for r in initial_trust if rebuild or r["form"] != "yumuşayan"}
     cast = script["cast"]
     frames = radio_context.frames(script)
     for scene in script["scenes"]:
@@ -107,6 +108,14 @@ def track(script, initial, initial_trust):
             speaker, target = pair
             key = cast[speaker]["name"], cast[target]["name"]
             trust = line.get("trust") or {}
+            if rebuild and (trust.get("event") or trust.get("form")):
+                blocked.add(key)
+            if rebuild and key in blocked:
+                # Retain earned closeness in the ledger. Never play or increase it
+                # during the rift, even if the listener apologises or offers help.
+                if trust.get("form") == "rahatlayan" and not trust.get("repeated"):
+                    blocked.discard(key)
+                continue
             if trust.get("event") == "lost" or trust.get("form") in ("temkinli", "mesafeli"):
                 blocked.add(key)
             elif trust.get("event") == "restored":

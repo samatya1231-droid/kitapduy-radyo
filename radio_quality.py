@@ -1220,7 +1220,8 @@ def trust_clips(rows, pauses):
             label = TRUST_EVENTS[event["event"]]
             listener = event["name"]
         elif address.get("trust"):
-            label = address["form"].capitalize() + " cevap"
+            label = (radio_habits.address_label(address) if address.get("rebuild")
+                     else address["form"].capitalize() + " cevap")
             listener = address["name"]
         elif address.get("rapport") in radio_habits.RAPPORT_LABELS:
             label = radio_habits.RAPPORT_LABELS[address["rapport"]]

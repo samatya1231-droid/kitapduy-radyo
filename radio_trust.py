@@ -6,13 +6,24 @@ import radio_address as address
 import radio_context
 import radio_emotion
 import radio_exchange
+import radio_habits
 import radio_subtext
 import radio_tension
 from radio_profiles import plain as name_key
 from radio_reaction import plain, play
 
-EVENTS = {"lost": "Güven sarsıldı", "restored": "Güven geri döndü"}
-_PHASES = ("temkinli", "mesafeli", "yumuşayan")
+EVENTS = {"lost": "Güven sarsıldı", "repair": "İlk güven işareti", "restored": "Güven geri döndü"}
+_BROKEN = re.compile(
+    r"(?:(?:artik )?(?:sana|size) (?:artik )?(?:olan )?guvenim (?:kalmadi|sarsildi|yikildi)|"
+    r"(?:sana|size) (?:bir daha|artik) guvenemeyecegim)")
+_REGAINED = re.compile(
+    r"(?:(?:artik|yeniden|tekrar|yine) )?(?:sana|size) (?:(?:artik|yeniden|tekrar|yine) )?"
+    r"guvenebilecegimi (?:artik )?biliyorum")
+_STEP = re.compile(
+    r"(?:(?:bu kez|bu defa|bu sefer) (?:sozunu tuttun|sozunuzu tuttunuz|"
+    r"(?:bana )?(?:dogruyu|gercegi) soyledin(?:iz)?|beni (?:yari yolda|yalniz) birakmadin(?:iz)?)|"
+    r"(?:sana|size) (?:yeniden|tekrar) guvenmeye basladim)")
+_TENTATIVE = re.compile(r"(?:sozunu tuttun|sozunuzu tuttunuz|(?:sana|size) (?:yeniden|tekrar) guvenmek istiyorum)")
 _LOST = re.compile(
     r"(?:(?:artik )?(?:sana|size) (?:artik |bir daha )?(?:guvenmiyorum|guvenemem|guvenemiyorum)"
     r"|(?:sana|size) olan guvenimi kaybettim|guvenimi (?:kaybettin|sarstin|bosa cikardin)(?:iz)?"
@@ -33,15 +44,22 @@ _PRETEND = re.compile(r"\b(?:alay\w*|saka\w*|ironi\w*|taklit\w*|rol yap\w*|yalan
 def opening(roster, episode):
     """A new book, skipped episode or replay never inherits a later ending."""
     note = (roster or {}).get("previous") or {}
-    if episode <= 1 or note.get("episode") != episode - 1:
+    if episode <= 1 or not isinstance(note, dict) or note.get("episode") != episode - 1:
         return []
     actors = {actor["name"] for actor in roster.get("actors", [])}
     entries = note.get("trust", [])
     if not isinstance(entries, list):
         return []
-    return [item for item in entries if isinstance(item, dict) and set(item) == {"speaker", "listener", "form"}
-            and all(isinstance(item[k], str) and item[k] in actors for k in ("speaker", "listener"))
-            and item["speaker"] != item["listener"] and item["form"] in _PHASES]
+    pairs = {}
+    for item in entries:
+        if (not isinstance(item, dict) or set(item) != {"speaker", "listener", "form"}
+                or not all(isinstance(item[k], str) and item[k] in actors for k in ("speaker", "listener"))
+                or item["speaker"] == item["listener"] or not isinstance(item["form"], str)
+                or item["form"] not in address.REBUILD):
+            continue
+        key = item["speaker"], item["listener"]
+        pairs[key] = item if key not in pairs else None
+    return [item for item in pairs.values() if item]
 
 
 def statement(line, listener):
@@ -61,13 +79,15 @@ def statement(line, listener):
     return plain(text)
 
 
-def _event(line, listener):
+def _event(line, listener, *, rebuild=False):
     words = statement(line, listener) or ""
-    if _LOST.fullmatch(words):
+    if _LOST.fullmatch(words) or (rebuild and _BROKEN.fullmatch(words)):
         return "lost"
-    if _RESTORED.fullmatch(words):
+    if _RESTORED.fullmatch(words) or (rebuild and _REGAINED.fullmatch(words)):
         return "restored"
     hint = line.get("trust_change")
+    if rebuild and (_STEP.fullmatch(words) or (hint == "repair" and _TENTATIVE.fullmatch(words))):
+        return "repair"
     if hint == "lost" and _DISCOVERY.fullmatch(words):
         return "lost"
     if hint == "restored" and _REPAIR.fullmatch(words):
@@ -78,6 +98,7 @@ def _event(line, listener):
 def track(script, initial):
     """Return one decision per line and the next episode's compact, name-based state."""
     states = {(p["speaker"], p["listener"]): p["form"] for p in initial}
+    rebuild = script.get("rebuild_style") == address.REBUILD_STYLE
     cast = script["cast"]
     frames = radio_context.frames(script)
     marks = []
@@ -99,23 +120,40 @@ def track(script, initial):
                 continue
             key = cast[speaker]["name"], cast[target]["name"]
             phase = states.get(key)
-            event = _event(line, cast[target])
+            if rebuild and radio_habits.in_disguise(script, line):
+                continue
+            # An urgent or specially directed reply can skip the trust cue,
+            # but must not fall back to the friendly default for this listener.
+            if rebuild and phase:
+                marks[-1] = {"name": key[1], "held": True}
+            event = _event(line, cast[target], rebuild=rebuild)
             if event and _PRETEND.search(plain(radio_emotion._parts(line, script)[1])):
                 continue
             if event:
-                if event == "lost" and phase in (None, "yumuşayan"):
+                if event == "lost" and phase in (None, "ölçülü", "yumuşayan", "rahatlayan"):
                     states[key] = "temkinli"
-                elif event == "restored" and phase in ("temkinli", "mesafeli"):
+                elif event == "repair" and phase in ("temkinli", "mesafeli"):
+                    states[key] = "ölçülü"
+                elif event == "restored" and phase in ("temkinli", "mesafeli", "ölçülü"):
                     states[key] = "yumuşayan"
                 else:
                     # A repeated statement must not restart the progression.
                     if phase:
                         marks[-1] = {"name": key[1], "form": phase}
+                        if rebuild:
+                            marks[-1]["repeated"] = True
                     continue
                 marks[-1] = {"name": key[1], "event": event}
                 continue
             if (not phase or not i or replies[i] or entries[i] or waits[i]
                     or play(local[i-1], local[i], beats[i-1], beats[i])):
+                continue
+            if rebuild and (target != lines[i-1]["speaker"] or waits[i-1]
+                            or line.get("reply_intent") not in (None, "routine")
+                            or any(line.get(k) for k in ("knowledge", "emotion_arc", "subtext", "undertone",
+                                                        "physical_state", "word_reaction",
+                                                        "listener_beat", "notices", "exposure"))
+                            or _PRETEND.search(plain(local[i]["direction"]))):
                 continue
             shift = {"name": key[1], "form": phase}
             if not address.choose(lines[i-1], dict(line, trust=shift), beats[i], script, members,
@@ -124,7 +162,9 @@ def track(script, initial):
             marks[-1] = shift
             if phase == "temkinli":
                 states[key] = "mesafeli"
-            elif phase == "yumuşayan":
+            elif rebuild and phase == "yumuşayan":
+                states[key] = "rahatlayan"
+            elif phase in ("yumuşayan", "rahatlayan"):
                 del states[key]
     closing = [{"speaker": a, "listener": b, "form": form} for (a, b), form in sorted(states.items())]
     return marks, closing
@@ -137,7 +177,23 @@ def prepare(script):
     lines = (line for scene in script["scenes"] for line in scene["lines"])
     for line, mark in zip(lines, marks, strict=True):
         line.pop("trust", None)
-        if mark:
+        line.pop("trust_played", None)
+        line.pop("held_address", None)
+        if mark and mark.get("held"):
+            line["held_address"] = mark["name"]
+        elif mark:
             line["trust"] = mark
     if initial or any(marks):
         script["trust_end"] = closing
+
+
+def freeze(script, scenes):
+    """Let studio timing use only the direction delivered to this specific actor."""
+    if script.get("rebuild_style") != address.REBUILD_STYLE:
+        return
+    for scene, directed in zip(script["scenes"], scenes, strict=True):
+        turns = (turn for group in directed["lines"] for turn in group.get("turns", [group]))
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            form = (line.get("trust") or {}).get("form")
+            if form:
+                line["trust_played"] = turn["trust_played"] = turn.get("_trust_form") == form

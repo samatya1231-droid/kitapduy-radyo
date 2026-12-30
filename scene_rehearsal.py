@@ -102,6 +102,23 @@ def _key():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _workshop():
+    cast = _key()["cast"]
+    cast["A"]["speech"] = {"address": [{"name": "Murat", "form": "samimi", "relation": "dost"}]}
+    lines = [
+        turn("Murat", "Üç aydır dükkânın anahtarını bana bırakmıyorsun.", "Gözlerini kaldır."),
+        turn("Ece", "Sana yeniden güveniyorum.", "Gözlerine bak."),
+        turn("Murat", "Yarın ben mi açayım?", "Ona dön."),
+        turn("Ece", "Anahtar çekmecede.", "Çekmeceyi göster."),
+        turn("Murat", "Ya sen ne zaman gelirsin?", "Başını kaldır."),
+        turn("Ece", "Çayı demle, ben de simit alıp gelirim.", "Kapıdan ona dön.", pause_ms=800),
+    ]
+    return {"title": "Dükkân", "cast": cast,
+            "trust_start": [{"speaker": "Ece", "listener": "Murat", "form": "mesafeli"}],
+            "scenes": [{"id": "dukkan", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _signature():
     topic = "zarfı teslim alan kişi"
     lines = [
@@ -470,6 +487,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "son-sira": _last_row,
           "toren": _ceremony,
           "imza": _signature,
+          "dukkan": _workshop,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -511,6 +529,7 @@ def prepare(scene="kapidaki"):
                   address_priority=pilot.radio_address.PRIORITY,
                   relationship_style=pilot.radio_habits.RELATION_STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
+                  rebuild_style=pilot.radio_address.REBUILD_STYLE,
                   conceal_style=pilot.radio_knowledge.CONCEAL_STYLE,
                   rapport_style=pilot.radio_address.RAPPORT_STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
@@ -574,6 +593,7 @@ def prepare(scene="kapidaki"):
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
+    initial_trust = script.get("trust_start", [])
     pilot.radio_trust.prepare(script)
     pilot.radio_knowledge.prepare(script)
     pilot.radio_perception.prepare(script, planner=pilot.radio_tension.plan)
@@ -590,7 +610,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_affection.prepare(script)
     pilot.radio_listener.prepare_reactions(script)
     pilot.radio_listener.prepare_intakes(script)
-    pilot.radio_rapport.prepare(script, [])
+    pilot.radio_rapport.prepare(script, initial_trust)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
@@ -603,6 +623,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_rethink.freeze(script, scenes)
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)
+    pilot.radio_trust.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
     pilot.radio_listener.freeze_intakes(script, scenes)
     pilot.radio_subtext.freeze_mixed(script, scenes)
