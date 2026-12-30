@@ -6,6 +6,7 @@ import radio_emotion
 import radio_habits
 import radio_impulse
 import radio_memory
+import radio_smalltalk
 import radio_turns
 from radio_reaction import plain
 
@@ -129,6 +130,14 @@ def plan(script):
                 exchange = None
             memory = (beat and beat["source"] in _MEMORY and not beat.get("unresolved")
                       and not beat.get("emotional_memory"))
+            if (exchange and script.get("smalltalk_style") == radio_smalltalk.STYLE
+                    and (line.get("checked_anger") or {}).get("origin") == exchange.origin
+                    and beat and beat["emotion"] == "anger" and beat["stage"] == "carry"
+                    and exchange.roles[key] == "anger" and not exchange.apology):
+                # Heeding the partner's hurt is part of the same argument. Don't restart solo anger.
+                exchange.reply(key, number)
+                previous = line, beat
+                continue
             if (exchange and memory and line.get("undertone") == "anger" and beat["stage"] == "held"
                     and exchange.roles[key] == "anger" and not exchange.apology):
                 # Advance the quarrel once, but play the actor's attempt to hide it.

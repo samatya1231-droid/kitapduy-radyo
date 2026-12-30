@@ -60,7 +60,8 @@ def _routine(line, previous, script):
                 line.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
             or any(pattern.search(cue) for pattern in (MASK, WAIT, CUT, FAST, _CONFLICT))
             or re.search(r"\b(?:duygusuz|tepkisiz|neseyle|espri\w*|sarkastik|taklit\w*)\b", cue)
-            or _CONFLICT.search(text)):
+            # "Bir bardak alayım" is an offer, not an instruction to mock the listener.
+            or _CONFLICT.search(re.sub(r"\balayim\b", "", text))):
         return False
     return bool(line.get("reply_intent") == TAG or _DAILY.fullmatch(text) or previous and _ANSWER.fullmatch(text))
 

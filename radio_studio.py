@@ -47,6 +47,7 @@ import radio_influence
 import radio_subtext_pairs
 import radio_misread
 import radio_lingering
+import radio_smalltalk
 import radio_breath
 import radio_declick
 import radio_deesser
@@ -1818,6 +1819,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_subtext_pairs.mark(script, rows)
         radio_misread.mark(script, rows)
         radio_lingering.mark(script, rows)
+        radio_smalltalk.mark(script, rows)
         radio_smile.mark(script, rows, lines)
         for row, line in zip(rows, lines, strict=True):
             if script.get("identity_style") == radio_delivery.IDENTITY_STYLE:

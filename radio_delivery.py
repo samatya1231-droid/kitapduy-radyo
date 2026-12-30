@@ -25,6 +25,7 @@ import radio_listener
 import radio_line_arc
 import radio_sentence
 import radio_smile
+import radio_smalltalk
 import radio_rethink
 import radio_rejoin
 import radio_pacing
@@ -133,6 +134,8 @@ def _actor_card(original, script, narration):
     if persona and len(" ".join(base+persona)) <= 98:
         base += persona
     local = [p for p in clauses(local) if not narration or not _QUIET.search(plain(p))]
+    if script.get("smalltalk_style") == radio_smalltalk.STYLE:
+        local = [p for p in local if plain(p) not in radio_smalltalk.NOTES]
     return actor, base, local
 
 

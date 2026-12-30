@@ -190,7 +190,7 @@ def identify(rows, lines, voice, *, script=None):
             # Only the stereo pass may shorten measured surplus silence.
             curr["_keep_air"] = True
             continue
-        if (curr.get("acting") or {}).get("influence"):
+        if (curr.get("acting") or {}).get("influence") or (curr.get("acting") or {}).get("smalltalk"):
             # Preserve the actor's recorded reply instead of adding a second onset reaction.
             curr["_keep_air"] = True
             continue

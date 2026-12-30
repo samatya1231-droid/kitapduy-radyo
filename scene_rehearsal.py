@@ -136,6 +136,20 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _lemon():
+    lines = [
+        turn("Murat", "Sen zaten hiçbir şeyi doğru yapamazsın!", "Sesini yükselt.", emotion="anger"),
+        turn("Ece", "Bu sözün beni kırdı.", "Gözlerine bak.", word_reaction="hurt"),
+        turn("Murat", "Çay koyayım mı?", "Konuyu değiştirip ortamı yumuşat.", reply_intent="routine"),
+        turn("Ece", "Az olsun.", "Kısa ve mesafeli cevap ver.", reply_intent="routine"),
+        turn("Murat", "Limonu buraya bırakıyorum.", "Masaya bak.", reply_intent="routine"),
+        turn("Ece", "Sen de otur, beraber içelim.", "Yakınlığa karşılık ver.", reply_intent="routine", pause_ms=820),
+    ]
+    return {"title": "Limon", "cast": _key()["cast"],
+            "scenes": [{"id": "mutfak", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _account_book():
     lines = [
         turn("Ece", "Hesabı bir de sen kontrol eder misin?", "Deftere bak."),
@@ -560,6 +574,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "kabul-mektubu": _acceptance_letter,
           "tezgah": _workbench,
           "hesap": _account_book,
+          "limon": _lemon,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -661,6 +676,7 @@ def prepare(scene="kapidaki"):
                   subtext_pair_style=pilot.radio_subtext_pairs.STYLE,
                   tone_repair_style=pilot.radio_misread.STYLE,
                   lingering_style=pilot.radio_lingering.STYLE,
+                  smalltalk_style=pilot.radio_smalltalk.STYLE,
                   attunement_style=pilot.radio_attunement.DYNAMIC, reply_style=pilot.radio_reaction.REPLY_STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
@@ -714,6 +730,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_subtext_pairs.freeze(script, scenes)
     pilot.radio_misread.freeze(script, scenes)
     pilot.radio_lingering.freeze(script, scenes)
+    pilot.radio_smalltalk.freeze(script, scenes)
     return script, scenes
 
 

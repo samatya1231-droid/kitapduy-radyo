@@ -633,7 +633,8 @@ def tension_clips(rows):
             start = rows[max(number-1, focus-3)]["radio_start_ms"]
             end = rows[min(turns[-1]["line"], focus+2)-1]["radio_end_ms"]
         stages = " · ".join(dict.fromkeys(
-            (t["name"] + " — " if t["acting"].get("influence") else "") + acting_label(t["acting"])
+            (t["name"] + " — " if t["acting"].get("influence") or t["acting"].get("smalltalk") else "")
+            + acting_label(t["acting"])
             for t in turns))
         yield (f'<article><b>{escape(first["name"])} ve {escape(second["name"])}</b>'
                f'<p>{escape(stages)}</p><button data-start="{max(0,start-80)}" data-end="{end}">'

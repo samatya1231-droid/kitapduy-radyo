@@ -650,6 +650,7 @@ def _prepare_performances(script):
     script.pop("subtext_pairs_locked", None)
     script.pop("tone_repairs_locked", None)
     script.pop("lingering_locked", None)
+    script.pop("smalltalk_locked", None)
     cast = script.get("cast")
     if not isinstance(cast, dict) or "A" not in cast:
         raise ValueError("Yeni senaryoda ana karakterin oyuncu kaydı eksik.")
@@ -810,7 +811,7 @@ def _prepare_performances(script):
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
             for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option", "tone_repair", "_tone_repair",
-                          "lingering", "_lingering", "reply_shape", "_reply_shape"):
+                          "lingering", "_lingering", "smalltalk", "_smalltalk", "reply_shape", "_reply_shape"):
                 line.pop(field, None)
             if (not isinstance(line.get("reply_intent"), str)
                     or line["reply_intent"] not in REPLY_INTENTS

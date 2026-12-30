@@ -447,6 +447,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Kabul Mektubu** sahnesinde Ece “O mektubu ben yırttım” dediğinde Murat’ın bunu kavraması için geçen süreyi ve “Sen mi yırttın?” derken ilk kelimeyi nasıl bulduğunu dinle.
 - **Tezgâh** sahnesinde Ece atölyeyi sattığını söylüyor. Murat susunca “Keşke önce seninle konuşsaydım” derken sesindeki pişmanlığı, Murat kırıldığını söyleyince kiradan nasıl söz ettiğini dinle.
 - **Hesap** sahnesinde Ece “Bu sözün beni kırdı” diyor. Murat’ın ilk çıkışıyla parayı yeniden sorduğu anı karşılaştır. Hâlâ kızgın olmasına rağmen sesini nasıl dizginlediğine dikkat et.
+- **Limon** sahnesinde Murat tartışmanın ardından çay teklif ediyor. Ece “Az olsun” deyince Murat’ın limondan söz ederken nasıl geri çekildiğini, ardından Ece’nin “Sen de otur, beraber içelim” derken sesindeki değişimi dinle.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
@@ -502,6 +503,12 @@ Uygun çiftleri **ses-kontrol.html** içinde **Karşısındakine nasıl uyum sa�
 **Konu değişince** yeni kısa ve uzun uyarlamalarda her oyuncu kendi duygusunu taşır. Kırgınlık, hüzün, mahcubiyet, korku, kaygı, öfke veya sevinç ilk gündelik replikte sezilir, aynı kişinin ikinci repliğinde hafifler. Birinin kırılması diğerinin de kırıldığı anlamına gelmez. Yeni bir duygu, sahne kesmesi, muhatap değişikliği ve özel oyunculuk yönergeleri önceliklidir. Senaryo tehlikenin sürdüğünü açıkça belirtiyorsa oyuncu sırf gündelik bir soru sordu diye rahatlamaz.
 
 Senarist sıradan soru ve cevapları `reply_intent=routine` ile işaretleyebilir. Çay ikramı, eşya isteme ve saat sorma gibi bazı durumları sistem işaret olmadan da tanır. Onaylı kayıtlarda **Ses kontrolü → Konu değişince → Geçişi dinle** ilk duygudan son gündelik yanıta kadar konuşmayı çalar. Bu özellik ek ses isteği gerektirmez.
+
+**Tartışmadan sonra gündelik konuşma.** Aynı iki karakter arasında biri konuyu değiştirerek havayı yumuşatmayı deneyebilir. Kaynak bunu destekliyorsa senarist gündelik teklifin `direction` alanına “Konuyu değiştirip ortamı yumuşat.” yazar. Kısa ve soğuk bir cevaba “Kısa ve mesafeli cevap ver.”, sıcak bir karşılığa “Yakınlığa karşılık ver.” notu verebilir. Bunlar seslendirilecek sözlere eklenmez.
+
+Mesafeli bir karşılık duyan oyuncu bir sonraki sözünde üstelemez. Sıradan bir teşekkür iki tarafın da rahatladığı anlamına gelmez. Birlikte bir şey yapma daveti gibi açık bir karşılık geldiğinde önce o kişinin tonu ısınır. Diğeri de bu yakınlığa karşılık verirse ikisi kendi konuşma ritimlerine dönebilir. Önceki kırgınlık kaydı korunur. Yeni sahne, farklı muhatap, söz kesme veya yeni bir duygu bu geçişi durdurur.
+
+`ses-kontrol.html` içinde **Tartışmanın ardından → Konuşmayı dinle** ile iki karakterin değişimini karşılaştırabilirsin. Sistem kayıt sırasında kullanılan yorumları saklar. Stüdyo, konuşmacı veya kelime sınırı belirsizse o repliğe bu yorumu uygulamaz. Önceki sürümlerde kaydedilen oyunlar kendi yönergeleriyle devam eder.
 
 **Yanlış anlaşılan ses tonu.** Yeni kısa ve uzun uyarlamalarda bir karakter kırgınlığı veya korkuyu öfke, kaygıyı suçlama, çekinmeyi ilgisizlik sanabilir. İlk yanıtta o kişiye ait konuşma alışkanlıkları kullanılır. Karşısındaki gerçek duygusunu belli ettiğinde aynı oyuncu ilk vurgusunu gevşetip konuşma içinde tonunu değiştirebilir. Sistem metne özür veya barışma cümlesi eklemez.
 
