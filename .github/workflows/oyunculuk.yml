@@ -34,6 +34,7 @@ on:
           - Son Basamak
           - Yedek Anahtar
           - Son Sıra
+          - Tören
 
 permissions:
   contents: read
@@ -52,6 +53,7 @@ jobs:
         ${{ inputs.sahne == 'Çay' && 'cay' || inputs.sahne == 'Mektup' && 'mektup' ||
             inputs.sahne == 'Yıllar Sonra' && 'yillar-sonra' ||
             inputs.sahne == 'Son Sıra' && 'son-sira' ||
+            inputs.sahne == 'Tören' && 'toren' ||
             inputs.sahne == 'Bir Cümle' && 'bir-cumle' ||
             inputs.sahne == 'Bu Kez Ben' && 'bu-kez-ben' ||
             inputs.sahne == 'İki Bardak' && 'iki-bardak' ||
@@ -89,7 +91,7 @@ jobs:
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion
           test_shared_floor test_spontaneous
-          test_smile test_natural_replies test_attention test_sound_memory test_gesture_sync test_gesture_reply
+          test_smile test_smile_exchange test_natural_replies test_attention test_sound_memory test_gesture_sync test_gesture_reply
           test_prop_space test_prop_dynamics test_prop_surfaces test_settling test_contact_reply
           test_listener_beat test_role_music test_adaptation_review test_cue_timing
       - name: Tek ortak kayıt al, kelimeleri doğrula ve miksle

@@ -439,10 +439,21 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Son Basamak** sahnesinde Kerem bağcığına eğilmişken Elif “Ne oldu, yine mi çözüldü?” diye soruyor. Kerem’in “Bu sefer çift düğüm” derken nasıl doğrulduğunu dinle. `python3 -B scene_rehearsal.py --scene son-basamak` ile ses üretmeden prova planını inceleyebilirsin.
 - **Yedek Anahtar** hafif komedi provasıdır. Elif anahtarı soldaki cam masaya bırakır, Kerem alıp cebine koyar. Son cevapta kısa bir tereddüt için yer varsa Kerem’in soluğunu dinle. `python3 -B scene_rehearsal.py --scene yedek-anahtar` yalnızca planı gösterir. GitHub’daki oyunculuk provası ise ses ve kelime kontrolü kotasını kullanır.
 - **Son Sıra** provasında Elif’in “Bu tiyatroyu kurtarmanın tek yolu…” sözünü Kerem “…salonu doldurmak” diye tamamlar. Son iki replikte Kerem heyecanla söze girer, Elif son hecesini duyurup dinlemeye geçer. `python3 -B scene_rehearsal.py --scene son-sira` altı repliğin oyunculuk planını çevrimdışı gösterir. Sesli prova için GitHub Actions’ta **Kısa oyunculuk provası** içinden **Son Sıra** seçilebilir. Bu seçenek bir ortak ses kaydı ve kelime denetimi için kota kullanır.
+- **Tören** provasında Kerem kürsüye çıkmadan önce elindeki kâğıdın alışveriş listesi olduğunu fark eder. Elif’in soğanı hatırlattığı anı ve Kerem’in gülüşünü bastırıp son kelimeleri ciddi bir tonla söyleyişini dinle. `python3 -B scene_rehearsal.py --scene toren` ses üretmeden oyunculuk planını gösterir.
 
 **Gülümseme ve tutulan gülüş** yeni kısa ve uzun uyarlamalarda otomatik çalışır. Kaynakta konuşanın ifadesi belirginse senarist `smile_hint` alanında içten gülümseme için `warm`, istemsiz tebessüm için `fleeting`, gülüşü tutma için `held` seçebilir. Ölçülü konuşan veya kuru mizahı olan karakterlerde oyuncudan daha hafif bir ifade istenir. Aynı sahnede bir oyuncuya aynı ifade en fazla bir kez verilir. Özel duygu, nefes ve dinleme yönergeleri önceliklidir.
 
 Sistem repliği korur ve ayrı bir kahkaha efekti eklemez. `zamanlama.json` içindeki `smile_reading` hangi yönergenin oyuncuya iletildiğini gösterir. Sonucu **ses-kontrol.html → Gülümseme ve tutulan gülüş** kartından dinle. Karşılıklı konuşmalarda **Önceki sözle dinle** düğmesi aynı sahnedeki kısa soruyu veya yorumu da çalar. Eski üretimler kayıtlı ayarlarıyla devam eder.
+
+**Karşılıklı gülümseme ve şakalaşma** yeni eserlerde ve provalarda sahne başına en fazla bir kez kullanılabilir. Kaynakta karşılıklı bir an varsa senarist ilk oyuncuya `smile_hint`, hemen ardından yanıt verene `smile_exchange` yazar. İlk oyuncunun son seslendirme yönergesinde gülümseme kalmadıysa ikinci oyuncu da buna tepki vermez. Muhatap belirsizse, araya başka bir ses girerse veya güçlü bir duygu öne çıkarsa bu geçiş atlanır.
+
+| Yanıt | Oyuncunun yorumu |
+| --- | --- |
+| `share` | Karşısındakinin gülümsemesini duyunca cevabın ortasında sesi ısınır. |
+| `banter` | Sakin başlar, son vurguda şakaya karşılık verir. Kuru mizahı olan kişi daha ölçülü oynar. |
+| `compose` | İlk vurguda gülüşünü bastırır, sesini kısmadan ciddi tonuna döner. |
+
+Ortak kayıt destekleniyorsa ve ek istek gerekmiyorsa sistem iki repliği aynı kayda almayı dener. Stüdyo, sıcak bir karşılığa şakadan daha fazla zaman tanır. Yalnızca iki kanalda da doğrulanan sessizliği en fazla 110 ms kısaltabilir. Tutulan gülüşteki nefesi ve doğal beklemeyi korur. `zamanlama.json` içindeki `smile_timing` ölçülen arayı ve varsa değişikliği gösterir. Oyuncunun bunu nasıl seslendirdiğini **Önceki sözle dinle** düğmesiyle kontrol edebilirsin.
 
 **Cümle içindeki ritim** kısa ve uzun uyarlamalarda otomatik çalışır. İki düşünceli bir replikte senarist
 önemli haber için `phrase_intent=reveal`, artan heyecan için `excited`, ikna için `persuade` seçebilir.

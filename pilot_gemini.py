@@ -149,6 +149,7 @@ _LINE_FIELDS = {
     "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
     "phrase_intent": {"type": "string", "enum": list(radio_sentence.LABELS)},
     "smile_hint": {"type": "string", "enum": list(radio_smile.LABELS)},
+    "smile_exchange": {"type": "string", "enum": list(radio_smile.EXCHANGES)},
     "emotion_hold": {"type": "boolean"},
     "physical_state": {"type": "string", "enum": list(PHYSICAL_STATES)},
     "body_action": {"type": "string", "enum": list(BODY_ACTIONS)},

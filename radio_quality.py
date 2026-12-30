@@ -1020,9 +1020,10 @@ def smile_clips(rows):
     seen = set()
     for i, row in enumerate(rows):
         kind = row.get("smile_reading")
-        if kind not in radio_smile.LABELS or (row["name"], kind) in seen:
+        link = row.get("smile_exchange")
+        if kind not in radio_smile.LABELS or (row["name"], kind, link) in seen:
             continue
-        seen.add((row["name"], kind))
+        seen.add((row["name"], kind, link))
         start, end = row["radio_start_ms"], row["radio_end_ms"]
         previous = rows[i-1] if i else None
         context = ""
@@ -1031,7 +1032,11 @@ def smile_clips(rows):
                 and start-previous["radio_start_ms"] <= 10000):
             context = (f'<button data-start="{max(0,previous["radio_start_ms"]-80)}" data-end="{end}">'
                        'Önceki sözle dinle</button>')
-        yield (f'<article><b>{escape(row["name"])} · {radio_smile.LABELS[kind]}</b>'
+        label = radio_smile.EXCHANGES.get(link, radio_smile.LABELS[kind])
+        timing = row.get("smile_timing") or {}
+        if timing.get("status") == "adjusted":
+            label += f' · Ara {int(timing["recorded_ms"])} ms → {int(timing["final_ms"])} ms'
+        yield (f'<article><b>{escape(row["name"])} · {label}</b>'
                f'<p>{row["line"]}. replik · Oyunculuk yönergesi</p>'
                f'<button data-start="{max(0,start-80)}" data-end="{end}">Repliği dinle</button>{context}</article>')
         if len(seen) >= 9:

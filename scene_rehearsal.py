@@ -420,6 +420,22 @@ def _spare_key():
                         "soundscape": "normal", "music_mode": "theme", "lines": lines}]}
 
 
+def _ceremony():
+    lines = [
+        turn("Elif", "Birazdan seni çağıracaklar. Hazır mısın?", "Ceketini düzelt."),
+        turn("Kerem", "Bir tek açılışı unutuyorum.", "Elindeki kâğıda bak."),
+        turn("Elif", "Kâğıttan oku, ne olacak?", "Ona dön."),
+        turn("Kerem", "Sayın konuklar, iki kilo patates…", "Elindeki listeyi oku."),
+        turn("Elif", "Soğanı da unutma, sayın başkan.", "Kâğıdı ona çevir.",
+             smile_hint="fleeting", pause_ms=290),
+        turn("Kerem", "Asıl konuşmam da manavda galiba.", "Ciddiyetini koru.",
+             smile_exchange="compose", pause_ms=800),
+    ]
+    return {"title": "Tören", "cast": _train_cast(),
+            "scenes": [{"id": "kulis", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _last_row():
     lines = [
         turn("Elif", "Bu tiyatroyu kurtarmanın tek yolu…", "Devamını bildiğini sez.", pause_ms=190),
@@ -436,6 +452,7 @@ def _last_row():
 
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
           "son-sira": _last_row,
+          "toren": _ceremony,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -522,6 +539,7 @@ def prepare(scene="kapidaki"):
                   arc_style=pilot.radio_line_arc.STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,
                   smile_style=pilot.radio_smile.STYLE,
+                  smile_exchange_style=pilot.radio_smile.EXCHANGE_STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
                   redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
                   farewell_style=pilot.radio_rethink.FAREWELL_STYLE,

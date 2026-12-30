@@ -234,7 +234,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_sentence.LABELS[intention]
         if r.get("breath_reading") in radio_breath_plan.LABELS:
             label += " · " + radio_breath_plan.LABELS[r["breath_reading"]]
-        if r.get("smile_reading") in radio_smile.LABELS:
+        if r.get("smile_exchange") in radio_smile.EXCHANGES:
+            label += " · " + radio_smile.EXCHANGES[r["smile_exchange"]]
+        elif r.get("smile_reading") in radio_smile.LABELS:
             label += " · " + radio_smile.LABELS[r["smile_reading"]]
         if r.get("word_focus"):
             label += f' · Vurgu hedefi “{r["word_focus"]["word"]}”'

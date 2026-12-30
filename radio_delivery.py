@@ -527,7 +527,10 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         if cue:
             parts = base + [p for p in local if p not in base] + [cue]
             if len(" ".join(parts)) <= 250:
-                return dict(line, direction=_direction(parts, voice), _expressive=True, _smile=original["smile_hint"])
+                directed = dict(line, direction=_direction(parts, voice), _expressive=True, _smile=original["smile_hint"])
+                if original.get("_shared_smile"):
+                    directed["_shared_smile"] = original["_shared_smile"]
+                return directed
     if attuned and not (impulse or listening or change or line.get("_ambient")):
         # A direct response replaces the stock familiar/formal cue. Preserve
         # all local acting and pronunciation instructions or leave it out.

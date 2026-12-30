@@ -29,6 +29,7 @@ import radio_exchange
 import radio_impulse
 import radio_outburst
 import radio_interplay
+import radio_smile
 import radio_rethink
 import radio_entry
 import radio_endings
@@ -168,6 +169,12 @@ def identify(rows, lines, voice, *, script=None):
         pause = before.get("pause_ms")
         if curr.get("smile_reading") == "held":
             # Keep the small intake before the actor recovers.
+            continue
+        if (active and script.get("smile_exchange_style") == radio_smile.EXCHANGE_STYLE
+                and curr.get("smile_exchange") in ("share", "banter")):
+            # An answering smile is neither a challenge nor an interruption.
+            # Only the stereo pass may adjust it, never the generic mono editor.
+            curr["smile_timing"] = dict(kind=curr["smile_exchange"], status="protected")
             continue
         if curr.get("lingering"):
             # Keep this actor's natural timing. In particular a residual
@@ -706,7 +713,12 @@ def _timed_replies(base, rows, lines, script, gaps):
     for i in range(1, len(rows)):
         prev, row = rows[i-1:i+1]
         quick = row.get("quick_entry")
-        info = quick or row.get("completion")
+        smile = row.get("smile_timing")
+        info = smile or quick or row.get("completion")
+        if smile and (quick or row.get("completion") or any(
+                t.get("reply_alignment") == "uncertain" or t.get("tone_repair") or t.get("lingering")
+                or t.get("_projected") or t.get("sound_reply") for t in (prev, row))):
+            continue
         if not info or info.get("status") == "overlap" or (quick and quick["kind"] == "cut"):
             continue
         info["status"] = "protected"
@@ -725,7 +737,7 @@ def _timed_replies(base, rows, lines, script, gaps):
             continue
         left, right = span
         length = right-left
-        paired = (script.get("floor_style") == radio_interplay.FLOOR_STYLE
+        paired = (not smile and script.get("floor_style") == radio_interplay.FLOOR_STYLE
                   and (not quick or quick["kind"] in radio_interplay.RELEASE))
         if paired and any(t.get("reply_alignment") == "uncertain" or t.get("lingering")
                           or t.get("tone_repair") for t in (prev, row)):
@@ -747,6 +759,16 @@ def _timed_replies(base, rows, lines, script, gaps):
         measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, row)
         actor = (script.get("cast") or {}).get(lines[i]["speaker"])
         pulse = measured[0] if measured else None
+        if smile:
+            # Preserve the actor's comic pause. Only tighten surplus quiet, and
+            # leave a held laugh or an intentionally long beat untouched.
+            goal = radio_smile.target(smile["kind"], actor, pulse)
+            info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal)
+            trim = min(110*MS, length-goal*MS)
+            if length <= 540*MS and trim >= 40*MS:
+                gaps.append(Gap(row["line"], "smile_"+smile["kind"], left, right, trim, bool(measured)))
+                info.update(status="adjusted", final_ms=round((length-trim)/MS))
+            continue
         anticipate = quick and script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE
         goal = (radio_interplay.quick_target(quick["kind"], actor, pulse, anticipate=anticipate) if quick
                 else radio_completion.target(info["tone"], actor, pulse))
@@ -921,7 +943,8 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
     if active and script.get("attunement_style") == radio_attunement.DYNAMIC:
         _partner_rests(base, rows, lines, script, gaps)
     if active and (script.get("completion_style") in radio_completion.STYLES
-                   or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE):
+                   or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
+                   or script.get("smile_exchange_style") == radio_smile.EXCHANGE_STYLE):
         _timed_replies(base, rows, lines, script, gaps)
     if active and script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE:
         for i, row in enumerate(rows[1:], 1):

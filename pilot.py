@@ -304,6 +304,9 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False, re
         # must be rebuilt from its actual direction on every resume.
         line.pop("smile_hint", None)
         line.pop("smile_reading", None)
+        line.pop("smile_exchange", None)
+        line.pop("smile_exchange_reading", None)
+        line.pop("_shared_smile", None)
         line.pop("_smile", None)
         mode = line.get("perspective")
         if studio and (mode == "narration" or line["speaker"] == "N"):
@@ -327,7 +330,7 @@ def _joint_take(turns):
             "text": " ".join(t["text"] for t in turns), "pause_ms": turns[-1]["pause_ms"]}
 
 
-def _keep_completions_together(takes, max_turns, gap_limit):
+def _keep_completions_together(takes, max_turns, gap_limit, *, smiles=False):
     """Move an opening to the next take only when the existing two requests still fit."""
     for i in range(1, len(takes)):
         left = takes[i-1].get("turns", [])
@@ -336,7 +339,10 @@ def _keep_completions_together(takes, max_turns, gap_limit):
             continue
         offer, answer = left[-1], right[0]
         tone = offer.get("_offer_sentence")
-        if (not tone or tone != answer.get("_finish_sentence") or not 0 <= offer["pause_ms"] <= gap_limit
+        completion = tone and tone == answer.get("_finish_sentence")
+        exchange = (smiles and offer.get("_smile") in radio_smile.LABELS
+                    and answer.get("_shared_smile") in radio_smile.EXCHANGES)
+        if (not (completion or exchange) or not 0 <= offer["pause_ms"] <= gap_limit
                 or offer.get("after", "none") != "none" or answer["before"] != "none"
                 or offer.get("_handoff") or offer.get("_response") or left[-2].get("_yield_floor")
                 or not {offer["speaker"], answer["speaker"]} <= set(CAST_SLOTS)
@@ -437,8 +443,9 @@ def recording_scenes(script, model):
                         and movement.get("stage") == "recovery" and radio_physical.effort_reading(movement)
                         and movement["source"] not in enacted):
                     original = dict(original, physical_beat=None)
-                if script.get("smile_style") == radio_smile.STYLE and radio_smile.repeated(directed, original):
-                    original = dict(original, smile_hint=None)
+                if script.get("smile_style") == radio_smile.STYLE:
+                    original = radio_smile.for_actor(script, original, originals[i-1] if i else None,
+                                                     directed, members, scene.get("space"))
                 turn = radio_delivery.stable(line, original, script, beats[i],
                                              originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                              heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"),
@@ -486,7 +493,8 @@ def recording_scenes(script, model):
                 takes.append(first)
             i += len(turns)
         if grouped and script.get("completion_style") == radio_completion.FAMILIAR:
-            _keep_completions_together(takes, max_turns, gap_limit)
+            _keep_completions_together(takes, max_turns, gap_limit,
+                                       smiles=script.get("smile_exchange_style") == radio_smile.EXCHANGE_STYLE)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -1032,6 +1040,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["arc_style"] = radio_line_arc.STYLE
             script["sentence_style"] = radio_sentence.STYLE
             script["smile_style"] = radio_smile.STYLE
+            script["smile_exchange_style"] = radio_smile.EXCHANGE_STYLE
             script["rethink_style"] = radio_rethink.STYLE
             script["redirect_style"] = radio_rethink.REDIRECT_STYLE
             script["farewell_style"] = radio_rethink.FAREWELL_STYLE
