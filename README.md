@@ -482,6 +482,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Portre** sahnesinde Murat, Ece’nin defterindeki çizimi fark eder. Ece “Seni çizdim” derken gözlerini kaçırır. İlk iki sözcükteki çekingenliği ve koltuktan bahsederken kendi ritmine dönüp dönmediğini dinle.
 - **Atkı** sahnesinde Murat “Ben sana…” diye başlayıp söyleyeceğinden vazgeçiyor. “Bu atkı” derken duyulan tereddüdü ve Ece’nin ona nasıl zaman tanıdığını dinle.
 - **Makbuz** sahnesinde Murat, Ece’ye hazırladığı sürprizi saklıyor. “Mavi dosyada” derken korumaya çalıştığı sakinliği, “O mu?” sorusunun ardından gelen kısa tereddüdü ve hediyeyi açıkladığında sesinin nasıl rahatladığını karşılaştır.
+- **Köprü** sahnesinde Ece iki kez “Anlıyorum” diyor. İlkinde vapuru kaçıran Murat’ı dinliyor. İkincisinde Murat, Ece’nin kapalı olduğunu bildiği köprüden geçtiğini söylüyor. Ece’nin ikinci cevabındaki son vurguyu ilkiyle karşılaştır.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
@@ -596,7 +597,20 @@ Bir oyuncu söylemekten vazgeçer veya sözünü yarıda bırakıp konuyu deği�
 
 Ortak kayıtta ilk oyuncunun “Neyse” demeden önce verdiği ara ikinci oyuncunun girişiyle karışabilir. Stüdyo bu sınırı belirlerken varsa doğrulanmış sözcük zamanlarını kullanır. Zamanlar yoksa konuşulan kısımların sürelerine ve metnin hecelerine bakar. Uygun tek bir sessizlik bulabilirse geçişi oraya taşır. Bu durumda zamanlama tahmini olarak kalır. Birkaç durak aynı ölçüde uygunsa cevabın girişine ek vurgu ve durak ayarı uygulamaz. `dinle.html` içinde “Konuşmacı geçişi belirsiz” notunu görebilirsin.
 
-Yorum yalnızca aynı sahnedeki ardışık iki replik için geçerlidir. İlk replikte gizlenen bir duygu veya vazgeçilen bir söz bulunmalı ve iki tarafın kime seslendiği anlaşılmalıdır. Kalabalık sahnelerde iki yönde de ad veya kayıtlı hitap aranır. Alıntı, iç ses, söz kesme, belirgin oyunculuk talimatı ve sahne hareketleri önceliklidir. İmalar kaçabilir, senarist de niyeti yanlış yorumlayabilir.
+Bu tepkiler yalnızca aynı sahnedeki ardışık iki replik için geçerlidir. İlk replikte gizlenen bir duygu veya vazgeçilen bir söz bulunmalı ve iki tarafın kime seslendiği anlaşılmalıdır. Kalabalık sahnelerde iki yönde de ad veya kayıtlı hitap aranır. Alıntı, iç ses, söz kesme, belirgin oyunculuk talimatı ve sahne hareketleri önceliklidir. İmalar kaçabilir, senarist de niyeti yanlış yorumlayabilir.
+
+### Dinleyenin kuşkusunu gizlemesi
+
+Yeni kısa öykülerde ve uzun bölümlerde senarist, karakterin az önceki açıklamaya inanmadığını sakladığı kaynakta belliyse kısa cevaba `notices=hidden_doubt` ekleyebilir. İlk konuşan doğruyu söylüyor da olabilir. Bu işaret tek başına karakterlerin bildiklerini veya kime güvendiklerini değiştirmez.
+
+| Cevap | Oyunculuk yönergesi |
+| --- | --- |
+| “Anlıyorum.”, “Pekâlâ.”, “Demek öyle.” | Söze kabul eder gibi girer. Kuşku son vurguda hafifçe duyulur. |
+| “Peki, devam edin.”, “Sizi dinliyorum.” | İlk sözdeki tereddüdü nezaketle örter ve kendi konuşma ritmine döner. |
+
+Tek başına bu sözler yorumu tetiklemez. Sistem sınırlı sayıda kısa Türkçe ifade tanır. Aynı karakterin aynı kişiye verdiği cevaplarda bu yorumu sahne başına en fazla bir kez kullanır. Açık itirazlarda, sorularda, alaycı cevaplarda ve muhatabı belirsiz konuşmalarda atlar.
+
+Stüdyo iki ses kanalında da temiz bir arayı doğrularsa cevaptan önce en fazla 75 ms ekleyebilir. Ortak kayıtta sözcük zamanları gerekir. Eklemeyle ara 360 ms’yi geçmez. Bu işlem oyuncunun daha uzun bıraktığı arayı kısaltmaz. `ses-kontrol.html` içindeki **İkisini dinle** düğmesiyle açıklama ve cevabı peş peşe dinleyebilirsin.
 
 Stüdyo, konuşmayı kesmeden uygun sessizliği ve cevabın vurgusunu düzenler. `ses-kontrol.html` içinde **Karşısındaki ne sezdi?** başlığından iki oyuncuyu arka arkaya dinleyebilirsin. `dinle.html` içinde cevabın yanında oyunculuk notu görünür. Kaydedilmiş eski senaryolar ve yarım kalan sesler kendi ayarlarıyla devam eder.
 

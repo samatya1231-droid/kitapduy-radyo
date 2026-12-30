@@ -60,6 +60,10 @@ _quota_models = set()
 _active_models = {}
 
 PHYSICAL_GUIDE = radio_rethink.GUIDE + (
+    " Kaynakta kişi hemen önceki açıklamaya inanmıyor ama bunu belli etmeden dinliyorsa, yalnız "
+    "o kısa cevaba (örneğin ‘Anlıyorum.’ veya ‘Peki, devam edin.’) notices=hidden_doubt koy. "
+    "Sıradan onay, gerçek güven, açık itiraz, alay ve soruda kullanma. Kuşku yalan kanıtı değildir. "
+    "Muhatabın bilmediği bir sırrı kullanma. Söz ekleme, direction içinde kuşkuyu tekrar tarif etme. "
     " Yalnız kaynakta birini bilerek yanılttığı açık olan canlı konuşmada subtext=deception kullan. "
     "Karakter bir ayrıntıda duraksayıp toparlanıyorsa deception_tone=hesitant, sakin görünmek için "
     "her sözünü fazla ölçüyorsa deception_tone=composed seç. Aynı kişide seyrek kullan. "
@@ -852,6 +856,7 @@ def _prepare_performances(script):
             else:
                 line["privacy"] = {"event": marker["event"], "topic": marker["topic"].strip()}
             line.pop("_heard_unsaid", None)
+            line.pop("_hidden_doubt", None)
             line.pop("_possible_denial", None)
             line.pop("listening", None)
             line.pop("intake", None)

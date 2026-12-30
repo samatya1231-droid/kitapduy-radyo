@@ -279,6 +279,10 @@ def identify(rows, lines, voice, *, script=None):
             curr.pop("response", None)
             curr.pop("exchange_from", None)
             reply = intent = None
+            if curr["perception"]["kind"] in radio_perception.HIDDEN_DOUBT:
+                # A neutral-sounding acknowledgement should never get the
+                # generic quick reply trim as well as the listener's pause.
+                continue
         # A personal remark replaces the normal familiar/formal reply. Only
         # the stereo listening pass may extend its recorded silence.
         personal = radio_listener.reading(script, answer) if direct else None
@@ -564,6 +568,40 @@ def shared_quiet(base, prev, curr, mid, *, match_edges=False, aligned=False):
     return left, right
 
 
+def _timed_handoff(base, prev, row, lines):
+    """Measure a turn boundary only between separate takes or timed words."""
+    if any((t.get("boundary") not in ("tek", "ayrı") and not t.get("_word_frames"))
+           or (t.get("_word_frames") is not None and not checked_frames(
+               t["_word_frames"], len(spoken_words(line["text"]).split()), t["end_frame"]-t["start_frame"]))
+           for t, line in zip((prev, row), lines, strict=True)):
+        return None
+    mid = (prev["end_frame"]+row["start_frame"])//2
+    return shared_quiet(base, prev, row, mid, match_edges=True)
+
+
+def _doubt_pauses(base, rows, lines, gaps):
+    """Give an understated reply a little room only at a verified handoff."""
+    for i, row in enumerate(rows[1:], 1):
+        heard = row.get("perception") or {}
+        note = radio_perception.HIDDEN_DOUBT.get(heard.get("kind"))
+        if not note or not heard.get("played") or heard.get("source") != rows[i-1]["line"]:
+            continue
+        prev = rows[i-1]
+        if (prev["scene"] != row["scene"] or prev.get("space") != row.get("space")
+                or any(t.get(k) for t in (prev, row) for k in ("_overlap", "physical_beat", "_projected",
+                                                               "sound_reply", "listening", "_sound_beat"))
+                or any(t.get("reply_alignment") == "uncertain" for t in (prev, row))):
+            continue
+        span = _timed_handoff(base, prev, row, lines[i-1:i+1])
+        if not span:
+            continue
+        left, right = span
+        extra = min(note.wait_ms*MS, 360*MS-(right-left))
+        if (extra >= 50*MS and right-left >= 135*MS and np.max(abs(base[left:right])) < .0001
+                and all(right <= g.left or left >= g.right for g in gaps)):
+            gaps.append(Gap(row["line"], "hidden_doubt", left, right, -extra))
+
+
 def _rejoin(base, rows, lines, script, gaps):
     """Refine only the ordinary B → A gap in an A → B → A conversation."""
     for i in range(2, len(rows)):
@@ -745,13 +783,8 @@ def _timed_replies(base, rows, lines, script, gaps):
                 or any(t.get("_overlap") or t.get("_intentional") or t.get("_keep_air")
                        or t.get("physical_beat") or t.get("reaction") for t in (prev, row))):
             continue
-        if any((t.get("boundary") not in ("tek", "ayrı") and not t.get("_word_frames"))
-               or (t.get("_word_frames") is not None and not checked_frames(
-                   t["_word_frames"], len(spoken_words(line["text"]).split()), t["end_frame"]-t["start_frame"]))
-               for t, line in zip((prev, row), lines[i-1:i+1], strict=True)):
-            continue
         mid = (prev["end_frame"]+row["start_frame"])//2
-        span = shared_quiet(base, prev, row, mid, match_edges=True)
+        span = _timed_handoff(base, prev, row, lines[i-1:i+1])
         if not span:
             continue
         left, right = span
@@ -993,6 +1026,8 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
         radio_sentence.mark(script, rows, lines)
     radio_breath_plan.mark(script or {}, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)
+    if active and script.get("hidden_doubt_style") == radio_perception.DOUBT_STYLE:
+        _doubt_pauses(base, rows, lines, gaps)
     if active and script.get("attunement_style") == radio_attunement.DYNAMIC:
         _partner_rests(base, rows, lines, script, gaps)
     if active and (script.get("completion_style") in radio_completion.STYLES

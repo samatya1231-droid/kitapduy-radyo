@@ -136,6 +136,20 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _bridge():
+    lines = [
+        turn("Murat", "Bu sabah ilk vapuru kaçırdım.", "Bardağını masaya bırak."),
+        turn("Ece", "Anlıyorum.", "Başını hafifçe eğ.", notices="miss"),
+        turn("Murat", "Sonra köprüyü yürüyerek geçtim.", "Pencereye doğru bak."),
+        turn("Ece", "Anlıyorum.", "Gözünü ondan ayırma.", notices="hidden_doubt"),
+        turn("Murat", "Bir şey mi oldu?", "Ona dön."),
+        turn("Ece", "Köprü, Murat. Üç gündür kapalı.", "Son sözü sakin söyle.", pause_ms=820),
+    ]
+    return {"title": "Köprü", "cast": _key()["cast"],
+            "scenes": [{"id": "kopru", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _receipt():
     lines = [
         turn("Ece", "Murat, terzinin makbuzu sende mi?", "Çekmeceye bak."),
@@ -656,6 +670,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "portre": _portrait,
           "atki": _scarf,
           "makbuz": _receipt,
+          "kopru": _bridge,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -707,6 +722,7 @@ def prepare(scene="kapidaki"):
                   restraint_style=pilot.radio_subtext.RESTRAINT_STYLE,
                   mixed_style=pilot.radio_subtext.MIXED_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
+                  hidden_doubt_style=pilot.radio_perception.DOUBT_STYLE,
                   guard_style=pilot.radio_perception.GUARD_STYLE,
                   exposure_style=pilot.radio_perception.EXPOSURE_STYLE,
                   unsaid_style=pilot.radio_perception.UNSAID_STYLE,

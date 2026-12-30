@@ -1024,6 +1024,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["mixed_style"] = radio_subtext.MIXED_STYLE
             script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
+            script["hidden_doubt_style"] = radio_perception.DOUBT_STYLE
             script["guard_style"] = radio_perception.GUARD_STYLE
             script["exposure_style"] = radio_perception.EXPOSURE_STYLE
             script["unsaid_style"] = radio_perception.UNSAID_STYLE

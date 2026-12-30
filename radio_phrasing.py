@@ -256,6 +256,9 @@ def shape(samples, row, sr):
         form = row["subtext"]
     elif profile == "perception":
         form = row["perception"]["kind"]
+        if form in radio_perception.HIDDEN_DOUBT and (row.get("reply_alignment") == "uncertain"
+                or (row.get("boundary") == "tahmini" and not row.get("_clock"))):
+            return samples
     elif profile == "personal":
         form = row["listening"]["kind"]
     if profile in ("rethink", "affection"):

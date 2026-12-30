@@ -17,6 +17,13 @@ from radio_reaction import plain, play
 from radio_subtext import Reading
 
 HEARD_DENIAL = radio_exchange.HEARD_DENIAL
+DOUBT_STYLE = "hidden-doubt-v1"
+HIDDEN_DOUBT = {
+    "hidden_doubt": Reading("Kuşkusunu saklıyor",
+                            "Sözü tart. Kabul eder gibi başla, son vurguda azıcık kuşku sezilsin. Alay etme.", 75, (0., -.20)),
+    "polite_doubt": Reading("Kuşkusunu nezaketle örtüyor",
+                            "İlk sözde kuşkun bir an duyulsun. Nezaketini koru, kendi ritmine dön. Alay etme.", 60, (-.18, 0.)),
+}
 GUARD_STYLE = "questioned-v1"
 EXPOSURE_STYLE = "denial-evidence-v1"
 EXPOSED = {
@@ -49,6 +56,7 @@ UNSAID = {
 }
 WITHDRAWALS = (*radio_rethink.REDIRECTS, "withdraw", "farewell")
 READINGS = {
+    **HIDDEN_DOUBT,
     **EXPOSED,
     **UNSAID,
     **GUARDED,
@@ -163,6 +171,33 @@ def _pair(a, b, cast, members, beat):
                 or radio_address.listener(line, cast, members) != other["speaker"]):
             return False
     return not radio_turns.FAST.search(plain(b["direction"]))
+
+
+_ACK = r"(?:anliyorum|anladim|peki(?: pekala)?|pekala|demek oyle|tamam|tabii|elbette|olur)"
+_COURTESY = r"(?:efendim|buyur(?:un)?|devam et|devam edin|seni dinliyorum|sizi dinliyorum|tesekkur ederim)"
+_RESERVED = re.compile(rf"(?:(?:{_ACK}) )?{_COURTESY}")
+_ACCEPTED = re.compile(_ACK)
+_BELIEF = re.compile(r"\b(?:guven\w*|icten\w*|samimi\w*|inan\w*|ikna\w*|kuskulan|sorgula\w*|"
+                     r"kabullen\w*|onayla\w*|tehdit\w*|kucumse\w*|imayla|kinaye\w*|ironik\w*)\b")
+
+
+def _hidden_doubt(script, a, b, members, beat):
+    """A listener can doubt an honest statement. Never infer doubt from the statement itself."""
+    if (b.get("notices") != "hidden_doubt" or not _pair(a, b, script["cast"], members, beat)
+            or radio_habits.in_disguise(script, a, b) or radio_emotion._time_cut(a)
+            or re.search(r"[?!…—–]|\.{2,}", a["text"] + " " + b["text"])
+            or (a.get("insight") or {}).get("kind") == "tell"
+            or len(plain(a["text"]).split()) < 2 or _BELIEF.search(plain(b["direction"]))
+            or _DISMISS.search(plain(b["direction"]))
+            or any(b.get(k) for k in ("knowledge", "insight", "trust_change", "exposure", "word_reaction",
+                                      "reply_intent", "affection_hint", "physical_beat", "privacy", "listener_beat",
+                                      "sound_change", "emotion_arc", "restart_tone", "focus_word"))):
+        return None
+    words = _words(b, script["cast"][a["speaker"]])
+    if _RESERVED.fullmatch(words):
+        return "polite_doubt"
+    if _ACCEPTED.fullmatch(words):
+        return "hidden_doubt"
 
 
 def _guarded_reply(script, question, answer, members, beat):
@@ -321,7 +356,9 @@ def prepare(script, *, planner, sources=None):
                   and script.get("redirect_style") == radio_rethink.REDIRECT_STYLE
                   and script.get("rethink_style") == radio_rethink.STYLE
                   and any(re.search(r"…|\.{3}|[—–]", t["text"]) for t in lines))
-        if scene.get("space") == "telephone" or not (unsaid or any(t.get("undertone") for t in lines)):
+        doubt = (sources is None and script.get("hidden_doubt_style") == DOUBT_STYLE
+                 and any(t.get("notices") == "hidden_doubt" for t in lines))
+        if scene.get("space") == "telephone" or not (unsaid or doubt or any(t.get("undertone") for t in lines)):
             continue
         members = {t["speaker"] for t in lines if t.get("speaker") in cast and t.get("perspective", "scene") == "scene"}
         # Only the vocal exchange is live. Keep the alibi's reported frame
@@ -336,8 +373,19 @@ def prepare(script, *, planner, sources=None):
 
         responses = list(_responses(local, replies, beats))
         noticed = set()
+        reserved = set()
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            if b.get("notices") == "hidden_doubt":
+                pair = (b.get("speaker"), a.get("speaker"))
+                if (doubt and pair not in reserved and not any((waits[i-1], waits[i], entries[i-1], entries[i]))
+                        and responses[i] in (None, "steady")
+                        and not (i+1 < len(lines) and entries[i+1] == "cut_in")):
+                    kind = _hidden_doubt(script, a, b, members, beats[i])
+                    if kind:
+                        scene["lines"][i]["perception"] = {"kind": kind, "source": first+i}
+                        reserved.add(pair)
+                continue
             if (sources is None and i >= 3 and b.get("exposure")
                     and not (waits[i-1] or waits[i] or entries[i-1] or entries[i] or responses[i])
                     and not (i+1 < len(lines) and entries[i+1] == "cut_in")):
@@ -390,7 +438,7 @@ def prepare(script, *, planner, sources=None):
 def freeze(script, scenes):
     """Require both acting notes to have survived direction and grouping."""
     if (script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
-            and script.get("unsaid_style") != UNSAID_STYLE):
+            and script.get("unsaid_style") != UNSAID_STYLE and script.get("hidden_doubt_style") != DOUBT_STYLE):
         return
     for scene, directed in zip(script["scenes"], scenes, strict=True):
         turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
@@ -406,6 +454,8 @@ def freeze(script, scenes):
                 mark["played"] = enacted(mark, earlier) and bool(turn.get("_exposure"))
             elif mark.get("kind") in UNSAID:
                 mark["played"] = withdrawn and bool(turn.get("_heard_unsaid"))
+            elif mark.get("kind") in HIDDEN_DOUBT:
+                mark["played"] = turn.get("_hidden_doubt") == mark["kind"]
             withdrawn = (turn.get("_rethink") or {}).get("kind") in WITHDRAWALS
             questioned = mark.get("kind") == HEARD_DENIAL and bool(mark.get("played"))
             heard = bool(turn.get("_concealed"))
@@ -422,6 +472,8 @@ def heard_alibi(before, answer, prev, curr):
 
 def linked(before, answer, prev, curr, direct):
     """Link the reply only to an acting choice that survived recording."""
+    if (answer.get("perception") or {}).get("kind") in HIDDEN_DOUBT:
+        return direct
     if (answer.get("perception") or {}).get("kind") in EXPOSED:
         return direct and (before.get("insight") or {}).get("kind") == "tell"
     if radio_subtext.mixed(before.get("undertone"), before.get("undertone_manner")):
@@ -441,6 +493,10 @@ def reading(line, script, *, studio=False):
     if script.get("perception_style") == STYLE:
         mark = line.get("perception") or {}
         kind = mark.get("kind")
+        if kind in HIDDEN_DOUBT and (script.get("hidden_doubt_style") != DOUBT_STYLE
+                                     or line.get("notices") != "hidden_doubt"
+                                     or (studio and not mark.get("played"))):
+            return None
         if kind in EXPOSED and (script.get("exposure_style") != EXPOSURE_STYLE
                                 or script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
                                 or (studio and not mark.get("played"))):
