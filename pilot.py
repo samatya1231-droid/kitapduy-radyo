@@ -58,6 +58,7 @@ import radio_subtext_pairs
 import radio_misread
 import radio_lingering
 import radio_smalltalk
+import radio_preparation
 import radio_perception
 import radio_genre
 import radio_physical
@@ -1072,6 +1073,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["tone_repair_style"] = radio_misread.STYLE
             script["lingering_style"] = radio_lingering.STYLE
             script["smalltalk_style"] = radio_smalltalk.STYLE
+            script["preparation_style"] = radio_preparation.STYLE
             script["dialogue_timing_style"] = radio_rethink.TIMING_STYLE
             script["recall_style"] = radio_rethink.RECALL_STYLE
             script["concession_style"] = radio_rethink.CONCESSION_STYLE
@@ -1138,6 +1140,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_listener.prepare_intakes(script)
             radio_rapport.prepare(script, initial_trust)
             radio_privacy.prepare(script)
+            radio_preparation.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES
@@ -1178,6 +1181,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_misread.freeze(script, scenes)
         radio_lingering.freeze(script, scenes)
         radio_smalltalk.freeze(script, scenes)
+        radio_preparation.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

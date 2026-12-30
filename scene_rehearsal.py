@@ -136,6 +136,20 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _two_seats():
+    lines = [
+        turn("Ece", "Gişede ne dediler?", "Murat’a dön."),
+        turn("Murat", "Son otobüs dolmuş.", "Bilete bak."),
+        turn("Ece", "Sabaha kadar burada bekleyemeyiz.", "Murat’a bak."),
+        turn("Murat", "Şoförle biraz konuştum. Bir yolcu gelmezse ikimizi de alacak.", "Haberi sakince ver."),
+        turn("Ece", "İyi de tek koltuğa nasıl sığacağız?", "Gözlerini ondan ayırma.", listener_beat="impatient"),
+        turn("Murat", "Yolcu iki kişilik yer ayırtmış.", "Açıklamanı tamamla.", pause_ms=820),
+    ]
+    return {"title": "İki Kişilik", "cast": _key()["cast"],
+            "scenes": [{"id": "gise", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _lemon():
     lines = [
         turn("Murat", "Sen zaten hiçbir şeyi doğru yapamazsın!", "Sesini yükselt.", emotion="anger"),
@@ -575,6 +589,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "tezgah": _workbench,
           "hesap": _account_book,
           "limon": _lemon,
+          "iki-kisilik": _two_seats,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -677,6 +692,7 @@ def prepare(scene="kapidaki"):
                   tone_repair_style=pilot.radio_misread.STYLE,
                   lingering_style=pilot.radio_lingering.STYLE,
                   smalltalk_style=pilot.radio_smalltalk.STYLE,
+                  preparation_style=pilot.radio_preparation.STYLE,
                   attunement_style=pilot.radio_attunement.DYNAMIC, reply_style=pilot.radio_reaction.REPLY_STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
@@ -704,6 +720,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_listener.prepare_intakes(script)
     pilot.radio_rapport.prepare(script, initial_trust)
     pilot.radio_privacy.prepare(script)
+    pilot.radio_preparation.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
@@ -731,6 +748,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_misread.freeze(script, scenes)
     pilot.radio_lingering.freeze(script, scenes)
     pilot.radio_smalltalk.freeze(script, scenes)
+    pilot.radio_preparation.freeze(script, scenes)
     return script, scenes
 
 

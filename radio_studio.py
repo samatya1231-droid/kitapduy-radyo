@@ -48,6 +48,7 @@ import radio_subtext_pairs
 import radio_misread
 import radio_lingering
 import radio_smalltalk
+import radio_preparation
 import radio_breath
 import radio_declick
 import radio_deesser
@@ -293,14 +294,19 @@ def timeline(script, meta, signal):
             # Repair only affected edges, using actual silence between approved words.
             for i in range(1, count):
                 pair = group[i-1:i+1]
-                if not any((t.get("sound_beat") or {}).get("cut")
-                           or (t.get("rethink") or {}).get("kind") in radio_confessor.INLINE for t in pair):
+                # Check both sides of the speaking turn as well as the listener's
+                # reply. A clause pause must not be mistaken for a change of actor.
+                preparing = (script.get("preparation_style") == radio_preparation.STYLE and
+                             any((t.get("reply_preparation") or {}).get("played") for t in group[i-1:i+2]))
+                if not preparing and not any((t.get("sound_beat") or {}).get("cut")
+                                             or (t.get("rethink") or {}).get("kind") in radio_confessor.INLINE
+                                             for t in pair):
                     continue
                 a, edge, quality = parts[i-1]
                 _, b, _ = parts[i]
                 left = take["start"]+marks[i-1][-1][1]
                 right = take["start"]+marks[i][0][0]
-                if left <= edge <= right:
+                if left <= edge <= right and (not preparing or radio_rhythm.quiet_at(signal, a, b, edge)):
                     continue
                 center = (left+right)//2
                 if (a < left < right < b and radio_rhythm.quiet_at(signal, a, b, center)):
@@ -1935,7 +1941,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         if script.get("intake_style") == radio_listener.INTAKE_STYLE:
             radio_reply_mix.mix_intakes(base, rows, clean_voice_mono, radio_rhythm.quiet_at)
             radio_reply_mix.listeners(rows, lines, base, clean_voice_mono, radio_rhythm.shared_quiet,
-                                      find_speech_valleys)
+                                      find_speech_valleys,
+                                      preparation=script.get("preparation_style") == radio_preparation.STYLE)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 

@@ -36,7 +36,7 @@ import radio_distance
 import radio_soundscape
 import radio_startle
 from radio_reaction import PLAYS
-from radio_profiles import BODY_ACTIONS, DURING_CONTINUOUS_EVENTS, EVENTS, MOVEMENTS, THEMES
+from radio_profiles import BODY_ACTIONS, DURING_CONTINUOUS_EVENTS, EVENTS, LISTENER_BEATS, MOVEMENTS, THEMES
 
 _PERSP_LABELS = {"narration": "anlatım", "scene": "sahne", "inner": "iç ses"}
 _PERSP_KNOWN = frozenset(_PERSP_LABELS)
@@ -273,6 +273,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("insight", {}).get("kind") in READINGS:
             label += " · " + READINGS[r["insight"]["kind"]].label
         listening = r.get("listening") or {}
+        if preparation := r.get("reply_preparation"):
+            label += " · " + LISTENER_BEATS[preparation["kind"]]
         if (listening.get("kind") in radio_listener.NEWS or listening.get("kind") in radio_listener.PERSONAL
                 or listening.get("kind") in radio_listener.REACTIONS):
             label += " · " + radio_listener.LABELS[listening["kind"]]

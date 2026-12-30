@@ -12,6 +12,7 @@ import radio_knowledge
 import radio_genre
 import radio_habits
 import radio_hurt
+import radio_preparation
 import radio_physical
 import radio_perception
 import radio_subtext
@@ -129,8 +130,8 @@ def identify(rows, lines, voice, *, script=None):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
-        if curr.get("checked_anger"):
-            # The actor is pulling back. Don't direct a fresh outburst or rush the answer.
+        if curr.get("checked_anger") or curr.get("reply_preparation"):
+            # Preserve the deliberate handoff instead of rushing the response.
             continue
         if curr.get("reply_alignment") == "uncertain":
             # Neither edit this break nor apply the listener's emphasis to
@@ -968,6 +969,7 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
         radio_rethink.mark(script, rows, lines)
     if active:
         radio_hurt.mark(script, rows, lines)
+        radio_preparation.mark(script, rows, lines)
         radio_sentence.mark(script, rows, lines)
     radio_breath_plan.mark(script or {}, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)

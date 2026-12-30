@@ -130,7 +130,10 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "‘Sözü devral.’ veya sevinçle atılıyorsa ‘Heyecanla söze katıl.’ yaz. Bu geçişte pause_ms "
     "120–300 olsun. Kararsızlıkta kullanma. Sözcük çıkarma, yeni olay ya da ünlem uydurma. "
     "\nDinleyenin kaynakta belirgin tepkisini sahnede en çok bir cevapta listener_beat ile belirt. "
-    "Soluk breath, kıpırdanma shift, nefesi kesilme catch, söze girmekten vazgeçme withhold. Yoksa null."
+    "Soluk breath, kıpırdanma shift, nefesi kesilme catch. Karşısındakinin sözünü kesmeden "
+    "yanıt hazırlıyorsa prepare, söze girmekten vazgeçip sonra cevaplıyorsa withhold, "
+    "sabırsızca sırasını bekliyorsa impatient kullan. Bunları cevap veren kişiye yaz. "
+    "Olağan dinlemede null bırak. Söz kesme, yeni replik, ünlem veya nefes yönergesi ekleme."
 )
 
 REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
@@ -811,7 +814,8 @@ def _prepare_performances(script):
             line.pop("undertone", None)  # A performance decision, never a writer-supplied instruction.
             line.pop("undertone_manner", None)
             for field in ("heard_request", "_pair_hint", "_pair_answer", "_pair_option", "tone_repair", "_tone_repair",
-                          "lingering", "_lingering", "smalltalk", "_smalltalk", "reply_shape", "_reply_shape"):
+                          "lingering", "_lingering", "smalltalk", "_smalltalk", "reply_preparation", "_preparing",
+                          "reply_shape", "_reply_shape"):
                 line.pop(field, None)
             if (not isinstance(line.get("reply_intent"), str)
                     or line["reply_intent"] not in REPLY_INTENTS

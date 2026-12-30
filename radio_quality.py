@@ -1360,18 +1360,26 @@ def listening_clips(rows, pauses):
     seen = set()
     for prev, row in pairwise(rows):
         note = row.get("listening", {})
+        preparation = row.get("reply_preparation") or {}
         balance = row.get("reply_balance")
         room = row.get("shared_room") or {}
         shared = (room.get("space") in rooms and room["first_line"] == (prev.get("shared_room") or {}).get("first_line")
                   and row["group"] != prev["group"] and row["name"] != prev["name"])
         key = note.get("kind")
-        sample = key or ("balance" if balance else room.get("space"))
+        sample = preparation.get("kind") or key or ("balance" if balance else room.get("space"))
         if key in radio_listener.BEATS:
             sample = key, row["name"]
-        if not (balance or key or shared) or sample in seen:
+        if not (balance or key or shared or preparation) or sample in seen:
             continue
         seen.add(sample)
         details = []
+        if preparation:
+            details.append("Oyunculuk notu · " + LISTENER_BEATS[preparation["kind"]])
+            if preparation.get("status") == "mixed":
+                where = "Konuşanın duraklamasına" if preparation["placement"] == "inside" else "İki replik arasına"
+                details.append(f'{where} {preparation["end_ms"]-preparation["start_ms"]} ms soluk eklendi')
+            else:
+                details.append("Ek soluk kullanılmadı")
         if key in radio_listener.LABELS:
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
         if note.get("intake") in radio_listener.INTAKES:

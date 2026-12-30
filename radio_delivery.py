@@ -26,6 +26,7 @@ import radio_line_arc
 import radio_sentence
 import radio_smile
 import radio_smalltalk
+import radio_preparation
 import radio_rethink
 import radio_rejoin
 import radio_pacing
@@ -179,6 +180,15 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # The writer tag only chooses a reading. Don't pass it on to the actor
     # if another direction wins, or if a saved take has no matching decision.
     rethink_local = " ".join(local)
+    preparing = radio_preparation.choice(script, previous, original, beat)
+    if (preparing and mode == "scene" and space not in ("telephone", "none")
+            and not (recall or influence or pair_cue or (heard or {}).get("unresolved"))
+            and not any(line.get(k) for k in ("_interrupted", "_handoff", "_response", "_entrance"))):
+        direction = everyday(original, script, radio_preparation.CUES[preparing], serious=False)
+        if direction:
+            result = dict(line, direction=direction, _preparing=preparing, _expressive=True)
+            result.pop("reply_preparation", None)
+            return result
     if script.get("checked_anger_style") == radio_hurt.CHECK_STYLE:
         local = [p for p in local if plain(p) != radio_hurt.CHECK_NOTE]
     if script.get("confessor_style") == radio_confessor.STYLE:

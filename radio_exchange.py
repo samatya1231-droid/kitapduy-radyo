@@ -6,6 +6,7 @@ import radio_dialogue as dialogue
 import radio_disclosure
 import radio_emotion
 import radio_interplay
+import radio_preparation
 import radio_rethink
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE
@@ -82,6 +83,9 @@ def score(lines, beats, script, rows=None, *, space=None):
             last_cut = i-5
         if not active(i):
             replies[i] = None
+            continue
+        if radio_preparation.choice(script, a, b, beats[i] if beats else None, timing=True):
+            replies[i], hold[i] = None, True
             continue
         fast = _FAST.search(cue) or NO_DOUBT.search(cue)
         conversation = script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE

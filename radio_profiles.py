@@ -19,7 +19,8 @@ WORD_REACTIONS = ("hurt", "moved", "support")
 AFFECTIONS = ("love", "longing", "admiration", "reunion")
 PHYSICAL_STATES = ("winded", "rising_angry", "waking", "holding_tears", "steady")
 LISTENER_BEATS = {"breath": "Dinlerken hafif soluk", "shift": "Yerinde kıpırdanma",
-                  "catch": "Bir an soluğu kesiliyor", "withhold": "Söze girmekten vazgeçiyor"}
+                  "catch": "Bir an soluğu kesiliyor", "withhold": "Söze girmekten vazgeçiyor",
+                  "prepare": "Cevaba hazırlanıyor", "impatient": "Sabırsızlığını tutuyor"}
 BODY_ACTIONS = {"coat_on": "Dış giysisini giyiyor", "coat_off": "Dış giysisini çıkarıyor",
                 "laces": "Bağcığını bağlayıp doğruluyor"}
 EMOTIONS = ("worry", "fear", "anger", "sorrow", "shame", "joy", "surprise",

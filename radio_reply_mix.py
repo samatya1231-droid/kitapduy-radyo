@@ -11,6 +11,7 @@ import radio_breath
 import radio_cadence
 import radio_habits
 import radio_listener
+import radio_preparation
 from radio_profiles import LISTENER_BEATS
 from radio_reaction import ADAPTIVE, classify, plain
 from radio_phrasing import _spans
@@ -247,14 +248,63 @@ def _listener_sound(kind):
         from radio_foley import read_sample
         sound = read_sample("leather", 1).copy()
     else:
-        sound = _intake_clip("quick" if kind == "catch" else "light")
-        sound = sound[:{"breath": 290, "catch": 145, "withhold": 195}[kind]*MS].copy()
+        sound = _intake_clip("quick" if kind in ("catch", "impatient") else "light")
+        length = {"breath": 290, "catch": 145, "withhold": 195, "prepare": 225, "impatient": 135}[kind]
+        sound = sound[:length*MS].copy()
     edge = np.minimum(np.arange(len(sound)), np.arange(len(sound))[::-1])
     fade = 48 if kind == "withhold" else 20
     return sound * np.sin(np.minimum(1., edge/(fade*MS))*np.pi/2)**2
 
 
-def listeners(rows, lines, stereo, dry, quiet, valleys):
+def _with_word_frames(row):
+    """The alignment pass converts local word frames to a verified absolute clock."""
+    clock = row.get("_clock")
+    if not clock or any(source != "word" for _, _, _, _, source in clock):
+        return row
+    start = row["start_frame"]
+    return dict(row, _word_frames=[[x-start, y-start] for _, _, x, y, _ in clock])
+
+
+def _preparation_gap(prev, row, stereo, dry, clip, gap, valleys):
+    """Prefer a measured clause pause before the handoff. Never move a syllable."""
+    a, b, reply, stop = prev["start_frame"], prev["end_frame"], row["start_frame"], row["end_frame"]
+    words = row.get("_word_frames") or []
+    older = prev.get("_word_frames") or []
+    if (radio_breath.leading_air(stereo[reply:stop], words[0][0] if words else None)
+            or (prev["group"] == row["group"] and not (words and older) and not row.get("_dialogue_pause"))):
+        return
+    # A breath already recorded in the handoff belongs to the actors. An absent
+    # boundary also means we can't safely attribute air to the listener.
+    if not gap or not 0 < gap[1]-gap[0] <= 1450*MS:
+        return
+    left, right = gap
+    if (np.max(abs(dry[left:right])) > .002
+            or (older and a+older[-1][1] > left) or (words and reply+words[0][0] < right)):
+        return
+    if older and words:
+        margin = 220 if row["reply_preparation"]["kind"] == "withhold" else 150
+        for u, v in reversed(valleys(dry[a:b], min_ms=260, thresh_db=-55)):
+            # Sliding RMS can include the first sample of the next consonant.
+            # Leave both edges outside the candidate, then check every sample.
+            u, v = u+8*MS, v-8*MS
+            if not (u > 330*MS and 220*MS < b-a-v < 2300*MS and len(clip)+180*MS <= v-u <= 1200*MS):
+                continue
+            if (not any(y <= u for _, y in older) or not any(x >= v for x, _ in older)
+                    or any(x < v and y > u for x, y in older)
+                    or any(x < a+v and y > a+u for _, _, x, y, _ in prev.get("_clock", ()))):
+                continue
+            if np.max(abs(dry[a+u:a+v])) > .002:
+                continue
+            # Room returns can decay at different rates. Use only their shared
+            # silent tail, without skipping a sound in the middle of the rest.
+            occupied = np.flatnonzero(np.any(abs(stereo[a+u:a+v]) > .003, axis=1))
+            trim = int(occupied[-1])+1 if len(occupied) else 0
+            if trim <= 170*MS and v-u-trim >= len(clip)+margin*MS:
+                return a+u+trim, a+v
+    return gap
+
+
+def listeners(rows, lines, stereo, dry, quiet, valleys, *, preparation=False):
     """Reserve a small reaction in an existing rest, never over a word or another intake."""
     last = -20*SR
     seen = set()
@@ -264,6 +314,11 @@ def listeners(rows, lines, stereo, dry, quiet, valleys):
                 or row["start_frame"]-last < 16*SR or "_seat" not in row):
             continue
         prev = rows[i-1]
+        planned = preparation and kind in radio_preparation.CUES
+        if planned and (row.get("reply_preparation") or {}).get("kind") != kind:
+            continue
+        if not preparation and kind in ("impatient", "prepare"):
+            continue
         if (not _pair(prev, row, joint=True) or line.get("action_frame") == "reported"
                 or any(r.get("during", "none") != "none" or r.get("music_cue", "none") != "none"
                        or r.get("reply_alignment") == "uncertain"
@@ -280,10 +335,16 @@ def listeners(rows, lines, stereo, dry, quiet, valleys):
         a, b = prev["start_frame"], prev["end_frame"]
         reply = row["start_frame"]
         aligned = row.get("_dialogue_pause", False)
-        gap = quiet(stereo, prev, row, (b+reply)//2, aligned=aligned)
+        boundary = (b+reply)//2
+        if planned:
+            first, second = _with_word_frames(prev), _with_word_frames(row)
+            gap = quiet(stereo, first, second, boundary, aligned=aligned)
+            gap = _preparation_gap(first, second, stereo, dry, clip, gap, valleys)
+        else:
+            gap = quiet(stereo, prev, row, boundary, aligned=aligned)
         if not gap or not 0 < gap[1]-gap[0] <= 1450*MS:
             continue
-        if kind in ("shift", "withhold"):
+        if not planned and kind in ("shift", "withhold"):
             # A fidget can happen at a clause break, before the speaker finishes.
             inside = [(a+u, a+v) for u,v in valleys(dry[a:b], min_ms=330, thresh_db=-48)
                       if u > 330*MS and 250*MS < b-a-v < 2400*MS and v-u >= len(clip)+160*MS
@@ -301,7 +362,8 @@ def listeners(rows, lines, stereo, dry, quiet, valleys):
             continue
         level = np.clip(np.std(stereo[reply:row["end_frame"]]), .018, .11)
         gain = min(.12, level*10**((-24 if kind == "catch" else -28)/20)/max(.001, np.std(clip)))
-        row["_silent_reply"] = (kind, start, clip*gain, float(row["_seat"]))
+        placement = "inside" if right < boundary else "handoff"
+        row["_silent_reply"] = (kind, start, clip*gain, float(row["_seat"]), placement)
         seen.add(row["scene"])
         last = end
 
@@ -311,14 +373,18 @@ def mix_listeners(mix, rows, lead, events):
         cue = row.pop("_silent_reply", None)
         if cue is None:
             continue
-        kind, at, clip, pan = cue
+        kind, at, clip, pan, placement = cue
         start, stop = lead+at, lead+at+len(clip)
         if any(e.get("start_ms", 0)*MS < stop+100*MS and e.get("end_ms", 0)*MS > start-100*MS
                and e.get("when") != "ambience" for e in events):
             continue
         mix[start:stop] += clip[:, None]*np.sqrt([1.-pan, 1.+pan])
+        start_ms, end_ms = round(start/MS), round(stop/MS)
+        if note := row.get("reply_preparation"):
+            end_ms = start_ms + round(len(clip)/MS)
+            note.update(status="mixed", start_ms=start_ms, end_ms=end_ms, placement=placement)
         events.append(dict(line=row["line"], when="listening", actor=row["name"], listener_beat=kind,
-                           start_ms=round(start/MS), end_ms=round(stop/MS), pan=pan))
+                           start_ms=start_ms, end_ms=end_ms, pan=pan))
 
 
 def _level(stereo, tail):
