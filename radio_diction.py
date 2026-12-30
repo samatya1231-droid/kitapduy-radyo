@@ -1,4 +1,4 @@
-"""Reviewed s/ş splices for the studio mix. Never rewrite the approved takes."""
+"""Reviewed consonant splices for the studio mix. Never rewrite the approved takes."""
 
 import hashlib
 import json
@@ -62,6 +62,44 @@ def splice(base, rows, lines, edit):
     replacement[-60:] += target[-60:] * np.linspace(0, 1, 60)[:, None]
     base[at-lead:at+len(target)] = replacement
     return True
+
+
+def reviewed_onsets(base, rows, lines):
+    """Match both exact PCM regions before borrowing an attack from the same voice."""
+    edits = []
+    for note in json.loads(EDITS.with_name("onsets.json").read_text(encoding="utf8")):
+        src, dst = note["source"], note["target"]
+        if max(src["line"], dst["line"]) > len(rows):
+            continue
+        left, right = [rows[item["line"]-1] for item in (src, dst)]
+        if (left["name"] != right["name"] or left["mode"] != right["mode"]
+                or any(row.get("_overlap") for row in (left, right))
+                or lines[src["line"]-1]["text"] != src["text"]
+                or not lines[dst["line"]-1]["text"].startswith(note["word"]+".")):
+            continue
+        parts = []
+        for row, ref in ((left, src), (right, dst)):
+            a = row["start_frame"] + ref["start_ms"]*MS
+            b = row["start_frame"] + ref["end_ms"]*MS
+            if not row["start_frame"] <= a < b <= row["end_frame"]:
+                break
+            part = base[a:b]
+            digest = hashlib.sha256(np.rint(part[:,0]*32768).astype("<i2").tobytes()).hexdigest()
+            if digest != ref["hash"] or not np.array_equal(part[:,0], part[:,1]):
+                break
+            parts.append(part)
+        if len(parts) != 2 or parts[0].shape != parts[1].shape:
+            continue
+        origin, target = parts
+        n = note["fade_ms"]*MS
+        weight = np.ones((len(origin), 1))
+        weight[-n:, 0] = np.cos(np.linspace(0, np.pi/2, n))**2
+        trial = origin*note["gain"]*weight + target*(1-weight)
+        trial[:5*MS] *= np.linspace(0, 1, 5*MS)[:, None]
+        if np.max(abs(trial)) <= .98:
+            target[:] = trial
+            edits.append(note)
+    return edits
 
 
 def apply(base, rows, lines):

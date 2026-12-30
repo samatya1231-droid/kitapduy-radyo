@@ -1750,6 +1750,7 @@ def page(path, rows, report, pauses=None, *, events=()):
 
     identity = []
     explanations = {
+        "boundary": "Konuşmacı değişimi cümlenin içine denk gelmiş olabilir. İki repliğin birleşimini dinle.",
         "pair": "Arka arkaya gelen cevaplarda iki ses birbirine yaklaşıyor. Konuşmacılar ayırt ediliyor mu?",
         "role": "Bu replik başka bir oyuncuya daha yakın duyulabilir. Aynı karakterin iki kaydını dinle.",
         "drift": "Ses, aynı rolün baştaki iki uyumlu kaydından da uzaklaşıyor. İlk okumayla karşılaştır.",
@@ -1776,7 +1777,7 @@ def page(path, rows, report, pauses=None, *, events=()):
                     f'{levels["adjusted"]} repliğin ses seviyesi dengelendi.</p>')
     extra = [dict(p, kind="pair", estimated=True) for p in pairs if p["review"] and not any(
         h["kind"] == "pair" and h["anchor"] == p["anchor"] for h in check.get("findings", ()))]
-    for hit in (*check.get("findings", ()), *extra):
+    for hit in (*report.get("turn_alerts", ()), *check.get("findings", ()), *extra):
         a, b = hit["anchor"], hit["line"]
         title = " · ".join(dict.fromkeys(escape(str(rows[i-1]["name"])) for i in (a,b)))
         note = explanations[hit["kind"]]

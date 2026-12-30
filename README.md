@@ -1301,6 +1301,22 @@ Anlatım ve diyalog aynı temel ses işleme zincirinden geçer. Hafif ton farkı
 
 Hikâyeyi bir karakter anlatıyorsa o karakterin kayıtlı sesi korunur. Dinleyiciye anlatım ve iç ses daha yakından duyulur. Diyaloglar sahnenin akustiğinde kalır. Hızlı itiraz veya doğal söz kesmelerde negatif `pause_ms` (`-250` ile `0` ms arası) kullanılarak repliklerin uç uca örtüşmesi sağlanabilir. Akıcı karşılıklı konuşmalarda en çok altı replik, toplam 450 karakter ve 400 milisaniyeye kadar pozitif ara ile ortak kaydedilebilir. Arada efekt, söz kesme örtüşmesi, bakış açısı değişimi veya uzun bir sessizlik varsa ayrı kayıt yapılır. Eski onaylı kayıtlar kendi gruplama düzenini korur.
 
+### Kapanış ve konuşmacı geçişlerini dinleme
+
+Yeni kapanışlarda sunucu “Kitapduy” adını tek nefeste söyler. Açılış yönergesi korunur.
+Eski bölümlerin ayrı ses kayıtlarıyla yeniden miksinde, kapanışta uzun bir boşluk varsa
+stüdyo açılış ve kapanışın hece seslerini karşılaştırır. Yalnız tek bir güvenilir eşleşmede
+açılıştaki marka okumasını kullanır. Sonucu `kontrol.json` içindeki `signoff` alanı gösterir.
+
+Ortak kayıtta konuşmacının değiştiği yer belirsizse ve yakında daha güçlü bir durak varsa
+`ses-kontrol.html` iki repliği dinlemeye açar. Bu uyarı kendi başına sesi kesmez.
+Dinlenerek belirlenmiş sınır, hece ve perde düzeltmeleri yalnız denetlenen sesle eşleştiğinde
+uygulanır. Yeni kayıtlara eski bölümün ses parçaları aktarılmaz.
+
+Stüdyo, senaryodaki yürüyüş efektini “bir adım attım” gibi ifadelerde sayıya göre kısaltır.
+İki oyuncunun ortak kaydında uzun bir sorunun ardından düşünülerek verilen yanıta,
+iki kanalda da sessizlik doğrulanırsa en fazla 180 milisaniye ekleyebilir.
+
 ## Anlatım ve oyunculuk notları
 
 **Karakter provası** yeni bir **Pilot üret** çalıştırmasında `kelime` denetimiyle ve yeni günlük bölümlerde otomatik çalışır. Farklı bir kitabı yeni bir dosya adıyla yükle ve seri adını boş bırak. Böylece uyarlamada o kitaba ait kadro kullanılır. Ortak seri adı yalnızca aynı yapımın farklı dosyaları içindir.

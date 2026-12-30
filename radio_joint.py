@@ -221,6 +221,41 @@ def _resolve(group, script, dry):
                             "method": "word" if timed else "speech"}
 
 
+def suspect_seams(rows, lines, dry):
+    """Flag competing pauses for listening only. Text length cannot prove who spoke."""
+    for key, it in groupby(rows, key=lambda r: r.get("group")):
+        group = list(it)
+        if (key is None or not 2 <= len(group) <= 6
+                or any(r["boundary"] != "tahmini" or r.get("_word_frames")
+                       or r.get("_overlap") for r in group)):
+            continue
+        origin = group[0]["start_frame"]
+        audio = dry[origin:group[-1]["end_frame"]]
+        speech = _speech(audio)
+        if speech is None or len(speech) < 100:
+            continue
+        weights = [sum(map(speech_weight, words(lines[r["line"]-1]["text"]).split())) for r in group]
+        if not min(weights):
+            continue
+        pauses = list(_pauses(audio, speech, False))
+        for i, (left, right) in enumerate(pairwise(group), 1):
+            if left["name"] == right["name"]:
+                continue
+            edge = right["start_frame"] - origin
+            expected = len(speech)*sum(weights[:i])/sum(weights)
+            delta = abs(np.searchsorted(speech*HOP, edge)-expected)
+            if delta < 45:
+                continue
+            # A much stronger pause could explain the discrepancy, including
+            # cases where both candidates straddle the expected turn equally.
+            current = max((b-a for a,b,_ in pauses if a <= edge <= b), default=0)
+            if any(350*MS <= abs((a+b)//2-edge) <= 2400*MS
+                   and left["start_frame"] < origin+a < origin+b < right["end_frame"]
+                   and b-a >= max(current+160*MS, 300*MS) and abs(pos-expected) <= delta+6
+                   for a,b,pos in pauses):
+                yield dict(kind="boundary", anchor=left["line"], line=right["line"], estimated=True)
+
+
 def measure(rows, lines, dry):
     """A whole take must agree. Never overwrite an edit, an actor reference or a script marker."""
     windows = {}

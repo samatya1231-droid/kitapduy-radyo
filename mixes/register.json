@@ -1,0 +1,19 @@
+{
+  "f334fa06ff423d99114f8416081adec5e18153385250e9e72653bf7e2b4e7612": [
+    {
+      "line": 1,
+      "pcm": "8a8c8e89a64cb25272846b2b1dc83ac72c72ebf14c647d74f698cb2e875e6592",
+      "step": 1.15
+    },
+    {
+      "line": 48,
+      "pcm": "dc4873dc96cdb6ef167f8785d051c765601655e0ba7a9cae66ae5650e11b586b",
+      "step": 1.1
+    },
+    {
+      "line": 66,
+      "pcm": "f1c8f24545cda6f7ba02bebddcbfed27812f64d5311a5fcc66bf306a20199e2e",
+      "step": -1.35
+    }
+  ]
+}

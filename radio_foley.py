@@ -32,7 +32,7 @@ RULES = (
     ("drawer_open", r"cekmece(?:yi|sini)? (?:cektim|cekti|actim|acti|acip|acildi)", "near"),
     ("drawer_shut", r"cekmece(?:yi|sini)? (?:ittim|itti|kapatti|kapattim|kapandi)", "near"),
     ("open", r"kapi(?:yi|sini|si)? (?:(?:yavasca|aniden|birden|usulca) )?(?:actim|acti|acildi|acip|acarken)", "near"),
-    ("shut", r"kapi(?:yi|sini|si)? (?:(?:yavasca|aniden|birden|usulca) )?(?:kapattim|kapadi|kapatip|kapatti|kapandi)", "near"),
+    ("shut", r"kapi(?:yi|sini|si)? (?:(?:yavasca|aniden|birden|usulca|arkamdan|arkasindan|arkamizdan|ardimdan|ardindan|ardimizdan) ){0,2}(?:kapattim|kapattik|kapadi|kapatip|kapatti|kapandi)", "near"),
     ("keyring", r"anahtar(?:lari|larini|i|ligini) (?:aldim|aldi|cikardim|cikardi|salladi)", "near"),
     ("glass_put", r"(?:bardagi|fincani|kadehi) (?:masaya |sehpaya )?(?:koydu|koydum|birakti|biraktim)", "near"),
     ("book_open", r"(?:kitabi|defteri) (?:actim|acti|acip|acarken)", "near"),
@@ -118,7 +118,9 @@ def scripted_anchor(row, line):
         return
     matches = _spoken_matches(line, wanted)
     if len(matches) == 1:
-        row["_during_frame"] = radio_alignment.locate(row, matches[0].end()-1, progress=.12)
+        # Let the latch land as the verb ends, before the next sentence.
+        progress = .94 if row.get("during") == "door_close" else .12
+        row["_during_frame"] = radio_alignment.locate(row, matches[0].end()-1, progress=progress)
 
 
 def retime_after(rows, lines, voice, find_pauses):
@@ -172,6 +174,7 @@ def apply(rows, lines, plan, voice, find_pauses, series):
     for r, line in zip(rows, lines, strict=True):
         a, b, scene = r["start_frame"], r["end_frame"], r["scene"]
         scripted_anchor(r, line)
+        walk_plan(r, line)
         if (r["line"] in music and "_mood" in r and not r["_mood"] and r.get("music_cue") == "none"
                 and a >= next_music.get(scene, 0) and r.get("music_mode") != "none"):
             r["_mood"] = music[r["line"]]
@@ -309,6 +312,100 @@ def performance(cue, variant, series, line_no):
             output[start:start+length] += scuff[:length] * 1.35
         at += round(SR * rng.uniform(.36, .475))
     return output
+
+
+_COUNTED = re.compile(r"\b(bir|tek|iki|uc|dort|[1-4]) adim (?:at(?:ti[mkn]?|tilar|ip|iyorum|iyor|tik)|ilerledi[mkn]?|yurudu[mkn]?)\b")
+_COUNTS = {"bir": 1, "tek": 1, "iki": 2, "uc": 3, "dort": 4}
+_WALK_CUES = {"steps_wood": "board", "steps": "path", "footsteps": "path",
+              "steps_corridor": "stone", "outside_walk": "pavement"}
+
+
+def walk_plan(row, line):
+    """Attach a count or a real stopping point to an authored walking bed."""
+    cue = row.get("during")
+    if (cue not in _WALK_CUES or row.get("_walk") or row.get("_overlap")
+            or row.get("motion") or row.get("reaction")):
+        return
+    text = words(line["text"])
+    if (row.get("action_frame") == "reported" or row.get("mode") == "inner"
+            or re.search(r"\badim (?:bile )?(?:atma(?:di|dan|mis)|atama|atmiyor|atmayacak)", text)):
+        row["_omit_steps"] = True
+        return
+    count = list(_COUNTED.finditer(text))
+    if len(count) == 1:
+        match = count[0]
+        if not visible(line["text"], *match.span()):
+            row["_omit_steps"] = True
+            return
+        amount = _COUNTS.get(match[1]) or int(match[1])
+        at = radio_alignment.locate(row, match.end()-1, progress=.65)
+        if at is None and match.start() == 0:
+            at = row["start_frame"] + round(.60*SR)
+        if at is not None and row["end_frame"]-row["start_frame"] >= (.37+.435*(amount-1))*SR:
+            row["_counted"] = amount, at
+        else:
+            row["_omit_steps"] = True
+    elif cue == "outside_walk" and row["end_frame"]-row["start_frame"] > 4*SR:
+        row["_route"] = True
+        for pattern, key in ((r"\b(?:durup|durdu[mkn]?|bekledi[mkn]?)\b", "stand"),
+                             (r"\b(?:indik|indim|ciktik|ciktim)\b", "begin"),
+                             (r"\b(?:vardik|vardim|ulastik|ulastim)\b", "arrive")):
+            hit = re.search(pattern, text)
+            if hit and visible(line["text"], *hit.span()):
+                pos = radio_alignment.locate(row, hit.start(), progress=.55)
+                if pos is not None:
+                    row["_route_"+key] = pos
+
+
+def measured_walk(row, series, a, b):
+    """A finite recorded gesture, or a walk which pauses while the listener stops."""
+    if not row.get("_counted") and not row.get("_route"):
+        return
+    rng = np.random.default_rng(seed(series, row["scene"], row["line"], "walk"))
+    counted = row.get("_counted")
+    if counted:
+        n, anchor = counted
+        spacing = round(.435*SR)
+        first = max(a+round(.10*SR), anchor - (n-1)*spacing)
+        first = min(first, b-round(.27*SR)-(n-1)*spacing)
+        if first < a+round(.09*SR):
+            return
+        moments = [first+j*spacing for j in range(n)]
+    else:
+        start = max(a+round(.2*SR), row.get("_route_begin", a)-round(.09*SR))
+        stop = min(b-round(.28*SR), row.get("_route_arrive", b)-round(.07*SR))
+        pause = row.get("_route_stand")
+        moments = []
+        at = start
+        while at < stop:
+            if pause is None or not pause-.15*SR <= at < pause+1.3*SR:
+                moments.append(at)
+            at += round(SR*rng.uniform(.43, .61))
+        if not moments:
+            return
+    start = moments[0]-round(.085*SR)
+    end = min(b, moments[-1]+round(.36*SR))
+    out = np.zeros(end-start, np.float32)
+    cue = _WALK_CUES[row["during"]]
+    prev = -1
+    for j, at in enumerate(moments):
+        index = (prev+int(rng.integers(1,len(INDEX[cue])))) % len(INDEX[cue])
+        prev = index
+        weight = (1 if j%2 == 0 else .82)*rng.uniform(.84, 1.04)
+        if not counted:
+            weight *= .69+.31*np.cos(j*.65)
+        # Actual shoe and surface samples share one footfall, with a slight sole drag.
+        for name, delay, scale in ((cue,0,1.), ("path",.029,.35), ("board",.008,.33 if cue=="pavement" else 0.)):
+            if not scale:
+                continue
+            foot = read_sample(name, index % len(INDEX[name]))
+            pos = at-start+round(delay*SR)
+            length = min(len(foot),len(out)-pos)
+            if length > 0:
+                out[pos:pos+length] += foot[:length]*weight*scale
+    out *= (.137 if counted else .084)/max(.001,float(np.max(abs(out))))
+    out[-480:] *= np.linspace(1,0,480)
+    return start, out, len(moments), {"board":"wood", "pavement":"stone"}.get(cue, cue)
 
 
 def _footfalls(cue, frames, row, series):

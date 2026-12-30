@@ -11,6 +11,10 @@ from radio_score import MUSIC_DIR, SR, STEM_NAMES, _decode_stem_file, apply_spac
 
 SCORE = Path(__file__).resolve().parent / "audio" / "score"
 MOODS = (
+    ("street", r"\b(?:faytonda|arabada yerimi aldim|arabaya bindik|atli arabayla)\b"),
+    ("inquiry", r"\b(?:ucurumun kenarinda|silahina bile davranmadi|bogazima sarildi|birlikte sendeledik|pesimize dustuler)\b"),
+    ("deduction", r"\b(?:ayak izi yoktu|ayak izlerini|geriye donen tek|bir iz bile yoktu)\b"),
+    ("empty_chair", r"\b(?:eski koltuguma oturdum|bir eksigim vardi|bir yan[iı]m eksikti)\b"),
     ("empty_chair", r"\b(?:aradan .*yil gecti|hasret|ozlem|hatirladim|yalniz kalmistim|yasini tutuyordum)\b"),
     ("street", r"\b(?:kaldirimda|sokaga ciktim|caddeye ciktik|pesine dustum|izini surdum)\b"),
     ("inquiry", r"\b(?:sorusturma|sorguya|ifadeleri|bulmacayi|ayni noktaya|silah yoktu)\b"),

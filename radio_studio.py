@@ -239,6 +239,30 @@ def export(path, stereo):
         return {"LUFS": float(result["input_i"]), "dBTP": float(result["input_tp"])}
 
 
+def reviewed_turns(meta, signal):
+    """Use listened handoffs only on their original dry take, never on a later recording."""
+    notes = json.loads((Path(__file__).parent/"mixes"/"turns.json").read_text(encoding="utf8"))
+    matched = []
+    for note in notes.get(meta.get("script_sha256"), ()):
+        if not 1 <= note["take"] <= len(meta["takes"]):
+            continue
+        take = meta["takes"][note["take"]-1]
+        if take.get("bounds") or take.get("word_frames") or len(note["cuts_ms"]) != take["count"]-1:
+            continue
+        a,b = take["start"], take["end"]
+        chunk = signal[a:b]
+        if hashlib.sha256(np.rint(chunk*32768).astype("<i2").tobytes()).hexdigest() != note["pcm"]:
+            continue
+        cuts = [a, *(a+24*t for t in note["cuts_ms"]), b]
+        if any(v-u < .25*SR for u,v in zip(cuts, cuts[1:])):
+            continue
+        if any(np.std(signal[c-480:c+480]) >= .004 for c in cuts[1:-1]):
+            continue
+        take["bounds"] = [[u,v] for u,v in zip(cuts, cuts[1:])]
+        matched.append(note["take"])
+    return matched
+
+
 def timeline(script, meta, signal):
     """Map every spoken line to the base recording, preserving exact spans when available."""
     lines = [x for scene in script["scenes"] for x in scene["lines"]]
@@ -458,12 +482,28 @@ def _render_ambience_mono(locations):
     )
     inputs, filters = [], []
     for i, (name, frames) in enumerate(regions):
+        # The bundled nine-second recording contains an unrelated door slam
+        # at 4.21 s. Join the quiet ends once and loop only the clean interval.
+        clean = (name == "room" and digest(AUDIO_DIR/"room.flac") ==
+                 "05f57e998d0f7c9f9249daf9b1cf8230b191d5ae04cfad6d574de64c4d956f4c")
         if name == "none":
             inputs.extend(["-f", "lavfi", "-i", f"anullsrc=r={SR}:cl=mono"])
+        elif clean:
+            inputs.extend(["-i", str(AUDIO_DIR / "room.flac")])
         else:
             inputs.extend(["-stream_loop", "-1", "-i", str(AUDIO_DIR / (name + ".flac"))])
         size = frames + halves[i] + halves[i + 1]
-        filters.append(f"[{i}:a]atrim=end_sample={size},asetpts=N/SR/TB[b{i}]")
+        port = f"[{i}:a]"
+        if clean:
+            # 0.25–3.65 s and 5.35–8.75 s, with two 400 ms overlaps.
+            filters.extend([f"{port}asplit=3[u{i}][v{i}][w{i}]",
+                            f"[u{i}]atrim=start=0.65:end=3.65,asetpts=PTS-STARTPTS[x{i}]",
+                            f"[v{i}]atrim=start=5.35:end=8.75,asetpts=PTS-STARTPTS[y{i}]",
+                            f"[w{i}]atrim=start=0.25:end=0.65,asetpts=PTS-STARTPTS[z{i}]",
+                            f"[x{i}][y{i}]acrossfade=d=0.4:c1=qsin:c2=qsin[xy{i}]",
+                            f"[xy{i}][z{i}]acrossfade=d=0.4:c1=qsin:c2=qsin,aloop=loop=-1:size={6*SR}[clean{i}]"])
+            port = f"[clean{i}]"
+        filters.append(f"{port}atrim=end_sample={size},asetpts=N/SR/TB[b{i}]")
         if i == 0:
             bed = "[b0]"
         else:
@@ -1185,7 +1225,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_foley.mix_details(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         radio_staging.render(mix, r, raw_voice, lead_frames, events)
         during_name = r.get("during", "none")
-        if during_name and during_name != "none" and r.get("attention_skipped") != during_name:
+        if during_name and during_name != "none" and r.get("attention_skipped") != during_name and not r.get("_omit_steps"):
             if during_name not in EVENTS:
                 raise ValueError("Bilinmeyen efekt.")
             scene_no = r.get("scene", 1)
@@ -1203,7 +1243,17 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 elif r.get("reaction", {}).get("slot") == "during":
                     pan = .22
                 foley_space = _resolve_foley_space(r)
-                if during_name in DURING_CONTINUOUS:
+                walk = radio_foley.measured_walk(r, series, a, b) if during_name in DURING_CONTINUOUS else None
+                if walk:
+                    step_start, steps, count, surface = walk
+                    placed = apply_space_to_sfx(steps, space=foley_space, pan=pan)
+                    lay(mix, lead+step_start/SR, placed, .74 if r.get("_counted") else .52)
+                    events.append(dict(line=line_no, when="during", cue=during_name,
+                                       aligned="continuous", source="recorded_walk",
+                                       steps=count, surface=surface,
+                                       start_ms=round(1000*(lead+step_start/SR)),
+                                       end_ms=round(1000*(lead+(step_start+len(steps))/SR))))
+                elif during_name in DURING_CONTINUOUS:
                     offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
                     motion = r.get("motion")
                     stop_frame = b
@@ -1255,6 +1305,12 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                     valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
                     base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
                     spoken = r.get("_during_frame")
+                    if during_name == "door_close" and spoken is not None and not r.get("reaction"):
+                        base_sfx = radio_foley.read_sample("shut", 3)
+                        # Put the latch in the first nearby breath, never a pause many words later.
+                        nearby = [lo for lo, hi in valleys if -.045*SR <= a+lo-spoken <= .28*SR]
+                        if nearby:
+                            spoken = a+nearby[0]+round(.018*SR)
                     if valleys or spoken is not None:
                         if spoken is not None:
                             hit_frame = spoken
@@ -1804,9 +1860,14 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if meta.get("announcements") and not use_dry:
         raise ValueError("Anonslu yapımı yeniden mikslemek için dry_voices.flac gerekli.")
     if use_dry:
-        from radio_announcer import separate
+        from radio_announcer import join_signoff, separate
         meta, dry_mono, presenter = separate(meta, mono_audio(dry_path))
+        checked_turns = reviewed_turns(meta, dry_mono)
+        if presenter:
+            closing, brand = join_signoff(*presenter, meta["announcements"])
+            presenter = presenter[0], closing
         rows = timeline(script, meta, dry_mono)
+        radio_timbre.reviewed_register(rows, dry_mono, meta.get("script_sha256"))
         base = np.stack([dry_mono, dry_mono], axis=1)
     else:
         base = audio(source)
@@ -1849,20 +1910,26 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     radio_startle.mark(script, rows, lines, dry=use_dry)
     references = {**local_references(rows), **locked}
     report = review(rows, references)
+    if use_dry and checked_turns:
+        report["reviewed_turns"] = checked_turns
+    if presenter and brand:
+        report["signoff"] = brand
     report["adaptation"] = radio_drama.adaptation(script)
     if use_dry:
         import radio_identity
         check = radio_identity.audit(dry_mono, rows, lines)
+        report["turn_alerts"] = list(radio_joint.suspect_seams(rows, lines, dry_mono))
         report["identity"] = check
         print(f"Karakter sesi · {check['measured']} replik, {check['references']} referans, "
               f"{len(check['findings'])} dinleme önerisi.")
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
+    reviewed = radio_diction.reviewed_onsets(base, rows, lines) if use_dry else []
     report["solo_levels"] = balance(base, meta["takes"], rows)
     gaps = []
     edits = []
     if use_dry:
         flagged = radio_pronunciation.check(base[:, 0], rows, lines)
-        edits = radio_diction.apply(base, rows, lines)
+        edits = reviewed + radio_diction.apply(base, rows, lines)
         remaining = radio_pronunciation.check(base[:, 0], rows, lines) if edits else flagged
         report["pronunciation"] = radio_pronunciation.summarize(flagged, remaining, edits)
         radio_quality.audit(report, rows, references)
@@ -1873,6 +1940,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base, rows, meta, gaps, clean_voice_mono, continuous, stage_report = _stage_dialogue(
             base, rows, lines, meta, script, plan, theme)
         report.update(stage_report)
+        # Older masters lack room_tracking_style. Always bound the audible return.
+        for row in rows:
+            if row["mode"] == "scene":
+                row["_limit_room"] = True
         if check["enabled"] and not check["references"]:
             check["dialogue_pairs"] = radio_identity.short_dialogue(clean_voice_mono, rows, lines)
         levels = radio_dialogue_levels.apply(base, rows, lines)
@@ -2075,6 +2146,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                     "_previous_floor", "_book_count", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
+                    "_route", "_route_stand", "_route_begin", "_route_arrive", "_counted", "_omit_steps", "_review_shift",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):
             r.pop(key, None)
         r.pop("_mood", None)

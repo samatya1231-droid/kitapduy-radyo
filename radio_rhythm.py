@@ -542,7 +542,8 @@ def shorten(base, gaps):
             dest += count
             out[dest:dest-gap.trim] = 0
             if gap.response in radio_pause.TARGET or gap.response in ("sound_pause", "contact_pause", "hidden_pause", "hesitate",
-                                                                      "breath_space", "self_edit", "phrase_rest"):
+                                                                      "breath_space", "self_edit", "phrase_rest",
+                                                                      "considered_answer"):
                 # Blend only residual noise well inside the measured silence.
                 out[dest-fade:dest] *= 1-weight
                 fade_in.append(dest-gap.trim)
@@ -1025,6 +1026,36 @@ def _partner_rests(base, rows, lines, script, gaps):
         gaps.append(Gap(curr["line"], "partner", left, right, trim, bool(pulse)))
 
 
+def _consider_answer(base, rows, lines, gaps):
+    """Allow a beat inside shared takes only. Separate takes have their own spacing."""
+    for i in range(1, len(rows)):
+        prev, row = rows[i-1:i+1]
+        before, answer = lines[i-1:i+1]
+        pause_ms = before.get("pause_ms")
+        if (prev["group"] != row["group"] or not before["text"].rstrip().endswith("?")
+                or len(answer["text"].split()) < 5
+                or len(before["text"].split()) < 4 or (pause_ms is not None and not 210 <= pause_ms <= 330)
+                or row.get("quick_entry") or row.get("response") or row.get("handoff")
+                or prev["scene"] != row["scene"] or prev["name"] == row["name"]
+                or prev["end_frame"] > row["start_frame"] or any(
+                    r["mode"] != "scene" or r.get("_overlap") or r.get("impulse")
+                    or r.get("boundary") not in ("tek","ayrı") or r.get("reaction")
+                    or r.get("during","none") != "none" for r in (prev,row))
+                or prev.get("after","none") != "none" or row.get("before","none") != "none"
+                or answer.get("emotion") in ("urgency","anger","fear") or answer.get("entrance")
+                or any(g.line == row["line"] for g in gaps)):
+            continue
+        mid = (prev["end_frame"]+row["start_frame"])//2
+        pause = shared_quiet(base, prev, row, mid, match_edges=True)
+        if not pause:
+            continue
+        a, b = pause
+        if not 95*MS <= b-a < 330*MS or any(g.left < b and g.right > a for g in gaps):
+            continue
+        target = (390+min(100, 5*len(answer["text"].split())))*MS
+        gaps.append(Gap(row["line"], "considered_answer", a, b, -min(180*MS, target-(b-a)), True))
+
+
 def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
     active = (script or {}).get("turn_style") == radio_exchange.STYLE
     rethink = active and script.get("rethink_style") in radio_rethink.STYLES
@@ -1103,9 +1134,11 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
         natural = script["breath_style"] == radio_breath_plan.DYNAMIC
         for line, left, right, extra in radio_breath_plan.plan(rows, lines, base, gaps, natural=natural):
             gaps.append(Gap(line, "breath_space", left, right, -extra))
+    if active:
+        _consider_answer(base, rows, lines, gaps)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
-        if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate", "breath_space"):
+        if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate", "breath_space", "considered_answer"):
             return True  # These planners already check both channels.
         row = rows[g.line-1]
         if (not g.measured and not active and not row.get("impulse") and not row.get("address")

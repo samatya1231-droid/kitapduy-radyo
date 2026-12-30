@@ -1,5 +1,9 @@
 """Check gentle role-specific corrections on the dry track, before room effects."""
 
+import hashlib
+import json
+from pathlib import Path
+
 import numpy as np
 
 from radio_listen import analyze, distance
@@ -155,6 +159,18 @@ def _same_inflection(before, after):
     return True
 
 
+def reviewed_register(rows, signal, script_sha):
+    """Limit listening-room notes to the exact dry utterance that was auditioned."""
+    path = Path(__file__).parent / "mixes" / "register.json"
+    for note in json.loads(path.read_text(encoding="utf8")).get(script_sha, ()):
+        if not 1 <= note["line"] <= len(rows) or not 0 < abs(note["step"]) <= 1.35:
+            continue
+        row = rows[note["line"] - 1]
+        clip = signal[row["start_frame"]:row["end_frame"]]
+        if hashlib.sha256(np.rint(clip*32768).astype("<i2").tobytes()).hexdigest() == note["pcm"]:
+            row["_review_shift"] = note["step"]
+
+
 def align(w, row, refs, shift_pitch, *, guide=None):
     key = row["name"], row["mode"]
     ref = refs.get(key)
@@ -166,6 +182,16 @@ def align(w, row, refs, shift_pitch, *, guide=None):
         ref = guide["measure"]
     words = row.get("words", 0)
     if not ref or row.get("_overlap") or words < 3 or len(w) < 1.35*SR:
+        return w, None
+    if row.get("_review_shift") and row.get("measure"):
+        step = row["_review_shift"]
+        trial = shift_pitch(w, step)
+        if trial is not None and trial.shape == w.shape and np.isfinite(trial).all():
+            gains = color_gains(row["measure"], ref, 1.8)
+            result = equalize(trial, w, gains)
+            if np.isfinite(result).all() and np.max(abs(result)) <= max(.98, np.max(abs(w))):
+                return result, dict(semitones=step, eq_db=gains.round(2).tolist(), verified=True,
+                                    protected=False, interior=False, reviewed=True)
         return w, None
     margin = int(.24*SR) if joint else 0
     part = w[margin:len(w)-margin]

@@ -19,11 +19,14 @@ DIRECTION = ("Usta Türk radyo sunucusu. İstanbul Türkçesi, sıcak ve tok ses
 def direction(kind):
     if kind == "intro":
         return DIRECTION + "Merak uyandır. Sunduğun eserin adından önce ve sonra bir vuruş dur."
-    return DIRECTION + "Oyunun duygusunu sürdür. Bölümün ardından biraz dur, içten vedalaş."
+    return ("Usta Türk radyo sunucusu. İstanbul Türkçesi, sıcak ve tok ses. "
+            "Kitapduy tek bir marka adı. Üç heceyi tek nefeste bağla, ortasında durma. "
+            "Oyunun duygusunu sürdür. Bölümün ardından biraz dur, içten vedalaş.")
 
 
 def speech_text(text):
-    # Separate the two words for performance while keeping the written brand in metadata.
+    if not text.startswith("KitapDuy Radyo Tiyatrosu sunar."):
+        return text.replace("KitapDuy Radyo Tiyatrosu", "Kitapduy Radyo Tiyatrosu")
     return text.replace("KitapDuy Radyo Tiyatrosu", "Kitap, Duy… Radyo Tiyatrosu")
 
 
@@ -243,6 +246,108 @@ def lay(pair, kind, stems, locations):
         stem.pad_to(first + length)
     locations.append(("none", length))
     return length
+
+
+def _brand_parts(signal):
+    """Separate phrases at real quiet only. Consonants stay attached to their vowels."""
+    import numpy as np
+    hop = SR // 200
+    blocks = signal[:len(signal)//hop*hop].reshape(-1, hop)
+    if not len(blocks) or not np.isfinite(blocks).all():
+        return []
+    quiet = (np.mean(blocks**2, axis=1) < .0035**2) & (np.max(abs(blocks), axis=1) < .016)
+    runs = np.flatnonzero(np.diff(np.r_[False, quiet, False])).reshape(-1, 2)
+    gaps = [(int(i)*hop, int(j)*hop) for i,j in runs if j-i >= 19]
+    parts = []
+    for (_,b),(c,_) in zip(gaps, gaps[1:]):
+        if parts and c-b < .06*SR and b-parts[-1][1] <= .13*SR:
+            parts[-1] = parts[-1][0], c
+        else:
+            parts.append((b,c))
+    return parts
+
+
+def _phonetics(clip):
+    """Compare two short reads by this presenter, independently of loudness."""
+    import numpy as np
+    # Time-normalized band energies. A matching pause length alone proves nothing.
+    voiced = np.flatnonzero(abs(clip) > np.max(abs(clip))*.065)
+    if len(voiced) and voiced[-1]-voiced[0] > 1000:
+        clip = clip[voiced[0]:voiced[-1]+1]
+    starts = np.linspace(0, len(clip)-720, 14).round().astype(int)
+    frames = np.stack([clip[i:i+720] for i in starts])
+    power = np.abs(np.fft.rfft(frames*np.hanning(720), axis=1))**2
+    bands = np.add.reduceat(power, [3, 8, 14, 21, 30, 42, 57, 78, 110, 155, 210], axis=1)
+    spec = np.log(bands + .001*bands.max() + 1e-9)
+    spec -= spec.mean(axis=1, keepdims=True)
+    return spec / np.maximum(1e-8, np.linalg.norm(spec, axis=1, keepdims=True))
+
+
+def _similarity(x, y):
+    import numpy as np
+    # Permit up to two analysis frames of articulation drift in either direction.
+    match = x @ y.T
+    match[np.abs(np.subtract.outer(np.arange(len(x)), np.arange(len(y)))) > 2] = -1
+    return float(min(match.max(axis=0).mean(), match.max(axis=1).mean()))
+
+
+def join_signoff(opening, closing, info):
+    """Repair only an unambiguous split in the closing ident, never the title or intro."""
+    import numpy as np
+    if (not info.get("intro", "").startswith("KitapDuy Radyo Tiyatrosu")
+            or info.get("outro", "").count("KitapDuy Radyo Tiyatrosu") != 1):
+        return closing, None
+    intro, outro = _brand_parts(opening), _brand_parts(closing)
+    if len(intro) < 3 or not 0 < intro[1][0]-intro[0][1] <= .2*SR:
+        return closing, None
+    def signature(voice, parts):
+        (a,b),(c,d),(e,f) = parts
+        if not (.18*SR <= b-a <= .56*SR and .12*SR <= d-c <= .52*SR and f-e > .45*SR):
+            return None
+        return [_phonetics(voice[a:b]), _phonetics(voice[c:d]), _phonetics(voice[e:e+SR//3])]
+    ref = signature(opening, intro[:3])
+    if ref is None:
+        return closing, None
+    candidates = []
+    for i in range(max(1, len(outro)-6), len(outro)-2):
+        parts = outro[i:i+3]
+        (a,b),(c,d),(e,f) = parts
+        if not (.22*SR < c-b < .70*SR and e-d < .6*SR):
+            continue
+        test = signature(closing, parts)
+        if test is not None:
+            similarities = [_similarity(x,y) for x,y in zip(ref, test)]
+            if min(similarities) >= .68 and np.mean(similarities) >= .79:
+                if a-outro[i-1][1] >= .14*SR and e-d >= .18*SR:
+                    candidates.append((a,b,c,e))
+    if len(candidates) != 1:
+        return closing, None
+    a,b,c,e = candidates[0]
+    (first,last),(next_start,stop),(after,_) = intro[:3]
+    if first < 70*24 or after-stop < 120*24:
+        return closing, None
+    # Reuse the contiguous brand reading from the same presenter. Only tighten
+    # verified quiet in its middle. The music clock and opening remain untouched.
+    start, resume = a-70*24, e-80*24
+    width = 10*24
+    cut = max(0, next_start-last-40*24)
+    mid = last+10*24
+    brand = np.concatenate((opening[first-70*24:mid], opening[mid+cut:stop+100*24]))
+    gap = resume-start-len(brand)
+    if gap <= 0 or np.max(abs(closing[start-width:start+width])) > .008:
+        return closing, None
+    fade = np.linspace(0, 1, width)
+    result = closing.copy()
+    result[start:] = 0
+    result[start:start+len(brand)] = brand
+    result[start:start+width] *= fade
+    result[start:start+width] += closing[start:start+width]*(1-fade)
+    end = start+len(brand)
+    result[end-width:end] *= 1-fade
+    result[end:-gap] = closing[resume:]
+    result[end:end+width] *= fade
+    return result, dict(brand_gap_ms=(c-b)//24, kept_ms=(next_start-last-cut)//24,
+                        removed_ms=gap//24, source="intro")
 
 
 def separate(meta, signal):
