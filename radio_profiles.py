@@ -9,6 +9,7 @@ GENRES = ("polisiye", "dram", "macera", "gerilim", "tarih",
 THEMES = (*GENRES, "kapali")
 KNOWLEDGE_EVENTS = ("ask", "suspect", "know", "reveal", "learn")
 SUBTEXTS = ("fear", "sorrow", "jealousy", "deception", "worry", "anger", "shame")
+DECEPTION_TONES = ("hesitant", "composed")
 MASK_STYLE = "composure-v1"
 PERCEPTION_STYLE = "perception-v1"
 PRIVACY_STYLE = "private-conversation-v1"

@@ -28,7 +28,7 @@ import radio_misread
 import radio_lingering
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
 from radio_profiles import (AFFECTIONS, BODY_ACTIONS, EMOTIONS, EVENTS, EXPOSURES, KNOWLEDGE_EVENTS, LISTENER_BEATS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
-                            SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
+                            DECEPTION_TONES, SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
@@ -60,6 +60,11 @@ _quota_models = set()
 _active_models = {}
 
 PHYSICAL_GUIDE = radio_rethink.GUIDE + (
+    " Yalnız kaynakta birini bilerek yanılttığı açık olan canlı konuşmada subtext=deception kullan. "
+    "Karakter bir ayrıntıda duraksayıp toparlanıyorsa deception_tone=hesitant, sakin görünmek için "
+    "her sözünü fazla ölçüyorsa deception_tone=composed seç. Aynı kişide seyrek kullan. "
+    "Gerçek bilgisizlik, göz kaçırma, kaygı veya kuşku yeterli kanıt sayılmaz. Emin değilsen atla. "
+    "Sırrı açıklama, repliğe dolgu sözü veya yeni durak işareti ekleme. "
     "\nİki kişi tartışırken veya ani tehlikede, gerçekten gerekiyorsa bir kez ilk sözü — ile yarım bırak, "
     "yanıtın direction alanına 'sözünü kes' yaz. Ad, sayı ve olumsuzlukları asla yarıda kesme."
     " Son kelimeyi tamamla. Yalnız düşünce yarım kalsın. Peş peşe söz kestirme. "
@@ -170,6 +175,7 @@ _LINE_FIELDS = {
     "sound_source": {"type": "string", "maxLength": 30},
     "trust_change": {"type": "string", "enum": ["lost", "repair", "restored"]},
     "subtext": {"type": "string", "enum": list(SUBTEXTS)},
+    "deception_tone": {"type": "string", "enum": list(DECEPTION_TONES)},
     "reply_intent": {"type": "string", "enum": REPLY_INTENTS},
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
     "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
@@ -827,6 +833,8 @@ def _prepare_performances(script):
                 line.pop("reply_intent", None)
             line.pop("mixed_played", None)
             line.pop("_mixed", None)
+            line.pop("deception_delivery", None)
+            line.pop("_deception", None)
             line.pop("concealment", None)
             line.pop("_concealed", None)
             line.pop("_heard_denial", None)
@@ -867,6 +875,8 @@ def _prepare_performances(script):
             if (line.get("subtext") not in SUBTEXTS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("subtext", None)
+            if line.get("subtext") != "deception" or line.get("deception_tone") not in DECEPTION_TONES:
+                line.pop("deception_tone", None)
             marker = line.get("knowledge")
             line.pop("word_focus", None)
             line.pop("sentence_rhythm", None)

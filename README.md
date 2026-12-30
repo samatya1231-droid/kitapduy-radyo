@@ -437,7 +437,14 @@ Senarist kaynağa dayanarak yalnız ilgili replikte `subtext` işareti kullanabi
 | `anger` | Öfkesini tutarken bir vurgusu sertleşip hemen yumuşayabilir. Oyuncunun öfkelendiğindeki konuşma alışkanlığı korunur. |
 | `shame` | Mahcubiyetini örterken kısa bir çekingenlikten sonra kendini toparlar. |
 | `jealousy` | Nezaketini korur, son sözde gülümsemesi bir an donar. |
-| `deception` | Karşısındakini inandırmak için son sözü özenle bitirir. Bu söz bilgi ve güven kayıtlarını değiştirmez. |
+| `deception` | Bilerek yanıltan kişi, duruma göre sakinliğini korumaya çalışır veya kısa bir tereddüt yaşar. Bu söz bilgi ve güven kayıtlarını değiştirmez. |
+
+**Gerçeği saklayan karakter.** Yeni kısa öykülerde ve uzun bölümlerde senarist, kaynakta bilerek yanıltma açıkça görülüyorsa `subtext=deception` ile birlikte bir konuşma biçimi seçebilir. Karakterin gözünü kaçırması, kaygılı olması veya “Bilmiyorum” demesi tek başına yeterli değildir. Bilmezden gelme sahnesinde kişinin o bilgiyi önceden edindiği de doğrulanır.
+
+- `deception_tone=composed` seçildiğinde karakter ilk sözlerini biraz fazla ölçülü söyler, sonra kendi ritmine döner. Bu yorum için ek durak konmaz.
+- `deception_tone=hesitant` seçildiğinde karakter ilk kısa düşünceden sonra bir an tereddüt eder ve toparlanır. Uygun bir ayrım yoksa tereddüdü söze girerken oynar. Stüdyo, ancak kelime zamanlarıyla doğrulanmış temiz bir arayı en fazla 60 ms uzatır. Eklemeyle toplam 245 ms aşılmaz, daha uzun doğal duraklar korunur.
+
+Bu iki yorum doğrudan konuşmada, muhatap belli olduğunda uygulanır. Yönerge ses kaydına sığmamışsa stüdyo bu etkiyi sonradan eklemez. Aynı oyuncunun iki farklı yorumu `ses-kontrol.html` içinde ayrı ayrı dinlenebilir. Eski kayıtlar kendi yönergeleriyle sürdürülür.
 
 Örneğin Deniz az önce üzülmüşse “İyiyim, merak etme” derken ilk sözün sonunda sesi hafifçe kırılabilir. Devamında karşısındakine güven vermek için toparlanır. Cümle “Merak etme, iyiyim” şeklindeyse ilk sözleri güvenle söylemesi ve üzüntüsünü son vurguda kısaca hissettirmesi istenir. Bu sıra farkı korku, kaygı, öfke ve mahcubiyette de dikkate alınır. Deniz rahatladıysa veya senaryo içten konuşmasını istiyorsa bu yorum eklenmez.
 
@@ -474,6 +481,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İlan** sahnesinde Ece “Beni seçtiler!” derken sevinçli. Murat’ın yüzü düşünce aynı repliğin devamında yavaşlayıp sesini yumuşatıyor. Dinlerken değişimin “seçtiler” sözünden sonra başlayıp başlamadığına dikkat et.
 - **Portre** sahnesinde Murat, Ece’nin defterindeki çizimi fark eder. Ece “Seni çizdim” derken gözlerini kaçırır. İlk iki sözcükteki çekingenliği ve koltuktan bahsederken kendi ritmine dönüp dönmediğini dinle.
 - **Atkı** sahnesinde Murat “Ben sana…” diye başlayıp söyleyeceğinden vazgeçiyor. “Bu atkı” derken duyulan tereddüdü ve Ece’nin ona nasıl zaman tanıdığını dinle.
+- **Makbuz** sahnesinde Murat, Ece’ye hazırladığı sürprizi saklıyor. “Mavi dosyada” derken korumaya çalıştığı sakinliği, “O mu?” sorusunun ardından gelen kısa tereddüdü ve hediyeyi açıkladığında sesinin nasıl rahatladığını karşılaştır.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 

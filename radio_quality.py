@@ -649,7 +649,8 @@ def subtext_clips(rows, pauses):
                                                            not item[1].get("hesitation"))):
         kind = row.get("subtext")
         manner = row.get("subtext_manner")
-        key = row["name"], kind, manner if radio_subtext.mixed(kind, manner) else manner == radio_subtext.CONCEALED
+        distinct = kind == "deception" or radio_subtext.mixed(kind, manner)
+        key = row["name"], kind, manner if distinct else None
         if kind not in radio_subtext.READINGS or key in seen:
             continue
         seen.add(key)

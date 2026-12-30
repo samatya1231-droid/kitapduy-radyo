@@ -15,6 +15,7 @@ STYLE = "subtext-v1"
 HESITATION_STYLE = "hidden-pause-v1"
 RESTRAINT_STYLE = "restraint-v1"
 CONCEAL_STYLE = "private-answer-v1"
+DECEPTION_STYLE = "guarded-delivery-v1"
 MIXED_STYLE = "mixed-feelings-v1"
 CONCEALED = "bilmezden gelme"
 
@@ -29,6 +30,13 @@ class Reading(NamedTuple):
 _PRIVATE_ANSWER = Reading("Bildiğini saklıyor",
                           "Söze girerken bir an tereddüt et. Hemen kendi tonuna dön. Fısıldama.",
                           65, (-.28, 0.))
+
+DECEPTIONS = {
+    "composed": Reading("Fazla ölçülü bir sakinlik",
+                        "Rahat görün. İlk sözleri biraz fazla ölçülü söyle, sonra kendi ritmine dön.", 0, (.12, 0.)),
+    "hesitant": Reading("Kısa bir tereddütle toparlanıyor",
+                        "Söze girerken kısacık tereddüt et, kendi tonunda toparlan. Heceleri koru.", 60, (-.25, 0.)),
+}
 
 
 READINGS = {
@@ -363,6 +371,7 @@ def prepare(script, *, planner=radio_emotion.arc):
             line.pop("undertone", None)
             line.pop("undertone_manner", None)
             line.pop("mixed_played", None)
+            line.pop("deception_delivery", None)
             line.pop("_possible_denial", None)
     arc = planner if subtle else radio_emotion.arc
     for scene, beats in zip(script["scenes"], arc(script), strict=True):
@@ -416,6 +425,8 @@ def prepare(script, *, planner=radio_emotion.arc):
 def performance(kind, manner):
     if note := mixed(kind, manner):
         return note
+    if kind == "deception" and manner in DECEPTIONS:
+        return DECEPTIONS[manner]
     if kind == "deception" and manner == CONCEALED:
         return _PRIVATE_ANSWER
     if kind == "sorrow" and manner in _HURT:
@@ -447,14 +458,41 @@ def boundaries(text):
     return breaks
 
 
+_DENIES_KNOWLEDGE = re.compile(
+    r"(?:(?:ben de |ben |hic |inan )?(?:bilmiyorum|bilmem|hatirlamiyorum|gormedim|duymadim|"
+    r"haberim yok|(?:hicbir )?fikrim yok|ilk kez duyuyorum)|bu konuda (?:bir sey )?bilmiyorum)")
+
+
+def denies_knowledge(text):
+    return bool(_DENIES_KNOWLEDGE.fullmatch(plain(re.split(r"[.,;]\s+", text, 1)[0])))
+
+
+def _direct_deception(line, before, script, members):
+    """Stage only a writer-confirmed evasion to the person who just spoke."""
+    tone = line.get("deception_tone")
+    if (line.get("subtext") != "deception" or not isinstance(tone, str) or tone not in DECEPTIONS
+            or not before or before.get("speaker") in (None, "N", line["speaker"])
+            or before.get("action_frame") == "reported" or before.get("perspective", "scene") != "scene"
+            or before.get("space") == "telephone" or line["text"].rstrip().endswith("?")
+            or line.get("emotion") or line.get("exposure") or line.get("notices")
+            or (not line.get("concealment") and (line.get("knowledge") or denies_knowledge(line["text"])))
+            or radio_habits.in_disguise(script, before, line)
+            or radio_address.listener(line, script.get("cast") or {}, members) != before["speaker"]):
+        return None
+    return tone
+
+
 def prepare_hesitations(script):
     """One small hesitation per thought. Leave authored silences and stage business alone."""
     if script.get("hesitation_style") != HESITATION_STYLE or script.get("subtext_style") != STYLE:
         return
     for scene in script["scenes"]:
         last = {}
+        members = {t.get("speaker") for t in scene["lines"]} - {None, "N"}
+        last_tone = {}
         for i, line in enumerate(scene["lines"]):
             line.pop("hesitation_after", None)
+            line.pop("deception_delivery", None)
             kind, actor = line.get("undertone"), line.get("speaker")
             if (kind not in _INSIDE or mixed(kind, line.get("undertone_manner")) or i-last.get(actor, -4) < 4
                     or any(line.get(k) for k in ("physical_beat", "projection", "sound_beat", "sound_reply"))
@@ -464,12 +502,21 @@ def prepare_hesitations(script):
             text = line["text"]
             if re.search(r"…|\.{2,}|[!—–]|\w-\s", text):
                 continue
+            if kind == "deception" and script.get("deception_style") == DECEPTION_STYLE:
+                before = scene["lines"][i-1] if i else None
+                tone = _direct_deception(line, before, script, members)
+                if tone and i-last_tone.get((actor, tone), -4) >= 4:
+                    line["deception_delivery"] = {"tone": tone}
+                    last_tone[actor, tone] = i
+                    if tone == "composed":
+                        # Over-careful enunciation is the whole cue. Don't add a telltale gap.
+                        continue
             points = boundaries(text)
             if not points or len(points) > 3:
                 continue
             # Fear can leak through after the initial reassurance. The other
             # readings let a final detail or show of politeness cost a little effort.
-            cut = points[0] if kind == "fear" or line.get("concealment") else points[-1]
+            cut = points[0] if kind == "fear" or line.get("concealment") or line.get("deception_delivery") else points[-1]
             remaining = len(plain(text).split()) - cut
             if remaining < 2 or (kind == "fear" and cut > 6) or (kind != "fear" and remaining > 9):
                 continue
@@ -478,6 +525,8 @@ def prepare_hesitations(script):
 
 
 def inner_cue(kind, manner):
+    if kind == "deception" and manner == "hesitant":
+        return "İlk düşünceden sonra kısacık duraksayıp toparlan. Devamını kendi tonunda net söyle."
     if kind == "deception" and manner == CONCEALED:
         return "İlk cevaptan sonra bir an tereddüt et. Devamını olağan tonunla bağla. Fısıldama."
     if restrained(kind, manner):
@@ -493,6 +542,8 @@ def inner_cue(kind, manner):
 
 def inflection(kind, manner):
     """Approach and release in dB, inside the existing performance limits."""
+    if kind == "deception" and manner == "hesitant":
+        return -.25, .08
     if manner == "teselli":
         return (-.60, .12) if kind == "sorrow" else (-.38, .10)
     if kind == "anger":
@@ -513,6 +564,11 @@ def restrained(kind, manner):
             or (kind == "deception" and manner == CONCEALED))
 
 
+def guarded_delivery(line, script):
+    if script.get("deception_style") == DECEPTION_STYLE and line.get("undertone") == "deception":
+        return line.get("deception_delivery")
+
+
 def reading(line, script, beat, *, response=None, entry=None, studio=False):
     denial = (script.get("conceal_style") == CONCEAL_STYLE and line.get("concealment")
               and line.get("undertone_manner") == CONCEALED and line.get("undertone") == "deception")
@@ -525,20 +581,28 @@ def reading(line, script, beat, *, response=None, entry=None, studio=False):
         return None
     if manner == CONCEALED and (not denial or (studio and not line["concealment"].get("played"))):
         return None
+    if delivery := guarded_delivery(line, script):
+        if studio and not delivery.get("played"):
+            return None
+        manner = delivery["tone"]
     note = performance(kind, manner)
     if note and script.get("hesitation_style") == HESITATION_STYLE and line.get("hesitation_after"):
         return note._replace(cue=inner_cue(kind, manner))
     return note
 
 
-def freeze_mixed(script, scenes):
+def freeze_readings(script, scenes):
     """The studio must not underscore a direction that didn't fit in the take."""
-    if script.get("mixed_style") != MIXED_STYLE:
+    mixed_style = script.get("mixed_style") == MIXED_STYLE
+    guarded = script.get("deception_style") == DECEPTION_STYLE
+    if not mixed_style and not guarded:
         return
     for scene, directed in zip(script["scenes"], scenes, strict=True):
         turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
         for line, turn in zip(scene["lines"], turns, strict=True):
-            if mixed(line.get("undertone"), line.get("undertone_manner")):
+            if guarded and (delivery := line.get("deception_delivery")):
+                delivery["played"] = turn.get("_deception") == delivery["tone"]
+            if mixed_style and mixed(line.get("undertone"), line.get("undertone_manner")):
                 line["mixed_played"] = bool(turn.get("_mixed"))
 
 
@@ -548,6 +612,10 @@ def mark(row, line, script):
         row["hesitation_after"] = line["hesitation_after"]
     if "undertone_manner" in line:
         row["subtext_manner"] = line["undertone_manner"]
+    if delivery := guarded_delivery(line, script):
+        if row.get("subtext_manner") == CONCEALED:
+            row["verified_denial"] = True
+        row["subtext_manner"] = delivery["tone"]
     wound = line.get("hurt") or {}
     if (script.get("restraint_style") == RESTRAINT_STYLE and wound.get("phase") == "held"
             and row["subtext"] == "sorrow" and restrained("sorrow", row.get("subtext_manner"))

@@ -693,6 +693,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 return dict(line, direction=_direction(parts, voice), _expressive=True, _outburst_reply=reply)
         if undertone:
             cue = undertone.cue
+            guarded = radio_subtext.guarded_delivery(original, script)
             kind = (original.get("perception") or {}).get("kind")
             tag = None
             if undertone is radio_perception.READINGS[radio_perception.HEARD_DENIAL]:
@@ -705,6 +706,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 tag = "_heard_unsaid"
             elif original.get("undertone_manner") == radio_subtext.CONCEALED:
                 tag = "_concealed"
+            elif guarded:
+                tag = "_deception"
             elif undertone is radio_subtext.mixed(original.get("undertone"), original.get("undertone_manner")):
                 tag = "_mixed"
             if tag:
@@ -712,6 +715,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 if len(" ".join(parts + [cue])) <= 250:
                     result = dict(line, direction=_direction(parts + [cue], voice), _expressive=True)
                     result[tag] = True
+                    if guarded and tag in ("_concealed", "_deception"):
+                        result["_deception"] = guarded["tone"]
                     return result
                 if len(" ".join(parts)) <= 250:
                     return dict(line, direction=_direction(parts, voice))

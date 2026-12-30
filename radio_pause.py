@@ -161,7 +161,8 @@ def turn(base, prev, row, before, line, kind, quiet):
 def hesitations(rows, lines, base, gaps):
     last = -6*SR
     for row, line in zip(rows, lines, strict=True):
-        private = row.get("subtext_manner") == radio_subtext.CONCEALED
+        private = row.get("subtext_manner") == radio_subtext.CONCEALED or row.get("verified_denial")
+        guarded = row.get("subtext") == "deception" and row.get("subtext_manner") in radio_subtext.DECEPTIONS
         if (not row.get("hesitation_after") or row["mode"] != "scene"
                 or (row.get("action_frame") == "reported" and not private) or row.get("space") == "telephone"
                 or any(row.get(key) for key in ("_overlap", "_intentional", "impulse", "physical_beat",
@@ -171,7 +172,9 @@ def hesitations(rows, lines, base, gaps):
             continue
         # For a guarded denial keep a natural hesitation if the word boundary
         # cannot be verified. Never guess near an unvoiced consonant.
-        if private and row.get("_word_frames") is None:
+        if guarded and row.get("reply_alignment") == "uncertain":
+            continue
+        if (private or guarded) and row.get("_word_frames") is None:
             continue
         span = _hidden_break(row, line["text"], base)
         if not span:
@@ -184,7 +187,7 @@ def hesitations(rows, lines, base, gaps):
         manner = row.get("subtext_manner")
         budget = radio_subtext.performance(row["subtext"], manner).wait_ms
         ceiling = {"tutuk": 395, "kontrollü": 325, "keskin": 305, "telaşlı": 320}.get(manner, 345)
-        if private:
+        if private or guarded:
             ceiling = 245
         extra = min(budget*MS, ceiling*MS-(right-left))
         if extra >= 50*MS:

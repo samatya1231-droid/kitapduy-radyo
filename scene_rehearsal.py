@@ -136,6 +136,22 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _receipt():
+    lines = [
+        turn("Ece", "Murat, terzinin makbuzu sende mi?", "Çekmeceye bak."),
+        turn("Murat", "Hayır, her zamanki yerinde. Mavi dosyada.", "Ona dön.",
+             subtext="deception", deception_tone="composed"),
+        turn("Ece", "Baktım. Senin cebindeki ne?", "Cebini göster."),
+        turn("Murat", "O mu? O başka bir şey.", "Ona cevap ver.",
+             subtext="deception", deception_tone="hesitant"),
+        turn("Ece", "Peki, terzinin mührü niye üstünde?", "Mührü göster."),
+        turn("Murat", "Sana bir palto diktiriyorum. Doğum günün için.", "Gülümse.", pause_ms=820),
+    ]
+    return {"title": "Makbuz", "cast": _key()["cast"],
+            "scenes": [{"id": "makbuz", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _scarf():
     lines = [
         turn("Ece", "Son kutuyu da indirdim.", "Kapıya doğru bak."),
@@ -639,6 +655,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "ilan": _announcement,
           "portre": _portrait,
           "atki": _scarf,
+          "makbuz": _receipt,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -683,6 +700,7 @@ def prepare(scene="kapidaki"):
                   rebuild_style=pilot.radio_address.REBUILD_STYLE,
                   privacy_style=pilot.radio_privacy.STYLE,
                   conceal_style=pilot.radio_knowledge.CONCEAL_STYLE,
+                  deception_style=pilot.radio_subtext.DECEPTION_STYLE,
                   rapport_style=pilot.radio_address.RAPPORT_STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
                   mask_style=pilot.radio_subtext.MASK_STYLE,
@@ -792,7 +810,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_disclosure.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
     pilot.radio_listener.freeze_intakes(script, scenes)
-    pilot.radio_subtext.freeze_mixed(script, scenes)
+    pilot.radio_subtext.freeze_readings(script, scenes)
     pilot.radio_perception.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)

@@ -55,9 +55,6 @@ _REACTION = re.compile(r"^(?:demek|simdi anladim|anliyorum|anladim|o halde|oyle 
 _ALREADY = re.compile(r"\b(?:(?:zaten |bunu )?biliyordum|sasirmadim|bunu biliyorum|yeni degil)\b")
 _NEW_TO_ME = re.compile(r"^(?:(?:ben )?bunu (?:hic )?bilmiyordum|(?:bunu )?ilk kez duyuyorum)$")
 _QUESTION = re.compile(r"([\wçğıöşü]+(?: [\wçğıöşü]+){0,2}) kim (yazdı|açtı|aldı|gönderdi|buldu|getirdi)\?")
-_DENIAL = re.compile(
-    r"(?:(?:ben de |ben |hic |inan )?(?:bilmiyorum|bilmem|hatirlamiyorum|gormedim|duymadim|"
-    r"haberim yok|(?:hicbir )?fikrim yok|ilk kez duyuyorum)|bu konuda (?:bir sey )?bilmiyorum)")
 _REVERSAL = re.compile(r"\b(?:aslinda|saka\w*|biliyorum|hatirladim|soyleyecegim|itiraf\w*|yalan\w*)\b")
 
 
@@ -89,7 +86,7 @@ def _conceals(script, scene, question, answer, prior, members, states):
     text = answer["text"].strip()
     if re.search(r"[?!…—–]|\.{2,}", text) or _REVERSAL.search(plain(text)):
         return False
-    return bool(_DENIAL.fullmatch(plain(re.split(r"[.,;]\s+", text, 1)[0])))
+    return radio_subtext.denies_knowledge(text)
 
 
 def _topic(value):

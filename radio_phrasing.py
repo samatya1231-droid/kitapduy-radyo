@@ -287,6 +287,12 @@ def shape(samples, row, sr):
     if row.get("listening"):
         # Leave a caught breath or an already emphatic first thought alone.
         levels[0] = tuple(min(0., db) for db in levels[0])
+    if profile == "subtext" and form == "deception" and row.get("subtext_manner") in radio_subtext.DECEPTIONS:
+        # Never manufacture an extra emphasis on a denial. Only touch the
+        # two voiced edges of a verified, short internal break below.
+        if row["subtext_manner"] != "hesitant" or not row.get("hesitation"):
+            return samples
+        levels = [(0., 0.)] * len(spans)
     if profile == "subtext" and (note := radio_subtext.mixed(form, row.get("subtext_manner"))):
         # Preserve the actor's own contrast. Don't add a performance to
         # somebody else's words when a shared boundary is only an estimate.
