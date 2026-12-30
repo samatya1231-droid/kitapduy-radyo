@@ -35,6 +35,7 @@ on:
           - Yedek Anahtar
           - Son Sıra
           - Tören
+          - İmza
 
 permissions:
   contents: read
@@ -54,6 +55,7 @@ jobs:
             inputs.sahne == 'Yıllar Sonra' && 'yillar-sonra' ||
             inputs.sahne == 'Son Sıra' && 'son-sira' ||
             inputs.sahne == 'Tören' && 'toren' ||
+            inputs.sahne == 'İmza' && 'imza' ||
             inputs.sahne == 'Bir Cümle' && 'bir-cumle' ||
             inputs.sahne == 'Bu Kez Ben' && 'bu-kez-ben' ||
             inputs.sahne == 'İki Bardak' && 'iki-bardak' ||
@@ -85,7 +87,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
       - name: Oyunculuk planını çevrimdışı doğrula
         run: >-
-          python3 -B -m unittest -v test_scene_rehearsal test_concealment test_hidden_pause test_sound_habits
+          python3 -B -m unittest -v test_scene_rehearsal test_concealment test_exposure test_hidden_pause test_sound_habits
           test_pacing test_knowledge test_address test_speech_check test_breath_plan test_actor_memory
           test_news_reactions test_surprise_intake test_rethink test_perception test_joint test_mixed_feelings
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread

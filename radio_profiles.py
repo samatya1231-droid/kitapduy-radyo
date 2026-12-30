@@ -13,6 +13,7 @@ MASK_STYLE = "composure-v1"
 PERCEPTION_STYLE = "perception-v1"
 DISCLOSURE_STYLE = "disclosure-v1"
 NOTICES = ("probe", "comfort", "tact", "miss")
+EXPOSURES = ("relent", "resist")
 WORD_REACTIONS = ("hurt", "moved", "support")
 AFFECTIONS = ("love", "longing", "admiration", "reunion")
 PHYSICAL_STATES = ("winded", "rising_angry", "waking", "holding_tears", "steady")

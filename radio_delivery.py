@@ -585,6 +585,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 tag = "_heard_denial"
             elif undertone is radio_perception.GUARDED.get(kind):
                 tag = "_guarded_reply"
+            elif undertone is radio_perception.EXPOSED.get(kind):
+                tag = "_exposure"
             elif undertone is radio_perception.UNSAID.get(kind):
                 tag = "_heard_unsaid"
             elif original.get("undertone_manner") == radio_subtext.CONCEALED:

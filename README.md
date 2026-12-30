@@ -417,6 +417,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Boş Sandalye** bir aile dramıdır. Duru, annesinin cüzdanında ağabeyi Emre'nin ilk konserine ait bir bilet bulur. İlk replikten önce kâğıt hışırtısını, Emre'nin itirazındaki kırgınlığı ve gerçeği öğrendikten sonra bileti nasıl istediğini dinleyebilirsin. Kardeşlerin sesleri aynı kalırken duyguları değişmeli.
 
 - **Anahtar** sahnesinde Murat’ın kaçamak cevabını, Ece’nin kuşkusunu ve Murat’ın kendini toparlamasını dinleyebilirsin.
+- **İmza** sahnesinde Murat’ın “Bilmiyorum” derken verdiği küçük arayı, Ece’nin teslim fişini sorma biçimini ve imza gösterildikten sonra Murat’ın “Peki” derken savunmayı bırakmasını karşılaştır.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
@@ -538,6 +539,16 @@ Yeni uyarlamalarda bu tepki yalnızca ilk soruyu soran kişi hemen ardından bir
 **Kuşkuyu sezdi, toparlandı** yorumunu aynı provanın son cevabında dinleyebilirsin. Murat’ın “Kapıyı kapat” derken biraz gerilmesi, “Sana her şeyi anlatacağım” derken kendi tonuna dönmesi istenir. Yeni kitaplarda da ilk soruyu soran kişi kaçamak cevabı sorguladığında ve muhatabı hemen kendini savunmaya veya açıklamaya geçtiğinde bu yorum kullanılabilir. Senarist, kaynak destekliyorsa cevabın oyunculuk notuna “Sorgulandığını sez.” yazabilir.
 
 Oyuncu kartındaki `speech.conflict` özelliğine göre karakter ilk anda çekinebilir, daha kararlı konuşabilir veya karşısındakini yatıştırabilir. Bu tepki karakterin bildiklerini, ilişkisini veya repliğini değiştirmez. Araya başka bir ses girerse, sahne değişirse ya da önceki oyunculuk talimatlarından biri kayda sığmazsa ek yorum uygulanmaz. Stüdyo uygun sessizlik bulursa cevaba en fazla 105 milisaniye daha zaman tanır. Önceden kaydedilmiş senaryolar kendi ayarlarıyla kalır.
+
+**Yakalandığını anladığı an** için **Kısa oyunculuk provası → İmza** sahnesindeki son iki repliği dinle. Ece imzayı gösterdiğinde Murat ilk sözü tartar, ardından savunmayı bırakıp sesini gevşetir. İnkârı sürdüren bir karakter ise ilk sözdeki güven kaybından sonra toparlanıp son vurguyu sıkı tutar. Stüdyo uygun sessizlik bulursa cevaptan önce ilk durumda 125, ikincisinde 80 milisaniyeye kadar ek süre bırakır.
+
+Yeni uyarlamalarda senarist bu işaretleri kaynak desteklediğinde kullanır. Senaryoyu elle düzenliyorsan şu sırayı izleyebilirsin.
+
+1. Karakterin bildiği konuyu önceden `knowledge.event=know` ile kaydet. İlk soruda aynı `topic` için `ask`, bilmezden gelen cevapta `subtext=deception` kullan.
+2. Soran kişi hemen kanıt gösterebilir. Arada bir kuşku sorusu ve kısa bir savunma varsa soruda `notices=probe` kullan.
+3. İlk soruyu soran kişi aynı konuda kanıtı ortaya koyduğunda `knowledge.event=reveal` kullan. Yakalandığını fark edenin ilk cevabında savunmayı bırakıyorsa `exposure=relent`, direniyorsa `exposure=resist` seç. Yalnızca kuşku, blöf veya belirsizlik varsa bu alanı boş bırak.
+
+Başka biri araya girerse, sahne veya konu değişirse ya da yönerge tonu korumayı gerektirirse ek yorum uygulanmaz. Mevcut oyuncu sesleri ve replikler korunur. Eski kayıtlar kendiliğinden değişmez.
 
 ### Kim neyi biliyor?
 

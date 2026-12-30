@@ -102,6 +102,22 @@ def _key():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _signature():
+    topic = "zarfı teslim alan kişi"
+    lines = [
+        turn("Ece", "Zarfı kim teslim aldı?", "Sadece sor.", knowledge={"event": "ask", "topic": topic}),
+        turn("Murat", "Bilmiyorum. Ben dışarıdaydım.", "Cevap ver.", subtext="deception"),
+        turn("Ece", "Öyleyse teslim fişi neden sende?", "Gözlerine bak.", notices="probe"),
+        turn("Murat", "Sandığın gibi değil.", "Ona dön."),
+        turn("Ece", "Bak, burada senin imzan var.", "İmzayı göster.", knowledge={"event": "reveal", "topic": topic}),
+        turn("Murat", "Peki. Zarfı ben aldım.", "Başını kaldır.", exposure="relent", pause_ms=800),
+    ]
+    return {"title": "İmza", "cast": _key()["cast"],
+            "knowledge_start": [{"name": "Murat", "topic": topic, "state": "known"}],
+            "scenes": [{"id": "ofis", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _letter():
     cast = {
         "A": {"name": "Ece", "voice_type": "female", "delivery": "Genç yetişkin, berrak ve doğal konuş."},
@@ -453,6 +469,7 @@ def _last_row():
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
           "son-sira": _last_row,
           "toren": _ceremony,
+          "imza": _signature,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -502,6 +519,7 @@ def prepare(scene="kapidaki"):
                   mixed_style=pilot.radio_subtext.MIXED_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   guard_style=pilot.radio_perception.GUARD_STYLE,
+                  exposure_style=pilot.radio_perception.EXPOSURE_STYLE,
                   unsaid_style=pilot.radio_perception.UNSAID_STYLE,
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
                   effort_style=pilot.radio_physical.EFFORT_STYLE,

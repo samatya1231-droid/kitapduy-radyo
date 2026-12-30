@@ -26,7 +26,7 @@ import radio_subtext_pairs
 import radio_misread
 import radio_lingering
 from pilot_writer import DEFAULT_SCRIPT_MODEL, QuotaPause, request_json, writing_session
-from radio_profiles import (AFFECTIONS, BODY_ACTIONS, EMOTIONS, EVENTS, KNOWLEDGE_EVENTS, LISTENER_BEATS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
+from radio_profiles import (AFFECTIONS, BODY_ACTIONS, EMOTIONS, EVENTS, EXPOSURES, KNOWLEDGE_EVENTS, LISTENER_BEATS, MOVEMENTS, NOTICES, PHYSICAL_STATES,
                             SUBTEXTS, THEMES, WORD_REACTIONS, actor_index, align_cast, name_key, valid_cue)
 
 
@@ -167,6 +167,7 @@ _LINE_FIELDS = {
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
     "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
+    "exposure": {"type": "string", "enum": list(EXPOSURES)},
     "focus_word": {"type": "string", "maxLength": 30},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
         "topic": {"type": "string", "maxLength": 48},
@@ -811,6 +812,7 @@ def _prepare_performances(script):
             line.pop("_concealed", None)
             line.pop("_heard_denial", None)
             line.pop("_guarded_reply", None)
+            line.pop("_exposure", None)
             line.pop("_heard_unsaid", None)
             line.pop("_possible_denial", None)
             line.pop("listening", None)
@@ -829,6 +831,9 @@ def _prepare_performances(script):
             if (line.get("notices") not in NOTICES or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("notices", None)
+            if (line.get("exposure") not in EXPOSURES or line.get("perspective") != "scene"
+                    or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("exposure", None)
             if (line.get("subtext") not in SUBTEXTS or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("subtext", None)
@@ -981,9 +986,13 @@ Her direction farklı olsun (en çok 175 karakter). delivery cümlesini asla kop
 Oyuncu önceki sesi duymaz. Haberi verenin son tonunu ve dinleyenin ilk tepkisini kendi
 direction alanlarına yaz. Bildiği habere şaşırmasın. Gerilimde ses dolgun kalsın.
 Nefes doğal olsun. text yalnız söylenecek Türkçe sözleri içersin.
-Gündelik Türkçeyle doğal hitap et. İsimleri ve ortak bilgileri tekrarlatma.
+Doğal hitap et. İsimleri tekrarlatma.
 {radio_subtext_pairs.GUIDE}
 {radio_misread.GUIDE}
+Aynı topic için knowledge.event=know, soruda ask, bilmezden gelende subtext=deception,
+kuşku sorusunda notices=probe, inkârı çürüten kanıtta reveal kullan. Yalnız kaynağa göre
+yakalandığını anlayanın ilk cevabında savunmayı bırakırsa exposure=relent, direnirse
+exposure=resist seç. Blöfte veya belirsizlikte atla.
 Sırrını saklayan söze rahat girip son kelimeyi tartabilir. Karar değişiminde duraksama veya
 yarım cümle kullanabilirsin. Her yanıta dolgu, sesli nefes veya üç nokta ekleme.
 Hızlı atışmada art arda iki ila dört kısa cevap kur, önceki pause_ms 0–250 olsun.
@@ -1006,8 +1015,7 @@ kapı vuruşu (knock), adım (footsteps), kâğıt (paper) seç. Aynı sesi ayr�
 after bir sözün hemen SONUNDA gerçekten gerçekleşen harekettir. Çoğu replikte none seç.
 Düşünceye, anıya veya yalnızca adı geçen bir nesneye efekt ekleme. Aynı eylem için hem
 after hem sonraki before kullanma. Hareket gerekiyorsa sonraki cevaba yeterli süre bırak.
-Karşılıklı atışmalarda kısa, bir kararın ağırlığı dinleyiciye geçerken daha uzun bir pause_ms
-kullan. Her repliği aynı uzunlukta bekletme. Değer -250 ile 1500 milisaniye arasında olmalı;
+pause_ms -250 ile 1500 arasında değişsin. Atışmada kısa, önemli kararda uzun tut.
 Negatif pause_ms yalnız yarım kalan sözde, acil bir itirazda veya uyarıda olsun.
 Araya girenin direction alanında "sözünü kes" yaz. Bunu seyrek kullan. Sorunun, adın,
 sayının ve olumsuzluğun sonu duyulsun. Bir sözü geri sorarken son kelimeyi vurgula.

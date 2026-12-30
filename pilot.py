@@ -430,6 +430,8 @@ def recording_scenes(script, model):
                 perception = (original.get("perception") or {}).get("kind")
                 preceding = directed[-1] if directed else {}
                 if ((perception == radio_perception.HEARD_DENIAL and not preceding.get("_concealed"))
+                        or (perception in radio_perception.EXPOSED
+                            and not radio_perception.enacted(original["perception"], directed))
                         or (perception and i and radio_subtext.mixed(originals[i-1].get("undertone"),
                             originals[i-1].get("undertone_manner")) and not preceding.get("_mixed"))
                         or (perception in radio_perception.UNSAID
@@ -1004,6 +1006,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
             script["guard_style"] = radio_perception.GUARD_STYLE
+            script["exposure_style"] = radio_perception.EXPOSURE_STYLE
             script["unsaid_style"] = radio_perception.UNSAID_STYLE
             script["genre_style"] = radio_genre.STYLE
             script["physical_style"] = radio_physical.STYLE

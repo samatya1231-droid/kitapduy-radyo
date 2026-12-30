@@ -8,6 +8,7 @@ import radio_dialogue
 import radio_emotion
 import radio_exchange
 import radio_habits
+import radio_knowledge
 import radio_rethink
 import radio_subtext
 import radio_turns
@@ -17,6 +18,15 @@ from radio_subtext import Reading
 
 HEARD_DENIAL = radio_exchange.HEARD_DENIAL
 GUARD_STYLE = "questioned-v1"
+EXPOSURE_STYLE = "denial-evidence-v1"
+EXPOSED = {
+    "relent": Reading("Yakalandığını anladı, savunmayı bıraktı",
+                      "İlk söze hafif tutuk gir. Savunmayı bırakırken sesin gevşesin, son hece açık kalsın.",
+                      125, (-.45, -.1)),
+    "resist": Reading("Yakalandığını anladı, direnmeyi sürdürdü",
+                      "İlk sözde güvenin bir an sarsılsın. Hemen toparlan, sesini yükseltmeden son vurguyu sıkı tut.",
+                      80, (-.35, .25)),
+}
 GUARDED = {
     "guarded_reply": Reading("Kuşkuyu sezdi, toparlandı",
                              "Kuşkuyu duy. İlk sözde hafif geril, sonra toparlanıp kendi tonuna dön.", 80, (.3, 0.)),
@@ -39,6 +49,7 @@ UNSAID = {
 }
 WITHDRAWALS = ("redirect", "withdraw", "farewell")
 READINGS = {
+    **EXPOSED,
     **UNSAID,
     **GUARDED,
     HEARD_DENIAL: Reading("Tereddüdü sezdi",
@@ -80,6 +91,8 @@ _DEFENCE = re.compile(
     r"(?:bu )?benim sucum degil|(?:o )?ben degildim|(?:sandigin|sandiginiz) gibi degil)")
 _UNMOVED = re.compile(r"\b(?:umursama\w*|etkilenme\w*|sogukkanli\w*|rahat\w*|gerilme\w*|"
                       r"savunma\w* gecme\w*|kendini savunma\w*|itiraf et|sakin kal|hic bozma\w*)\b")
+_HOLD_TONE = re.compile(r"\b(?:sesini degistirme\w*|(?:ses )?tonunu (?:koru|bozma\w*)|"
+                        r"ayni tonla|hic belli etme\w*|hic istifini bozma\w*)\b")
 
 
 def _words(line, speaker):
@@ -232,6 +245,54 @@ def _notice_unsaid(script, a, b, members, beat):
         return kind
 
 
+def _exposure(script, scene, lines, i, first, members, beats):
+    """A denial followed by addressed evidence, optionally with a probe and defence in between."""
+    proof, reply = lines[i-1:i+1]
+    kind = reply.get("exposure")
+    if (not isinstance(kind, str) or kind not in EXPOSED or script.get("exposure_style") != EXPOSURE_STYLE
+            or script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
+            or script.get("knowledge_style") != radio_knowledge.STYLE):
+        return None
+    source = first+i
+    prior = scene["lines"][i-2].get("perception") or {}
+    guarded = prior.get("kind") in GUARDED and prior.get("source") == source-2
+    start = i - (5 if guarded else 3)
+    if start < 0:
+        return None
+    question, denial = lines[start:start+2]
+    hidden = denial.get("concealment") or {}
+    asked = question.get("insight") or {}
+    told = proof.get("insight") or {}
+    # Never infer exposure from a question, a second subject or a third party.
+    if (hidden.get("source") != first+start+1 or asked.get("kind") != "curious"
+            or question["speaker"] != proof["speaker"] or denial["speaker"] != reply["speaker"]
+            or (proof.get("knowledge") or {}).get("event") != "reveal"
+            or told.get("kind") != "tell" or told.get("topic") != asked.get("topic")
+            or told.get("listener") != script["cast"][reply["speaker"]]["name"]
+            or not radio_knowledge.reading(proof, script, beats[i-1])):
+        return None
+    cue = plain(reply["direction"])
+    if (not _pair(proof, reply, script["cast"], members, beats[i])
+            or radio_turns.protected(lines[i-2], proof) or radio_emotion._time_cut(proof)
+            or radio_habits.in_disguise(script, proof, reply)
+            or any(t.get(k) for t in (proof, reply) for k in (
+                "notices", "trust", "trust_change", "word_reaction", "affection_hint", "physical_beat",
+                "reply_intent", "smile_hint", "smile_exchange", "emotion_arc", "physical_state"))
+            or reply.get("knowledge") or reply.get("insight") or "?" in reply["text"]
+            or reply["text"].rstrip().endswith(("…", "...", "—", "–"))
+            or _UNMOVED.search(cue) or _HOLD_TONE.search(cue)):
+        return None
+    return {"kind": kind, "source": source, "guarded": guarded}
+
+
+def enacted(mark, earlier):
+    """Do not play a payoff when the direction for its setup was displaced."""
+    if mark.get("guarded"):
+        return (len(earlier) >= 4 and bool(earlier[-4].get("_concealed"))
+                and bool(earlier[-3].get("_heard_denial")) and bool(earlier[-2].get("_guarded_reply")))
+    return len(earlier) >= 2 and bool(earlier[-2].get("_concealed"))
+
+
 def _responses(lines, replies, beats):
     for j, reply in enumerate(replies):
         if reply:
@@ -277,6 +338,13 @@ def prepare(script, *, planner, sources=None):
         noticed = set()
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            if (sources is None and i >= 3 and b.get("exposure")
+                    and not (waits[i-1] or waits[i] or entries[i-1] or entries[i] or responses[i])
+                    and not (i+1 < len(lines) and entries[i+1] == "cut_in")):
+                mark = _exposure(script, scene, local, i, first, members, beats)
+                if mark:
+                    scene["lines"][i]["perception"] = mark
+                    continue
             if (unsaid and b.get("speaker") not in noticed and not waits[i-1] and not waits[i]
                     and entries[i] not in ("cut_in", "pickup", "quick_answer")
                     and responses[i] in (None, "check", "probe", "offer", "steady")
@@ -327,17 +395,21 @@ def freeze(script, scenes):
     for scene, directed in zip(script["scenes"], scenes, strict=True):
         turns = (t for group in directed["lines"] for t in group.get("turns", [group]))
         heard = questioned = withdrawn = False
+        earlier = []
         for line, turn in zip(scene["lines"], turns, strict=True):
             mark = line.get("perception") or {}
             if mark.get("kind") == HEARD_DENIAL:
                 mark["played"] = heard and bool(turn.get("_heard_denial"))
             elif mark.get("kind") in GUARDED:
                 mark["played"] = questioned and bool(turn.get("_guarded_reply"))
+            elif mark.get("kind") in EXPOSED:
+                mark["played"] = enacted(mark, earlier) and bool(turn.get("_exposure"))
             elif mark.get("kind") in UNSAID:
                 mark["played"] = withdrawn and bool(turn.get("_heard_unsaid"))
             withdrawn = (turn.get("_rethink") or {}).get("kind") in WITHDRAWALS
             questioned = mark.get("kind") == HEARD_DENIAL and bool(mark.get("played"))
             heard = bool(turn.get("_concealed"))
+            earlier.append(turn)
 
 
 def heard_alibi(before, answer, prev, curr):
@@ -350,6 +422,8 @@ def heard_alibi(before, answer, prev, curr):
 
 def linked(before, answer, prev, curr, direct):
     """Link the reply only to an acting choice that survived recording."""
+    if (answer.get("perception") or {}).get("kind") in EXPOSED:
+        return direct and (before.get("insight") or {}).get("kind") == "tell"
     if radio_subtext.mixed(before.get("undertone"), before.get("undertone_manner")):
         return direct and before.get("mixed_played") and prev.get("subtext_manner") == before["undertone_manner"]
     if (answer.get("perception") or {}).get("kind") in UNSAID:
@@ -367,6 +441,10 @@ def reading(line, script, *, studio=False):
     if script.get("perception_style") == STYLE:
         mark = line.get("perception") or {}
         kind = mark.get("kind")
+        if kind in EXPOSED and (script.get("exposure_style") != EXPOSURE_STYLE
+                                or script.get("conceal_style") != radio_subtext.CONCEAL_STYLE
+                                or (studio and not mark.get("played"))):
+            return None
         if kind in UNSAID and (script.get("unsaid_style") != UNSAID_STYLE
                                or (studio and not mark.get("played"))):
             return None
