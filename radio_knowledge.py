@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 import radio_address
 import radio_context
+import radio_confessor
 import radio_emotion
 import radio_habits
 import radio_rethink
@@ -236,7 +237,16 @@ def track(script, initial):
                     and (line.get("knowledge") or {}).get("event") == "reveal"):
                 unsaid = _topic(line["knowledge"].get("topic"))
                 continue
-            event = _event(line, prior if len(members) == 2 and mode == "scene" and prior
+            statement = line
+            speaker_reply = script.get("confessor_style") == radio_confessor.STYLE
+            confession = False
+            if speaker_reply and mode == "scene" and (line.get("knowledge") or {}).get("event") == "reveal":
+                cue = plain(radio_emotion._parts(line, script)[1])
+                confession = radio_confessor.admission_note(cue) in radio_confessor.ADMISSIONS
+                # A following "Neden sustun?" is not part of the disclosed fact.
+                if split := radio_confessor.split_statement(line["text"], cue):
+                    statement = dict(line, text=split[0])
+            event = _event(statement, prior if len(members) == 2 and mode == "scene" and prior
                            and not prior.get("private") else None)
             # A writer can mistakenly mark an abandoned disclosure and
             # its immediate reply as a reveal/learn pair. Neither is evidence.
@@ -259,13 +269,13 @@ def track(script, initial):
                 _, topic, earlier = heard
                 # A different subject, a new participant or a scene boundary ends the reaction.
                 responsive = script.get("disclosure_style") == DISCLOSURE_STYLE
-                confession = None
+                spoken = None
                 if (script.get("reception_style") == RECEPTION_STYLE and "?" in line["text"]
                         and grave_note(plain(radio_emotion._parts(lines[i-1], script)[1]))):
-                    confession = lines[i-1]["text"]
+                    spoken = lines[i-1]["text"]
                 if event == (topic, "learn") or (not event and _acknowledges(
                         line, topic, responsive=responsive, intake=script.get("intake_style") == INTAKE_STYLE,
-                        confession=confession)):
+                        confession=spoken)):
                     if earlier == "known" or _ALREADY.search(plain(line["text"])):
                         kind = "recognize"
                     else:
@@ -275,7 +285,7 @@ def track(script, initial):
             if not event:
                 continue
             topic, action = event
-            if action == "reveal" and (_WITHHELD.search(plain(line["text"]))
+            if action == "reveal" and (_WITHHELD.search(plain(statement["text"]))
                                        or _WITHHELD.search(plain(radio_emotion._parts(line, script)[1]))):
                 continue
             previous = states.get((actor, topic))
@@ -307,6 +317,8 @@ def track(script, initial):
                     listener = cast[target]["name"]
                     mark["listener"] = listener
                     pending = listener, topic, states.get((listener, topic))
+                    if confession and pending[2] not in ("known", "suspects"):
+                        mark[radio_confessor.FRESH] = True
                     remember(listener, topic, "known")
             marks[-1] = mark
     return marks, _export(states)

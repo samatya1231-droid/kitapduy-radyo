@@ -2,6 +2,7 @@
 
 import re
 
+import radio_confessor
 import radio_line_arc
 import radio_sentence
 import radio_smile
@@ -168,7 +169,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Yalnız önemli bilgilerde knowledge kullan, diğer repliklerde null bırak. "
          "Beklenmedik gerçek bir itirafta söyleyenin direction alanına 'İtiraf et.' yaz. "
          "Yalnız itiraf dinleyenin hayatını veya ilişkisini sarsıyorsa bunun yerine "
-         "direction alanına yalnız 'Ağır bir gerçeği itiraf et.' yaz. Cevabı hemen verme talimatı ekleme. "
+         "direction alanına 'Ağır bir gerçeği itiraf et.' yaz. Cevabı hemen verme talimatı ekleme. "
          "Aynı konuyu söyleyende reveal, bunu ilk kez öğrenen dinleyenin cevabında learn olarak işaretle. "
          "Ağır itirafın ilk cevabında, yalnız metin destekliyorsa direction alanına şaşkınlık için "
          "'İnanmakta zorlan.', anlayış için 'Onu anla.', hayal kırıklığı için 'Bu sana dokunsun.' yaz. "
@@ -188,7 +189,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Duyum veya blöfü gerçek sayma. İlk öğrenişi, bilinen bir şeyi sınamaktan ayır. "
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE + radio_sentence.GUIDE
-WRITE += radio_smile.GUIDE
+WRITE += radio_smile.GUIDE + radio_confessor.GUIDE
 WRITE += (" Yalnız kaynak destekliyorsa, başkaları duyacağı için sözünü sakınan kişide privacy.event=hold, "
           "baş başa kalıp aynı konuyu aynı kişiye gerçekten açtığında resume kullan. İkisinde de privacy.topic "
           "aynı kısa konu adı olsun, sırrı yazma. İlk anda direction içine ‘Başkaları duyabilir.’, ikinci anda "

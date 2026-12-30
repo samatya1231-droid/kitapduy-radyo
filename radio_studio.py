@@ -67,6 +67,7 @@ import radio_pronunciation
 import radio_quality
 import radio_rhythm
 import radio_rethink
+import radio_confessor
 import radio_listener
 import radio_interplay
 import radio_reply_mix
@@ -291,7 +292,8 @@ def timeline(script, meta, signal):
             # Repair only affected edges, using actual silence between approved words.
             for i in range(1, count):
                 pair = group[i-1:i+1]
-                if not any((t.get("sound_beat") or {}).get("cut") for t in pair):
+                if not any((t.get("sound_beat") or {}).get("cut")
+                           or (t.get("rethink") or {}).get("kind") in radio_confessor.INLINE for t in pair):
                     continue
                 a, edge, quality = parts[i-1]
                 _, b, _ = parts[i]

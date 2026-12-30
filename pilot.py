@@ -22,6 +22,7 @@ from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, sett
 import radio_address
 import radio_affection
 import radio_disclosure
+import radio_confessor
 import radio_focus
 import radio_line_arc
 import radio_sentence
@@ -453,10 +454,14 @@ def recording_scenes(script, model):
                 if script.get("smile_style") == radio_smile.STYLE:
                     original = radio_smile.for_actor(script, original, originals[i-1] if i else None,
                                                      directed, members, scene.get("space"))
+                recall = recalls.get(i)
+                if (recall and recall.kind in radio_confessor.ANSWER
+                        and preceding.get("_reception") != recall.kind.removeprefix("after_")):
+                    recall = None
                 turn = radio_delivery.stable(line, original, script, beats[i],
                                              originals[i-1] if i else None, pair=len(members) == 2, members=members,
                                              heard=beats[i-1] if i else None, tone=tone, space=scene.get("space"),
-                                             recall=recalls.get(i),
+                                             recall=recall,
                                              pair_cue=cues.get(i),
                                              influence=influences[i][0] if i in influences else None)
                 if turn.get("_effort"):
@@ -1049,6 +1054,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["disclosure_style"] = radio_disclosure.STYLE
             script["admission_pause_style"] = radio_disclosure.PAUSE_STYLE
             script["reception_style"] = radio_disclosure.RECEPTION_STYLE
+            script["confessor_style"] = radio_confessor.STYLE
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
             script["sentence_style"] = radio_sentence.STYLE

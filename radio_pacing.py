@@ -3,6 +3,7 @@
 import re
 
 import radio_address
+import radio_confessor
 import radio_context
 import radio_dialogue
 import radio_disclosure
@@ -108,6 +109,8 @@ def prepare(script):
                         or prev.get("music_cue", "none") != "none"
                         or prev["text"].rstrip().endswith(("…", "...", "—", "–"))):
                     run, level = [], 0
+            if run and script.get("confessor_style") == radio_confessor.STYLE:
+                source = radio_confessor.admission_note(source)
             important = bool(reception and run and radio_knowledge.grave_note(source))
             reaction = radio_disclosure.response(line, cue) if important else None
             hurt = reaction == "hurt" and line.get("emotion") == "sorrow"

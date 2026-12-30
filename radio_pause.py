@@ -273,7 +273,8 @@ def reconsider(rows, lines, base, gaps, *, tighten=False):
     last = -8*SR
     for row, line in zip(rows, lines, strict=True):
         info = row.get("rethink")
-        if not info or info["kind"] in ("held_farewell", "own_fault", "apology", "need_time"):
+        if (not info or not info.get("after_word")
+                or info["kind"] in ("held_farewell", "own_fault", "apology", "need_time")):
             continue
         a, b = row["start_frame"], row["end_frame"]
         if (a-last < 6*SR or row.get("action_frame") == "reported" or row.get("space") == "telephone"

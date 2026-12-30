@@ -136,6 +136,25 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _workbench():
+    topic = "atölyenin kapanışı"
+    lines = [
+        turn("Murat", "Babamın keskilerini de mi topladın?", "Tezgâha bak."),
+        turn("Ece", "Onları sana ayırdım.", "Ona dön."),
+        turn("Murat", "Pazartesi burada çalışırız demiştik.", "Gözlerinin içine bak.", action_frame="present"),
+        turn("Ece", "Atölyeyi dün ben sattım. Keşke önce seninle konuşsaydım.",
+             "Ağır bir gerçeği itiraf et. Yanıt gelmeyince pişmanlığını sezdir.",
+             knowledge={"event": "reveal", "topic": topic}, action_frame="present", pause_ms=330),
+        turn("Murat", "Bunu senden hiç beklemezdim.", "Bu sana dokunsun.",
+             knowledge={"event": "learn", "topic": topic}, action_frame="present"),
+        turn("Ece", "İki aydır kirayı çıkaramıyordum, Murat.", "Karşılık alınca açıkla.",
+             action_frame="present", pause_ms=850),
+    ]
+    return {"title": "Tezgâh", "cast": _key()["cast"],
+            "scenes": [{"id": "atolye", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _workshop():
     cast = _key()["cast"]
     cast["A"]["speech"] = {"address": [{"name": "Murat", "form": "samimi", "relation": "dost"}]}
@@ -524,6 +543,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "dukkan": _workshop,
           "son-tren": _platform_bench,
           "kabul-mektubu": _acceptance_letter,
+          "tezgah": _workbench,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -610,6 +630,7 @@ def prepare(scene="kapidaki"):
                   disclosure_style=pilot.radio_disclosure.STYLE,
                   admission_pause_style=pilot.radio_disclosure.PAUSE_STYLE,
                   reception_style=pilot.radio_disclosure.RECEPTION_STYLE,
+                  confessor_style=pilot.radio_confessor.STYLE,
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,

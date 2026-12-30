@@ -3,6 +3,8 @@
 import re
 from typing import NamedTuple
 
+import radio_confessor
+
 from radio_reaction import plain
 from radio_wordmarks import words
 
@@ -38,6 +40,27 @@ class Reading(NamedTuple):
 
 
 THOUGHTS = {
+    "silent_explain": Reading("Sessizliği açıklayarak bozuyor",
+                              "İlk cümleyi bitir, cevabını bekle. Sessizlik uzayınca biraz tedirgin biçimde açıklamaya başla.",
+                              600, (-.12, .13)),
+    "silent_probe": Reading("Sessizlikte karşısındakini yokluyor",
+                            "İtirafın ardından cevabını bekle. Gelmeyince kaygıyla sor, üsteleme.",
+                            625, (-.15, -.10)),
+    "silent_regret": Reading("Sessizlikte pişmanlığı duyuluyor",
+                             "İlk cümlenin sonunda cevap bekle. Sessizliği güçlükle boz, pişmanlığı hafifçe duyur.",
+                             645, (-.10, -.22)),
+    "resume_explain": Reading("Karşılık gelmeyince açıklıyor",
+                              "Cevap gelmedi. İlk söze biraz telaşla gir, anlatırken toparlan.", 0, (0., 0.)),
+    "resume_regret": Reading("Karşılık gelmeyince pişmanlığını dile getiriyor",
+                             "Sessizliği çekinerek boz. Pişmanlığı son vurguda hafifçe duyur.", 0, (0., 0.)),
+    "resume_probe": Reading("Karşılık gelmeyince yokluyor",
+                            "Sessizlik seni tedirgin etti. Cevabını arayarak sor, üsteleme.", 0, (0., 0.)),
+    "after_disbelief": Reading("Şaşkınlık karşısında açıklıyor",
+                               "Şaşkınlığını duydun. Açıklamaya hafif telaşla gir, sonuna doğru toparlan.", 0, (0., 0.)),
+    "after_hurt": Reading("Kırgınlığı duyunca daha dikkatli açıklıyor",
+                          "Sesindeki kırgınlığı duy. İlk sözü dikkatle seç, açıklarken üsteleme.", 0, (0., 0.)),
+    "after_empathy": Reading("Anlaşıldığını hissedince rahatlıyor",
+                             "Seni anladığını duydun. Gerginliğin biraz çözülsün, daha rahat anlat.", 0, (0., 0.)),
     "torn_reply": Reading("Affetmek istiyor, hâlâ kırgın",
                           "İlk sözün içten, sesin yumuşasın. Acıyı hatırlayınca hafifçe toparlan, sonunu sertleştirme.",
                           315, (.12, -.20)),
@@ -492,7 +515,8 @@ def recalls(script, scene):
     recall = script.get("recall_style") == RECALL_STYLE
     apologies = script.get("apology_style") == APOLOGY_STYLE
     replies = script.get("apology_reply_style") == REPLY_STYLE
-    if not (enabled or recall or apologies) or script.get("rethink_style") != STYLE:
+    confessions = script.get("confessor_style") == radio_confessor.STYLE
+    if not (enabled or recall or apologies or confessions) or script.get("rethink_style") != STYLE:
         return {}
     import radio_address
     import radio_context
@@ -568,6 +592,9 @@ def recalls(script, scene):
                 decisions[i] = Recall(cut, i-sources[0])
                 last = i
         history = (history+[(i, actor, other, text)])[-4:]
+    if confessions:
+        for i, item in radio_confessor.decisions(script, scene).items():
+            decisions.setdefault(i, Recall(*item))
     return decisions
 
 
@@ -614,6 +641,14 @@ def redundant_note(part):
 
 def performance(kind, local, actor=None):
     """Use an existing directed stop instead of asking for a second one."""
+    if kind in radio_confessor.KINDS:
+        cue = READINGS[kind].cue
+        habit = ((actor or {}).get("speech") or {}).get("conflict")
+        if habit == "çekinir":
+            cue = cue.replace("hafif telaşla", "çekinerek").replace("biraz tedirgin biçimde", "çekinerek")
+        elif habit == "kendini savunur":
+            cue = cue.replace("hafif telaşla", "kendini savunur gibi").replace("biraz tedirgin biçimde", "aceleyle")
+        return cue
     pause = re.search(r"\b(?:dur|durup|durakla|duraksayarak)\b", plain(local))
     if kind in APOLOGY_REPLIES:
         cue = READINGS[kind].cue
@@ -693,6 +728,8 @@ def identify(text, cue):
 
 
 def _choice(script, text, cue, recall=None, *, speaker=None):
+    if recall and recall.kind in radio_confessor.KINDS and script.get("confessor_style") == radio_confessor.STYLE:
+        return recall.kind, recall.after_word
     if recall and recall.kind in APOLOGY_REPLIES and script.get("apology_reply_style") == REPLY_STYLE:
         return recall.kind, recall.after_word
     if recall and recall.kind in REMORSE and script.get("apology_style") == APOLOGY_STYLE:
@@ -712,7 +749,32 @@ def _choice(script, text, cue, recall=None, *, speaker=None):
     return thought(text, cue)
 
 
+def confession(script, original, turn, beat, actor, recall):
+    """Save one playable change of intention without inserting a spoken stage direction."""
+    if (not recall or recall.kind not in radio_confessor.KINDS
+            or script.get("confessor_style") != radio_confessor.STYLE
+            or turn.get("_response") not in (None, "admit")
+            or any(turn.get(k) for k in ("_wait", "_interrupted", "_entrance", "_handoff", "_yield_floor",
+                                         "_offer_sentence", "_finish_sentence"))
+            or any(original.get(k) for k in ("emotion_arc", "hesitation_after", "focus_word", "turn_return",
+                                              "pace_turn", "hurt", "affection", "perception", "notices"))
+            or original.get("emotion") == "neutral" or turn.get("_identity_protected")
+            or (beat and (beat.get("emotion") not in ("shame", "worry", "sorrow")
+                          or beat.get("stage") not in ("begin", "carry") or beat.get("unresolved")))):
+        return
+    if script.get("rethink_locked"):
+        saved = original.get("rethink")
+        return saved if valid(saved, (recall.kind, recall.after_word), recall) else None
+    target = READINGS[recall.kind].wait_ms
+    if target:
+        target += {"atik": -30, "ölçülü": 35}.get((actor.get("speech") or {}).get("pace"), 0)
+    return dict(kind=recall.kind, after_word=recall.after_word, heard_back=recall.heard_back,
+                listener=recall.listener, target_ms=target)
+
+
 def direction(script, original, turn, beat, local, space, actor, *, address=None, recall=None):
+    if recall and recall.kind in radio_confessor.KINDS:
+        return  # Already considered alongside disclosure and voice identity.
     if (space == "telephone" or original.get("space") == "telephone"
             or original.get("action_frame") == "reported" or original.get("emotion") == "neutral"
             or original.get("pause_ms", 0) < 0 or turn.get("_response") not in (None, "repair", "search")
@@ -772,6 +834,8 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
 
 def valid(saved, choice, recall=None):
     return (isinstance(saved, dict) and choice and (saved.get("kind"), saved.get("after_word")) == choice
+            and (choice[0] not in radio_confessor.KINDS or (recall and saved.get("listener") == recall.listener
+                                                          and saved.get("heard_back") == recall.heard_back))
             and (choice[0] not in ("reconsider", *CONCESSIONS) or (recall and type(saved.get("heard_back")) is int
                                               and saved["heard_back"] == recall.heard_back))
             and type(saved["after_word"]) is int and type(saved.get("target_ms")) is int
@@ -809,6 +873,17 @@ def mark(script, rows, lines):
         recall = history.get(index)
         if not saved or row["mode"] != "scene":
             continue
+        if isinstance(saved, dict) and saved.get("kind") in radio_confessor.KINDS:
+            start = index - recall.heard_back if recall else -1
+            if (start < 0 or row.get("name") != line.get("character")
+                    or (saved["kind"] in radio_confessor.ANSWER
+                        and not (lines[index-1].get("pace_turn") or {}).get("played"))
+                    or any(r["scene"] != row["scene"] or r.get("reply_alignment") == "uncertain"
+                           or r.get("_overlap") or r.get("_intentional") or r.get("_projected")
+                           or r.get("space") == "telephone" or r.get("action_frame") == "reported"
+                           or r["name"] != lines[n].get("character")
+                           for n, r in enumerate(rows[start:index+1], start))):
+                continue
         choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall, speaker=line.get("speaker"))
         if valid(saved, choice, recall):
             row["rethink"] = dict(saved, status="directed")

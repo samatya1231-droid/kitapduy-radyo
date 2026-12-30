@@ -445,6 +445,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Dükkân** sahnesinde Ece’nin Murat’a güveni yeniden oluşuyor. “Sana yeniden güveniyorum” dedikten sonra “Anahtar çekmecede” cevabının başındaki temkini ve son replikte çayla simitten söz ederken geri gelen sıcaklığı dinle.
 - **Son Tren** sahnesinde Murat’ın kalabalık peronda “Burada olmaz, Ece” derken sözünü nasıl tuttuğunu ve tren gittikten sonra “Sen kal deseydin, o bileti hiç almazdım” derken nasıl açıldığını karşılaştır.
 - **Kabul Mektubu** sahnesinde Ece “O mektubu ben yırttım” dediğinde Murat’ın bunu kavraması için geçen süreyi ve “Sen mi yırttın?” derken ilk kelimeyi nasıl bulduğunu dinle.
+- **Tezgâh** sahnesinde Ece atölyeyi sattığını söylüyor. Murat susunca “Keşke önce seninle konuşsaydım” derken sesindeki pişmanlığı, Murat kırıldığını söyleyince kiradan nasıl söz ettiğini dinle.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
@@ -937,6 +938,18 @@ Stüdyo, ayrı konuşma kanalında cevabın başlangıcını iki tarafta da ince
 **Uzun diyaloglarda tempo** yeni uyarlamalarda ve sahne provalarında otomatik çalışır. Aynı sahnede iki karakter en az dört replik boyunca karşılıklı konuştuğunda sistem son dört replikte iki tarafın da ısrar edip etmediğine bakar. Tartışma sürüyorsa oyunculara giderek daha çevik karşılık vermeleri için kısa reji notları verir. Bir ünlem ya da tek kişinin öfkesi tek başına yeterli olmaz. Özür, uzlaşma, yeni muhatap veya sahne değişimi geldiğinde hızlanma sona erer.
 
 Bir karakter önemli bir gerçeği ilk kez öğrendiğinde sistem açıklamanın duyulması için cevaptan önce biraz zaman tanıyabilir. Stüdyo, sesin çalma hızını değiştirmeden iki kanaldaki sessizliği, konuşmanın vurgularını ve oyuncunun temposunu değerlendirir. Kayıtta zaten bulunan duraklamayı, müzik geçişlerini ve özel oyunculuk notlarını gözetir. Önceki senaryolar kayıtlı ayarlarıyla sürer. Ek seslendirme isteği gerekmez.
+
+**İtirafın ardından sessizliği kim bozuyor?** Yeni uyarlamalarda senarist, kaynakta karşısındakinden yanıt alamayan kişinin ilk itirafını ve ardından söylediği sözü aynı replikte iki cümle olarak tutar. Böylece oyuncu, karşısındakini bekleyip söze geri dönerken sesini aynı kayıtta sürdürebilir. Metne özür, itiraf veya cevap eklenmez.
+
+| Kaynaktaki durum | İtiraf yönergesinin ardından gelen not | Oyuncunun yorumu |
+| --- | --- | --- |
+| Kendini açıklıyor | Yanıt gelmeyince açıkla. | Söze biraz tedirgin girer, konuşurken toparlanır. |
+| “Neden sustun?” diye soruyor | Yanıt gelmeyince yokla. | Karşısındakinin tepkisini arar, üstelemez. |
+| “Keşke önce seninle konuşsaydım” diyor | Yanıt gelmeyince pişmanlığını sezdir. | Sessizliği güçlükle bozar, pişmanlık hafifçe duyulur. |
+
+İlk söz `knowledge.event=reveal` ile aynı sahnedeki muhataba açıklanan yeni bir bilgi olmalı. Dinleyenin bildiği veya önceden tahmin ettiği bir konu, tek başına uzun bir durak ya da belirsiz bir hitap bu yorumu başlatmaz. Tek replikteki arayı uzatmak için doğrulanmış sözcük zamanları ve iki kanalda aynı yerde sessizlik gerekir. Stüdyo bu araya en fazla 90 ms ekler. Ayrı yazılmış iki replikte aynı konuşanın ikinci sözüne bu yorum ancak en az 500 ms yazılı ara ve açık bir yönergeyle verilebilir.
+
+Dinleyen ağır bir itirafa kısa bir karşılık verdiyse senarist, itirafı yapan kişinin hemen sonraki açıklamasına “Karşılık alınca açıkla.” notunu koyabilir. Şaşkınlık duyarsa biraz telaşlanır, kırgınlık duyarsa daha dikkatli konuşur, anlayış görürse rahatlar. Bu seçenek için ilk tepkinin dinleyenin seslendirme yönergesine girmiş olması gerekir. `ses-kontrol.html` içindeki **Duraksamalar ve söz değişiklikleri** bölümünde **İtiraftan itibaren dinle** ile üç repliği birlikte kontrol edebilirsin.
 
 **Beklenmedik bir itirafın etkisi** yeni uyarlamalarda ve sahne provalarında iki repliklik konuşmalarda bile başlayabilir. Örneğin “O sayfayı ben kopardım.” sözünü ilk kez duyan oyuncu “Bunu bilmiyordum.” derken duyduğunu bir an tartar. Karşısındaki “Evet, bendim.” diye doğrularsa “Bunu bana neden söylemedin?” sorusuna önceki sözün ağırlığıyla girip kendi ritmine döner. Soğukkanlı, temkinli ve kolay irkilen kişilerin ilk tepkileri farklıdır.
 

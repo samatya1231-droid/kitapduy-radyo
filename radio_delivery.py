@@ -29,6 +29,7 @@ import radio_rethink
 import radio_rejoin
 import radio_pacing
 import radio_disclosure
+import radio_confessor
 import radio_interplay
 import radio_knowledge
 import radio_perception
@@ -175,11 +176,16 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # The writer tag only chooses a reading. Don't pass it on to the actor
     # if another direction wins, or if a saved take has no matching decision.
     rethink_local = " ".join(local)
+    if script.get("confessor_style") == radio_confessor.STYLE:
+        local = [p for p in local if plain(p) not in radio_confessor.NOTES]
     if (script.get("reception_style") == radio_disclosure.RECEPTION_STYLE and previous
-            and radio_knowledge.grave_note(plain(radio_emotion._parts(previous, script)[1]))
             and plain(rethink_local) in radio_disclosure.NOTES):
+        earlier = plain(radio_emotion._parts(previous, script)[1])
+        if script.get("confessor_style") == radio_confessor.STYLE:
+            earlier = radio_confessor.admission_note(earlier)
         # Writer hints must not leak into known facts or duplicate the selected acting cue.
-        local = []
+        if radio_knowledge.grave_note(earlier):
+            local = []
     if script.get("redirect_style") == radio_rethink.REDIRECT_STYLE:
         local = [p for p in local if plain(p) != plain(radio_rethink.REDIRECT_NOTE)]
     if script.get("farewell_style") == radio_rethink.FAREWELL_STYLE:
@@ -276,6 +282,18 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base.append(voice)
     voice_end = len(base)
     _diction(base, line, script)
+    if (recall and recall.kind in radio_confessor.KINDS and mode == "scene" and space != "telephone"
+            and not (body or carry or impulse or undertone or listening or pair_cue or influence)):
+        reading = radio_rethink.confession(script, original, line, beat, actor, recall)
+        if reading:
+            cue = radio_rethink.performance(reading["kind"], "", actor)
+            parts = [_VOICE if p == voice else p for p in base if plain(p) not in radio_confessor.ADMISSIONS]
+            parts.append(cue)
+            if len(" ".join(parts)) <= 250:
+                result = dict(line, direction=" ".join(parts), _expressive=True, _rethink=reading)
+                result.pop("_response", None)
+                result.pop("rethink", None)
+                return result
     if (mode == "scene" and original.get("private_exchange") and space != "telephone"
             and not (body or beat or carry or impulse or undertone or listening or pair_cue or influence)
             and (not insight or (original.get("insight") or {}).get("kind") == "tell")

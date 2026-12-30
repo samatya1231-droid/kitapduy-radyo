@@ -23,6 +23,7 @@ import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
 import radio_privacy
 import radio_disclosure
+import radio_confessor
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
@@ -983,6 +984,10 @@ def rethink_clips(rows):
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
         earlier = by_line.get(info.get("from_line"))
         context = ""
+        if (kind in radio_confessor.KINDS and earlier and earlier["scene"] == row["scene"]
+                and earlier["name"] == row["name"] and earlier["radio_start_ms"] < row["radio_start_ms"]):
+            context = (f'<button data-start="{max(0, earlier["radio_start_ms"]-120)}" data-end="{end}">'
+                       'İtiraftan itibaren dinle</button>')
         if kind in (*radio_rethink.FAREWELLS, *radio_rethink.APOLOGIES):
             apology = kind in radio_rethink.APOLOGIES
             if apology:

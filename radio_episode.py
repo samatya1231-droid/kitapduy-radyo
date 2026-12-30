@@ -15,6 +15,7 @@ import radio_tension
 import radio_address
 import radio_trust
 import radio_privacy
+import radio_confessor
 import radio_rapport
 import radio_hurt
 import radio_knowledge
@@ -326,6 +327,7 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                               scene_emotion_style=radio_memory.SCENE_STYLE)
         history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE,
                    "rebuild_style": radio_address.REBUILD_STYLE, "privacy_style": radio_privacy.STYLE,
+                   "confessor_style": radio_confessor.STYLE,
                    "soundscape_style": radio_soundscape.STYLE}
         _, known = radio_knowledge.track(history, knowledge_start)
         if known:
