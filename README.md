@@ -304,6 +304,12 @@ Anlatım, iç ses, söz kesme ve özel olarak yazılmış bekleyişler öncelikl
 
 Oyunculuk notunda kılık değiştirme veya ses taklidi varsa o replikte ve karşılığında otomatik yakınlık ve karakter temposu uygulanmaz. Böylece kimliğini saklayan birine diğer oyuncu önceden tanıyormuş gibi seslenmez.
 
+### Göz temasından kaçınma
+
+Yeni eserlerde senaryo yazarı, konuşanın kiminle göz teması kurmaktan kaçındığını ve nedenini kaynakta gördüğünde o repliğe `averted_gaze` ekler. Bakışını kaçıran birine kendiliğinden suçluluk yüklenmez. Telefon konuşmaları, aktarılan olaylar, iç ses, belirsiz muhataplar ve çelişen oyunculuk yönergeleri bu uygulamanın dışında kalır.
+
+Utançta ilk vurgu hafifler, suçlulukta oyuncu söze güçlükle girip toparlanır, çekingenlikte yumuşak bir başlangıçtan kendi konuşma ritmine döner. Aynı oyuncu, aynı sözler ve aynı ses kaydı kullanılır. Stüdyo, iki kanalda da doğrulanmış kısa bir sessizlik bulursa yanıt öncesine en fazla 130 ms ekleyebilir. Oyuncunun zaten yaptığı duraksama korunur. `ses-kontrol.html` içinde **Gözlerini kaçırdığı an** bölümünden geçişi dinleyebilir ve aranın değişip değişmediğini görebilirsin.
+
 ### Replik içinde duygu değişimi
 
 Yeni uyarlamalarda senarist, kaynak metin destekliyorsa aynı kişinin tek repliğine bir duygu geçişi seçebilir. Örneğin “Sana her şeyi anlattım, ama sen beni suçladın, yeter artık, çok kırıldım.” sözünü oyuncu sakin açar, öfkesini belli eder, kendini tutar ve son sözde kırgınlığını duyurur. Aynı oyuncunun sonraki cevabı için duygu belleğine son his girer.
@@ -454,6 +460,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Limon** sahnesinde Murat tartışmanın ardından çay teklif ediyor. Ece “Az olsun” deyince Murat’ın limondan söz ederken nasıl geri çekildiğini, ardından Ece’nin “Sen de otur, beraber içelim” derken sesindeki değişimi dinle.
 - **İki Kişilik** sahnesinde Murat son otobüsteki yerleri anlatırken Ece sabırsızlanıyor. “İyi de tek koltuğa nasıl sığacağız?” derken ilk vurgusuna ve Murat’ın son hecesini bekleyip beklemediğine dikkat et.
 - **İlan** sahnesinde Ece “Beni seçtiler!” derken sevinçli. Murat’ın yüzü düşünce aynı repliğin devamında yavaşlayıp sesini yumuşatıyor. Dinlerken değişimin “seçtiler” sözünden sonra başlayıp başlamadığına dikkat et.
+- **Portre** sahnesinde Murat, Ece’nin defterindeki çizimi fark eder. Ece “Seni çizdim” derken gözlerini kaçırır. İlk iki sözcükteki çekingenliği ve koltuktan bahsederken kendi ritmine dönüp dönmediğini dinle.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 

@@ -1,4 +1,4 @@
-"""A speaker noticing a visible change in the listener during one continuous take."""
+"""Visible expressions of a listener and the speaker's own avoidance of eye contact."""
 import re
 from typing import NamedTuple
 
@@ -7,6 +7,29 @@ from radio_reaction import plain
 from radio_wordmarks import words
 
 STYLE = "face-reaction-v1"
+GAZE_STYLE = "averted-gaze-v1"
+
+
+class Gaze(NamedTuple):
+    label: str
+    cue: str
+    compact: str
+    rest_ms: int
+    mood: str
+
+
+GAZES = {
+    "shame": Gaze("Utanç", "Gözlerini indir. Mahcup ve ağırdan gir, ilk vurguyu hafiflet. Son heceyi net bırak.",
+                  "Gözlerini indir. Mahcup ve yavaş gir, net bitir.", 465, "shame"),
+    "guilt": Gaze("Suçluluk", "Bakışını kaçır. Sesinde pişmanlık sezilsin. İlk sözden sonra toparlan, açıkça söyle.",
+                  "Bakışını kaçır. Pişmanlıkla ağır gir, toparlan.", 535, "shame"),
+    "shyness": Gaze("Çekingenlik", "Gözlerini kaçır. İlk sözü yumuşak ve çekingen söyle, sonra doğal ritmine dön.",
+                    "Gözlerini kaçır. Çekingen gir, ritmine dön.", 385, "doubt"),
+}
+GAZE_SCHEMA = {
+    "type": "object", "required": ["listener", "reason"],
+    "properties": {"listener": {"type": "string"}, "reason": {"type": "string", "enum": list(GAZES)}},
+}
 
 
 class Reading(NamedTuple):
@@ -37,11 +60,21 @@ GUIDE = (
     "Her biri en az iki kelimelik 2–4 düşünce gerekir. direction ilk niyeti versin. emotion, emotion_arc, "
     "phrase_intent ve focus_word boş kalsın. Mimik veya söz uydurma, tepkiyi sesli metne ekleme. "
     "Telefon, anı, görünmeyen yüz veya belirsizlikte face_reaction null."
+    "\nKonuşanın kendisi karşısındakinden gözlerini kaçırıyorsa ve kaynak nedenini de açıkça veriyorsa "
+    "yalnız o repliğe averted_gaze yaz. listener karşısındakinin tam adı, reason utanç için shame, "
+    "suçluluk duygusu için guilt, çekingenlik için shyness. Bakıştan suçluluk veya yalan çıkarma. "
+    "Yalnız bu duygu ya da yalnız bakış varsa, telefonda, anıda ve anlatımda null bırak. "
+    "Mimiği text alanına ekleme. direction kısa sahne amacı olsun. Aynı anda face_reaction, emotion, "
+    "subtext, movement veya durak notu verme."
 )
 _HIDDEN = re.compile(r"\b(?:telefon\w*|telsiz\w*|karanlikta|sirt\w* donuk|arkasi donuk|"
                      r"goz\w* kapali|yuzunu (?:gorme\w*|gorem\w*|sakla\w*|cevir\w*)|"
                      r"baska oda\w*|yan oda\w*|kapi\w* ardi\w*|bakis\w* kacir\w*)\b")
-_CONFLICTS = ("emotion", "emotion_arc", "emotion_hold", "phrase_intent", "focus_word", "smile_hint",
+_EYE_CONTACT = re.compile(r"\b(?:goz\w* (?:icine )?(?:bak\w*|dik\w*|ayirma\w*|kacirma\w*)|"
+                          r"bakis\w* (?:ayirma\w*|kacirma\w*|kilitle\w*|surdur\w*)|goz temasi\w* (?:kur\w*|surdur\w*)|"
+                          r"goz goze\w*|yuzune bak\w*|dimdik\w*|tereddutsuz\w*|kararli\w*)\b")
+_DIRECTION = re.compile(r"(?:gozlerini|bakis(?:ini|larini)) (?:kacir|indir)")
+_CONFLICTS = ("emotion_arc", "emotion_hold", "phrase_intent", "focus_word", "smile_hint",
               "smile_exchange", "physical_state", "physical_beat", "sound_beat", "sound_reply", "sound_reaction",
               "listening", "notices", "knowledge", "insight", "perception", "subtext", "undertone", "trust_change",
               "private_exchange", "checked_anger", "pace_turn", "turn_return", "hesitation_after", "rethink",
@@ -68,10 +101,12 @@ def boundary(text, anchor):
             return cut, word
 
 
-def _visible(script, line):
+def _visible(script, line, *, averting=False):
     from radio_emotion import _parts
 
     local = _parts(line, script)[1]
+    if averting:
+        local = re.sub(r"\bbakis\w* kacir\b", "", plain(local))
     return (line.get("perspective", "scene") == "scene" and line.get("space") != "telephone"
             and line.get("movement") in (None, "near", "still", "turn")
             and (line.get("projection") or {}).get("kind") in (None, "near")
@@ -80,7 +115,9 @@ def _visible(script, line):
 
 def prepare(script):
     """Resolve the named listener against the staged scene before sending any direction to TTS."""
-    if script.get("face_style") != STYLE:
+    faces = script.get("face_style") == STYLE
+    gazes = script.get("gaze_style") == GAZE_STYLE
+    if not (faces or gazes):
         return
     import radio_context
     import radio_emotion
@@ -89,22 +126,30 @@ def prepare(script):
 
     for scene in script["scenes"]:
         lines = scene["lines"]
-        if not any("face_reaction" in line for line in lines):
+        if not any("face_reaction" in line or "averted_gaze" in line for line in lines):
             continue
         frames = list(radio_context.frames({"scenes": [scene]}))
         members = {t["speaker"] for t in lines if t.get("speaker") not in (None, "N")
                    and t.get("perspective", "scene") == "scene"}
         for i, line in enumerate(lines):
-            note = line.pop("face_reaction", None)
+            face = line.pop("face_reaction", None) if faces else None
+            gaze = line.pop("averted_gaze", None) if gazes else None
+            if face is not None and gaze is not None:
+                continue
+            averting = gaze is not None
+            note = gaze if averting else face
             if not isinstance(note, dict):
                 continue
-            kind = note.get("expression")
+            kind = note.get("reason" if averting else "expression")
             pause = line.get("pause_ms", 0)
             local = plain(radio_emotion._parts(line, script)[1])
-            if (not isinstance(kind, str) or kind not in READINGS or any(line.get(k) for k in _CONFLICTS)
-                    or not isinstance(pause, (int, float)) or pause < 0 or not _visible(script, line)
+            if (not isinstance(kind, str) or kind not in (GAZES if averting else READINGS)
+                    or any(line.get(k) for k in _CONFLICTS)
+                    or not isinstance(pause, (int, float)) or pause < 0 or not _visible(script, line, averting=averting)
                     or any(p.search(local) for p in (radio_line_arc._SKIP, radio_turns.WAIT,
                                                      radio_turns.CUT, radio_turns.FAST))):
+                continue
+            if line.get("emotion") is not None and (not averting or line["emotion"] != GAZES[kind].mood):
                 continue
             pair = radio_hurt.direct_pair(script, scene, line, members, frames[i])
             if not pair or script["cast"][pair[1]]["name"] != note.get("listener"):
@@ -114,6 +159,15 @@ def prepare(script):
             if (j >= len(lines) or lines[j].get("speaker") != pair[1] or frames[j] != "present"
                     or not _visible(script, lines[j]) or (lines[j].get("pause_ms") or 0) < 0
                     or (line.get("projection") or {}).get("listener", note["listener"]) != note["listener"]):
+                continue
+            if averting:
+                partner = lines[j]
+                if (_EYE_CONTACT.search(local) or line["text"].rstrip().endswith(("…", "...", "-", "—", "–"))
+                        or (line.get("space") or scene.get("space")) != (partner.get("space") or scene.get("space"))
+                        or any(t.get(k) for t in (line, partner) for k in ("sound_reply", "physical_beat"))
+                        or (i and (lines[i-1].get("pause_ms") or 0) < 0)):
+                    continue
+                line["averted_gaze"] = dict(listener=note["listener"], reason=kind)
                 continue
             point = boundary(line["text"], note.get("after_word"))
             if point:
@@ -125,15 +179,47 @@ def cue(note):
     return f'«{note["after_word"]}» sözünden sonra {READINGS[note["expression"]].cue}'
 
 
+def gaze_direction(reading, parts, local, near_cue):
+    """Shorten only the stage directions. Keep the actor card, local objective and diction."""
+    instructed = any(_DIRECTION.fullmatch(plain(part)) for part in local)
+    for cue in (reading.cue, reading.compact):
+        if instructed:
+            cue = cue.split(". ", 1)[1]
+        direction = " ".join(parts+[cue])
+        if len(direction) <= 250:
+            return direction
+        if near_cue in parts:
+            brief = ["Yakından, net konuş." if part == near_cue else part for part in parts]
+            direction = " ".join(brief+[cue])
+            if len(direction) <= 250:
+                return direction
+
+
 def freeze(script, scenes):
     """Only report a change the actor actually received."""
-    if script.get("face_style") != STYLE:
+    if script.get("face_style") != STYLE and script.get("gaze_style") != GAZE_STYLE:
         return
     for scene, directed in zip(script["scenes"], scenes, strict=True):
         turns = (t for take in directed["lines"] for t in take.get("turns", [take]))
         for line, turn in zip(scene["lines"], turns, strict=True):
-            if not turn.get("_face"):
+            if script.get("face_style") == STYLE and not turn.get("_face"):
                 line.pop("face_reaction", None)
+            if script.get("gaze_style") == GAZE_STYLE and not turn.get("_gaze"):
+                line.pop("averted_gaze", None)
+
+
+def mark_gaze(script, rows, lines):
+    """Keep the reading local to its speaker and reserve the actor's natural breath."""
+    if script.get("gaze_style") != GAZE_STYLE:
+        return
+    for row, line in zip(rows, lines, strict=True):
+        note = line.get("averted_gaze")
+        if (isinstance(note, dict) and isinstance(note.get("reason"), str) and note["reason"] in GAZES
+                and row["mode"] == "scene" and row.get("space") != "telephone"
+                and row.get("action_frame") != "reported" and row["name"] == line.get("character")
+                and row["name"] != note.get("listener") and isinstance(note.get("listener"), str)):
+            row["averted_gaze"] = dict(note)
+            row["_keep_air"] = True
 
 
 def mark(script, rows, lines):

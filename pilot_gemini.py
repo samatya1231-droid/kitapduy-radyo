@@ -152,6 +152,7 @@ _LINE_FIELDS = {
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
     "face_reaction": radio_face.SCHEMA,
+    "averted_gaze": radio_face.GAZE_SCHEMA,
     "phrase_intent": {"type": "string", "enum": list(radio_sentence.LABELS)},
     "smile_hint": {"type": "string", "enum": list(radio_smile.LABELS)},
     "smile_exchange": {"type": "string", "enum": list(radio_smile.EXCHANGES)},

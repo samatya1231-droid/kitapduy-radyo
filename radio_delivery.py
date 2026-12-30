@@ -523,6 +523,22 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                     # The search happens inside this line, not before the first word.
                     directed.pop("_response", None)
                 return directed
+    if (mode == "scene" and space != "telephone" and script.get("gaze_style") == radio_face.GAZE_STYLE
+            and original.get("averted_gaze") and not (body or carry or impulse or insight or undertone
+                                                     or listening or pair_cue or influence or recall)
+            and line.get("_response") in (None, "search")
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_entrance", "_handoff", "_yield_floor"))
+            and not any(intentional(p) for p in local)):
+        reason = original["averted_gaze"]["reason"]
+        reading = radio_face.GAZES[reason]
+        if not beat or (beat.get("emotion") == reading.mood and beat.get("stage") in ("begin", "carry", "rise")):
+            parts = [_VOICE if p == voice else p for p in base]
+            parts += [p for p in local if p not in parts]
+            direction = radio_face.gaze_direction(reading, parts, local, radio_distance.CUES["near"])
+            if direction:
+                result = dict(line, direction=direction, _expressive=True, _gaze=reason)
+                result.pop("_response", None)
+                return result
     if (mode == "scene" and space != "telephone" and script.get("face_style") == radio_face.STYLE
             and original.get("face_reaction") and not (body or carry or impulse or insight or undertone
                                                        or listening or pair_cue or influence or recall)

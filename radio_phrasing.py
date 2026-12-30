@@ -169,7 +169,7 @@ def _affection_edges(row, samples, sr):
 
 def mark(rows, lines, voice, sr):
     for row, line in zip(rows, lines, strict=True):
-        if row["mode"] != "scene" or row.get("_overlap") or row.get("smile_reading"):
+        if row["mode"] != "scene" or row.get("_overlap") or row.get("smile_reading") or row.get("averted_gaze"):
             continue
         direction = line.get("direction", "")
         if row.get("affection"):

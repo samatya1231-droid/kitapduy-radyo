@@ -12,6 +12,7 @@ import radio_knowledge
 import radio_genre
 import radio_habits
 import radio_hurt
+import radio_face
 import radio_preparation
 import radio_physical
 import radio_perception
@@ -130,7 +131,8 @@ def identify(rows, lines, voice, *, script=None):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
-        if curr.get("checked_anger") or curr.get("reply_preparation") or curr.get("face_reaction"):
+        if (curr.get("checked_anger") or curr.get("reply_preparation") or curr.get("face_reaction")
+                or curr.get("averted_gaze")):
             # Preserve the deliberate handoff instead of rushing the response.
             continue
         if curr.get("reply_alignment") == "uncertain":
@@ -844,7 +846,15 @@ def _emotional_pauses(base, rows, lines, gaps):
     """Adjust a verified rest once. Preserve staging, breaths and short spontaneous reactions."""
     for i, curr in enumerate(rows[1:], 1):
         prev, before, answer = rows[i-1], lines[i-1], lines[i]
-        if check := curr.get("checked_anger"):
+        check = curr.get("checked_anger")
+        gaze = curr.get("averted_gaze")
+        if check or gaze:
+            if gaze and (gaze["listener"] != prev["name"] or prev["scene"] != curr["scene"]
+                         or prev.get("space") != curr.get("space") or curr.get("reply_alignment") == "uncertain"
+                         or any(r["mode"] != "scene" or r.get("action_frame") == "reported"
+                                or any(r.get(k) for k in ("_intentional", "_overlap", "_projected", "physical_beat",
+                                                          "listening", "sound_reply")) for r in (prev, curr))):
+                continue
             if (prev["end_frame"] > curr["start_frame"] or before.get("pause_ms", 0) < 0
                     or radio_turns.protected(before, answer)
                     or radio_reply_mix._early_rest(base[curr["start_frame"]:curr["end_frame"]])):
@@ -853,11 +863,20 @@ def _emotional_pauses(base, rows, lines, gaps):
             quiet = shared_quiet(base, prev, curr, mid, match_edges=True)
             if quiet:
                 left, right = quiet
-                target = radio_hurt.CHECKS[check["kind"]][1]*MS
-                extra = min(145*MS, target-(right-left))
+                if gaze:
+                    # Follow local speech tempo. Never shorten the actor's hesitation.
+                    pulse = radio_cadence.pulse_at(base[:, 0], left, right, prev, curr)
+                    center = radio_face.GAZES[gaze["reason"]].rest_ms
+                    target = round(center + (.5*(pulse[0]-200) if pulse else 0))*MS
+                    extra = min(130*MS, target-(right-left))
+                    kind = "emotion_gaze_"+gaze["reason"]
+                else:
+                    target = radio_hurt.CHECKS[check["kind"]][1]*MS
+                    extra = min(145*MS, target-(right-left))
+                    kind = "emotion_checked_anger"
                 if (right-left >= 135*MS and extra >= 45*MS and np.max(abs(base[left:right])) < .001
                         and all(g.line != curr["line"] and (right <= g.left or left >= g.right) for g in gaps)):
-                    gaps.append(Gap(curr["line"], "emotion_checked_anger", left, right, -extra))
+                    gaps.append(Gap(curr["line"], kind, left, right, -extra))
             continue
         beat = _emotional_beat(prev, curr)
         if not beat:
@@ -969,6 +988,7 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
         radio_rethink.mark(script, rows, lines)
     if active:
         radio_hurt.mark(script, rows, lines)
+        radio_face.mark_gaze(script, rows, lines)
         radio_preparation.mark(script, rows, lines)
         radio_sentence.mark(script, rows, lines)
     radio_breath_plan.mark(script or {}, rows, lines)

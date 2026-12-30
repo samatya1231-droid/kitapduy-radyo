@@ -1088,6 +1088,28 @@ def sentence_clips(rows):
             break
 
 
+def gaze_clips(rows):
+    """Include the listener's preceding line when it belongs to the same exchange."""
+    seen = set()
+    for i, row in enumerate(rows):
+        gaze = row.get("averted_gaze") or {}
+        reason = gaze.get("reason")
+        if reason not in radio_face.GAZES or (row["name"], reason) in seen:
+            continue
+        seen.add((row["name"], reason))
+        start = row["radio_start_ms"]
+        if i and rows[i-1]["scene"] == row["scene"] and rows[i-1]["name"] == gaze["listener"]:
+            start = max(start-6500, rows[i-1]["radio_start_ms"])
+        rest = row.get("emotional_pause") or {}
+        note = (f'Yanıt öncesi ara {rest["recorded_ms"]} ms → {rest["duration_ms"]} ms.'
+                if rest.get("kind") == "emotion_gaze_"+reason else "Bakış için ek ara verilmedi.")
+        yield (f'<article><b>{escape(row["name"])} → {escape(gaze["listener"])} · {radio_face.GAZES[reason].label}</b>'
+               f'<p>{row["line"]}. replik · {note}</p>'
+               f'<button data-start="{max(0, start-120)}" data-end="{row["radio_end_ms"]}">Sahneyi dinle</button></article>')
+        if len(seen) >= 9:
+            break
+
+
 def line_arc_clips(rows):
     """Keep the full performance together, including the quiet ending."""
     seen = set()
@@ -1769,6 +1791,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
     focus = "".join(focus_clips(rows))
     line_arcs = "".join(line_arc_clips(rows))
+    gazes = "".join(gaze_clips(rows))
     sentences = "".join(sentence_clips(rows))
     breathing = "".join(breath_clips(rows))
     smiles = "".join(smile_clips(rows))
@@ -2002,6 +2025,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
            + knowledge if knowledge else "")
         + ("<h2>Cümle içindeki ritim</h2><p>İlk düşünceden ikinciye geçerken hız ve vurgu nasıl değişiyor? "
            "Sözcüklerin sonları net mi?</p>" + sentences if sentences else "")
+        + ("<h2>Gözlerini kaçırdığı an</h2><p>İlk vurguyu, duraklamayı ve oyuncunun kendi ritmine dönüşünü dinle.</p>"
+           + gazes if gazes else "")
         + ("<h2>Replik içinde duygu değişimi</h2><p>İlk sözden son söze kadar oyuncunun ses kimliğini "
            "ve duygu geçişini dinle.</p>" + line_arcs if line_arcs else "")
         + ("<h2>Duraksamalar ve söz değişiklikleri</h2><p>Oyuncunun duraksamasını ve sonraki söze nasıl girdiğini dinle.</p>"

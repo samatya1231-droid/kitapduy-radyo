@@ -136,6 +136,21 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _portrait():
+    lines = [
+        turn("Ece", "Defterimi gördün mü?", "Murat’a dön."),
+        turn("Murat", "Şurada, pencerenin önünde.", "Pencereyi göster."),
+        turn("Ece", "Açıp baktın mı?", "Elindeki kalemi bırak."),
+        turn("Murat", "İlk sayfadaki adam bana benziyor.", "Gülümseyerek takıl."),
+        turn("Ece", "Seni çizdim. Hep o koltukta kitap okuyorsun ya.", "Resmi anlat.",
+             averted_gaze={"listener": "Murat", "reason": "shyness"}, action_frame="present"),
+        turn("Murat", "Yarın da aynı yerde otururum.", "İçtenlikle karşılık ver.", pause_ms=820),
+    ]
+    return {"title": "Portre", "cast": _key()["cast"],
+            "scenes": [{"id": "defter", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _announcement():
     lines = [
         turn("Ece", "Listeyi asmışlar!", "Murat’a dön."),
@@ -607,6 +622,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "limon": _lemon,
           "iki-kisilik": _two_seats,
           "ilan": _announcement,
+          "portre": _portrait,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -698,6 +714,7 @@ def prepare(scene="kapidaki"):
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   face_style=pilot.radio_face.STYLE,
+                  gaze_style=pilot.radio_face.GAZE_STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,
                   smile_style=pilot.radio_smile.STYLE,
                   smile_exchange_style=pilot.radio_smile.EXCHANGE_STYLE,

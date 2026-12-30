@@ -1816,6 +1816,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
     radio_line_arc.mark(script, rows, lines)
     radio_face.mark(script, rows, lines)
+    if not use_dry:
+        radio_face.mark_gaze(script, rows, lines)
     radio_outburst.mark(script, rows, lines)
     radio_physical.mark(script, rows, lines)
     for left, right in zip(rows, rows[1:]):
