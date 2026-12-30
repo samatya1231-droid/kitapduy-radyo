@@ -136,6 +136,21 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _scarf():
+    lines = [
+        turn("Ece", "Son kutuyu da indirdim.", "Kapıya doğru bak."),
+        turn("Murat", "Demek hepsi bu.", "Boş odayı süz."),
+        turn("Ece", "Bir şey mi diyecektin?", "Üstelemeden sor."),
+        turn("Murat", "Ben sana… Bu atkı sende kalsın.", pilot.radio_rethink.REDIRECT_NOTE,
+             restart_tone="tentative"),
+        turn("Ece", "Seni dinliyorum.", "Ona zaman tanı."),
+        turn("Murat", "Yolda üşürsün.", "İçtenlikle söyle.", pause_ms=820),
+    ]
+    return {"title": "Atkı", "cast": _key()["cast"],
+            "scenes": [{"id": "son-kutu", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _portrait():
     lines = [
         turn("Ece", "Defterimi gördün mü?", "Murat’a dön."),
@@ -623,6 +638,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "iki-kisilik": _two_seats,
           "ilan": _announcement,
           "portre": _portrait,
+          "atki": _scarf,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -720,6 +736,7 @@ def prepare(scene="kapidaki"):
                   smile_exchange_style=pilot.radio_smile.EXCHANGE_STYLE,
                   rethink_style=pilot.radio_rethink.STYLE,
                   redirect_style=pilot.radio_rethink.REDIRECT_STYLE,
+                  restart_style=pilot.radio_rethink.RESTART_STYLE,
                   farewell_style=pilot.radio_rethink.FAREWELL_STYLE,
                   apology_style=pilot.radio_rethink.APOLOGY_STYLE,
                   apology_reply_style=pilot.radio_rethink.REPLY_STYLE,

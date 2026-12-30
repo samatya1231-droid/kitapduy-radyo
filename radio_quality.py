@@ -990,6 +990,15 @@ def rethink_clips(rows):
                 and earlier["name"] == row["name"] and earlier["radio_start_ms"] < row["radio_start_ms"]):
             context = (f'<button data-start="{max(0, earlier["radio_start_ms"]-120)}" data-end="{end}">'
                        'İtiraftan itibaren dinle</button>')
+        if kind in radio_rethink.RESTARTS:
+            detail += " Yarım kalan düşüncenin son hecesini ve yeni sözün ilk vurgusunu dinle."
+            if "start_ms" in info and "duration_ms" in info:
+                pause_start = row["radio_start_ms"]+info["start_ms"]
+                left = max(start, pause_start-880)
+                right = min(end, pause_start+info["duration_ms"]+1250)
+                if left < pause_start < right:
+                    context = (f'<button data-start="{left}" data-end="{right}">'
+                               'Sözü değiştirdiği anı dinle</button>')
         if kind in (*radio_rethink.FAREWELLS, *radio_rethink.APOLOGIES):
             apology = kind in radio_rethink.APOLOGIES
             if apology:

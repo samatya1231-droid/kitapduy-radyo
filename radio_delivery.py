@@ -516,9 +516,14 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 parts = [_VOICE if p == voice else p for p in radio_attunement.serious(parts)]
             elif thinking and beat and reading["kind"] != "reconsider":
                 parts.append(radio_emotion.note(beat))
+            if reading["kind"] in radio_rethink.RESTARTS and len(" ".join(parts+[cue])) > 250:
+                cue = radio_rethink.BRIEF_RESTART[reading["kind"]]
             parts.append(cue)
             if len(" ".join(parts)) <= 250:
                 directed = dict(line, direction=_direction(parts, voice), _expressive=True, _rethink=reading)
+                if reading["kind"] in radio_rethink.RESTARTS:
+                    # A resumed script already stores this decision. Keep the take identical to its first run.
+                    directed.pop("rethink", None)
                 if thinking:
                     # The search happens inside this line, not before the first word.
                     directed.pop("_response", None)

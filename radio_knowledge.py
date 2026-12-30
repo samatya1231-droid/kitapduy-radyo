@@ -256,7 +256,7 @@ def track(script, initial):
                 cue = plain(radio_emotion._parts(line, script)[1])
                 if (radio_rethink.farewell(script, line["text"], cue, slot)
                         or (script.get("redirect_style") == radio_rethink.REDIRECT_STYLE
-                            and radio_rethink.redirect(line["text"], cue))):
+                            and radio_rethink.redirect(line["text"], cue, radio_rethink.restart(script, line)))):
                     unsaid = event[0]
                     continue
             # A past action can be the answer to a question right now. Keep the

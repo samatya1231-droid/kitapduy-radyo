@@ -90,6 +90,18 @@ Senarist kaynakta bu değişimi gördüğünde `direction` alanına “İtirazı
 
 Stüdyo sözcük zamanlarıyla doğruladığı bir sessizliği en fazla 90 ms uzatabilir. Zaman bilgisi eksikse oyuncunun kayıttaki ritmini korur. `ses-kontrol.html` sayfasında **Sözünü değiştirirken** bölümündeki **Önceki sözle birlikte dinle** düğmesi iki konuşmacıyı art arda çalar. Bu özellik için ek seslendirme isteği yapılmaz.
 
+### Son anda vazgeçip başka bir şey söyleme
+
+> **Murat** — Ben sana… Bu atkı sende kalsın.
+>
+> **Ece** — Seni dinliyorum.
+
+Murat ilk düşüncesini yarıda bırakırken “sana” sözcüğünü tamamlar. “Bu atkı” derken tereddüdü biraz daha duyulur. Cümle ilerledikçe kendi ritmine döner. Ece yarıda kalan sözü sezebilir. Murat’ın söylemediği şey konuşmaya veya karakterin öğrendikleri arasına eklenmez.
+
+Yeni uyarlamalarda kaynak bu geçişin nasıl oynanacağını gösteriyorsa senarist `restart_tone` alanını kullanabilir. `tentative` yeni sözün başında çekinmeyi, `cover` telaşı örtmek için konuya biraz hızlı girmeyi, `gentle` karşısındakini incitmemek için yumuşamayı anlatır. Üç nokta tek başına yeterli olmaz. Söz kesme, veda, sözcük arama ve düzeltme ayrı değerlendirilir.
+
+İki düşünce aynı oyuncunun tek kaydında kalır. Stüdyo iki sözcük arasındaki sessizliği kelime zamanlarından ve iki ses kanalından doğrularsa kısa arayı en fazla 90 ms uzatabilir. Çok uzun ve temiz bir sessizliği en fazla 280 ms kısaltabilir. Doğrulanmış geçişi `ses-kontrol.html` içinde **Sözü değiştirdiği anı dinle** düğmesinden kontrol edebilirsin.
+
 ### Bir ayrıntıyı hatırlayıp fikrinden kuşkulanma
 
 > **Ada** — Masada kırmızı zarf duruyor.
@@ -461,6 +473,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İki Kişilik** sahnesinde Murat son otobüsteki yerleri anlatırken Ece sabırsızlanıyor. “İyi de tek koltuğa nasıl sığacağız?” derken ilk vurgusuna ve Murat’ın son hecesini bekleyip beklemediğine dikkat et.
 - **İlan** sahnesinde Ece “Beni seçtiler!” derken sevinçli. Murat’ın yüzü düşünce aynı repliğin devamında yavaşlayıp sesini yumuşatıyor. Dinlerken değişimin “seçtiler” sözünden sonra başlayıp başlamadığına dikkat et.
 - **Portre** sahnesinde Murat, Ece’nin defterindeki çizimi fark eder. Ece “Seni çizdim” derken gözlerini kaçırır. İlk iki sözcükteki çekingenliği ve koltuktan bahsederken kendi ritmine dönüp dönmediğini dinle.
+- **Atkı** sahnesinde Murat “Ben sana…” diye başlayıp söyleyeceğinden vazgeçiyor. “Bu atkı” derken duyulan tereddüdü ve Ece’nin ona nasıl zaman tanıdığını dinle.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 

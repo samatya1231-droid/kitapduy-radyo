@@ -47,7 +47,7 @@ UNSAID = {
     "let_go": Reading("Tereddüdü fark etti, üstelemedi",
                       "Söylemekten vazgeçtiğini sez. Merakını tut, son sözü yumuşak bırak.", 100, (-.15, -.35)),
 }
-WITHDRAWALS = ("redirect", "withdraw", "farewell")
+WITHDRAWALS = (*radio_rethink.REDIRECTS, "withdraw", "farewell")
 READINGS = {
     **EXPOSED,
     **UNSAID,
@@ -214,7 +214,7 @@ def _notice_unsaid(script, a, b, members, beat):
     cue = plain(a["direction"])
     choice = (radio_rethink.identify(a["text"], cue)
               or radio_rethink.farewell(script, a["text"], cue, a["speaker"])
-              or radio_rethink.redirect(a["text"], cue))
+              or radio_rethink.redirect(a["text"], cue, radio_rethink.restart(script, a)))
     if not choice or choice[0] not in WITHDRAWALS:
         return
     # Only the first speaker's writer tag authorises changing the subject.

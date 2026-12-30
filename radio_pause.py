@@ -254,6 +254,8 @@ def _long_redirect(row, text, audio):
     # Do not bridge even a single frame of breath on either channel.
     step = 5*MS
     origin = start+80*MS
+    if info["kind"] in radio_rethink.RESTARTS and np.max(abs(audio[origin:stop-80*MS])) >= .0001:
+        return
     count = (stop-80*MS-origin)//step
     frames = audio[origin:origin+count*step].reshape(count, step, 2)
     quiet = np.max(abs(frames), axis=(1, 2)) < .0001
@@ -283,9 +285,11 @@ def reconsider(rows, lines, base, gaps, *, tighten=False):
                 or any(row.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
                 or any(g.left < b and g.right > a for g in gaps)):
             continue
+        if info["kind"] in radio_rethink.RESTARTS and row.get("reply_alignment") == "uncertain":
+            continue
         span = _thought_break(row, line["text"], base[a:b])
         if not span:
-            if tighten and info["kind"] == "redirect":
+            if tighten and info["kind"] in radio_rethink.REDIRECTS:
                 edit = _long_redirect(row, line["text"], base[a:b])
                 if edit:
                     left, right, trim, start, stop = edit

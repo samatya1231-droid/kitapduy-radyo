@@ -153,6 +153,7 @@ _LINE_FIELDS = {
     "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
     "face_reaction": radio_face.SCHEMA,
     "averted_gaze": radio_face.GAZE_SCHEMA,
+    "restart_tone": {"type": "string", "enum": list(radio_rethink.RESTARTS)},
     "phrase_intent": {"type": "string", "enum": list(radio_sentence.LABELS)},
     "smile_hint": {"type": "string", "enum": list(radio_smile.LABELS)},
     "smile_exchange": {"type": "string", "enum": list(radio_smile.EXCHANGES)},
@@ -900,6 +901,12 @@ def _prepare_performances(script):
                 raise ValueError("Repliğin direction alanı temel söyleyişi tekrar edemez; yalnız o ana özgü ton yaz.")
             line["character"] = canonical[char_key]
             line["speaker"] = role_id
+            tone = line.get("restart_tone")
+            if (not isinstance(tone, str) or tone not in radio_rethink.RESTARTS
+                    or role_id == "N" or mode not in (None, "scene") or line.get("action_frame") == "reported"
+                    or scene.get("space") == "telephone" or line.get("space") == "telephone"
+                    or not radio_rethink.redirect(line["text"], radio_rethink.plain(direction), tone)):
+                line.pop("restart_tone", None)
             radio_sentence.normalize(line, direction)
             radio_smile.normalize(line, scene.get("space"))
             if scene.get("space") == "telephone":

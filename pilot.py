@@ -1069,6 +1069,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["smile_exchange_style"] = radio_smile.EXCHANGE_STYLE
             script["rethink_style"] = radio_rethink.STYLE
             script["redirect_style"] = radio_rethink.REDIRECT_STYLE
+            script["restart_style"] = radio_rethink.RESTART_STYLE
             script["farewell_style"] = radio_rethink.FAREWELL_STYLE
             script["apology_style"] = radio_rethink.APOLOGY_STYLE
             script["apology_reply_style"] = radio_rethink.REPLY_STYLE

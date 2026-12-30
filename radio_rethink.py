@@ -17,6 +17,7 @@ CONCESSION_STYLE = "concession-v1"
 CONCESSION_NOTE = "İtirazın konuşurken çözülsün."
 REDIRECT_STYLE = "unsaid-v1"
 REDIRECT_NOTE = "Söylemekten vazgeç, konuyu değiştir."
+RESTART_STYLE = "restart-tone-v1"
 FAREWELL_STYLE = "unsaid-farewell-v1"
 FAREWELL_NOTE = "Vedada son sözün içinde kalsın."
 FAREWELLS = ("farewell", "held_farewell")
@@ -39,7 +40,28 @@ class Reading(NamedTuple):
     edges_db: tuple[float, float]
 
 
+# The hesitation belongs to the first few words of the replacement thought.
+# Keep the original neutral redirect for unmarked performances and older recordings.
+RESTARTS = {
+    "tentative": Reading("Yeni söze çekinerek giriyor",
+                         "Açılacak gibi gir. Son heceyi bitir, bir an dur. Yeni sözün başında çekin, sonra toparlan.",
+                         405, (-.32, -.42)),
+    "cover": Reading("Telaşını örtmek için konuyu değiştiriyor",
+                     "Kendini son anda tut. Son heceyi bitir, kısaca dur. Yeni söze hafif telaşla gir, sonra yavaşla.",
+                     295, (-.38, .22)),
+    "gentle": Reading("Karşısındakini incitmemek için vazgeçiyor",
+                      "Açılacak gibi gir. Son heceyi bitir, bir an dur. Yeni söze temkinli gir, sesin yavaşça ısınsın.",
+                      375, (-.38, -.19)),
+}
+REDIRECTS = ("redirect", *RESTARTS)
+BRIEF_RESTART = {
+    "tentative": "Son heceyi bitir. Yeni söze çekinerek gir, toparlan.",
+    "cover": "Son heceyi bitir. Yeni söze telaşla gir, yavaşla.",
+    "gentle": "Son heceyi bitir. Yeni söze geçerken yumuşa.",
+}
+
 THOUGHTS = {
+    **RESTARTS,
     "silent_explain": Reading("Sessizliği açıklayarak bozuyor",
                               "İlk cümleyi bitir, cevabını bekle. Sessizlik uzayınca biraz tedirgin biçimde açıklamaya başla.",
                               600, (-.12, .13)),
@@ -124,6 +146,11 @@ GUIDE = (
     "Kişi ağzından bir şey kaçacakken kendiliğinden durup başka konuya geçiyorsa "
     f"direction içine ‘{REDIRECT_NOTE}’ yaz. Son kelimeyi bitir, iki konuyu tek üç noktayla ayır. "
     "Yalnız kaynakta bu geçiş varsa kullan. Söylenmeyen şeyi metne veya nota yazma. "
+    "Konuşan söyleyeceğinden son anda vazgeçip başka bir şey söylüyorsa ve kaynak yeni söze nasıl "
+    "başladığını gösteriyorsa restart_tone seç. Yeni sözde de tereddüt ediyorsa tentative, "
+    "telaşını örtmek için konuyu hızla değiştiriyorsa cover, karşısındakini incitmemek için yumuşuyorsa gentle. "
+    "İkisini tek replikte tut. Dolgu sözü ekleme. Sıradan durak, kelime arama, düzeltme, söz kesilmesi, "
+    "veda veya belirsizlikte restart_tone null. "
     "Bu geçişte knowledge, emotion, emotion_arc ve subtext null olsun. "
     "Veda sırasında konuşanın bir şey söylemek isteyip vazgeçtiği kaynakta açıksa "
     f"yalnız o repliğin direction alanına ayrı cümle olarak ‘{FAREWELL_NOTE}’ yaz. "
@@ -246,7 +273,16 @@ def farewell(script, text, cue, speaker=None):
         return "farewell", len(words(before).split())
 
 
-def redirect(text, cue):
+def restart(script, line):
+    """Only a current writer's explicit, bounded hint can select an inflected restart."""
+    tone = line.get("restart_tone")
+    if (script.get("restart_style") == RESTART_STYLE and isinstance(tone, str) and tone in RESTARTS
+            and line.get("speaker") != "N" and line.get("perspective", "scene") == "scene"
+            and line.get("action_frame") != "reported" and line.get("space") != "telephone"):
+        return tone
+
+
+def redirect(text, cue, tone=None):
     """Require a real restart by the same speaker, not an ellipsis or a correction alone."""
     if (not text or _SKIP.search(cue) or _FAST.search(cue) or _REDIRECT_VETO.search(cue)
             or _WORD.search(cue) or _REVISION.search(cue) or _LINK.search(cue)
@@ -262,17 +298,22 @@ def redirect(text, cue):
         return
     left, tail = plain(before), plain(after)
     marked = re.search(r"\b"+re.escape(plain(REDIRECT_NOTE))+r"\b", cue)
-    if not marked and not (_UNSAID.fullmatch(left) and re.match(r"^neyse\s*[,;]\s*\w", after, re.I)):
+    nuanced = isinstance(tone, str) and tone in RESTARTS
+    if not marked and not (_UNSAID.fullmatch(left) and (nuanced or re.match(r"^neyse\s*[,;]\s*\w", after, re.I))):
         return
     restart = tail.removeprefix("neyse ")
-    if (len(left.split()) < 2 or len(restart.split()) < 2 or _WITHDRAW.fullmatch(tail)
+    short = nuanced and marked and left in ("ben", "seni", "sizi", "sana", "size")
+    if ((len(left.split()) < 2 and not short) or len(restart.split()) < 2 or _WITHDRAW.fullmatch(tail)
             or _REGRET.fullmatch(restart) or _NEW_PLAN.match(restart)
             or re.match(r"^(?:ki|hayir|pardon|yok|yani|daha dogrusu|demek istedigim|aslinda|"
                         r"cabuk|hemen|dikkat|yardim edin|kos|kacin|imdat|soylemeyecegim|onemli degil|"
                         r"neyse|bos ver\w*|vazgectim|soylemek istedigim|ozur dilerim|affet beni)\b", restart)
             or restart.startswith(left+" ") or restart == left):
         return
-    return "redirect", len(words(before).split())
+    if nuanced and (before.endswith(("-", ",", ":", ";")) or _GOODBYE.fullmatch(restart)
+                    or _SEARCHING.search(restart) or re.match(r"^sey (?:yani|sey|hayir|daha dogrusu|pardon)\b", restart)):
+        return
+    return (tone if nuanced else "redirect"), len(words(before).split())
 
 
 _TURN = re.compile(r"(?<!\w)(?:ama|fakat|oysa|ancak|yine de|gerçi)\s+", re.IGNORECASE)
@@ -674,6 +715,11 @@ def performance(kind, local, actor=None):
             cue = cue.replace("sıcak ve net vedalaş.", "ona güven vererek vedalaş.").replace(
                 "Son vurguda kendini tut.", "Son vurgunda ona güven ver.")
         return cue
+    if kind in RESTARTS:
+        cue = RESTARTS[kind].cue
+        if pause:
+            cue = re.sub(r", (?:bir an|kısaca) dur\.", ".", cue)
+        return cue
     if kind == "redirect":
         cue = READINGS[kind].cue
         if pause:
@@ -727,7 +773,7 @@ def identify(text, cue):
         return matches[0]
 
 
-def _choice(script, text, cue, recall=None, *, speaker=None):
+def _choice(script, text, cue, recall=None, *, speaker=None, tone=None):
     if recall and recall.kind in radio_confessor.KINDS and script.get("confessor_style") == radio_confessor.STYLE:
         return recall.kind, recall.after_word
     if recall and recall.kind in APOLOGY_REPLIES and script.get("apology_reply_style") == REPLY_STYLE:
@@ -744,7 +790,7 @@ def _choice(script, text, cue, recall=None, *, speaker=None):
         return recall.kind, recall.after_word
     if parting := farewell(script, text, cue, speaker):
         return parting
-    if script.get("redirect_style") == REDIRECT_STYLE and (change := redirect(text, cue)):
+    if script.get("redirect_style") == REDIRECT_STYLE and (change := redirect(text, cue, tone)):
         return change
     return thought(text, cue)
 
@@ -777,7 +823,7 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
         return  # Already considered alongside disclosure and voice identity.
     if (space == "telephone" or original.get("space") == "telephone"
             or original.get("action_frame") == "reported" or original.get("emotion") == "neutral"
-            or original.get("pause_ms", 0) < 0 or turn.get("_response") not in (None, "repair", "search")
+            or original.get("pause_ms", 0) < 0 or turn.get("_response") not in (None, "repair", "search", "evade")
             or any(turn.get(k) for k in ("_wait", "_interrupted", "_entrance", "_handoff",
                                          "_yield_floor", "_offer_sentence", "_finish_sentence"))
             or any(original.get(k) for k in ("emotion_arc", "trust", "knowledge", "listening", "perception",
@@ -787,11 +833,18 @@ def direction(script, original, turn, beat, local, space, actor, *, address=None
             or any(original.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
             or (beat and (beat.get("stage") in ("held", "peak") or beat.get("source") == "exchange"))):
         return
-    choice = _choice(script, original["text"], plain(local), recall, speaker=original.get("speaker"))
+    choice = _choice(script, original["text"], plain(local), recall, speaker=original.get("speaker"),
+                     tone=restart(script, original))
     if not choice:
         return
     kind, cut = choice
-    if kind in ("redirect", *FAREWELLS, *REMORSE, *APOLOGY_REPLIES) and (
+    # A generic dodge after a question must not mask a specific restart within the answer.
+    if turn.get("_response") == "evade" and kind not in RESTARTS:
+        return
+    if kind in RESTARTS and any(original.get(k) for k in ("face_reaction", "averted_gaze", "reply_preparation",
+                                                          "phrase_intent", "emotion_hold", "private_exchange")):
+        return
+    if kind in (*REDIRECTS, *FAREWELLS, *REMORSE, *APOLOGY_REPLIES) and (
             original.get("perspective", "scene") != "scene" or original.get("speaker") == "N" or space == "none"
             or any(original.get(k) for k in ("trust_change", "word_reaction", "notices"))):
         return
@@ -884,7 +937,8 @@ def mark(script, rows, lines):
                            or r["name"] != lines[n].get("character")
                            for n, r in enumerate(rows[start:index+1], start))):
                 continue
-        choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall, speaker=line.get("speaker"))
+        choice = _choice(script, line["text"], plain(_parts(line, script)[1]), recall,
+                         speaker=line.get("speaker"), tone=restart(script, line))
         if valid(saved, choice, recall):
             row["rethink"] = dict(saved, status="directed")
             if recall and recall.heard_back and saved["kind"] == recall.kind:
