@@ -22,6 +22,7 @@ import radio_rethink
 import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
 import radio_privacy
+import radio_disclosure
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
@@ -192,6 +193,8 @@ def pace_clips(rows):
             title = radio_pacing.LABELS[info["kind"]]
             if info.get("grave"):
                 title = "Ağır itirafın ardından"
+                if info.get("played") and info.get("reaction") in radio_disclosure.REACTIONS:
+                    title += " · " + radio_disclosure.REACTIONS[info["reaction"]][0]
             if info["status"] == "changed":
                 detail = f'{info["ordinary_ms"]} ms → {info["final_ms"]} ms'
             elif info["status"] == "kept":

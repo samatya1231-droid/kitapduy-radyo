@@ -219,6 +219,10 @@ def identify(rows, lines, voice, *, script=None):
         overlap = prev.get("_overlap") or curr.get("_overlap")
         if active and overlap:
             continue
+        if active and radio_disclosure.reception(script, answer, beats[i]) and not (reply or entries[i]):
+            # One measured silence in the stereo pass. The generic surprise
+            # impulse otherwise occupies this same gap with its own timing.
+            continue
         if reply and not curr.get("_overlap"):
             curr["exchange_from"] = rows[reply.start]["line"]
             curr["response"] = reply.kind
@@ -633,6 +637,13 @@ def _pace_exchange(base, rows, lines, script, gaps):
         info = curr["pace_turn"] = dict(answer["pace_turn"], status="directed")
         disclosure = kind in radio_disclosure.LABELS
         grave = radio_disclosure.grave(script, answer)
+        reception = radio_disclosure.reception(script, answer, curr.get("acting"))
+        if info.get("reaction") and (not reception or info.get("played") is False
+                                     or any(r.get("reply_alignment") == "uncertain" for r in (prev, curr))
+                                     or (prev["name"], curr["name"]) != (before.get("character"), answer.get("character"))
+                                     or (answer.get("insight") or {}).get("source", prev["line"]) != prev["line"]):
+            info.pop("reaction", None)
+            continue
         if (prev["scene"] != curr["scene"] or prev["name"] == curr["name"]
                 or prev.get("space") != curr.get("space") or prev["end_frame"] > curr["start_frame"]
                 or radio_turns.protected(prev, curr) or radio_turns.protected(before, answer)
@@ -642,7 +653,7 @@ def _pace_exchange(base, rows, lines, script, gaps):
                 or any(curr.get(k) for k in ("response", "handoff", "entrance", "impulse", "listening",
                                              "turn_return", "subtext", "perception", "_keep_air"))
                 or (curr.get("acting") or {}).get("source") == "exchange"
-                or (disclosure and curr.get("acting"))
+                or (disclosure and curr.get("acting") and not reception)
                 or (kind not in ("reveal", "admission") and curr.get("insight"))):
             continue
         mid = (prev["end_frame"]+curr["start_frame"])//2

@@ -119,6 +119,23 @@ def _platform_bench():
                         "soundscape": "crowd", "music_mode": "none", "lines": lines}]}
 
 
+def _acceptance_letter():
+    topic = "okuldan gelen mektup"
+    lines = [
+        turn("Murat", "Şu pencereden postacının yolu görünürdü.", "Pencereye bak."),
+        turn("Ece", "Her sabah erkenden kalkıp beklerdin.", "Yanına dön."),
+        turn("Murat", "Bir kabul mektubu gelseydi, şimdiye öğretmen olmuştum.", "Ona bak."),
+        turn("Ece", "Geldi, Murat. O mektubu ben yırttım.", "Ağır bir gerçeği itiraf et.",
+             knowledge={"event": "reveal", "topic": topic}, action_frame="present"),
+        turn("Murat", "Sen mi yırttın?", "İnanmakta zorlan.", emotion="surprise",
+             knowledge={"event": "learn", "topic": topic}, action_frame="present"),
+        turn("Ece", "Sen de gidersen bu evde tek başıma kalırım sandım.", "Gözlerini indir.", pause_ms=850),
+    ]
+    return {"title": "Kabul Mektubu", "cast": _key()["cast"],
+            "scenes": [{"id": "pencere", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _workshop():
     cast = _key()["cast"]
     cast["A"]["speech"] = {"address": [{"name": "Murat", "form": "samimi", "relation": "dost"}]}
@@ -506,6 +523,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "imza": _signature,
           "dukkan": _workshop,
           "son-tren": _platform_bench,
+          "kabul-mektubu": _acceptance_letter,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -591,6 +609,7 @@ def prepare(scene="kapidaki"):
                   pace_style=pilot.radio_pacing.STYLE,
                   disclosure_style=pilot.radio_disclosure.STYLE,
                   admission_pause_style=pilot.radio_disclosure.PAUSE_STYLE,
+                  reception_style=pilot.radio_disclosure.RECEPTION_STYLE,
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,
@@ -645,6 +664,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_rapport.freeze(script, scenes)
     pilot.radio_trust.freeze(script, scenes)
     pilot.radio_privacy.freeze(script, scenes)
+    pilot.radio_disclosure.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
     pilot.radio_listener.freeze_intakes(script, scenes)
     pilot.radio_subtext.freeze_mixed(script, scenes)

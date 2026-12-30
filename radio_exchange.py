@@ -41,6 +41,8 @@ def correction(text, *, repetitions_only=False):
 def reaction(script, before, line, heard, beat):
     """A question about a newly admitted fact need not be a routine challenge."""
     intent = play(before, line, heard, beat)
+    if intent in ("shock", "absorb", "check") and radio_disclosure.reception(script, line, beat):
+        return None
     if intent == "check" and not beat and radio_disclosure.reading(script, line) == "admission":
         return None
     return intent
@@ -96,6 +98,8 @@ def score(lines, beats, script, rows=None, *, space=None):
             cue = NO_DOUBT.sub("hemen", _FAST.sub("hemen", cue))
             b = local[i] = dict(b, direction=cue)
         entry = radio_interplay.cut_choice(a, b, cue) if conversation else dialogue.entry(a, b)
+        if entry == "echo" and radio_disclosure.reception(script, b, beats[i]):
+            entry = None
         if entry == "press" and ((b.get("perception") and script.get("perception_style") == PERCEPTION_STYLE)
                                  or radio_disclosure.reading(script, b)):
             # A short question can be tentative. Keep the writer's original pause for the studio.

@@ -63,10 +63,11 @@ def _discovery(before, line, source, cue, *, admission=False):
                      or radio_emotion._hint(cue) == "surprise"))
 
 
-def _reset(line, frame, script, cue):
+def _reset(line, frame, script, cue, *, hurt=False):
     return (frame != "present" or line.get("speaker") in (None, "N")
             or line.get("perspective", "scene") != "scene"
-            or line.get("emotion") in ("neutral", "sorrow", "fear", "urgency")
+            or line.get("emotion") in ("neutral", "fear", "urgency")
+            or (line.get("emotion") == "sorrow" and not hurt)
             or radio_interplay._protected(line) or radio_habits.in_disguise(script, line)
             or radio_emotion._time_cut(line) or radio_emotion.MASK.search(cue)
             or radio_address._REPORT.search(plain(line["text"])) or radio_address._QUOTED.search(line["text"])
@@ -85,6 +86,8 @@ def prepare(script):
     frames = radio_context.frames(script)
     cast = script.get("cast") or {}
     responsive = script.get("disclosure_style") == radio_disclosure.STYLE
+    reception = (responsive and script.get("reception_style") == radio_disclosure.RECEPTION_STYLE
+                 and script.get("admission_pause_style") == radio_disclosure.PAUSE_STYLE)
     number = 0
     for scene in script["scenes"]:
         members = {t["speaker"] for t in scene["lines"] if t["speaker"] != "N"
@@ -98,11 +101,6 @@ def prepare(script):
             cue = plain(radio_emotion._parts(line, script)[1])
             actor = line["speaker"]
             partner = radio_address.listener(line, cast, members)
-            if (not partner or scene.get("space") == "telephone" or _reset(line, frame, script, cue)
-                    or type(line.get("pause_ms")) is not int or line["pause_ms"] < 0
-                    or line.get("during", "none") != "none" or (index and line.get("before", "none") != "none")):
-                run, level = [], 0
-                continue
             if run:
                 prev, target, _, source = run[-1]
                 if (prev["speaker"] != partner or target != actor or prev["pause_ms"] > 400
@@ -110,20 +108,34 @@ def prepare(script):
                         or prev.get("music_cue", "none") != "none"
                         or prev["text"].rstrip().endswith(("…", "...", "—", "–"))):
                     run, level = [], 0
+            important = bool(reception and run and radio_knowledge.grave_note(source))
+            reaction = radio_disclosure.response(line, cue) if important else None
+            hurt = reaction == "hurt" and line.get("emotion") == "sorrow"
+            if (not partner or scene.get("space") == "telephone" or _reset(line, frame, script, cue, hurt=hurt)
+                    or type(line.get("pause_ms")) is not int or line["pause_ms"] < 0
+                    or line.get("during", "none") != "none" or (index and line.get("before", "none") != "none")):
+                run, level = [], 0
+                continue
             pressure = bool(_PRESSURE.search(cue) or _CONFLICT.search(plain(line["text"]))
                             or line.get("emotion") == "anger" or radio_emotion._hint(cue) == "anger")
             run.append((line, partner, pressure, cue))
             if responsive and len(run) >= 2:
-                if (not pressure and radio_disclosure.admission(prev, line, source, cue)
+                if (not pressure and radio_disclosure.admission(prev, line, source, cue, hurt=hurt)
                         and _discovery(prev, line, source, cue, admission=True)):
                     line["pace_turn"] = {"kind": "admission", "from_line": number+1-len(run)}
                     # Read only the local acting note, never text or a cast trait.
                     if (script.get("admission_pause_style") == radio_disclosure.PAUSE_STYLE
-                            and source == "agir bir gercegi itiraf et"):
+                            and (source == "agir bir gercegi itiraf et" or important)):
                         line["pace_turn"]["grave"] = True
+                        if reaction:
+                            line["pace_turn"]["reaction"] = reaction
+                            line["pace_turn"]["from_line"] = number - 1
                     # Keep just the listener. A scene cut, a new interlocutor or
                     # a protected turn will clear this before the next reply.
                     run, level = run[-1:], 0
+                    continue
+                if hurt:
+                    run, level = [], 0
                     continue
                 first = run[0][0]
                 if (len(run) == 3 and not pressure and radio_disclosure.reading(script, first) == "admission"

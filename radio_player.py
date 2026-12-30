@@ -23,6 +23,7 @@ from radio_emotion import FEELING, STAGE, label as acting_label
 from radio_turns import LABELS as HANDOFFS
 from radio_trust import EVENTS as TRUST_EVENTS
 import radio_privacy
+import radio_disclosure
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_subtext_pairs
@@ -202,6 +203,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_interplay.LABELS[r["entrance"]]
         elif r.get("handoff") in HANDOFFS:
             label += " · " + HANDOFFS[r["handoff"]]
+        reception = r.get("pace_turn") or {}
+        if reception.get("played") and reception.get("reaction") in radio_disclosure.REACTIONS:
+            label += " · " + radio_disclosure.REACTIONS[reception["reaction"]][0]
         if r.get("response") in PLAYS:
             label += " · " + PLAYS[r["response"]].label
         sentence = r.get("completion") or {}

@@ -444,6 +444,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **İmza** sahnesinde Murat’ın “Bilmiyorum” derken verdiği küçük arayı, Ece’nin teslim fişini sorma biçimini ve imza gösterildikten sonra Murat’ın “Peki” derken savunmayı bırakmasını karşılaştır.
 - **Dükkân** sahnesinde Ece’nin Murat’a güveni yeniden oluşuyor. “Sana yeniden güveniyorum” dedikten sonra “Anahtar çekmecede” cevabının başındaki temkini ve son replikte çayla simitten söz ederken geri gelen sıcaklığı dinle.
 - **Son Tren** sahnesinde Murat’ın kalabalık peronda “Burada olmaz, Ece” derken sözünü nasıl tuttuğunu ve tren gittikten sonra “Sen kal deseydin, o bileti hiç almazdım” derken nasıl açıldığını karşılaştır.
+- **Kabul Mektubu** sahnesinde Ece “O mektubu ben yırttım” dediğinde Murat’ın bunu kavraması için geçen süreyi ve “Sen mi yırttın?” derken ilk kelimeyi nasıl bulduğunu dinle.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
@@ -943,7 +944,17 @@ Senarist itirafı ve dinleyenin ne bildiğini aynı senaryo isteğinde işaretle
 
 Stüdyo, iki kanalda da güvenli bir sessizlik ölçebilirse olağan bir itiraftan sonraki ilk cevaptan önce en fazla 180 ms, ikinci cevaptan önce en fazla 90 ms ekleyebilir. Doğal bir tereddüt zaten duyuluyorsa ikinci bir bekleme eklemez. Aynı konuşmayı `ses-kontrol.html` içinde **Uzun diyaloglarda tempo** bölümünden dinleyebilirsin. `zamanlama.json` içinde ilk karşılık `admission`, devamı `reflection` olarak işaretlenir.
 
-**Ağır bir itirafın ardından** senarist, dinleyenin hayatını veya ilişkisini sarsan bir açıklama için ilk oyuncunun `direction` alanına “Ağır bir gerçeği itiraf et.” yazar. Dinleyen bunu ilk kez öğreniyorsa sistem ilk cevabın önünde, oyuncunun mizacına göre 620–765 ms aralık hedefler. Kayıttaki sessizliğe tek seferde en fazla 350 ms ekler. Örneğin 190 ms kaydedilmiş bir arayı en fazla 540 ms yapar. Daha uzun doğal durakları korur. İki kanalda da güvenli bir boşluk bulunamazsa veya oyuncu cevabın içinde zaten duraksamışsa bu özel düzenlemeyi atlar.
+**Ağır bir itirafın ardından** dinleyenin cevabı kendi sözlerine ve mizacına göre şekillenir. Senarist, dinleyenin hayatını veya ilişkisini sarsan bir açıklama için konuşanın `direction` alanına “Ağır bir gerçeği itiraf et.” yazar. İlk duyuluşu aynı konuya bağlı `reveal` ve `learn` işaretleriyle belirtir. Yalnızca kaynak destekliyorsa ilk cevaba aşağıdaki yönergelerden birini verir. Sistem bazı açık tepkileri replikten de tanır.
+
+| İlk cevap | Dinleyenin yönergesi | Oyunculuk |
+| --- | --- | --- |
+| “Sen mi yırttın?” | İnanmakta zorlan. | İlk sözü güçlükle bulur, sesini yükseltmeden sorar. |
+| “Seni anlıyorum.” | Onu anla. | Söyleneni sindirir, ilk sözden sonra sesi ısınır. |
+| “Bunu senden hiç beklemezdim.” | Bu sana dokunsun. | Söze ölçülü girer, kırgınlığı son vurguda duyulur. |
+
+Karakterin mizacına göre temel hedef 620–765 ms olur. Anlayışta bu hedef 85 ms kısalır, şaşkınlıkta 45 ms, kırgınlıkta 95 ms uzar. Stüdyo mevcut sessizliğe bir defada en fazla 350 ms ekler. Örneğin 190 ms kaydedilmiş bir arayı en fazla 540 ms yapar. Daha uzun bir doğal durak korunur. İki kanalda güvenli bir boşluk yoksa ya da oyuncu cevabın içinde zaten duraksamışsa ek bekleme yapılmaz. Genel şaşkınlık tepkisi ikinci bir ara eklemez.
+
+Yeni kayıtlarda `ses-kontrol.html` içindeki **Uzun diyaloglarda tempo** bölümünde oyuncuya iletilen tepkiyi ve ölçülebilen süreleri görebilirsin. Tepki etiketi, verilen oyunculuk yönergesini gösterir. Yorumun kulağa nasıl geldiğini değerlendirmek için **Konuşmayı baştan dinle** düğmesini kullan. Bu özellik ek ses isteği yapmaz.
 
 O anda fon müziği varsa stüdyo sessizlikteki otomatik yükselişi dengeler, fonu konuşma altındaki düzeyinden 4,5 dB geri çeker ve cevap başladığında yumuşakça eski düzeyine getirir. Ortam sesi, konuşmalar ve efektler bu müzik ayarından etkilenmez. Önceden belirlenmiş müzik geçişleri önceliklidir. Müziksiz sahnede müzik eklenmez. Uygulanan geçişi **Müzik ve oyunculuk** bölümünde dinleyebilirsin. `pace_turn.recorded_ms` ölçülen arayı, `final_ms` son süreyi, `music_dip_db` uygulanan fon ayarını gösterir. Eski kayıtlara bu özellik kendiliğinden eklenmez.
 

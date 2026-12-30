@@ -1048,6 +1048,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["pace_style"] = radio_pacing.STYLE
             script["disclosure_style"] = radio_disclosure.STYLE
             script["admission_pause_style"] = radio_disclosure.PAUSE_STYLE
+            script["reception_style"] = radio_disclosure.RECEPTION_STYLE
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
             script["sentence_style"] = radio_sentence.STYLE
@@ -1154,6 +1155,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_rapport.freeze(script, scenes)
         radio_trust.freeze(script, scenes)
         radio_privacy.freeze(script, scenes)
+        radio_disclosure.freeze(script, scenes)
         radio_knowledge.freeze(script, scenes)
         radio_listener.freeze_intakes(script, scenes)
         radio_subtext.freeze_mixed(script, scenes)

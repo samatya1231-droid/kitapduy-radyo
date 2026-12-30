@@ -822,6 +822,7 @@ def _prepare_performances(script):
             line.pop("_guarded_reply", None)
             line.pop("_exposure", None)
             line.pop("_privacy", None)
+            line.pop("_reception", None)
             line.pop("private_exchange", None)
             marker = line.get("privacy")
             if (not isinstance(marker, dict) or marker.get("event") not in ("hold", "resume")

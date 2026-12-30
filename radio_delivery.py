@@ -175,6 +175,11 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # The writer tag only chooses a reading. Don't pass it on to the actor
     # if another direction wins, or if a saved take has no matching decision.
     rethink_local = " ".join(local)
+    if (script.get("reception_style") == radio_disclosure.RECEPTION_STYLE and previous
+            and radio_knowledge.grave_note(plain(radio_emotion._parts(previous, script)[1]))
+            and plain(rethink_local) in radio_disclosure.NOTES):
+        # Writer hints must not leak into known facts or duplicate the selected acting cue.
+        local = []
     if script.get("redirect_style") == radio_rethink.REDIRECT_STYLE:
         local = [p for p in local if plain(p) != plain(radio_rethink.REDIRECT_NOTE)]
     if script.get("farewell_style") == radio_rethink.FAREWELL_STYLE:
@@ -486,15 +491,21 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             if len(direction) <= 250:
                 return dict(line, direction=direction, _expressive=True, _played_arc=key)
     change = radio_pacing.reading(script, original)
+    reception = radio_disclosure.reception(script, original, beat)
     if (change in radio_disclosure.LABELS and previous and mode == "scene"
-            and not (body or carry or impulse or undertone or listening or beat)
+            and not (body or carry or undertone or listening)
+            and (not (impulse or beat) or reception and impulse in (None, "surprise"))
             and not any(line.get(k) for k in ("_interrupted", "_wait", "_entrance", "_response", "_handoff"))
             and not any(intentional(p) for p in local) and not protected(previous, original)):
         # Replace the generic discovery note. Keep the voice card and local diction intact.
         cue, _ = radio_disclosure.performance(script, original)
-        parts = base + [p for p in local if p not in base] + [cue]
+        parts = [(_VOICE if reception and p == voice else p) for p in base]
+        parts += [p for p in local if p not in base] + [cue]
         if len(" ".join(parts)) <= 250:
-            return dict(line, direction=_direction(parts, voice), _expressive=True)
+            result = dict(line, direction=_direction(parts, _VOICE if reception else voice), _expressive=True)
+            if reception:
+                result["_reception"] = reception
+            return result
     if (mode == "scene" and original.get("hurt") and not (body or carry or impulse or insight or undertone
             or listening or address) and not any(intentional(p) for p in local)):
         phase = radio_hurt.reading(script, original, line, previous, beat, heard, " ".join(local), members)

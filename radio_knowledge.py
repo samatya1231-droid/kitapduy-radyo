@@ -15,6 +15,7 @@ from radio_reaction import plain
 
 STYLE = "knowledge-v1"
 INTAKE_STYLE = "surprised-reply-v1"
+RECEPTION_STYLE = "confession-reply-v1"
 CONCEAL_STYLE = radio_subtext.CONCEAL_STYLE
 LIMIT = 24
 
@@ -152,13 +153,29 @@ def _event(line, previous):
     return None
 
 
-def _acknowledges(line, topic, *, responsive=False, intake=False):
+def grave_note(cue):
+    return cue in ("agir bir gercegi itiraf et", "bas basasiniz agir bir gercegi itiraf et",
+                   "agir bir gercegi itiraf et bas basasiniz")
+
+
+def _acknowledges(line, topic, *, responsive=False, intake=False, confession=None):
     """An explicit reaction can precede a follow-up request about a different thing."""
     marker = line.get("knowledge")
     if marker and (not isinstance(marker, dict) or marker.get("event") != "learn"
                    or _topic(marker.get("topic")) != topic):
         return False
     text = line["text"]
+    # A listener may ask a hurt question or repeat the verb back to the speaker.
+    # Only a same-topic learn immediately after a directed confession can qualify.
+    if confession and marker and text.strip().endswith("?") and text.count("?") == 1:
+        question = plain(text)
+        if question in ("bunu bana nasil yaptin", "bunu bana nasil yapabildin",
+                        "bunu benden neden sakladin", "bunu bana neden soylemedin"):
+            return True
+        echo = re.fullmatch(r"sen mi (\w+[dt][iu]n)", question)
+        if (echo and line.get("emotion") == "surprise"
+                and plain(confession).split()[-1:] == [echo[1][:-1]+"m"]):
+            return True
     # "Babamdan mı? On yıldır bana tek satır yazmadı." A short echo
     # can open a longer reply. Require an explicit learn on this topic.
     if (intake and marker and line.get("emotion") == "surprise" and text.count("?") == 1
@@ -242,8 +259,13 @@ def track(script, initial):
                 _, topic, earlier = heard
                 # A different subject, a new participant or a scene boundary ends the reaction.
                 responsive = script.get("disclosure_style") == DISCLOSURE_STYLE
+                confession = None
+                if (script.get("reception_style") == RECEPTION_STYLE and "?" in line["text"]
+                        and grave_note(plain(radio_emotion._parts(lines[i-1], script)[1]))):
+                    confession = lines[i-1]["text"]
                 if event == (topic, "learn") or (not event and _acknowledges(
-                        line, topic, responsive=responsive, intake=script.get("intake_style") == INTAKE_STYLE)):
+                        line, topic, responsive=responsive, intake=script.get("intake_style") == INTAKE_STYLE,
+                        confession=confession)):
                     if earlier == "known" or _ALREADY.search(plain(line["text"])):
                         kind = "recognize"
                     else:
