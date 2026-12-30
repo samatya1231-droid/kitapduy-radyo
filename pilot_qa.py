@@ -40,6 +40,33 @@ _groq_retry_at = 0.0
 gemini_only = ContextVar("gemini_only", default=False)
 
 
+def _bad_request(response):
+    """Classify only known error categories. Never log the response or request."""
+    raw = response.read(4097)
+    try:
+        value = json.loads(raw) if len(raw) <= 4096 else None
+    except (ValueError, RecursionError):
+        value = None
+    error = value.get("error") if isinstance(value, dict) else None
+    if isinstance(error, dict):
+        detail = " ".join(str(error.get(k, "")) for k in ("code", "param", "message")).lower()
+        for terms, label in (
+            (("billing", "payment", "credit", "spend limit"), "hesap limiti"),
+            (("permission", "blocked", "restricted", "not allowed", "disabled"), "erişim kısıtı"),
+            (("decommissioned", "deprecated", "model_not_found"), "model kullanım dışı"),
+            (("timestamp", "granularit"), "kelime zamanları"),
+            (("response_format", "verbose_json"), "yanıt biçimi"),
+            (("multipart", "boundary", "form-data"), "form biçimi"),
+            (("audio", "decode", "file", "wav", "codec"), "ses dosyası"),
+            (("model", "whisper"), "model"),
+            (("language",), "dil"),
+            (("invalid_request_error",), "istek parametresi"),
+        ):
+            if any(term in detail for term in terms):
+                return "HTTP 400 / " + label
+    return "HTTP 400"
+
+
 def _groq_transcript(wav, key, model="whisper-large-v3", *, timestamps=True):
     if not key.isascii() or not key.isprintable():
         raise _GroqUnavailable("geçersiz kimlik bilgisi", float("inf"))
@@ -65,7 +92,9 @@ def _groq_transcript(wav, key, model="whisper-large-v3", *, timestamps=True):
         status = response.status
         if status in (401, 403, 404):
             raise _GroqUnavailable(f"HTTP {status}", float("inf"))
-        if status in (400, 408, 413, 429, 498) or 500 <= status <= 599:
+        if status == 400:
+            raise _GroqUnavailable(_bad_request(response))
+        if status in (408, 413, 429, 498) or 500 <= status <= 599:
             raise _GroqUnavailable(f"HTTP {status}")
         if status != 200:
             raise RuntimeError(f"Groq ses dökümü isteği reddedildi (HTTP {status}).")

@@ -1,0 +1,69 @@
+name: Kayıtlı provada ses denetimi
+on:
+  workflow_dispatch:
+    inputs:
+      prova:
+        description: Başarılı kısa oyunculuk provasının çalıştırma numarası
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  kontrol:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Yalnızca bu depodaki onaylı oyunculuk provasını al
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.prova }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[1-9][0-9]{0,14}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '
+            .path == ".github/workflows/oyunculuk.yml" and .event == "workflow_dispatch"
+            and .head_branch == "main" and .conclusion == "success"' >/dev/null
+          gh run download "$RUN" --pattern "*-$RUN" --dir "$RUNNER_TEMP/kayit"
+          mapfile -t files < <(find "$RUNNER_TEMP/kayit" -type f -name dry_voices.flac)
+          [[ "${#files[@]}" == 1 ]]
+          cp -- "${files[0]}" "$RUNNER_TEMP/prova.flac"
+      - name: Ses araçlarını ve karakter modelini doğrula
+        run: |
+          bash scripts/audio-tools.sh
+          python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
+          bash scripts/voice-model.sh
+          ffmpeg -v error -i "$RUNNER_TEMP/prova.flac" -t 30 -ac 1 -ar 24000 -f s16le "$RUNNER_TEMP/prova.pcm"
+      - name: Aynı kayıtta Groq dökümünü ve kelime zamanlarını sınayıp yalnızca sayıları göster
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          import pilot_qa as qa
+          import radio_identity
+          key = os.environ["GROQ_API_KEY"].strip()
+          if not key:
+              raise SystemExit("Groq anahtarı tanımlanmamış.")
+          print("Kimlik modeli hazır.", radio_identity.encoder().dim)
+          pcm = (Path(os.environ["RUNNER_TEMP"]) / "prova.pcm").read_bytes()
+          qa._check_pcm(pcm, "Prova")
+          wav = qa._recognition_audio(pcm, False)
+          try:
+              result = qa._groq_transcript(wav, key)
+          except qa._GroqUnavailable as exc:
+              raise SystemExit(f"Groq denetimi başarısız ({exc}).")
+          print("Groq dökümü tamamlandı. Sözcük ve zaman sayıları", len(result.split()), len(result.marks or []))
+          if not result or not result.marks:
+              raise SystemExit("Kelime zamanları alınamadı.")
+          PY

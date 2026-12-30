@@ -84,9 +84,23 @@ class GroqTest(unittest.TestCase):
                     qa.verify(self.pcm, self.text, "test")
                 self.assertEqual(self.gemini.call_count, 2)
                 self.https.assert_called_once()
-                self.response.read.assert_not_called()
+                if status == 400:
+                    self.response.read.assert_called_once_with(4097)
+                else:
+                    self.response.read.assert_not_called()
                 self.assertNotIn("test-only", output.getvalue())
                 self.assertNotIn("untrusted error body", output.getvalue())
+
+    def test_bad_request_has_only_a_safe_category(self):
+        for detail, reason in (("unsupported timestamp_granularities[]", "kelime zamanları"),
+                               ("model_decommissioned", "model kullanım dışı"),
+                               ("cannot decode file", "ses dosyası")):
+            self.response.status = 400
+            self.response.read.return_value = json.dumps(
+                {"error": {"message": "private test-only " + detail}}).encode()
+            with self.assertRaises(qa._GroqUnavailable) as result:
+                qa._groq_transcript(b"", "test-only")
+            self.assertEqual(str(result.exception), "HTTP 400 / " + reason)
 
     def test_invalid_response_uses_fallback_but_quality_mismatch_does_not(self):
         self.response.read.return_value = b"invalid"
