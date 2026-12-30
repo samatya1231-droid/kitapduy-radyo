@@ -23,6 +23,7 @@ import radio_score as _rs
 import radio_actions
 import radio_alignment
 import radio_joint
+import radio_dialogue_levels
 import radio_perception
 import radio_chamber
 import radio_cinema
@@ -1872,6 +1873,14 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base, rows, meta, gaps, clean_voice_mono, continuous, stage_report = _stage_dialogue(
             base, rows, lines, meta, script, plan, theme)
         report.update(stage_report)
+        if check["enabled"] and not check["references"]:
+            check["dialogue_pairs"] = radio_identity.short_dialogue(clean_voice_mono, rows, lines)
+        levels = radio_dialogue_levels.apply(base, rows, lines)
+        report["dialogue_balance"] = levels
+        if levels["adjusted"]:
+            clean_voice_mono = base.mean(axis=1)
+            print(f"Diyalog dengesi · {levels['measured']} replik ölçüldü, "
+                  f"{levels['adjusted']} repliğin düzeyi ayarlandı.")
     else:
         clean_voice_mono = None
         if theme == "polisiye":

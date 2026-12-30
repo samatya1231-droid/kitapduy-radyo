@@ -14,7 +14,7 @@ permissions:
 jobs:
   kontrol:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -60,10 +60,12 @@ jobs:
           qa._check_pcm(pcm, "Prova")
           wav = qa._recognition_audio(pcm, False)
           try:
-              result = qa._groq_transcript(wav, key)
+              result = qa._groq_dialogue(wav, key)
           except qa._GroqUnavailable as exc:
               raise SystemExit(f"Groq denetimi başarısız ({exc}).")
           print("Groq dökümü tamamlandı. Sözcük ve zaman sayıları", len(result.split()), len(result.marks or []))
-          if not result or not result.marks:
-              raise SystemExit("Kelime zamanları alınamadı.")
+          if not result:
+              raise SystemExit("Döküm boş.")
+          if not result.marks:
+              print("::warning::Kelime zamanları alınamadı. Replik sınırları yalnız uygun duraklarda ölçülür.")
           PY

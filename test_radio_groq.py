@@ -17,6 +17,7 @@ class GroqTest(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {"GROQ_API_KEY": "test-only"}))
         self.enterContext(patch.object(qa, "_groq_retry_at", 0.0))
+        self.enterContext(patch.dict(qa._groq_formats, {}, clear=True))
         self.https = self.enterContext(patch.object(qa.http.client, "HTTPSConnection"))
         self.gemini = self.enterContext(patch.object(qa, "generate_content"))
         self.pcm = b"\x00\x10\x00\xf0" * 12000
@@ -101,6 +102,49 @@ class GroqTest(unittest.TestCase):
             with self.assertRaises(qa._GroqUnavailable) as result:
                 qa._groq_transcript(b"", "test-only")
             self.assertEqual(str(result.exception), "HTTP 400 / " + reason)
+
+    def _bad_then_good(self, message, text=None):
+        error = self.https.return_value.getresponse.return_value
+        error.status = 400
+        error.read.return_value = json.dumps({"error": {"message": message}}).encode()
+        from unittest.mock import Mock
+        good = Mock(status=200)
+        good.read.return_value = json.dumps({"text": text or self.text, "words": [
+            dict(word=w, start=i*.25, end=(i+1)*.25) for i,w in enumerate(self.text.split())]}).encode()
+        self.https.return_value.getresponse.side_effect = [error, good, good]
+
+    def test_timestamp_rejection_keeps_word_check_and_remembers_compatible_format(self):
+        self._bad_then_good("invalid timestamp_granularities")
+        for _ in range(2):
+            self.assertIsNone(qa.verify(self.pcm, self.text, "test"))
+        first, retry, later = self.https.return_value.request.call_args_list
+        self.assertIn(b"verbose_json", first.kwargs["body"])
+        for call in retry, later:
+            self.assertNotIn(b"timestamp_granularities", call.kwargs["body"])
+            self.assertIn(self.pcm, call.kwargs["body"])
+        self.gemini.assert_not_called()
+
+    def test_model_rejection_uses_turbo_with_word_times(self):
+        self._bad_then_good("model_decommissioned")
+        self.assertEqual(len(qa.verify(self.pcm, self.text, "test")), 4)
+        body = self.https.return_value.request.call_args.kwargs["body"]
+        self.assertIn(b"whisper-large-v3-turbo", body)
+        self.assertIn(b"timestamp_granularities", body)
+        self.gemini.assert_not_called()
+
+    def test_turbo_cannot_be_its_own_second_opinion(self):
+        self._bad_then_good("model_decommissioned", "Başka bir şey.")
+        self.gemini.side_effect = RuntimeError("unavailable")
+        with self.assertRaises(qa.QualityMismatch):
+            qa.verify(self.pcm, self.text, "test", second_opinion=True)
+        self.assertEqual(self.https.call_count, 2)
+
+    def test_account_error_never_triggers_variant_retries(self):
+        self._bad_then_good("organization restricted, model disabled")
+        qa.verify(self.pcm, self.text, "test")
+        self.https.assert_called_once()
+        self.gemini.assert_called_once()
+        self.assertFalse(qa._groq_formats)
 
     def test_invalid_response_uses_fallback_but_quality_mismatch_does_not(self):
         self.response.read.return_value = b"invalid"

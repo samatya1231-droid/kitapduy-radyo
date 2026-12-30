@@ -1757,7 +1757,26 @@ def page(path, rows, report, pauses=None, *, events=()):
         "mask": "Kılık değiştiren karakter aynı sesi sürdürüyor mu? Oyunculuğu dinle.",
     }
     check = report.get("identity", {})
-    for hit in check.get("findings", ()):
+    pairs = check.get("dialogue_pairs", ())
+    summary = ""
+    if "enabled" in check:
+        if check["enabled"]:
+            status = (f'Ses kimliği modeli etkin. {check["measured"]} replik ölçüldü. '
+                      f'Karakter referansı sayısı {check["references"]}.')
+            if pairs:
+                status += f" Kısa ortak kayıtlarda {len(pairs)} oyuncu çifti karşılaştırıldı."
+            if not check["references"]:
+                status += " Kalıcı karşılaştırma için yeterli bağımsız örnek yok."
+        else:
+            status = "Ses kimliği modeli devre dışı. Perde ve tını denetimi kullanıldı."
+        summary = f"<h2>Ses denetimi</h2><p>{status}</p>"
+    levels = report.get("dialogue_balance", {})
+    if levels.get("measured"):
+        summary += (f'<p>Ortak kayıtlarda {levels["measured"]} replik ölçüldü. '
+                    f'{levels["adjusted"]} repliğin ses seviyesi dengelendi.</p>')
+    extra = [dict(p, kind="pair", estimated=True) for p in pairs if p["review"] and not any(
+        h["kind"] == "pair" and h["anchor"] == p["anchor"] for h in check.get("findings", ()))]
+    for hit in (*check.get("findings", ()), *extra):
         a, b = hit["anchor"], hit["line"]
         title = " · ".join(dict.fromkeys(escape(str(rows[i-1]["name"])) for i in (a,b)))
         note = explanations[hit["kind"]]
@@ -1999,6 +2018,7 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
 <small id="playing" role="status">Bir işaret seçince kısa bir kesit çalar.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + summary
         + ("<h2>Karakter sesleri</h2><p>Ham kayıtta işaretlenen geçişleri son miks üzerinde dinle. "
            "Bunlar olası farklardır. Oyunculuk ve konuşma biçimi de sesi etkiler.</p>"
            + "".join(identity) if identity else "")

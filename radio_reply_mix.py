@@ -414,6 +414,10 @@ _FORCE = re.compile(r"\b(?:bagir\w*|haykir\w*|ciglik\w*|fisild\w*|kisik sesle|yu
                     r"sesini (?:yukselt|alcalt)\w*|gurle\w*|patla\w*)\b")
 
 
+def forced(line):
+    return bool(_FORCE.search(plain(line.get("direction"))))
+
+
 def balance(stereo, rows, lines):
     """Compare the staged voices, including microphone distance. Never raise a quiet reply."""
     # Work backwards so a correction does not recursively quiet the next speaker.
@@ -426,7 +430,7 @@ def balance(stereo, rows, lines):
         if (joint and not (adjustment and note.get("gap_ms") and aligned)
                 or not _pair(prev, row, joint=joint)
                 or row.get("reply_balance") or row.get("ambient_voice")
-                or any(_FORCE.search(plain(t.get("direction"))) for t in lines[i-1:i+1])
+                or any(forced(t) for t in lines[i-1:i+1])
                 or row.get("response") in ("retort", "defend", "urgent", "rally", "insist")
                 or any(((r.get("acting") or {}).get("emotion") in ("anger", "urgency")
                         and not (adjustment and r is prev))

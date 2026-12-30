@@ -31,12 +31,14 @@ class QualityMismatch(RuntimeError):
 
 
 class _GroqUnavailable(RuntimeError):
-    def __init__(self, reason, cooldown=60):
+    def __init__(self, reason, cooldown=60, *, category=None):
         super().__init__(reason)
         self.cooldown = cooldown
+        self.category = category
 
 
 _groq_retry_at = 0.0
+_groq_formats = {}
 gemini_only = ContextVar("gemini_only", default=False)
 
 
@@ -50,21 +52,22 @@ def _bad_request(response):
     error = value.get("error") if isinstance(value, dict) else None
     if isinstance(error, dict):
         detail = " ".join(str(error.get(k, "")) for k in ("code", "param", "message")).lower()
-        for terms, label in (
-            (("billing", "payment", "credit", "spend limit"), "hesap limiti"),
-            (("permission", "blocked", "restricted", "not allowed", "disabled"), "erişim kısıtı"),
-            (("decommissioned", "deprecated", "model_not_found"), "model kullanım dışı"),
-            (("timestamp", "granularit"), "kelime zamanları"),
-            (("response_format", "verbose_json"), "yanıt biçimi"),
-            (("multipart", "boundary", "form-data"), "form biçimi"),
-            (("audio", "decode", "file", "wav", "codec"), "ses dosyası"),
-            (("model", "whisper"), "model"),
-            (("language",), "dil"),
-            (("invalid_request_error",), "istek parametresi"),
+        for terms, category, label in (
+            (("billing", "payment", "credit", "spend limit"), "account", "hesap limiti"),
+            (("permission", "blocked", "restricted", "not allowed", "disabled"), "access", "erişim kısıtı"),
+            (("decommissioned", "deprecated", "model_not_found"), "model", "model kullanım dışı"),
+            (("timestamp", "granularit"), "format", "kelime zamanları"),
+            (("response_format", "verbose_json"), "format", "yanıt biçimi"),
+            (("multipart", "boundary", "form-data"), "form", "form biçimi"),
+            (("audio", "decode", "file", "wav", "codec"), "audio", "ses dosyası"),
+            (("model", "whisper"), "unknown", "model"),
+            (("language",), "language", "dil"),
+            (("invalid_request_error",), "unknown", "istek parametresi"),
         ):
             if any(term in detail for term in terms):
-                return "HTTP 400 / " + label
-    return "HTTP 400"
+                cooldown = float("inf") if category in ("account", "access") else 60
+                return _GroqUnavailable("HTTP 400 / " + label, cooldown, category=category)
+    return _GroqUnavailable("HTTP 400")
 
 
 def _groq_transcript(wav, key, model="whisper-large-v3", *, timestamps=True):
@@ -93,7 +96,7 @@ def _groq_transcript(wav, key, model="whisper-large-v3", *, timestamps=True):
         if status in (401, 403, 404):
             raise _GroqUnavailable(f"HTTP {status}", float("inf"))
         if status == 400:
-            raise _GroqUnavailable(_bad_request(response))
+            raise _bad_request(response)
         if status in (408, 413, 429, 498) or 500 <= status <= 599:
             raise _GroqUnavailable(f"HTTP {status}")
         if status != 200:
@@ -111,7 +114,35 @@ def _groq_transcript(wav, key, model="whisper-large-v3", *, timestamps=True):
         raise _GroqUnavailable("geçersiz servis yanıtı") from None
     if not isinstance(result, dict) or not isinstance(result.get("text"), str):
         raise _GroqUnavailable("eksik servis yanıtı")
-    return radio_wordmarks.Transcript(result)
+    transcript = radio_wordmarks.Transcript(result)
+    transcript.model = model
+    if not timestamps:
+        transcript.marks = None
+    return transcript
+
+
+def _groq_dialogue(wav, key):
+    """One compatible retry for an explicitly rejected model or response format."""
+    default = "whisper-large-v3"
+    turbo = "whisper-large-v3-turbo"
+    model = _groq_formats.get("model", default)
+    timed = _groq_formats.get("timed", True)
+    try:
+        if model == default and timed:
+            return _groq_transcript(wav, key)
+        return _groq_transcript(wav, key, model, timestamps=timed)
+    except _GroqUnavailable as exc:
+        if exc.category == "format" and timed:
+            timed = False
+            print(f"Groq ({exc}). Aynı ses sade JSON ile denetleniyor.", flush=True)
+        elif exc.category == "model" and model == default:
+            model = turbo
+            print(f"Groq ({exc}). Aynı ses Whisper Turbo ile denetleniyor.", flush=True)
+        else:
+            raise
+    result = _groq_transcript(wav, key, model, timestamps=timed)
+    _groq_formats.update(model=model, timed=timed)
+    return result
 
 
 def _check_pcm(pcm, text):
@@ -253,7 +284,7 @@ def _transcript(wav, model, *, presenter=False):
         try:
             if presenter:
                 return _groq_transcript(wav, key, "whisper-large-v3-turbo", timestamps=False), "groq"
-            return _groq_transcript(wav, key), "groq"
+            return _groq_dialogue(wav, key), "groq"
         except _GroqUnavailable as error:
             _groq_retry_at = time.monotonic() + error.cooldown
             print(f"Groq ses dökümü kullanılamıyor ({error}). Kelime kontrolü Gemini ile sürüyor.", flush=True)
@@ -355,6 +386,9 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
         try:
             second = _gemini_transcript(audio, model, review=True, **options)
         except RuntimeError:
+            if getattr(transcript, "model", None) == "whisper-large-v3-turbo":
+                # The same recording and recognizer would not be independent evidence.
+                raise mismatch from None
             print("Gemini dökümü alınamadı. Aynı kayıt Groq Whisper Turbo ile kontrol ediliyor.", flush=True)
             try:
                 second = _groq_transcript(audio, os.environ.get("GROQ_API_KEY", "").strip(),

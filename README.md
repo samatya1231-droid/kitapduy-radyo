@@ -132,6 +132,14 @@ Stüdyo, olağan bir cevap fazla erken geliyorsa oyuncunun konuşma hızına, c�
 
 **Son heceyi duyarak cevap verme** yeni uyarlamalarda ve provalarda otomatik çalışır. “Hazır mısın?” sorusuna heyecanla “Hazırım!” diyen oyuncu son heceyi bekler. “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye karşı çıkan oyuncu ilk vurgudan sonra rahatlar. İlk oyuncu son heceyi tam söyler.
 
+### Provalarda ve bölümlerde ses denetimi
+
+**Ses kimliği** denetimi kısa oyunculuk provasında da kurulur. `ses-kontrol.html` modelin açılıp açılmadığını, kaç repliği ölçtüğünü ve kaç referans bulduğunu gösterir. Referans yoksa aynı ortak kayıtta sınırları doğrulanan kısa yanıtlar oyuncu başına birleştirilerek karşılaştırılabilir. Bu karşılaştırma yalnızca dinleme önerisi üretir. Kalıcı ses profili oluşturmaz ve tekrar kayıt başlatmaz.
+
+**Diyalog dengesi** tüm eserlerin stüdyo miksinde kuru konuşma kanalıyla otomatik çalışır. Tekli kayıtların düzeyi kayıt bazında ayarlanır. Aynı kayıtta konuşan oyuncular için durakları ve sahne konumu doğrulanan repliklerde etkin konuşma seviyeleri karşılaştırılır. Her oyuncunun ortanca değeri eşit ağırlık taşır. Ek ayar replik başına en fazla 1,8 dB, tek kelimede 0,8 dB olur. Fısıltı, bağırma, uzaklaşma ve üst üste konuşma gibi durumlar korunur. Her düzeltme `kontrol.json` içindeki `dialogue_balance` alanında görünür. Eski arşivlere uygulamak için kuru sesleriyle tekrar mikslemek gerekir.
+
+**Kayıtlı provada ses denetimi** iş akışına başarılı kısa provanın çalıştırma numarasını gir. Arşiv hâlâ erişilebilir olmalı. Yalnızca mevcut kuru kaydın ilk 30 saniyesine kadar olan bölümü Groq'a gönderilir. Yeni seslendirme yapılmaz. Hizmet kelime zamanı seçeneğini reddederse sistem aynı sesi sade JSON ile denetler. Ana döküm modeli kullanımdan kaldırılmışsa Whisper Turbo denenir. Başarılı seçenek o çalıştırma boyunca korunur. Zaman bilgisi eksikse kelime kontrolü yine yapılır. Ham hata yanıtı, replikler ve anahtarlar denetim günlüğüne yazılmaz.
+
 **İki sesin kısa süre buluşması** yalnızca ayrı kaydedilmiş iki oyuncu arasında mümkündür. İki kaydın da metinle eşleşen kelime zamanları bulunmalı, son ünlünün sesi giderek azalmalı ve cevap net başlamalıdır. Sevinçli bir girişte en fazla 15 ms, itirazda 20 ms, acele bir uyarıda 25 ms, açıkça yazılmış söz kesmede 30 ms örtüşmeye izin verilir. Arka arkaya iki örtüşme arasına en az dört başka geçiş girer. Yakında açık bir söz kesme varsa öncelik onundur.
 
 Ad, sayı, olumsuzluk, nefes, bekleme ve belirsiz kelime sınırları için koruma uygulanır. Açık bir söz kesmede sınırlar güvenli bulunmazsa iki kaydın arasına 55 ms eklenir. Ortak ses kaydında yalnızca iki kanalda da doğrulanmış sessizlik düzenlenir. Bu özellik için ek seslendirme isteği gönderilmez.

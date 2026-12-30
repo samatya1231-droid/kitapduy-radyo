@@ -4,6 +4,7 @@ import hashlib
 import os
 from collections import defaultdict
 from functools import lru_cache
+from itertools import combinations, groupby
 from pathlib import Path
 
 import numpy as np
@@ -315,6 +316,44 @@ def brightness(x):
     """Relative 2–8 kHz energy. Never a retake trigger."""
     bands = speech_bands(x)
     return None if bands is None else float(10 * np.log10(bands.sum() + 1e-12))
+
+
+def short_dialogue(signal, rows, lines):
+    """Compare pooled turns only within a confirmed short dialogue. No profile or retake."""
+    from radio_joint import separated
+
+    comparisons = []
+    for _, it in groupby(enumerate(rows), key=lambda item: item[1]["group"]):
+        actors = defaultdict(list)
+        group = list(it)
+        if not 2 <= len(group) <= 6 or len({r["scene"] for _, r in group}) != 1:
+            continue
+        for i, row in group:
+            if (row["mode"] != "scene" or row.get("_overlap") or row.get("_projected")
+                    or row.get("voice_intent") or protected(lines[i])
+                    or row.get("reply_alignment") == "uncertain"
+                    or not (row.get("_word_frames") or separated(rows, i))):
+                continue
+            actors[row["name"]].append(row)
+        if sum(len(turns) >= 2 for turns in actors.values()) < 2:
+            continue
+        samples = []
+        for turns in actors.values():
+            if len(turns) < 2 or sum(t["words"] for t in turns) < 5:
+                continue
+            clips = []
+            for t in turns:
+                a, b = t["start_frame"], t["end_frame"]
+                marks = t.get("_word_frames")
+                if marks:
+                    a, b = a + marks[0][0], min(b, a + marks[-1][1])
+                clips.append(signal[a:b])
+            v = vector(np.concatenate(clips))
+            if v is not None:
+                samples.append((turns[0]["line"], v))
+        for (a, left), (b, right) in combinations(samples, 2):
+            comparisons.append(dict(anchor=a, line=b, review=float(left @ right) >= PAIR_MEAN))
+    return comparisons
 
 
 def audit(signal, rows, lines):
