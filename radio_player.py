@@ -8,6 +8,7 @@ import radio_habits
 import radio_affection
 import radio_hurt
 import radio_line_arc
+import radio_face
 import radio_sentence
 import radio_smile
 import radio_breath_plan
@@ -263,6 +264,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
                 label += f' · {detail["duration_ms"]} ms ara'
         if arc in radio_line_arc.ARCS:
             label += " · " + radio_line_arc.ARCS[arc].label
+        if face := r.get("face_reaction"):
+            label += f' · {face["listener"]} · {radio_face.READINGS[face["expression"]].label} («{face["after_word"]}» sonrası)'
         if reply := radio_outburst.REPLIES.get(r.get("outburst_reply")):
             label += " · " + reply.label
         if r.get("trust_change"):

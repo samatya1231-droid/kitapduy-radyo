@@ -136,6 +136,22 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _announcement():
+    lines = [
+        turn("Ece", "Listeyi asmışlar!", "Murat’a dön."),
+        turn("Murat", "Gördüm, az önce.", "Elindeki kâğıdı katla."),
+        turn("Ece", "Bakabildin mi?", "Cevabını bekle."),
+        turn("Murat", "Senin adın en başta.", "Ece’ye bak."),
+        turn("Ece", "Beni seçtiler! Senin adını göremedim. İstersen birlikte soralım.", "Sevinçle başla.",
+             action_frame="present", face_reaction={"listener": "Murat", "expression": "downcast",
+                                                   "after_word": "seçtiler"}),
+        turn("Murat", "Biraz yürüyelim, Ece.", "Kapıya yönel.", pause_ms=820),
+    ]
+    return {"title": "İlan", "cast": _key()["cast"],
+            "scenes": [{"id": "pano", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _two_seats():
     lines = [
         turn("Ece", "Gişede ne dediler?", "Murat’a dön."),
@@ -590,6 +606,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "hesap": _account_book,
           "limon": _lemon,
           "iki-kisilik": _two_seats,
+          "ilan": _announcement,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -680,6 +697,7 @@ def prepare(scene="kapidaki"):
                   confessor_style=pilot.radio_confessor.STYLE,
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
+                  face_style=pilot.radio_face.STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,
                   smile_style=pilot.radio_smile.STYLE,
                   smile_exchange_style=pilot.radio_smile.EXCHANGE_STYLE,
@@ -721,12 +739,14 @@ def prepare(scene="kapidaki"):
     pilot.radio_rapport.prepare(script, initial_trust)
     pilot.radio_privacy.prepare(script)
     pilot.radio_preparation.prepare(script)
+    pilot.radio_face.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
     pilot.radio_reaction.freeze_replies(script, scenes)
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
+    pilot.radio_face.freeze(script, scenes)
     pilot.radio_sentence.freeze(script, scenes)
     pilot.radio_smile.freeze(script, scenes)
     pilot.radio_breath_plan.freeze(script, scenes)

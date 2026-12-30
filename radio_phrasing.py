@@ -6,6 +6,7 @@ from radio_address import performance
 import radio_affection
 from radio_knowledge import READINGS
 import radio_line_arc
+import radio_face
 import radio_perception
 import radio_personal
 import radio_rethink
@@ -181,12 +182,13 @@ def mark(rows, lines, voice, sr):
             if edges:
                 row["_phrasing"] = "rethink", edges
             continue
-        if row.get("emotion_arc"):
+        if row.get("emotion_arc") or row.get("face_reaction"):
             # Keep the take intact unless the pauses and verified words agree.
             row["_keep_air"] = True
             spans = _spans(voice[row["start_frame"]:row["end_frame"]], sr)
-            if radio_line_arc.aligned(row, line, spans, sr):
-                row["_phrasing"] = "emotion_arc", spans
+            face = row.get("face_reaction")
+            if radio_line_arc.aligned(row, line, spans, sr, minimum=2 if face else 3):
+                row["_phrasing"] = "face_reaction" if face else "emotion_arc", spans
             continue
         response = row.get("response")
         if (_AIR.search(plain(direction)) or response in ("admit", "absorb", "search", "decide")
@@ -270,9 +272,12 @@ def shape(samples, row, sr):
             left, right = radio_rethink.READINGS[info["kind"]].edges_db
             levels = [(0., left), (right, 0.)]
         info["status"] = "shaped"
-    elif profile == "emotion_arc":
-        mark = row["emotion_arc"]
-        levels = radio_line_arc.levels(mark["kind"], spans, samples)
+    elif profile in ("emotion_arc", "face_reaction"):
+        mark = row[profile]
+        if profile == "face_reaction":
+            levels = radio_face.levels(mark, spans, samples)
+        else:
+            levels = radio_line_arc.levels(mark["kind"], spans, samples)
         if levels is None:
             mark["status"] = "kept"
             return samples

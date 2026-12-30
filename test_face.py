@@ -1,0 +1,198 @@
+"""The speaker notices one expression, without changing the dialogue or voice."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+import pilot
+import pilot_gemini
+import pilot_writer
+import radio_episode
+import radio_breath
+import radio_face as face
+import radio_phrasing
+import radio_quality
+import radio_tone
+import scene_rehearsal as scene
+from radio_score import SR
+from test_address import example, record
+from test_episode import plan, scene as draft
+from test_line_arc import audio_case
+from test_privacy import prepare
+
+
+def sample(**changes):
+    script = scene._announcement()
+    script["scenes"][0]["lines"][4].update(changes)
+    return script
+
+
+def audio():
+    signal, row, line = audio_case()
+    row.pop("emotion_arc")
+    row.pop("acting")
+    line = dict(text="Beni seçtiler! Birlikte soralım, vakit var.",
+                face_reaction=dict(listener="Can", after_word="seçtiler", expression="downcast", cut=1))
+    face.mark({"face_style": face.STYLE}, [row], [line])
+    return signal, row, line
+
+
+class FaceTests(unittest.TestCase):
+    def test_one_take_change_of_tone_at_the_right_word_and_identical_replay(self):
+        script, scenes = scene.prepare("ilan")
+        take, = scenes[0]["lines"]
+        turns = take["turns"]
+        self.assertEqual([t["text"] for t in turns], [t["text"] for t in sample()["scenes"][0]["lines"]])
+        self.assertEqual([t["speaker"] for t in turns], list("ABABAB"))
+        self.assertEqual([t.get("_face") for t in turns], [None]*4+["downcast", None])
+        self.assertIn("Sevinçle başla.", turns[4]["direction"])
+        self.assertIn("Ses rengini koru.", turns[4]["direction"])
+        self.assertIn("«seçtiler» sözünden sonra", turns[4]["direction"])
+        self.assertTrue(turns[4]["_expressive"])
+        self.assertLessEqual(len(turns[4]["direction"]), 250)
+        restored = json.loads(json.dumps(script))
+        self.assertEqual(scenes, pilot.recording_scenes(restored, script["recording"]["model"]))
+        del restored["face_style"]
+        self.assertNotIn("_face", record(restored)[4])
+        self.assertNotIn("«seçtiler»", record(restored)[4]["direction"])
+
+    def test_all_expressions_work_in_short_dialogue_with_no_change_to_listener(self):
+        schema = pilot_writer._strict_schema(pilot_gemini._LINE_FIELDS["face_reaction"])
+        for kind, reading in face.READINGS.items():
+            with self.subTest(kind=kind):
+                self.assertIn(kind, schema["properties"]["expression"]["enum"])
+                note = dict(listener="Murat", expression=kind, after_word="BİTTİ", cut=91, played=True)
+                script = prepare(sample(text="Hazırlık bitti, istersen başlayabiliriz.", face_reaction=note))
+                turn = record(script)[4]
+                self.assertIn(reading.cue, turn["direction"])
+                self.assertEqual(turn["face_reaction"], dict(listener="Murat", expression=kind, after_word="bitti", cut=1))
+                self.assertNotIn("emotion", turn)
+                self.assertNotIn("_face", record(script)[5])
+
+    def test_still_and_near_are_visible_but_a_later_return_cannot_override_a_hidden_face(self):
+        for kind in ("still", "near", "turn"):
+            with self.subTest(kind=kind):
+                turn = record(prepare(sample(movement=kind)))[4]
+                self.assertEqual(turn.get("_face"), "downcast")
+                self.assertLessEqual(len(turn["direction"]), 250)
+        for kind in ("behind_door", "next_room", "turn_away"):
+            with self.subTest(kind=kind):
+                s = sample()
+                lines = s["scenes"][0]["lines"]
+                lines[3]["movement"] = kind
+                lines[5]["direction"] = "Tekrar ona bak."
+                self.assertNotIn("_face", record(prepare(s))[4])
+
+    def test_no_guessed_word_and_no_ambiguous_or_unsafe_glance(self):
+        for text, word in (("Yarın dönerim, erken dönerim.", "dönerim"), ("Evdeyim, sen gel.", "Evdeyim"),
+                           ("Beni seçtiler! Sen de gel.", "Beni"), ("Beni seçtiler! Sen de gel.", "gel"),
+                           ("Beni seçtiler! Sen de gel.", "sectiler"), ("Beni seçtiler! Sen de gel.", "seç"),
+                           ("Beni seçtiler! Sen de gel.", "seçtiler!"), ("Beni seçtiler! Sen de gel.", []),
+                           ("Beni seçtiler... Yarın gel.", "seçtiler"), ("Beni seçtiler, dedi bana.", "seçtiler")):
+            with self.subTest(text=text, word=word):
+                self.assertIsNone(face.boundary(text, word))
+        self.assertEqual(face.boundary("Her şey hazır, ışık yandı ama beklemek gerek.", "YANDI"), (2, "yandı"))
+
+    def test_no_phone_past_hidden_face_nonparticipant_or_competing_direction(self):
+        for changes in (dict(action_frame="reported"), dict(perspective="inner"), dict(movement="next_room"),
+                        dict(direction="Tonunu değiştirme."), dict(direction="Sırtın dönük konuş."),
+                        dict(emotion="fear"), dict(face_reaction="gülümsedi"),
+                        dict(face_reaction=dict(expression=[], after_word="seçtiler", listener="Murat")),
+                        dict(face_reaction=dict(expression="smile", after_word="seçtiler", listener="Ece")),
+                        dict(face_reaction=dict(expression="afraid", after_word="seçtiler", listener="Leyla"))):
+            with self.subTest(changes=changes):
+                script = prepare(sample(**changes))
+                self.assertNotIn("face_reaction", script["scenes"][0]["lines"][4])
+                self.assertNotIn("_face", record(script)[4])
+        for case in ("telephone", "missing", "far", "group", "no_note"):
+            with self.subTest(case=case):
+                script = sample()
+                live = script["scenes"][0]
+                if case == "telephone":
+                    live["space"] = "telephone"
+                if case == "missing":
+                    live["lines"][3]["perspective"] = live["lines"][5]["perspective"] = "inner"
+                if case == "far":
+                    live["lines"][3]["movement"] = live["lines"][5]["movement"] = "next_room"
+                if case == "group":
+                    script["cast"]["C"] = dict(name="Leyla", delivery="Net konuş.")
+                    live["lines"][0]["character"] = "Leyla"
+                if case == "no_note":
+                    del live["lines"][4]["face_reaction"]
+                self.assertNotIn("face_reaction", prepare(script)["scenes"][0]["lines"][4])
+
+    def test_short_book_to_recording_and_resume(self):
+        script, lines = example()
+        lines[0]["direction"] = "Karşıya bak."
+        lines[1].update(text="Sabah gelirim, beraber gideriz.", direction="Gözlerine bak.",
+                        face_reaction=dict(listener="Can", expression="smile", after_word="gelirim"))
+        payload = {k: script[k] for k in ("title", "cast", "scenes")}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"stories").mkdir()
+            (root/"stories"/"ada.txt").write_text("Deniz konuşurken Can gülümsedi.", "utf8")
+            args = ("ada.txt", 2, False, root/"state", root/"out")
+            with (patch.object(pilot, "ROOT", root),
+                  patch.dict(pilot.os.environ, {"PILOT_TTS_MODEL": "single", "PILOT_TWO_STAGE": "0"}),
+                  patch.object(pilot_gemini, "request_json", return_value=payload) as writer,
+                  patch.object(pilot, "speak", return_value=b"12") as tts,
+                  patch.object(pilot, "verify"), patch.object(pilot, "render")):
+                pilot.run(*args)
+                pilot.run(*args, resume=True)
+            built = json.loads((root/"out"/"senaryo.json").read_text("utf8"))
+        self.assertEqual(writer.call_count, 1)
+        self.assertEqual(tts.call_count, 2)
+        self.assertIn(face.GUIDE, writer.call_args.args[1])
+        self.assertIn("face_reaction", json.dumps(writer.call_args.args[3]))
+        self.assertEqual(tts.call_args.args[0], lines[1]["text"])
+        self.assertIn(face.READINGS["smile"].cue, tts.call_args.args[1])
+        self.assertEqual(record(built)[1]["direction"], tts.call_args.args[1])
+
+    def test_long_book_writer_receives_instructions_for_each_scene(self):
+        with TemporaryDirectory() as tmp, patch.object(
+                radio_episode, "request_json", side_effect=[plan(4), *[draft(275) for _ in range(4)]]) as writer:
+            radio_episode.long_script("Ada", 10, "model", "final", Path(tmp)/"plan.json", pilot.valid_script)
+        self.assertEqual(writer.call_count, 5)
+        for call in writer.call_args_list[1:]:
+            self.assertIn(face.GUIDE, call.args[1])
+            self.assertIn("face_reaction", json.dumps(call.args[3]))
+
+    def test_shape_only_first_verified_phrase_after_anchor_and_report_the_change(self):
+        x, row, line = audio()
+        radio_phrasing.mark([row], [line], x, SR)
+        y = radio_tone.phrase_dynamics(x, row)
+        self.assertEqual(row["face_reaction"]["status"], "shaped")
+        self.assertEqual(len(x), len(y))
+        np.testing.assert_array_equal(y[:SR*7//10], x[:SR*7//10])
+        np.testing.assert_array_equal(y[SR*14//10:], x[SR*14//10:])
+        self.assertLess(y.std(), x.std())
+        self.assertGreaterEqual(y.std()/x.std(), 10**(-.5/20))
+        row["face_reaction"]["listener"] = "Can <b>"
+        card, = radio_quality.line_arc_clips([row])
+        self.assertIn("Can &lt;b&gt;", card)
+        self.assertIn("«seçtiler»", card)
+        self.assertIn("düzenlendi", card)
+
+    def test_preserve_natural_contrast_uncertain_timing_and_overlaps(self):
+        for case in ("uncertain", "no_marks", "misaligned", "strong", "overlap"):
+            with self.subTest(case=case):
+                x, row, line = audio()
+                if case == "uncertain":
+                    row["boundary"] = "tahmini"
+                if case == "no_marks":
+                    del row["_clock"]
+                if case == "misaligned":
+                    row["_clock"][2] = row["_clock"][0]
+                if case == "strong":
+                    x[SR*8//10:SR*13//10] *= 1.6
+                if case == "overlap":
+                    row["_overlap"] = True
+                radio_phrasing.mark([row], [line], x, SR)
+                row["_cadence"] = "shock"
+                self.assertFalse(radio_breath.apply(np.column_stack((x, x)), [row]))
+                original = x.copy()
+                np.testing.assert_array_equal(radio_tone.phrase_dynamics(x, row), original)
+                self.assertEqual(row["face_reaction"]["status"], "kept" if case == "strong" else "directed")

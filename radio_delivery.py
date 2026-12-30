@@ -23,6 +23,7 @@ import radio_influence
 import radio_outburst
 import radio_listener
 import radio_line_arc
+import radio_face
 import radio_sentence
 import radio_smile
 import radio_smalltalk
@@ -522,6 +523,19 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                     # The search happens inside this line, not before the first word.
                     directed.pop("_response", None)
                 return directed
+    if (mode == "scene" and space != "telephone" and script.get("face_style") == radio_face.STYLE
+            and original.get("face_reaction") and not (body or carry or impulse or insight or undertone
+                                                       or listening or pair_cue or influence or recall)
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_response", "_entrance", "_handoff"))
+            and not any(intentional(p) for p in local)
+            and not (beat and (beat["stage"] in ("held", "peak") or beat.get("source") in ("news", "exchange", "mask")))):
+        note = original["face_reaction"]
+        parts = [_VOICE if p == voice else p for p in base]
+        parts += [p for p in local if p not in parts]
+        parts.append(radio_face.cue(note))
+        direction = " ".join(parts)
+        if len(direction) <= 250:
+            return dict(line, direction=direction, _expressive=True, _face=note["expression"])
     if (mode == "scene" and original.get("emotion_arc")
             and not (body or impulse or insight or undertone or listening or address)
             and not any(intentional(p) for p in local)

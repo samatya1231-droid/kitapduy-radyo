@@ -130,7 +130,7 @@ def identify(rows, lines, voice, *, script=None):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
-        if curr.get("checked_anger") or curr.get("reply_preparation"):
+        if curr.get("checked_anger") or curr.get("reply_preparation") or curr.get("face_reaction"):
             # Preserve the deliberate handoff instead of rushing the response.
             continue
         if curr.get("reply_alignment") == "uncertain":

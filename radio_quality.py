@@ -15,6 +15,7 @@ import radio_interplay
 import radio_habits
 import radio_focus
 import radio_line_arc
+import radio_face
 import radio_sentence
 import radio_smile
 import radio_breath_plan
@@ -1091,16 +1092,21 @@ def line_arc_clips(rows):
     """Keep the full performance together, including the quiet ending."""
     seen = set()
     for row in rows:
-        mark = row.get("emotion_arc") or {}
-        kind = mark.get("kind")
-        if kind not in radio_line_arc.ARCS or (row["name"], kind) in seen:
+        face = row.get("face_reaction")
+        mark = face or row.get("emotion_arc") or {}
+        kind = mark.get("expression" if face else "kind")
+        choices = radio_face.READINGS if face else radio_line_arc.ARCS
+        if kind not in choices or (row["name"], kind) in seen:
             continue
+        label = choices[kind].label
+        if face:
+            label = f'{escape(face["listener"])} · {label} · «{escape(face["after_word"])}» sonrasında'
         seen.add((row["name"], kind))
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
         detail = {"shaped": "Vurgu, ölçülen duraklara göre düzenlendi.",
                   "kept": "Kayıttaki ses düzeyi farkları korundu."}.get(
                       mark.get("status"), "Oyuncuya yönerge verildi. Ek vurgu uygulanmadı.")
-        yield (f'<article><b>{escape(row["name"])} · {radio_line_arc.ARCS[kind].label}</b>'
+        yield (f'<article><b>{escape(row["name"])} · {label}</b>'
                f'<p>{row["line"]}. replik · {detail}</p>'
                f'<button data-start="{start}" data-end="{end}">Repliği baştan sona dinle</button></article>')
         if len(seen) >= 10:

@@ -25,6 +25,7 @@ import radio_disclosure
 import radio_confessor
 import radio_focus
 import radio_line_arc
+import radio_face
 import radio_sentence
 import radio_smile
 import radio_rethink
@@ -1061,6 +1062,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["confessor_style"] = radio_confessor.STYLE
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
+            script["face_style"] = radio_face.STYLE
             script["sentence_style"] = radio_sentence.STYLE
             script["smile_style"] = radio_smile.STYLE
             script["smile_exchange_style"] = radio_smile.EXCHANGE_STYLE
@@ -1141,6 +1143,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_rapport.prepare(script, initial_trust)
             radio_privacy.prepare(script)
             radio_preparation.prepare(script)
+            radio_face.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES
@@ -1160,6 +1163,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_reaction.freeze_replies(script, scenes)
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
+        radio_face.freeze(script, scenes)
         radio_sentence.freeze(script, scenes)
         radio_smile.freeze(script, scenes)
         radio_breath_plan.freeze(script, scenes)

@@ -312,6 +312,10 @@ Beş seçenek vardır. Sakinlikten öfke üzerinden kırgınlığa, kaygıdan ra
 
 Sistem en az ikişer sözcüklük üç veya dört doğal bölümü olan, toplam en fazla 42 sözcüklük sahne konuşmalarını değerlendirir. Alıntıları, aktarılan olayları, iç sesi ve anlatıcıyı atlar. Öncelikli başka bir oyunculuk talimatı varsa onu korur. Eski kayıtlar kaldığı yerden sürdürülürken yeni talimat eklenmez.
 
+**Karşısındakinin yüz ifadesini fark etme** özelliği tüm yeni eserlerde kullanılabilir. Senaryo yazarı, kaynakta konuşanın fark ettiği bir mimik varsa konuşanın repliğine `face_reaction` ekler. Dinleyenin yüzünün düşmesi, gülümsemesi, kafasının karışması veya gözlerinde korku belirmesi farklı söyleyişlerle karşılık bulur. Sistem metni işler, görüntü analizi yapmaz.
+
+Bu geçiş için ikişer veya daha fazla kelimelik iki ila dört parça yeterlidir. Konuşan ile dinleyenin aynı sahnede karşılıklı konuşması ve değişimden önceki son kelimenin tek bir durağı göstermesi gerekir. İlk parçanın söyleyişi korunur. Sonrasında oyuncu aynı kayıtta tonunu değiştirir. Sözcük zamanları doğrulanmışsa stüdyo yalnızca değişimden sonraki ilk parçanın ses düzeyini en fazla 0,5 dB düzenleyebilir. Ortak kayıtta konuşma sınırı tahminiyse oyuncunun kendi yorumu korunur.
+
 `dinle.html` geçişin hedefini gösterir. `ses-kontrol.html` içinde **Replik içinde duygu değişimi** bölümünden örnek replikleri bütünüyle dinleyebilirsin. Stüdyo, yalnızca doğrulanmış sözcük zamanları doğal duraklarla örtüştüğünde ve ses düzeyleri birbirine yakınsa en fazla 0,65 dB ek düzenleme yapar. Dinleme kartı bu düzenlemenin uygulanıp uygulanmadığını gösterir. Duygunun nasıl duyulduğunu dinleyerek değerlendirmek gerekir.
 
 ### Sözcük vurgusu
@@ -449,6 +453,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Hesap** sahnesinde Ece “Bu sözün beni kırdı” diyor. Murat’ın ilk çıkışıyla parayı yeniden sorduğu anı karşılaştır. Hâlâ kızgın olmasına rağmen sesini nasıl dizginlediğine dikkat et.
 - **Limon** sahnesinde Murat tartışmanın ardından çay teklif ediyor. Ece “Az olsun” deyince Murat’ın limondan söz ederken nasıl geri çekildiğini, ardından Ece’nin “Sen de otur, beraber içelim” derken sesindeki değişimi dinle.
 - **İki Kişilik** sahnesinde Murat son otobüsteki yerleri anlatırken Ece sabırsızlanıyor. “İyi de tek koltuğa nasıl sığacağız?” derken ilk vurgusuna ve Murat’ın son hecesini bekleyip beklemediğine dikkat et.
+- **İlan** sahnesinde Ece “Beni seçtiler!” derken sevinçli. Murat’ın yüzü düşünce aynı repliğin devamında yavaşlayıp sesini yumuşatıyor. Dinlerken değişimin “seçtiler” sözünden sonra başlayıp başlamadığına dikkat et.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 

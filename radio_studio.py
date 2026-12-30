@@ -59,6 +59,7 @@ import radio_timbre
 import radio_foley
 import radio_focus
 import radio_line_arc
+import radio_face
 import radio_affection
 import radio_outburst
 import radio_props
@@ -1814,6 +1815,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
     radio_line_arc.mark(script, rows, lines)
+    radio_face.mark(script, rows, lines)
     radio_outburst.mark(script, rows, lines)
     radio_physical.mark(script, rows, lines)
     for left, right in zip(rows, rows[1:]):

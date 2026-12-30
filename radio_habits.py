@@ -4,6 +4,7 @@ import re
 
 import radio_confessor
 import radio_line_arc
+import radio_face
 import radio_sentence
 import radio_smile
 import radio_smalltalk
@@ -194,6 +195,7 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE + radio_sentence.GUIDE
 WRITE += radio_smile.GUIDE + radio_confessor.GUIDE + radio_smalltalk.GUIDE
+WRITE += radio_face.GUIDE
 WRITE += (" Yalnız kaynak destekliyorsa, başkaları duyacağı için sözünü sakınan kişide privacy.event=hold, "
           "baş başa kalıp aynı konuyu aynı kişiye gerçekten açtığında resume kullan. İkisinde de privacy.topic "
           "aynı kısa konu adı olsun, sırrı yazma. İlk anda direction içine ‘Başkaları duyabilir.’, ikinci anda "

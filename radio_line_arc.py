@@ -65,13 +65,13 @@ _ANGER = {
 }
 
 
-def sections(text):
+def sections(text, *, minimum=3):
     """Return word counts for consecutive natural clauses, never TTS splits."""
     if (not isinstance(text, str) or _QUOTE.search(text) or re.search(r"\d|…|\.\.\.|[—–]", text)
             or _REPORT.search(plain(text))):
         return ()
     counts = tuple(len(words(s).split()) for s in _BREAK.split(text.strip()))
-    return counts if len(counts) in (3, 4) and min(counts) >= 2 and sum(counts) <= 42 else ()
+    return counts if minimum <= len(counts) <= 4 and min(counts) >= 2 and sum(counts) <= 42 else ()
 
 
 def candidate(line, direction):
@@ -138,9 +138,9 @@ def mark(script, rows, lines):
             row["emotion_arc"] = {"kind": key, "status": "directed"}
 
 
-def aligned(row, line, spans, sr):
+def aligned(row, line, spans, sr, *, minimum=3):
     """Refuse to assign a performance phase to a breath or an estimated word."""
-    counts = sections(line["text"])
+    counts = sections(line["text"], minimum=minimum)
     clock = row.get("_clock") or ()
     if (len(spans) != len(counts) or not counts or len(clock) != sum(counts)
             or row.get("_overlap") or row.get("_intentional") or row.get("space") == "telephone"
@@ -160,14 +160,17 @@ def aligned(row, line, spans, sr):
     return True
 
 
-def levels(key, spans, samples):
-    """Leave strong natural dynamics alone and keep all gain changes inside voiced spans."""
+def balanced(spans, samples):
+    """Leave strong natural dynamics and near-silent takes alone."""
     import numpy as np
 
+    rms = [float(np.std(samples[a:b])) for a, b in spans]
+    return all(np.isfinite(rms)) and min(rms) >= .005 and max(rms) <= 1.25*min(rms)
+
+
+def levels(key, spans, samples):
+    """Keep all gain changes inside voiced spans."""
     values = ARCS[key].levels
     if len(spans) == 3:
         values = (values[0], values[1], values[-1])
-    rms = [float(np.std(samples[a:b])) for a, b in spans]
-    if not all(np.isfinite(rms)) or min(rms) < .005 or max(rms) > 1.25*min(rms):
-        return None
-    return list(values)
+    return list(values) if balanced(spans, samples) else None

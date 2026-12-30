@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import radio_habits
 import radio_line_arc
+import radio_face
 import radio_sentence
 import radio_smile
 import radio_rethink
@@ -150,6 +151,7 @@ _LINE_FIELDS = {
     "movement": {"type": "string", "enum": list(MOVEMENTS)},
     "emotion": {"type": "string", "enum": list(EMOTIONS)},
     "emotion_arc": {"type": "string", "enum": list(radio_line_arc.ARCS)},
+    "face_reaction": radio_face.SCHEMA,
     "phrase_intent": {"type": "string", "enum": list(radio_sentence.LABELS)},
     "smile_hint": {"type": "string", "enum": list(radio_smile.LABELS)},
     "smile_exchange": {"type": "string", "enum": list(radio_smile.EXCHANGES)},
