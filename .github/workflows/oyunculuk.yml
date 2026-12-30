@@ -33,6 +33,7 @@ on:
           - İki Bilet
           - Son Basamak
           - Yedek Anahtar
+          - Son Sıra
 
 permissions:
   contents: read
@@ -50,6 +51,7 @@ jobs:
       SCENE: >-
         ${{ inputs.sahne == 'Çay' && 'cay' || inputs.sahne == 'Mektup' && 'mektup' ||
             inputs.sahne == 'Yıllar Sonra' && 'yillar-sonra' ||
+            inputs.sahne == 'Son Sıra' && 'son-sira' ||
             inputs.sahne == 'Bir Cümle' && 'bir-cumle' ||
             inputs.sahne == 'Bu Kez Ben' && 'bu-kez-ben' ||
             inputs.sahne == 'İki Bardak' && 'iki-bardak' ||
@@ -86,6 +88,7 @@ jobs:
           test_news_reactions test_surprise_intake test_rethink test_perception test_joint test_mixed_feelings
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion
+          test_shared_floor test_spontaneous
           test_smile test_natural_replies test_attention test_sound_memory test_gesture_sync test_gesture_reply
           test_prop_space test_prop_dynamics test_prop_surfaces test_settling test_contact_reply
           test_listener_beat test_role_music test_adaptation_review test_cue_timing

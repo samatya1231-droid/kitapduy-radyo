@@ -15,6 +15,7 @@ INTERRUPTION_STYLE = "interruptions-v1"
 SPONTANEOUS_STYLE = "spontaneous-v1"
 ANTICIPATION_STYLE = "last-syllable-v1"
 OVERLAP_STYLE = "measured-entry-v1"
+FLOOR_STYLE = "shared-floor-v1"
 ENTRY_MS = {"cut": 30, "protest": 20, "counterpoint": 20, "hurry": 25, "eager": 15}
 ENTRY_NOTES = {
     "cut": "Son sözü yakala. İlk heceyi net ver, sonra kendi hızına dön.",
@@ -24,10 +25,12 @@ ENTRY_NOTES = {
 }
 ENTRY_NOTES["counterpoint"] = ENTRY_NOTES["protest"]
 LABELS = {"warning": "Ani uyarı", "objection": "Anlık itiraz", "surprise": "Ani şaşkınlık",
+          "take_floor": "Sözünü yarım bırakıp dinleme",
           "ready": "Hazır cevap", "counterpoint": "Son söze karşılık",
           "protest": "Söze atılıp itiraz etme", "eager": "Heyecanla söze katılma", "hurry": "Aceleyle araya girme",
           "cut": "Araya giriş", "stop": "Harekete geçmeden durdurma"}
 CUES = {
+    "take_floor": "Yarım bıraktığını duy. İlk sözü ona söyle, kendi düşünceni sürdür.",
     "protest": "Son sözü duyar duymaz itiraz et, ilk kelimeyi net söyle ve açıklarken sakinleş.",
     "eager": "Son sözü yakalayıp sevinçle atıl, gülümsemeni sesine taşı ve heceleri açık tut.",
     "hurry": "Vakit dar, son heceyi duyunca gir ve ilk sözü yutmadan karşındakini harekete geçir.",
@@ -39,11 +42,16 @@ CUES = {
 }
 # These are *quiet* intervals in a shared take. Never crossfade a joint voice track.
 REST_MS = {"warning": 55, "objection": 75, "surprise": 100}
-QUICK_MS = {"protest": 75, "eager": 100, "hurry": 65, "ready": 145, "counterpoint": 125}
+QUICK_MS = {"protest": 75, "eager": 100, "hurry": 65, "ready": 145, "counterpoint": 125, "take_floor": 175}
 ENTRY_KINDS = frozenset(QUICK_MS) | {"cut"}
 YIELD_CUE = "Son kelimeyi net söyle, sesini uzatmadan sözü ona bırak."
 PASS_CUE = "Son heceyi tam söyle. Tempoyu düşürmeden sözü ona bırak."
+RELEASE = {
+    "take_floor": "Söze girdiğini sez. Son kelimeyi tam söyle, devamından vazgeçip onu dinle.",
+    "eager": "Heyecanını fark et. Son heceyi net duyurup ona yer aç.",
+}
 AFTER_END = {
+    "take_floor": CUES["take_floor"],
     "ready": "Sorunun son hecesini duyunca net gir. İlk sözü uzatma.",
     "counterpoint": "Son heceyi duyunca karşılık ver. İlk vurgudan sonra açıl.",
     "protest": "İtirazın hazır. Son heceyi duyunca net gir, sonra yumuşa.",
@@ -98,6 +106,43 @@ _DIRECT_ANSWER = re.compile(
 _REBUTTAL = re.compile(
     r"^(?:tam tersine|asla|yok artik|yanlis|hic de bile|buna katilmiyorum|"
     r"daha baslamadik|o kadar da degil|imkansiz|olur mu hic|hayir)\b")
+
+
+_TAKE = re.compile(r"\b(?:sozu devral|kestirip at|(?:kisa|homurtu\w*|cevabi) kestir)$")
+_JOIN = re.compile(r"\b(?:heyecanla|coskuyla|sevincle|sabirsizlikla) (?:soze katil|soze atil|sozu devral)\b")
+_YIELD_VETO = re.compile(r"\b(?:geri cekilme|vazgecme|duraksa\w*|tamamla\w*|ara ver|sozu ara|"
+                         r"bekle\w*|tereddut\w*|sonunu getir|dinlemeden|araya girme|kendi kendine|"
+                         r"fisild\w*|taklit\w*|sozu birakma|lafini kesme|soluk\w*|nefes\w*)\b")
+
+
+def _open_turn(a, b, cast, actors, script):
+    """A trailing thought plus a direct intention to enter. Never infer from dots alone."""
+    text = a["text"].rstrip()
+    tail = re.sub(r"(?:…|\.{3})$", "", text)
+    cue, answer = plain(b["direction"]), b["text"].strip()
+    if (text == tail or tail.rstrip().endswith(("?", "!", ".", "…", "—", "–"))
+            or not radio_turns.clear_ending(tail) or "?" in tail[-36:]
+            or not 1 <= len(plain(answer).split()) <= 16 or answer.startswith(("…", "...", "—"))
+            or answer.endswith(("?", "…", "...", "—", "–"))
+            or radio_address.listener(a, cast, actors) != b["speaker"]
+            or radio_address.listener(b, cast, actors) != a["speaker"]
+            or radio_habits.in_disguise(script, a, b)
+            or any(_YIELD_VETO.search(plain(t["direction"])) or radio_turns.WAIT.search(plain(t["direction"]))
+                   or t.get("emotion") not in (None, "neutral", "joy")
+                   or any(t.get(k) for k in ("listening", "subtext", "undertone", "insight", "pace_turn",
+                                             "trust", "perception", "turn_return", "emotion_arc", "sound_reply",
+                                             "sound_beat", "focus_word", "word_focus", "hesitation_after",
+                                             "hurt", "affection", "lingering")) for t in (a, b))):
+        return
+    if _JOIN.search(cue):
+        actor = cast.get(b["speaker"]) or {}
+        if (re.match(r"^[^.!?…]{1,55}!", answer) and not _HOLD_BACK.search(cue)
+                and radio_habits.surprise(actor) not in ("soğukkanlı", "temkinli")
+                and (actor.get("speech") or {}).get("pace") != "ölçülü"):
+            return "eager"
+        return
+    if _TAKE.search(cue) and not re.search(r"\b(?:sozu devralma|istemeden|gonulsuzce)\b", cue):
+        return "take_floor"
 
 
 def _anticipated(a, b, actor, cue, answer):
@@ -359,8 +404,12 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
         conversational = script.get("conversation_style") == CONVERSATION_STYLE
         search = conversational and replies[i] and replies[i].kind == "search"
         ready = anticipate and entries[i] == "quick_answer"
+        # One long speech can separate two pickups as clearly as several short turns.
+        long_turn = (script.get("floor_style") == FLOOR_STYLE and i-last == 2
+                     and a["text"].rstrip().endswith(("…", "..."))
+                     and len(plain(a["text"]).split()) >= 12)
         if not cut and ((not ready and entries[i] not in (None, "pickup", "press"))
-                        or (replies[i] and not search) or i-last < 3):
+                        or (replies[i] and not search) or (i-last < 3 and not long_turn)):
             continue
         cue = plain(b.get("direction"))
         warning = (not cut and script.get("interruption_style") == INTERRUPTION_STYLE
@@ -406,6 +455,21 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
                 continue
         if search or _STOP.search(cue):
             continue
+        if (script.get("floor_style") == FLOOR_STYLE and anticipate and conversational
+                and script.get("spontaneous_style") == SPONTANEOUS_STYLE
+                and 0 <= a["pause_ms"] <= 350 and b.get("pause_ms", 0) >= 0
+                and not hold[i-1] and entries[i-1] not in ("pickup", "cut_in")
+                and (i+1 == len(local) or entries[i+1] != "cut_in")
+                and not any((beat or {}).get("source") in ("exchange", "previous_scene", "news")
+                            for beat in (beats or [])[i-1:i+1])
+                and space != "none" and all(t.get("space") != "none" for t in (a, b))
+                and (not rows or (rows[i-1].get("space") == rows[i].get("space") != "none"
+                                  and not any(t.get("_overlap") or t.get("reply_alignment") == "uncertain"
+                                              for t in rows[i-1:i+1])))):
+            kind = _open_turn(a, b, cast, actors, script)
+            if kind:
+                b["_entrance"], entries[i], last = kind, "pickup", i
+                continue
         if (not 0 <= a["pause_ms"] <= 300 or a["text"].rstrip().endswith(("…", "...", "—", "–"))
                 or radio_dialogue.waiting(plain(b["direction"])) or radio_turns.WAIT.search(plain(b["direction"]))):
             continue

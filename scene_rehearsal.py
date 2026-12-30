@@ -420,7 +420,22 @@ def _spare_key():
                         "soundscape": "normal", "music_mode": "theme", "lines": lines}]}
 
 
+def _last_row():
+    lines = [
+        turn("Elif", "Bu tiyatroyu kurtarmanın tek yolu…", "Devamını bildiğini sez.", pause_ms=190),
+        turn("Kerem", "…salonu doldurmak.", "Düşünceyi sürdür.", pause_ms=260),
+        turn("Elif", "Dün akşam üç bilet satmıştık.", "Rakama bak."),
+        turn("Kerem", "Bir de şimdi bak.", "Ekranı ona göster.", pause_ms=290),
+        turn("Elif", "Ama şu arka sırada hâlâ…", "Gözün arka sıraya takılsın.", pause_ms=180),
+        turn("Kerem", "Hepsi satıldı! Kapıda sıra var, Elif.", "Heyecanla söze katıl."),
+    ]
+    return {"title": "Son Sıra", "cast": _train_cast(),
+            "scenes": [{"id": "gise", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "son-sira": _last_row,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -447,6 +462,7 @@ def prepare(scene="kapidaki"):
                   scene_emotion_style=pilot.radio_memory.SCENE_STYLE,
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   completion_style=pilot.radio_completion.FAMILIAR,
+                  floor_style=pilot.radio_interplay.FLOOR_STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
                   outburst_style=pilot.radio_outburst.STYLE,
                   conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,

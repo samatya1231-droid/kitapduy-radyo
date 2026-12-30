@@ -123,7 +123,7 @@ def _shared_clause(opening, ending):
                  or (re.search(r"\w+[aeiu]rs[ae]k$", start) and re.search(r"\w+r[iu]z$", end))))
 
 
-def _reading(a, b, cast, members, directed, *, familiar=False):
+def _reading(a, b, cast, members, directed, *, familiar=False, shared_floor=False):
     cue = plain(a["direction"])+" "+plain(b["direction"])
     ending = b["text"].strip()
     opening = _OPEN.sub("", a["text"]).strip()
@@ -140,6 +140,10 @@ def _reading(a, b, cast, members, directed, *, familiar=False):
     # Two unrelated ellipses can be separate hesitations. Without direction
     # require a lower-case continuation and a clear grammatical link.
     link = plain(opening).split()[-1] in ("icin", "ancak", "eger", "tek", "bir", "son", "ve", "da", "de")
+    if (shared_floor and not link and plain(opening).endswith((" tek yolu", " yapmamiz gereken"))
+            and re.fullmatch(r"(?:[a-z]+ ){1,6}[a-z]+m[ae]k", plain(ending))
+            and "?" not in ending and radio_address.listener(b, cast, members) == a["speaker"]):
+        link = True
     if not directed and (not continuation or not continuation[1].islower()
                          or not (link or familiar and _shared_clause(opening, ending))):
         return
@@ -189,7 +193,8 @@ def plan(script, lines, replies, entries, hold, rows, space, *, beats=None):
             blocked = True
         familiar = (modern and not blocked and _familiar(script, a, b, present, (beats or [])[i-1:i+1]))
         tone = None if blocked else _reading(a, b, cast, present, DIRECTED.search(plain(b["direction"])),
-                                             familiar=familiar)
+                                             familiar=familiar,
+                                             shared_floor=script.get("floor_style") == radio_interplay.FLOOR_STYLE)
         if not tone:
             # An ambiguous response keeps the written pause. Do not reinterpret
             # it as an interruption just because the first line trails off.

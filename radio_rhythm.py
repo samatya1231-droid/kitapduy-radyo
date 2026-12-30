@@ -725,8 +725,16 @@ def _timed_replies(base, rows, lines, script, gaps):
             continue
         left, right = span
         length = right-left
+        paired = (script.get("floor_style") == radio_interplay.FLOOR_STYLE
+                  and (not quick or quick["kind"] in radio_interplay.RELEASE))
+        if paired and any(t.get("reply_alignment") == "uncertain" or t.get("lingering")
+                          or t.get("tone_repair") for t in (prev, row)):
+            continue
+        # A quiet consonant may occupy the edge of an otherwise empty gap.
+        # Keep both outer margins intact. The whole editable core must be silent.
+        margin = 20*MS if paired else 0
         if (not 65*MS <= length <= 720*MS or min(mid-left, right-mid) < 25*MS
-                or np.max(np.abs(base[left:right])) >= .0001
+                or np.max(np.abs(base[left+margin:right-margin])) >= .0001
                 or any(g.left < right and g.right > left for g in gaps)
                 or radio_breath.leading_air(base[row["start_frame"]:row["end_frame"]])):
             continue
@@ -746,6 +754,10 @@ def _timed_replies(base, rows, lines, script, gaps):
             # A shared recording has no isolated voice stems. Only move silence.
             goal = max(100, goal-20)
         info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal)
+        if paired and not any(t.get("floor_turn") for t in (prev, row)):
+            kind = quick["kind"] if quick else "finish"
+            prev["floor_turn"] = dict(kind=kind, role="leave", partner=row["line"])
+            row["floor_turn"] = dict(kind=kind, role="enter", partner=prev["line"])
         if measured:
             info["pulse_ms"] = round(measured[0])
         trim = min((420 if quick and not anticipate else 320)*MS, length-goal*MS)
@@ -754,7 +766,8 @@ def _timed_replies(base, rows, lines, script, gaps):
             trim = length-100*MS
         elif trim < 35*MS:
             continue
-        gaps.append(Gap(row["line"], quick["kind"] if quick else "finish", left, right, trim, bool(measured)))
+        gaps.append(Gap(row["line"], quick["kind"] if quick else "finish",
+                        left+margin, right-margin, trim, bool(measured)))
         info.update(status="adjusted", final_ms=round((length-trim)/MS))
 
 

@@ -171,6 +171,9 @@ def direct(lines, source, beats, script, *, space=None):
                 # speculation. Only the mixer can verify the recorded edges.
                 out[i-1]["pause_ms"] = source[i-1]["pause_ms"]
                 out[i-1]["_yield_floor"] = True
+                if (script.get("floor_style") == radio_interplay.FLOOR_STYLE
+                        and local[i]["_entrance"] in radio_interplay.RELEASE):
+                    out[i-1]["_release_cue"] = radio_interplay.RELEASE[local[i]["_entrance"]]
                 if script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE:
                     # Keep the full ending in separate takes. In a shared
                     # take the stereo editor alone owns this boundary.

@@ -312,6 +312,26 @@ def _moving_voice(shaped, depth, off, wall):
     return direct, gain, send
 
 
+def floor_gain(voice, frames, turn):
+    """Let the accent pass to the other actor without erasing a weak final syllable."""
+    leaving = turn["role"] == "leave"
+    level = np.abs(voice)
+    audible = np.flatnonzero(level > max(.012, float(level.max(initial=0))*.055))
+    if not len(audible) or audible[-1]-audible[0] < .32*SR:
+        return 1.
+    edge = audible[-1] if leaving else audible[0]
+    distance = edge-frames if leaving else frames-edge
+    # Don't make an already quiet ending quieter or accent an emphatic onset twice.
+    segment = level[(distance >= 0) & (distance < .105*SR)]
+    ratio = np.mean(segment**2)/max(1e-8, np.mean(level[audible[0]:audible[-1]]**2))
+    if (leaving and ratio < .30) or (not leaving and ratio > 1.5):
+        return 1.
+    depth = {"take_floor": (-1.25, .25), "eager": (-.8, .55), "finish": (-.4, .30)}[turn["kind"]]
+    width = min(.26*SR, .40*(audible[-1]-audible[0]))
+    window = np.cos(np.clip(distance/width, 0., 1.)*np.pi/2)**2
+    return 10**(depth[0 if leaving else 1]*window/20)
+
+
 def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=()):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
@@ -477,6 +497,8 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
         if dry and row.get("contact_response") and not contrast and not row.get("_overlap"):
             pan, facing = radio_contact_reply.facing(row, t, pan)
             dry_gain = dry_gain*facing
+        elif dry and row.get("floor_turn") and not contrast and not row.get("_overlap"):
+            dry_gain = dry_gain*floor_gain(spoken, t, row["floor_turn"])
         placed = place_source(shaped * dry_gain, pan, directional=located)
         out[a:b] += env[:, None] * (placed - stereo[a:b])
 

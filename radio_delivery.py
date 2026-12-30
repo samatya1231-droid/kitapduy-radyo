@@ -329,6 +329,9 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             note = radio_interplay.CUES.get(entrance, radio_interplay.YIELD_CUE)
             if script.get("anticipation_style") == radio_interplay.ANTICIPATION_STYLE:
                 note = radio_interplay.AFTER_END.get(entrance, radio_interplay.PASS_CUE)
+                if (not entrance and script.get("floor_style") == radio_interplay.FLOOR_STYLE
+                        and line.get("_release_cue") in radio_interplay.RELEASE.values()):
+                    note = line["_release_cue"]
                 if line.get("_entry_window_ms"):
                     note = radio_interplay.ENTRY_NOTES.get(entrance, note)
             parts = base + [p for p in local if p not in base] + [note]

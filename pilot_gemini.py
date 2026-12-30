@@ -124,6 +124,11 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Kazara düşüş sözünü bölerse doğal bir cümlecik sınırı seç. Dinleyen, karşısındakinin kaldığı "
     "düşünceye cevap versin. Ses taklidi, fazladan ünlem ve yeni olay ekleme. "
     "Konuşma tonundan kuvvet çıkarma. Yön, yüzey, alıcı uydurma veya aynı efekti ekleme."
+    "\nYalnız kaynakta iki kişi aynı düşünceyi kuruyorsa ilk söz üç noktayla bitsin, "
+    "ikinci söz üç noktayla başlayıp cümleyi tamamlasın. İkinci oyuncuya ‘Cümlesini tamamla.’ yaz. "
+    "Sözünü kendiliğinden yarım bırakıp dinleyene üç nokta koy. Devralanın direction alanına "
+    "‘Sözü devral.’ veya sevinçle atılıyorsa ‘Heyecanla söze katıl.’ yaz. Bu geçişte pause_ms "
+    "120–300 olsun. Kararsızlıkta kullanma. Sözcük çıkarma, yeni olay ya da ünlem uydurma. "
     "\nDinleyenin kaynakta belirgin tepkisini sahnede en çok bir cevapta listener_beat ile belirt. "
     "Soluk breath, kıpırdanma shift, nefesi kesilme catch, söze girmekten vazgeçme withhold. Yoksa null."
 )
@@ -723,6 +728,7 @@ def _prepare_performances(script):
             line.pop("_effort", None)
             line.pop("effort_repeat", None)
             line.pop("_yield_floor", None)
+            line.pop("_release_cue", None)
             line.pop("_rethink", None)
             line.pop("rethink", None)
             line.pop("hurt", None)
