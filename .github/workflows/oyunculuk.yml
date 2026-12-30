@@ -40,6 +40,7 @@ on:
           - Son Tren
           - Kabul Mektubu
           - Tezgâh
+          - Hesap
 
 permissions:
   contents: read
@@ -64,6 +65,7 @@ jobs:
             inputs.sahne == 'Son Tren' && 'son-tren' ||
             inputs.sahne == 'Kabul Mektubu' && 'kabul-mektubu' ||
             inputs.sahne == 'Tezgâh' && 'tezgah' ||
+            inputs.sahne == 'Hesap' && 'hesap' ||
             inputs.sahne == 'Bir Cümle' && 'bir-cumle' ||
             inputs.sahne == 'Bu Kez Ben' && 'bu-kez-ben' ||
             inputs.sahne == 'İki Bardak' && 'iki-bardak' ||
@@ -97,7 +99,7 @@ jobs:
         run: >-
           python3 -B -m unittest -v test_scene_rehearsal test_concealment test_exposure test_hidden_pause test_sound_habits
           test_pacing test_knowledge test_address test_trust test_rebuild test_privacy test_rapport test_speech_check test_breath_plan test_actor_memory
-          test_disclosure test_admission_pause test_reception test_confessor
+          test_disclosure test_admission_pause test_reception test_confessor test_checked_anger
           test_news_reactions test_surprise_intake test_rethink test_perception test_joint test_mixed_feelings
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion

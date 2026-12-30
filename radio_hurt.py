@@ -15,6 +15,20 @@ import radio_turns
 from radio_reaction import classify, plain
 
 STYLE = radio_memory.HURT_STYLE
+CHECK_STYLE = "checked-anger-v1"
+CHECK_NOTE = "kirildigini fark et"
+# Acting cue and desired total quiet in ms, including the actor's own pause.
+CHECKS = {
+    "kontrollü": ("Kırıldığını duyunca bir an dur. İlk sözde öfken sezilsin, sesini yükseltmeden bitir.", 525),
+    "keskin": ("Kırıldığını duyunca bir an dur. İlk vurgun sert kalsın, sonrakileri törpüle.", 485),
+    "tutuk": ("Kırıldığını duyunca bir an dur. İlk söze güçlükle gir, öfkeni tutarak devam et.", 610),
+    "telaşlı": ("Kırıldığını duyunca bir an dur. Öfkeyle hızlanacakken kendini tut, net bitir.", 565),
+}
+_REJECT_CHECK = re.compile(r"\b(?:ozur|affet\w*|bagisla\w*|kusura bakma\w*|umurumda degil|"
+                           r"hak ettin\w*|sana ne|iyi ki kirdim|yine olsa yine|kizgin degilim)\b")
+_SPOKEN_HURT = re.compile(r"(?:(?:beni (?:cok )?(?:kirdin|incittin)(?:iz)?|(?:cok )?(?:kirildim|incindim))"
+                          r"(?: bunu (?:senden|sizden) (?:hic )?beklemezdim)?|"
+                          r"boyle konusunca (?:cok )?(?:kiriliyorum|inciniyorum))")
 LABELS = {"onset": "Kırıldığı an", "distance": "Kırgınlık sürüyor", "trace": "Hafif mesafe",
           "declined": "Özrü kabul etmedi", "accepted": "Barışma", "ease": "Doğal hitaba dönüş"}
 
@@ -54,6 +68,28 @@ def direct_pair(script, scene, line, members, frame):
     return speaker, target
 
 
+def _check_anger(script, scene, i, pairs, number):
+    """A → B → A. Require the writer's intent as well as the listener's actual hurt."""
+    first, reply, answer = scene["lines"][i-2:i+1]
+    pair = pairs[i]
+    wound = reply.get("hurt") or {}
+    if (pairs[i-2] != pair or pairs[i-1] != pair[::-1]
+            or wound.get("phase") != "onset" or wound.get("origin") != number-1
+            or wound.get("name") != script["cast"][pair[0]]["name"]
+            or plain(radio_emotion._parts(answer, script)[1]) != CHECK_NOTE
+            or answer.get("emotion") not in (None, "anger")
+            or (first.get("emotion") or radio_emotion._hint(plain(radio_emotion._parts(first, script)[1]))) != "anger"
+            or any(answer.get(k) for k in _PRIORITY + ("private_exchange", "rethink"))
+            or _REJECT_CHECK.search(plain(answer["text"])) or answer["text"].rstrip().endswith(("!", "…", "...", "—"))
+            or radio_turns.protected(first, reply) or radio_turns.protected(reply, answer)
+            or any(t.get("pause_ms", 0) < 0 or radio_emotion._time_cut(t) for t in (first, reply, answer))
+            or len({t.get("space") or scene.get("space") for t in (first, reply, answer)}) != 1):
+        return
+    habit = (script["cast"][pair[0]].get("speech") or {}).get("anger")
+    answer["checked_anger"] = {"kind": habit if habit in CHECKS else "kontrollü",
+                               "name": script["cast"][pair[1]]["name"], "origin": number-2}
+
+
 def prepare(script):
     """Resolve direction before grouping takes. No mutable state outside this script."""
     if script.get("hurt_style") != STYLE:
@@ -67,10 +103,13 @@ def prepare(script):
                    and t.get("perspective", "scene") == "scene"}
         previous = apology = None
         shaded = set()
-        for line in scene["lines"]:
+        pairs = []
+        for i, line in enumerate(scene["lines"]):
             number += 1
             line.pop("hurt", None)
+            line.pop("checked_anger", None)
             key = direct_pair(script, scene, line, members, next(frames))
+            pairs.append(key)
             before, previous = previous, key
             heard, apology = apology, None
             if not key:
@@ -84,13 +123,21 @@ def prepare(script):
                 # Asking to be forgiven doesn't resolve either person's injury.
                 continue
             state = states.get(key)
+            checking = script.get("checked_anger_style") == CHECK_STYLE
+            spoken = (checking and before == reverse and line.get("word_reaction") == "hurt"
+                      and _SPOKEN_HURT.fullmatch(text))
             if ((before == reverse and line.get("listening") in ("hurt_close", "hurt_quiet", "hurt_firm"))
-                    or _WOUND.fullmatch(text)):
+                    or _WOUND.fullmatch(text) or spoken):
                 phase = "onset"
                 origin = number
                 states[key] = (origin, "distance")
                 shaded.add(key)
-            elif state:
+                line["hurt"] = {"phase": phase, "origin": origin, "name": person["name"]}
+                continue
+            # Both people can be hurt. Checking one's own anger does not clear an older wound.
+            if checking and i >= 2:
+                _check_anger(script, scene, i, pairs, number)
+            if state:
                 origin, phase = state
                 if (text in radio_tension._ACCEPT or _CLEAR.fullmatch(text)
                         or (heard == key and text in radio_tension._FORGIVE)):
@@ -110,16 +157,14 @@ def prepare(script):
                     else:
                         states[key] = (origin, "trace")
                         shaded.add(key)
-            else:
-                continue
-            line["hurt"] = {"phase": phase, "origin": origin, "name": person["name"]}
+                line["hurt"] = {"phase": phase, "origin": origin, "name": person["name"]}
     return [{"kırılan": cast[a]["name"], "kime": cast[b]["name"]}
             for (a, b), (_, stage) in sorted(states.items()) if stage != "ease"]
 
 
 def writer_context(history):
     """Mark the writer's private history copy for this and subsequent relationship passes."""
-    history.update(hurt_style=STYLE, relationship_style=radio_habits.RELATION_STYLE,
+    history.update(hurt_style=STYLE, checked_anger_style=CHECK_STYLE, relationship_style=radio_habits.RELATION_STYLE,
                    listening_style=radio_listener.STYLE, personal_style=radio_listener.PERSONAL_STYLE)
     if not history["scenes"]:
         return []
@@ -216,6 +261,8 @@ def freeze(script, scenes):
         for line, turn in zip(scene["lines"], turns, strict=True):
             if mark := line.get("hurt"):
                 mark["played"] = turn.get("_hurt") == mark["phase"]
+            if mark := line.get("checked_anger"):
+                mark["played"] = turn.get("_checked_anger") == mark["kind"]
 
 
 def mark(script, rows, lines):
@@ -223,6 +270,17 @@ def mark(script, rows, lines):
     if script.get("hurt_style") != STYLE:
         return
     for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
+        check = line.get("checked_anger") or {}
+        if (script.get("checked_anger_style") == CHECK_STYLE and i >= 2 and check.get("played")
+                and check.get("kind") in CHECKS and check.get("origin") == row["line"]-2
+                and rows[i-2]["name"] == row["name"] and rows[i-1]["name"] == check.get("name") != row["name"]
+                and all(r["scene"] == row["scene"] and r["mode"] == "scene"
+                        and r.get("space") == row.get("space") != "telephone"
+                        and r.get("action_frame") != "reported" and r.get("reply_alignment") != "uncertain"
+                        and not any(r.get(k) for k in ("_overlap", "_intentional", "_projected"))
+                        for r in rows[i-2:i+1])):
+            row["checked_anger"] = dict(check)
+            row["_keep_air"] = True
         note = line.get("hurt") or {}
         phase = note.get("phase")
         if (phase not in LABELS or row["mode"] != "scene" or row.get("action_frame") == "reported"

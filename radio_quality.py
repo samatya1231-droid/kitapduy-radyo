@@ -1197,6 +1197,14 @@ def hurt_clips(rows, pauses):
     """Hear the source and later replies on the final mix clock, in story order."""
     seen = set()
     for i, row in enumerate(rows):
+        if i >= 2 and (check := row.get("checked_anger")):
+            pause = row.get("emotional_pause") or {}
+            rest = (f' · Ara {pause["recorded_ms"]} → {pause["duration_ms"]} ms'
+                    if pause.get("kind") == "emotion_checked_anger" else "")
+            yield (f'<article><b>{escape(row["name"])} → {escape(check["name"])}</b>'
+                   f'<p>{row["scene"]}. sahne · Kırdığını fark edip öfkesini dizginliyor{rest}</p>'
+                   f'<button data-start="{max(0, rows[i-2]["radio_start_ms"]-120)}" '
+                   f'data-end="{row["radio_end_ms"]}">Üç repliği dinle</button></article>')
         mark = row.get("hurt") or {}
         phase = mark.get("phase")
         if phase not in radio_hurt.LABELS or (not mark.get("played") and phase not in ("onset", "declined", "accepted")):

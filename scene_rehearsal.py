@@ -136,6 +136,21 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _account_book():
+    lines = [
+        turn("Ece", "Hesabı bir de sen kontrol eder misin?", "Deftere bak."),
+        turn("Murat", "Daha dün baktım, Ece.", "Ona dön."),
+        turn("Ece", "Zarf boştu. Sana soruyorum.", "Cevabını ara."),
+        turn("Murat", "Sen zaten hiçbir şeyi doğru yapamazsın!", "Sesini yükselt.", emotion="anger"),
+        turn("Ece", "Bu sözün beni kırdı.", "Gözlerine bak.", word_reaction="hurt"),
+        turn("Murat", "Hâlâ kızgınım. Sadece paranın nereye gittiğini bilmek istiyorum.",
+             "Kırıldığını fark et.", emotion="anger", pause_ms=820),
+    ]
+    return {"title": "Hesap", "cast": _key()["cast"],
+            "scenes": [{"id": "dukkan", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _workbench():
     topic = "atölyenin kapanışı"
     lines = [
@@ -544,6 +559,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "son-tren": _platform_bench,
           "kabul-mektubu": _acceptance_letter,
           "tezgah": _workbench,
+          "hesap": _account_book,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -622,6 +638,7 @@ def prepare(scene="kapidaki"):
                   listener_style=pilot.radio_listener.LISTENER_STYLE,
                   personal_style=pilot.radio_listener.PERSONAL_STYLE,
                   hurt_style=pilot.radio_hurt.STYLE,
+                  checked_anger_style=pilot.radio_hurt.CHECK_STYLE,
                   affection_style=pilot.radio_affection.STYLE,
                   reunion_style=pilot.radio_affection.REUNION_STYLE,
                   reaction_bed_style=pilot.radio_listener.REACTION_STYLE,

@@ -129,6 +129,9 @@ def identify(rows, lines, voice, *, script=None):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
+        if curr.get("checked_anger"):
+            # The actor is pulling back. Don't direct a fresh outburst or rush the answer.
+            continue
         if curr.get("reply_alignment") == "uncertain":
             # Neither edit this break nor apply the listener's emphasis to
             # what could still be the previous actor's voice.
@@ -837,9 +840,24 @@ def _emotional_beat(prev, curr):
 
 
 def _emotional_pauses(base, rows, lines, gaps):
-    """Trim surplus quiet once. Preserve staging, breaths and short spontaneous reactions."""
+    """Adjust a verified rest once. Preserve staging, breaths and short spontaneous reactions."""
     for i, curr in enumerate(rows[1:], 1):
         prev, before, answer = rows[i-1], lines[i-1], lines[i]
+        if check := curr.get("checked_anger"):
+            if (prev["end_frame"] > curr["start_frame"] or before.get("pause_ms", 0) < 0
+                    or radio_turns.protected(before, answer)
+                    or radio_reply_mix._early_rest(base[curr["start_frame"]:curr["end_frame"]])):
+                continue
+            mid = (prev["end_frame"]+curr["start_frame"])//2
+            quiet = shared_quiet(base, prev, curr, mid, match_edges=True)
+            if quiet:
+                left, right = quiet
+                target = radio_hurt.CHECKS[check["kind"]][1]*MS
+                extra = min(145*MS, target-(right-left))
+                if (right-left >= 135*MS and extra >= 45*MS and np.max(abs(base[left:right])) < .001
+                        and all(g.line != curr["line"] and (right <= g.left or left >= g.right) for g in gaps)):
+                    gaps.append(Gap(curr["line"], "emotion_checked_anger", left, right, -extra))
+            continue
         beat = _emotional_beat(prev, curr)
         if not beat:
             continue

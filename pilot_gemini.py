@@ -739,6 +739,8 @@ def _prepare_performances(script):
             line.pop("rethink", None)
             line.pop("hurt", None)
             line.pop("_hurt", None)
+            line.pop("checked_anger", None)
+            line.pop("_checked_anger", None)
             line.pop("rapport", None)
             line.pop("_rapport", None)
             line.pop("_trust_form", None)

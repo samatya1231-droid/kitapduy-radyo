@@ -176,6 +176,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # The writer tag only chooses a reading. Don't pass it on to the actor
     # if another direction wins, or if a saved take has no matching decision.
     rethink_local = " ".join(local)
+    if script.get("checked_anger_style") == radio_hurt.CHECK_STYLE:
+        local = [p for p in local if plain(p) != radio_hurt.CHECK_NOTE]
     if script.get("confessor_style") == radio_confessor.STYLE:
         local = [p for p in local if plain(p) not in radio_confessor.NOTES]
     if (script.get("reception_style") == radio_disclosure.RECEPTION_STYLE and previous
@@ -282,6 +284,19 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base.append(voice)
     voice_end = len(base)
     _diction(base, line, script)
+    check = (original.get("checked_anger") or {}).get("kind")
+    if (script.get("checked_anger_style") == radio_hurt.CHECK_STYLE and check in radio_hurt.CHECKS
+            and mode == "scene" and space != "telephone" and plain(rethink_local) == radio_hurt.CHECK_NOTE
+            and not (body or carry or undertone or listening or insight or pair_cue or influence or recall)
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_entrance", "_response", "_handoff"))
+            and (not beat or (beat.get("stage") in ("begin", "carry", "rise")
+                              and (beat.get("emotion") == "anger" or beat.get("role") == "anger")))):
+        # Keep the voice lock and diction. Replace generic rising anger, don't layer it.
+        parts = [_VOICE if p == voice else p for p in base] + [radio_hurt.CHECKS[check][0]]
+        if len(" ".join(parts)) <= 250:
+            result = dict(line, direction=" ".join(parts), _expressive=True, _checked_anger=check)
+            result.pop("checked_anger", None)
+            return result
     if (recall and recall.kind in radio_confessor.KINDS and mode == "scene" and space != "telephone"
             and not (body or carry or impulse or undertone or listening or pair_cue or influence)):
         reading = radio_rethink.confession(script, original, line, beat, actor, recall)
