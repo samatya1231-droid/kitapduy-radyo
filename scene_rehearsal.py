@@ -136,6 +136,21 @@ def _acceptance_letter():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _blue_envelope():
+    lines = [
+        turn("Murat", "Mavi zarf bütün gece cebimdeydi.", "Ona dön."),
+        turn("Ece", "Anlıyorum.", "Gözünü ondan ayırma.", notices="hidden_doubt"),
+        turn("Murat", "Sabah da doğruca gara gittim. İlk trene bindim.", "Rahatça anlat."),
+        turn("Ece", "Peki. Öyleyse mavi zarf gece yarısı benim masamda ne arıyordu?",
+             "Bakışını kaldır.", contradiction_word="zarf"),
+        turn("Murat", "Senin masanda mı?", "Duyduğun sözü kavra.", emotion="surprise"),
+        turn("Ece", "Üstelik zarfın ağzı açıktı.", "Sakin bitir.", pause_ms=820),
+    ]
+    return {"title": "Mavi Zarf", "cast": _key()["cast"],
+            "scenes": [{"id": "mavi-zarf", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _bridge():
     lines = [
         turn("Murat", "Bu sabah ilk vapuru kaçırdım.", "Bardağını masaya bırak."),
@@ -671,6 +686,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "atki": _scarf,
           "makbuz": _receipt,
           "kopru": _bridge,
+          "mavi-zarf": _blue_envelope,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -723,6 +739,7 @@ def prepare(scene="kapidaki"):
                   mixed_style=pilot.radio_subtext.MIXED_STYLE,
                   perception_style=pilot.radio_perception.STYLE, genre_style=pilot.radio_genre.STYLE,
                   hidden_doubt_style=pilot.radio_perception.DOUBT_STYLE,
+                  challenge_style=pilot.radio_perception.CHALLENGE_STYLE,
                   guard_style=pilot.radio_perception.GUARD_STYLE,
                   exposure_style=pilot.radio_perception.EXPOSURE_STYLE,
                   unsaid_style=pilot.radio_perception.UNSAID_STYLE,

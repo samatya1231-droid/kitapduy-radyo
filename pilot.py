@@ -439,6 +439,8 @@ def recording_scenes(script, model):
                 if disclosure and disclosure.get("from_line") and disclosure["from_line"] not in privacy_played:
                     original = dict(original, private_exchange=None)
                 if ((perception == radio_perception.HEARD_DENIAL and not preceding.get("_concealed"))
+                        or (perception in radio_perception.CHALLENGES
+                            and not radio_perception.doubt_played(original["perception"], directed))
                         or (perception in radio_perception.EXPOSED
                             and not radio_perception.enacted(original["perception"], directed))
                         or (perception and i and radio_subtext.mixed(originals[i-1].get("undertone"),
@@ -1025,6 +1027,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["hesitation_style"] = radio_subtext.HESITATION_STYLE
             script["perception_style"] = radio_perception.STYLE
             script["hidden_doubt_style"] = radio_perception.DOUBT_STYLE
+            script["challenge_style"] = radio_perception.CHALLENGE_STYLE
             script["guard_style"] = radio_perception.GUARD_STYLE
             script["exposure_style"] = radio_perception.EXPOSURE_STYLE
             script["unsaid_style"] = radio_perception.UNSAID_STYLE

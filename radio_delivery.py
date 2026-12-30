@@ -706,6 +706,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 tag = "_heard_unsaid"
             elif undertone is radio_perception.HIDDEN_DOUBT.get(kind):
                 tag = "_hidden_doubt"
+            elif undertone is radio_perception.CHALLENGES.get(kind):
+                tag = "_challenge"
             elif original.get("undertone_manner") == radio_subtext.CONCEALED:
                 tag = "_concealed"
             elif guarded:
@@ -716,7 +718,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                 parts = base + [p for p in local if p not in base]
                 if len(" ".join(parts + [cue])) <= 250:
                     result = dict(line, direction=_direction(parts + [cue], voice), _expressive=True)
-                    result[tag] = kind if tag == "_hidden_doubt" else True
+                    result[tag] = kind if tag in ("_hidden_doubt", "_challenge") else True
                     if guarded and tag in ("_concealed", "_deception"):
                         result["_deception"] = guarded["tone"]
                     return result

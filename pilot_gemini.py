@@ -64,6 +64,10 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "o kısa cevaba (örneğin ‘Anlıyorum.’ veya ‘Peki, devam edin.’) notices=hidden_doubt koy. "
     "Sıradan onay, gerçek güven, açık itiraz, alay ve soruda kullanma. Kuşku yalan kanıtı değildir. "
     "Muhatabın bilmediği bir sırrı kullanma. Söz ekleme, direction içinde kuşkuyu tekrar tarif etme. "
+    "Kaynakta kişi bu kuşkuyu saklayıp aynı kişiyi daha sonra çelişkiyle yüzleştiriyorsa ilk kısa "
+    "cevabına notices=hidden_doubt, iki veya dört replik sonraki yüzleşme sözüne contradiction_word "
+    "koy. Değeri ilk iddiada ve yüzleşmede geçen tek somut isim olsun (örneğin zarf). "
+    "Sıradan sorularda atla. İpucu, kanıt, suçluluk veya şaşkınlık uydurma. "
     " Yalnız kaynakta birini bilerek yanılttığı açık olan canlı konuşmada subtext=deception kullan. "
     "Karakter bir ayrıntıda duraksayıp toparlanıyorsa deception_tone=hesitant, sakin görünmek için "
     "her sözünü fazla ölçüyorsa deception_tone=composed seç. Aynı kişide seyrek kullan. "
@@ -184,6 +188,7 @@ _LINE_FIELDS = {
     "word_reaction": {"type": "string", "enum": list(WORD_REACTIONS)},
     "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
+    "contradiction_word": {"type": "string", "maxLength": 30},
     "exposure": {"type": "string", "enum": list(EXPOSURES)},
     "privacy": {"type": "object", "required": ["event", "topic"], "properties": {
         "event": {"type": "string", "enum": ["hold", "resume"]},
@@ -857,6 +862,7 @@ def _prepare_performances(script):
                 line["privacy"] = {"event": marker["event"], "topic": marker["topic"].strip()}
             line.pop("_heard_unsaid", None)
             line.pop("_hidden_doubt", None)
+            line.pop("_challenge", None)
             line.pop("_possible_denial", None)
             line.pop("listening", None)
             line.pop("intake", None)
@@ -874,6 +880,10 @@ def _prepare_performances(script):
             if (line.get("notices") not in NOTICES or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("notices", None)
+            detail = line.get("contradiction_word")
+            if (not isinstance(detail, str) or not 3 <= len(detail) <= 30 or not detail.isalpha()
+                    or line.get("perspective") != "scene" or line.get("action_frame") == "reported" or role_id == "N"):
+                line.pop("contradiction_word", None)
             if (line.get("exposure") not in EXPOSURES or line.get("perspective") != "scene"
                     or line.get("action_frame") == "reported" or role_id == "N"):
                 line.pop("exposure", None)

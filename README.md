@@ -483,6 +483,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Atkı** sahnesinde Murat “Ben sana…” diye başlayıp söyleyeceğinden vazgeçiyor. “Bu atkı” derken duyulan tereddüdü ve Ece’nin ona nasıl zaman tanıdığını dinle.
 - **Makbuz** sahnesinde Murat, Ece’ye hazırladığı sürprizi saklıyor. “Mavi dosyada” derken korumaya çalıştığı sakinliği, “O mu?” sorusunun ardından gelen kısa tereddüdü ve hediyeyi açıkladığında sesinin nasıl rahatladığını karşılaştır.
 - **Köprü** sahnesinde Ece iki kez “Anlıyorum” diyor. İlkinde vapuru kaçıran Murat’ı dinliyor. İkincisinde Murat, Ece’nin kapalı olduğunu bildiği köprüden geçtiğini söylüyor. Ece’nin ikinci cevabındaki son vurguyu ilkiyle karşılaştır.
+- **Mavi Zarf** sahnesinde Murat, zarfın bütün gece cebinde olduğunu söylüyor. Ece “Anlıyorum” deyip tren yolculuğunu dinliyor. Zarfı masasında gördüğünü sorusuyla açığa vururken tonunun nasıl değiştiğine ve Murat’ın cevabına dikkat et.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 
@@ -611,6 +612,14 @@ Yeni kısa öykülerde ve uzun bölümlerde senarist, karakterin az önceki aç�
 Tek başına bu sözler yorumu tetiklemez. Sistem sınırlı sayıda kısa Türkçe ifade tanır. Aynı karakterin aynı kişiye verdiği cevaplarda bu yorumu sahne başına en fazla bir kez kullanır. Açık itirazlarda, sorularda, alaycı cevaplarda ve muhatabı belirsiz konuşmalarda atlar.
 
 Stüdyo iki ses kanalında da temiz bir arayı doğrularsa cevaptan önce en fazla 75 ms ekleyebilir. Ortak kayıtta sözcük zamanları gerekir. Eklemeyle ara 360 ms’yi geçmez. Bu işlem oyuncunun daha uzun bıraktığı arayı kısaltmaz. `ses-kontrol.html` içindeki **İkisini dinle** düğmesiyle açıklama ve cevabı peş peşe dinleyebilirsin.
+
+### Çelişkiyi doğru anda dile getirme
+
+Yeni uyarlamalarda senarist, karakter bir çelişkiyi önce kendine saklayıp sonra aynı konuşmada gündeme getiriyorsa iki noktayı işaretleyebilir. İlk kısa cevapta `notices=hidden_doubt` kullanır. İki veya dört replik sonra gelen yüzleşmede `contradiction_word` alanına ilk iddia ve yüzleşmede geçen somut bir ismi yazar. Örneğin “Mavi zarf bütün gece cebimdeydi” ve “Öyleyse mavi zarf gece yarısı benim masamda ne arıyordu?” için ortak sözcük `zarf` olur.
+
+Karakter soruya sohbet tonunda girer, ayrıntıyı söylerken sesine kararlılık gelir. “Oysa zarfı ben getirdim” gibi bir karşılıkta aynı ayrıntıyı sakin ve kesin söyler. Kaynak destekliyorsa diğer oyuncu şaşırabilir. Ortak bir sözcük tek başına çelişkiyi kanıtlamaz. Sistem senaristin işaretine, sınırlı Türkçe kalıplara ve bazı hâl eklerine dayanır. Sahne veya muhatap değişirse, araya aktarılmış bir olay girerse ya da ilk oyunculuk yönergesi kayda sığmazsa bu yorum atlanır.
+
+Stüdyo temiz bir konuşmacı geçişi bulursa yüzleşme öncesinde en fazla 90 ms ekler. Bu eklemeyle ara 405 ms’yi geçmez. `ses-kontrol.html` içindeki **İlk sözden yüzleşmeye kadar dinle** düğmesi ilk iddiadan itibaren konuşmayı çalar. Eski kayıtlar kendi yönergeleriyle devam eder.
 
 Stüdyo, konuşmayı kesmeden uygun sessizliği ve cevabın vurgusunu düzenler. `ses-kontrol.html` içinde **Karşısındaki ne sezdi?** başlığından iki oyuncuyu arka arkaya dinleyebilirsin. `dinle.html` içinde cevabın yanında oyunculuk notu görünür. Kaydedilmiş eski senaryolar ve yarım kalan sesler kendi ayarlarıyla devam eder.
 

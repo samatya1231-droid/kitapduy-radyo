@@ -936,6 +936,7 @@ def repair_clips(rows):
 def perception_clips(rows, pauses):
     """Audition each reaction together with the actual line that prompted it."""
     seen = set()
+    by_line = {row["line"]: row for row in rows if "line" in row}
     for before, answer in zip(rows, rows[1:]):
         if before.get("scene") is None or before.get("scene") != answer.get("scene"):
             continue
@@ -957,10 +958,17 @@ def perception_clips(rows, pauses):
         seen.add(key)
         start = before["radio_start_ms"]
         end = clip_end(answer, answer["radio_start_ms"], 8500, pauses)
+        button = "İkisini dinle"
+        if kind in radio_perception.CHALLENGES:
+            claim = by_line.get(answer["perception"].get("claim"))
+            if claim and claim["scene"] == answer["scene"]:
+                start = claim["radio_start_ms"]
+                end = answer["radio_end_ms"]
+                button = "İlk sözden yüzleşmeye kadar dinle"
         yield (f'<article><b>{escape(before["name"])} → {escape(answer["name"])}</b>'
                f'<p>{reading.label} · {cue}</p>'
                f'<button data-start="{max(0,start-80)}" data-end="{end}">'
-               f'İkisini dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
+               f'{button} <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
         if len(seen) >= 6:
             return
 

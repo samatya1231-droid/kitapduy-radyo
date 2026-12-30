@@ -18,12 +18,22 @@ from radio_subtext import Reading
 
 HEARD_DENIAL = radio_exchange.HEARD_DENIAL
 DOUBT_STYLE = "hidden-doubt-v1"
+CHALLENGE_STYLE = "delayed-challenge-v1"
+CHALLENGES = {
+    "challenge": Reading("Çelişkiyi soruyor",
+                         "Önceki sakinliğini koru. Ayrıntıya gelince tonunu netleştir. Soruyu alçak, kararlı bitir.",
+                         90, (-.08, .28)),
+    "counterfact": Reading("Çelişkiyi ortaya koyuyor",
+                           "Sohbet eder gibi gir. Çelişen ayrıntıyı sakin ve kesin söyle. Sonunda sesini yükseltme.",
+                           80, (-.08, .18)),
+}
 HIDDEN_DOUBT = {
     "hidden_doubt": Reading("Kuşkusunu saklıyor",
                             "Sözü tart. Kabul eder gibi başla, son vurguda azıcık kuşku sezilsin. Alay etme.", 75, (0., -.20)),
     "polite_doubt": Reading("Kuşkusunu nezaketle örtüyor",
                             "İlk sözde kuşkun bir an duyulsun. Nezaketini koru, kendi ritmine dön. Alay etme.", 60, (-.18, 0.)),
 }
+DOUBT_READINGS = {**HIDDEN_DOUBT, **CHALLENGES}
 GUARD_STYLE = "questioned-v1"
 EXPOSURE_STYLE = "denial-evidence-v1"
 EXPOSED = {
@@ -56,7 +66,7 @@ UNSAID = {
 }
 WITHDRAWALS = (*radio_rethink.REDIRECTS, "withdraw", "farewell")
 READINGS = {
-    **HIDDEN_DOUBT,
+    **DOUBT_READINGS,
     **EXPOSED,
     **UNSAID,
     **GUARDED,
@@ -198,6 +208,64 @@ def _hidden_doubt(script, a, b, members, beat):
         return "polite_doubt"
     if _ACCEPTED.fullmatch(words):
         return "hidden_doubt"
+
+
+_CHALLENGE_QUESTION = re.compile(r"\b(?:neden|niye|nasil|nerede\w*|nereden|kim|ne (?:ariyor\w*|isi|oldu))\b")
+_COUNTERFACT = re.compile(r"\b(?:oysa|oysaki|halbuki|ama|fakat|gelgelelim)\b")
+
+
+def _challenge(script, scene, lines, i, first, members, beats, entries, waits):
+    """Tie an explicit contradiction to an earlier guarded answer, never to future evidence."""
+    answer = lines[i]
+    hint = answer.get("contradiction_word")
+    detail = plain(hint) if isinstance(hint, str) and hint.isalpha() else ""
+    if (not re.fullmatch("[a-z]{3,30}", detail) or detail in radio_rethink._GENERIC
+            or any(answer.get(k) for k in ("knowledge", "notices", "insight", "exposure", "word_reaction",
+                                            "trust_change", "reply_intent", "focus_word", "physical_beat",
+                                            "privacy", "affection_hint", "emotion_arc", "listener_beat"))
+            or not _pair(lines[i-1], answer, script["cast"], members, beats[i])
+            or _DISMISS.search(plain(answer["direction"])) or _BELIEF.search(plain(answer["direction"]))):
+        return None
+    text = answer["text"].strip()
+    if text.endswith("?") and text.count("?") == 1 and _CHALLENGE_QUESTION.search(plain(text)):
+        kind = "challenge"
+    elif "?" not in text and _COUNTERFACT.search(plain(text)):
+        kind = "counterfact"
+    else:
+        return None
+    # The claim and the later question may use different Turkish case endings.
+    def matches(line):
+        return sum(radio_rethink._same_noun(detail, w) for w in plain(line["text"]).split()) == 1
+
+    for delay in (2, 4):
+        start = i-delay-1
+        if start < 0:
+            continue
+        setup = scene["lines"][start+1].get("perception") or {}
+        if setup.get("kind") not in HIDDEN_DOUBT or setup.get("source") != first+start+1:
+            continue
+        chain = lines[start:i+1]
+        if (not matches(chain[0]) or not matches(answer)
+                or any(entries[start:i+1]) or any(waits[start:i+1])
+                or radio_habits.in_disguise(script, *chain)
+                or any(t.get("speaker") != chain[j % 2]["speaker"] or radio_emotion._time_cut(t)
+                       or t.get("action_frame") != "present" or t.get("space") == "telephone"
+                       or t.get("pause_ms", 0) < 0 or radio_address._QUOTED.search(t["text"])
+                       or radio_address._REPORT.search(plain(t["text"]))
+                       or radio_address.listener(t, script["cast"], members) != chain[1 - (j % 2)]["speaker"]
+                       for j, t in enumerate(chain))
+                or any(not radio_dialogue._pair(left, right) for left, right in zip(chain, chain[1:]))
+                or any(t.get("notices") or t.get("knowledge") or t.get("contradiction_word")
+                       or t.get("trust_change") or _OVERRIDE.search(plain(t["direction"]))
+                       for t in chain[2:-1])):
+            continue
+        return dict(kind=kind, source=first+i, claim=first+start+1, delay=delay, setup=setup["kind"])
+
+
+def doubt_played(mark, earlier):
+    delay = mark.get("delay")
+    return (delay in (2, 4) and len(earlier) > delay and mark.get("setup") in HIDDEN_DOUBT
+            and earlier[-delay].get("_hidden_doubt") == mark["setup"])
 
 
 def _guarded_reply(script, question, answer, members, beat):
@@ -374,8 +442,17 @@ def prepare(script, *, planner, sources=None):
         responses = list(_responses(local, replies, beats))
         noticed = set()
         reserved = set()
+        challenged = set()
         for i in range(1, len(lines)):
             a, b = local[i-1:i+1]
+            if (doubt and i >= 3 and script.get("challenge_style") == CHALLENGE_STYLE
+                    and b.get("contradiction_word") and responses[i] in (None, "check", "probe", "steady")
+                    and not (i+1 < len(lines) and entries[i+1] == "cut_in")):
+                mark = _challenge(script, scene, local, i, first, members, beats, entries, waits)
+                if mark and mark["claim"] not in challenged:
+                    scene["lines"][i]["perception"] = mark
+                    challenged.add(mark["claim"])
+                    continue
             if b.get("notices") == "hidden_doubt":
                 pair = (b.get("speaker"), a.get("speaker"))
                 if (doubt and pair not in reserved and not any((waits[i-1], waits[i], entries[i-1], entries[i]))
@@ -456,6 +533,8 @@ def freeze(script, scenes):
                 mark["played"] = withdrawn and bool(turn.get("_heard_unsaid"))
             elif mark.get("kind") in HIDDEN_DOUBT:
                 mark["played"] = turn.get("_hidden_doubt") == mark["kind"]
+            elif mark.get("kind") in CHALLENGES:
+                mark["played"] = doubt_played(mark, earlier) and turn.get("_challenge") == mark["kind"]
             withdrawn = (turn.get("_rethink") or {}).get("kind") in WITHDRAWALS
             questioned = mark.get("kind") == HEARD_DENIAL and bool(mark.get("played"))
             heard = bool(turn.get("_concealed"))
@@ -472,7 +551,7 @@ def heard_alibi(before, answer, prev, curr):
 
 def linked(before, answer, prev, curr, direct):
     """Link the reply only to an acting choice that survived recording."""
-    if (answer.get("perception") or {}).get("kind") in HIDDEN_DOUBT:
+    if (answer.get("perception") or {}).get("kind") in DOUBT_READINGS:
         return direct
     if (answer.get("perception") or {}).get("kind") in EXPOSED:
         return direct and (before.get("insight") or {}).get("kind") == "tell"
@@ -493,6 +572,10 @@ def reading(line, script, *, studio=False):
     if script.get("perception_style") == STYLE:
         mark = line.get("perception") or {}
         kind = mark.get("kind")
+        if kind in CHALLENGES and (script.get("challenge_style") != CHALLENGE_STYLE
+                                   or script.get("hidden_doubt_style") != DOUBT_STYLE
+                                   or not line.get("contradiction_word") or (studio and not mark.get("played"))):
+            return None
         if kind in HIDDEN_DOUBT and (script.get("hidden_doubt_style") != DOUBT_STYLE
                                      or line.get("notices") != "hidden_doubt"
                                      or (studio and not mark.get("played"))):

@@ -273,13 +273,23 @@ def identify(rows, lines, voice, *, script=None):
         elif (radio_perception.linked(before, answer, prev, curr, direct)
               and not prev.get("impulse") and not curr.get("impulse") and not entry
               and radio_perception.reading(answer, script, studio=True) and answer["perception"]["source"] == prev["line"]):
+            mark = answer["perception"]
+            if mark["kind"] in radio_perception.CHALLENGES:
+                delay = mark.get("delay")
+                if delay not in (2, 4) or i <= delay:
+                    continue
+                setup = rows[i-delay].get("perception") or {}
+                if (setup.get("kind") != mark["setup"] or not setup.get("played")
+                        or setup.get("source") != mark["claim"] or rows[i-delay]["name"] != curr["name"]
+                        or rows[i-delay]["scene"] != curr["scene"]):
+                    continue
             # An aside before the hidden line can rule out a gap edit there, but the listener still heard it.
             curr["perception"] = dict(answer["perception"])
             curr["_keep_air"] = True
             curr.pop("response", None)
             curr.pop("exchange_from", None)
             reply = intent = None
-            if curr["perception"]["kind"] in radio_perception.HIDDEN_DOUBT:
+            if curr["perception"]["kind"] in radio_perception.DOUBT_READINGS:
                 # A neutral-sounding acknowledgement should never get the
                 # generic quick reply trim as well as the listener's pause.
                 continue
@@ -583,7 +593,7 @@ def _doubt_pauses(base, rows, lines, gaps):
     """Give an understated reply a little room only at a verified handoff."""
     for i, row in enumerate(rows[1:], 1):
         heard = row.get("perception") or {}
-        note = radio_perception.HIDDEN_DOUBT.get(heard.get("kind"))
+        note = radio_perception.DOUBT_READINGS.get(heard.get("kind"))
         if not note or not heard.get("played") or heard.get("source") != rows[i-1]["line"]:
             continue
         prev = rows[i-1]
@@ -596,10 +606,11 @@ def _doubt_pauses(base, rows, lines, gaps):
         if not span:
             continue
         left, right = span
-        extra = min(note.wait_ms*MS, 360*MS-(right-left))
+        challenge = heard["kind"] in radio_perception.CHALLENGES
+        extra = min(note.wait_ms*MS, (405 if challenge else 360)*MS-(right-left))
         if (extra >= 50*MS and right-left >= 135*MS and np.max(abs(base[left:right])) < .0001
                 and all(right <= g.left or left >= g.right for g in gaps)):
-            gaps.append(Gap(row["line"], "hidden_doubt", left, right, -extra))
+            gaps.append(Gap(row["line"], "challenge" if challenge else "hidden_doubt", left, right, -extra))
 
 
 def _rejoin(base, rows, lines, script, gaps):
