@@ -168,6 +168,10 @@ _LINE_FIELDS = {
     "affection_hint": {"type": "string", "enum": list(AFFECTIONS)},
     "notices": {"type": "string", "enum": list(NOTICES)},
     "exposure": {"type": "string", "enum": list(EXPOSURES)},
+    "privacy": {"type": "object", "required": ["event", "topic"], "properties": {
+        "event": {"type": "string", "enum": ["hold", "resume"]},
+        "topic": {"type": "string", "maxLength": 48},
+    }},
     "focus_word": {"type": "string", "maxLength": 30},
     "knowledge": {"type": "object", "required": ["topic", "event"], "properties": {
         "topic": {"type": "string", "maxLength": 48},
@@ -817,6 +821,16 @@ def _prepare_performances(script):
             line.pop("_heard_denial", None)
             line.pop("_guarded_reply", None)
             line.pop("_exposure", None)
+            line.pop("_privacy", None)
+            line.pop("private_exchange", None)
+            marker = line.get("privacy")
+            if (not isinstance(marker, dict) or marker.get("event") not in ("hold", "resume")
+                    or not isinstance(marker.get("topic"), str) or not 1 <= len(marker["topic"].strip()) <= 48
+                    or role_id == "N" or line.get("perspective") != "scene" or line.get("action_frame") == "reported"
+                    or scene.get("space") == "telephone"):
+                line.pop("privacy", None)
+            else:
+                line["privacy"] = {"event": marker["event"], "topic": marker["topic"].strip()}
             line.pop("_heard_unsaid", None)
             line.pop("_possible_denial", None)
             line.pop("listening", None)

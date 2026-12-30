@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 import radio_address
+import radio_privacy
 import radio_attunement
 import radio_joint
 import radio_knowledge
@@ -102,6 +103,7 @@ def quiet_at(voice, start, end, boundary):
 def identify(rows, lines, voice, *, script=None):
     gaps = []
     beats = [r.get("acting") for r in rows]
+    radio_privacy.mark(script, lines, rows)
     actors = {}
     members = {}
     for index, (row, line) in enumerate(zip(rows, lines, strict=True)):
@@ -292,7 +294,7 @@ def identify(rows, lines, voice, *, script=None):
                 curr["insight"]["active"] = True
                 if reading.wait_ms > 0 and not radio_disclosure.reading(script, answer):
                     curr["_keep_air"] = True
-            elif direct and not attuned:
+            elif direct and not attuned and not curr.get("private_exchange"):
                 address = radio_address.choose(before, answer, beats[i], script, members[curr["scene"]],
                                                heard=beats[i-1], studio=True)
                 if address:

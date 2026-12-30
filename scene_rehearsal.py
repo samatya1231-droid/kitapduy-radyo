@@ -102,6 +102,23 @@ def _key():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _platform_bench():
+    topic = "yolculuk kararı"
+    lines = [
+        turn("Ece", "Murat, biletini niye geri verdin?", "Bilete bak."),
+        turn("Murat", "Burada olmaz, Ece.", "Başkaları duyabilir.",
+             privacy={"event": "hold", "topic": topic}),
+        turn("Ece", "Peki. Tren bir kalksın.", "Perona dön."),
+        turn("Murat", "Gitti.", "Raylara bak.", sound_change="normal"),
+        turn("Ece", "Şimdi baş başayız. Ne söyleyecektin?", "Gözlerine bak."),
+        turn("Murat", "Sen kal deseydin, o bileti hiç almazdım.", "Ona dön.",
+             privacy={"event": "resume", "topic": topic}, pause_ms=800),
+    ]
+    return {"title": "Son Tren", "cast": _key()["cast"],
+            "scenes": [{"id": "peron", "ambience": "station", "space": "exterior_open",
+                        "soundscape": "crowd", "music_mode": "none", "lines": lines}]}
+
+
 def _workshop():
     cast = _key()["cast"]
     cast["A"]["speech"] = {"address": [{"name": "Murat", "form": "samimi", "relation": "dost"}]}
@@ -488,6 +505,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "toren": _ceremony,
           "imza": _signature,
           "dukkan": _workshop,
+          "son-tren": _platform_bench,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "iki-bilet": _two_tickets,
@@ -530,6 +548,7 @@ def prepare(scene="kapidaki"):
                   relationship_style=pilot.radio_habits.RELATION_STYLE,
                   trust_style=pilot.radio_address.TRUST_STYLE, knowledge_style=pilot.radio_knowledge.STYLE,
                   rebuild_style=pilot.radio_address.REBUILD_STYLE,
+                  privacy_style=pilot.radio_privacy.STYLE,
                   conceal_style=pilot.radio_knowledge.CONCEAL_STYLE,
                   rapport_style=pilot.radio_address.RAPPORT_STYLE,
                   subtext_style=pilot.radio_subtext.STYLE, hesitation_style=pilot.radio_subtext.HESITATION_STYLE,
@@ -611,6 +630,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_listener.prepare_reactions(script)
     pilot.radio_listener.prepare_intakes(script)
     pilot.radio_rapport.prepare(script, initial_trust)
+    pilot.radio_privacy.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)
@@ -624,6 +644,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_hurt.freeze(script, scenes)
     pilot.radio_rapport.freeze(script, scenes)
     pilot.radio_trust.freeze(script, scenes)
+    pilot.radio_privacy.freeze(script, scenes)
     pilot.radio_knowledge.freeze(script, scenes)
     pilot.radio_listener.freeze_intakes(script, scenes)
     pilot.radio_subtext.freeze_mixed(script, scenes)

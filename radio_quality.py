@@ -21,6 +21,7 @@ import radio_breath_plan
 import radio_rethink
 import radio_outburst
 from radio_trust import EVENTS as TRUST_EVENTS
+import radio_privacy
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_perception
@@ -1209,6 +1210,32 @@ def hurt_clips(rows, pauses):
             return
 
 
+def privacy_clips(rows, pauses):
+    """Listen to the two spoken lines without exposing the writer's subject tag."""
+    held = {}
+    count = 0
+    for row in rows:
+        note = row.get("private_exchange") or {}
+        if note.get("kind") == "hold":
+            held[row["line"]] = row
+            continue
+        before = held.get(note.get("from_line"))
+        if not before or (before["name"], before["private_exchange"]["name"]) != (row["name"], note["name"]):
+            continue
+        buttons = []
+        for part in (before, row):
+            start = part["radio_start_ms"]
+            end = clip_end(part, start, 10000, pauses)
+            label = radio_privacy.LABELS[part["private_exchange"]["kind"]]
+            buttons.append(f'<button data-start="{max(0,start-80)}" data-end="{end}">'
+                           f'{label} <time>{start//60000:02}:{start//1000%60:02}</time></button>')
+        yield (f'<article><b>{escape(row["name"])} → {escape(note["name"])}</b>'
+               f'<p>{" ".join(buttons)}</p></article>')
+        count += 1
+        if count >= 6:
+            return
+
+
 def trust_clips(rows, pauses):
     """Compare turning points and the subsequent delivery in story order."""
     seen = {}
@@ -1705,6 +1732,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     tension = "".join(tension_clips(rows))
     addresses = "".join(address_clips(rows, pauses or {}))
     trust = "".join(trust_clips(rows, pauses or {}))
+    privacy = "".join(privacy_clips(rows, pauses or {}))
     hurts = "".join(hurt_clips(rows, pauses or {}))
     affections = "".join(affection_clips(rows))
     knowledge = "".join(knowledge_clips(rows, pauses or {}))
@@ -1931,6 +1959,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Muhataba göre hitap</h2><p>Ok, konuşandan dinleyene doğru gider. "
            "Ses kimliğini, cevabın ritmini ve son vurguyu karşılaştır.</p>"
            + addresses if addresses else "")
+        + ("<h2>Baş başa kalınca</h2><p>Aynı kişinin sözünü nasıl sakındığını ve daha sonra nasıl açıldığını dinle.</p>"
+           + privacy if privacy else "")
         + ("<h2>Güvenin değişimi</h2><p>Güvenin değiştiği sözü ve ardından gelen cevapları sırayla dinle.</p>"
            + trust if trust else "")
         + ("<h2>Kırgınlık ve barışma</h2><p>Kırıcı sözün ardından aynı kişiye nasıl seslendiğini "

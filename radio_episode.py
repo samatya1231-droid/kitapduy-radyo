@@ -14,6 +14,7 @@ import radio_startle
 import radio_tension
 import radio_address
 import radio_trust
+import radio_privacy
 import radio_rapport
 import radio_hurt
 import radio_knowledge
@@ -324,7 +325,8 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         moods = closing_moods(scenes, plan["cast"], planner=radio_tension.plan, memory_style=radio_memory.STYLE,
                               scene_emotion_style=radio_memory.SCENE_STYLE)
         history = {"cast": plan["cast"], "scenes": scenes, "trust_style": radio_address.TRUST_STYLE,
-                   "rebuild_style": radio_address.REBUILD_STYLE}
+                   "rebuild_style": radio_address.REBUILD_STYLE, "privacy_style": radio_privacy.STYLE,
+                   "soundscape_style": radio_soundscape.STYLE}
         _, known = radio_knowledge.track(history, knowledge_start)
         if known:
             context["kişilerin_bilgisi"] = known
@@ -337,6 +339,12 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
         hurts = radio_hurt.writer_context(history)
         rapport = radio_rapport.track(history, rapport_start or [], trust_start or [])
         rapport = active_rapport(rapport, current)
+        radio_soundscape.prepare(history)
+        held = radio_privacy.prepare(history)
+        if held:
+            context["ertelenen_konular"] = held[-6:]
+            brief += (" Konuyu yalnız kaynakta aynı iki kişi baş başa kalıp gerçekten açarsa aynı topic ile sürdür. "
+                      "Ertelemenin kendisi dinleyene yeni bilgi vermez.")
         if rapport:
             context["yakınlık"] = radio_rapport.writer_notes(rapport)
             brief += (" Yakınlığı yalnız belirtilen yönde, olağan cevapların tonunda hissettir. "

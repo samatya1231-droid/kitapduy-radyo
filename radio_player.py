@@ -22,6 +22,7 @@ import radio_pacing
 from radio_emotion import FEELING, STAGE, label as acting_label
 from radio_turns import LABELS as HANDOFFS
 from radio_trust import EVENTS as TRUST_EVENTS
+import radio_privacy
 from radio_knowledge import READINGS
 import radio_subtext
 import radio_subtext_pairs
@@ -258,6 +259,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("trust_change"):
             change = r["trust_change"]
             label += f' → {change["name"]} · {TRUST_EVENTS[change["event"]]}'
+        if moment := r.get("private_exchange"):
+            label += f' → {moment["name"]} · {radio_privacy.LABELS[moment["kind"]]}'
         if r.get("insight", {}).get("kind") in READINGS:
             label += " · " + READINGS[r["insight"]["kind"]].label
         listening = r.get("listening") or {}

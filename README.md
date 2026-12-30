@@ -351,6 +351,21 @@ Senarist karakterin o an karşısındakinden kuşkulandığını `direction` iç
 
 Ayrı konuşma kanalıyla yapılan stüdyo kurgusunda, uygun cevaplarda iki kanaldaki sessizlik denetlenir. Hitap için eklenen bekleme en fazla 135 ms, cümle kenarlarındaki vurgu değişikliği en fazla 0,75 dB’dir. Bu ayar sesin perdesini ve oynatma hızını değiştirmez. `ses-kontrol.html` içindeki **Muhataba göre hitap** bölümünde aynı oyuncunun farklı hitaplarını dinleyebilirsin. Süre gösterilirse kurgu sırasında cevap arasındaki toplam değişimi belirtir.
 
+### Baş başa kalınca
+
+Yeni uyarlamalarda bir karakter, başkaları duyabileceği için sözünü sakınırsa oyuncudan fısıldamadan, son sözü biraz tutarak konuşması istenir. Aynı bölümde, başka bir sahnede bile olsa, aynı kişiye o konuyu açtığında ilk sözü tartarak söylemesi ve sonra rahatlaması istenir. Resmî hitap, kırılmış güven ve özlem gibi belirgin duygular korunur. Sistem karakterin söylemediği bir sırrı dinleyiciye açıklamaz, yeni replik eklemez.
+
+Senaryoda bu geçişi belirtmek için iki repliğe aynı kısa, tarafsız `privacy.topic` değerini ver. Örneğin “yolculuk kararı” yeterli. Bu ad oyunculuk yönergesine eklenmez.
+
+| An | `privacy.event` | `direction` |
+| --- | --- | --- |
+| Başkalarının yanında konu erteleniyor | `hold` | Başkaları duyabilir. |
+| İki kişi yalnız kalıyor ve konuşan aynı konuyu açıyor | `resume` | Baş başasınız. |
+
+Kalabalık dağıldığında `sound_change=normal` kullan. Ortamın sessizleşmesi veya sahnede yalnız iki ses olması baş başa kaldıklarını kanıtlamaz. Etiketsiz bir sahnede de “Bunu herkesin içinde konuşamam” dedikten sonra muhatabı “Şimdi baş başayız. Ne söyleyecektin?” diye sorar ve karakter hemen “Sana yalan söyledim” gibi açık bir cevap verirse geçiş tanınabilir. Bu çıkarım sonraki sahneye taşınmaz.
+
+İki yönerge de seslendirmeye girdiyse ve replikler kayıtla eşleştiyse `ses-kontrol.html` içindeki **Baş başa kalınca** bölümünde iki anı ayrı düğmelerden dinleyebilirsin. `dinle.html` içinde replikler de işaretlenir. Özellik ek ses isteği yapmaz ve önceki kayıtları değiştirmez.
+
 ### Güvenin değişimi
 
 Yeni uyarlamalarda sistem her karakterin kime güvendiğini ayrı izler. Deniz, Can’a “Bana yalan söyledin” derse Deniz’in Can’a vereceği ilk uygun cevap temkinli, sonrakiler mesafeli olur. Can’ın hitabı ve Deniz’in diğer kişilerle konuşması korunur.
@@ -428,6 +443,7 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 - **Anahtar** sahnesinde Murat’ın kaçamak cevabını, Ece’nin kuşkusunu ve Murat’ın kendini toparlamasını dinleyebilirsin.
 - **İmza** sahnesinde Murat’ın “Bilmiyorum” derken verdiği küçük arayı, Ece’nin teslim fişini sorma biçimini ve imza gösterildikten sonra Murat’ın “Peki” derken savunmayı bırakmasını karşılaştır.
 - **Dükkân** sahnesinde Ece’nin Murat’a güveni yeniden oluşuyor. “Sana yeniden güveniyorum” dedikten sonra “Anahtar çekmecede” cevabının başındaki temkini ve son replikte çayla simitten söz ederken geri gelen sıcaklığı dinle.
+- **Son Tren** sahnesinde Murat’ın kalabalık peronda “Burada olmaz, Ece” derken sözünü nasıl tuttuğunu ve tren gittikten sonra “Sen kal deseydin, o bileti hiç almazdım” derken nasıl açıldığını karşılaştır.
 - **Mektup** sahnesinde Murat’ın “Yine bankadan mı?” sorusuyla “Babamdan mı?” sorusunu karşılaştır. Yalnızca ikincisinde cevap öncesi hafif bir soluk ve ilk sözde şaşkınlık istenir.
 - **Çay** sahnesinin dördüncü repliğinde Cem, Selin’e bir şey anlatacakken kendini durdurur. “Neyse” ile gündelik tonuna döner. Selin’in “Çay bekler. Seni dinliyorum.” cevabında ilk sözdeki hafif kaygının yerini güven veren bir tona bırakmasını dinle.
 

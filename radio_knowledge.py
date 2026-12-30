@@ -10,7 +10,7 @@ import radio_habits
 import radio_rethink
 import radio_subtext
 import radio_turns
-from radio_profiles import DISCLOSURE_STYLE, KNOWLEDGE_EVENTS, name_key
+from radio_profiles import DISCLOSURE_STYLE, KNOWLEDGE_EVENTS, PRIVACY_STYLE, name_key
 from radio_reaction import plain
 
 STYLE = "knowledge-v1"
@@ -214,6 +214,11 @@ def track(script, initial):
                     or _PRETEND.search(plain(radio_emotion._parts(line, script)[1]))):
                 continue
             actor = cast[slot]["name"]
+            # A held-back statement cannot teach the listener what it withholds.
+            if (script.get("privacy_style") == PRIVACY_STYLE and (line.get("privacy") or {}).get("event") == "hold"
+                    and (line.get("knowledge") or {}).get("event") == "reveal"):
+                unsaid = _topic(line["knowledge"].get("topic"))
+                continue
             event = _event(line, prior if len(members) == 2 and mode == "scene" and prior
                            and not prior.get("private") else None)
             # A writer can mistakenly mark an abandoned disclosure and

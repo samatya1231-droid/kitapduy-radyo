@@ -49,6 +49,7 @@ import radio_influence
 import radio_outburst
 import radio_tension
 import radio_trust
+import radio_privacy
 import radio_rapport
 import radio_knowledge
 import radio_subtext
@@ -365,6 +366,7 @@ def recording_scenes(script, model):
         max_turns = 1
     modern = policy in ("scene-v1", "scene-v2", "scene-v3") or studio
     gap_limit = 400 if modern else 250
+    privacy_played = set()
     scenes = []
     continuity = None
     if modern and script.get("tension_style") == radio_tension.STYLE:
@@ -429,6 +431,9 @@ def recording_scenes(script, model):
                 # displaced the hesitation. The listener cannot react to it then.
                 perception = (original.get("perception") or {}).get("kind")
                 preceding = directed[-1] if directed else {}
+                disclosure = original.get("private_exchange")
+                if disclosure and disclosure.get("from_line") and disclosure["from_line"] not in privacy_played:
+                    original = dict(original, private_exchange=None)
                 if ((perception == radio_perception.HEARD_DENIAL and not preceding.get("_concealed"))
                         or (perception in radio_perception.EXPOSED
                             and not radio_perception.enacted(original["perception"], directed))
@@ -456,6 +461,8 @@ def recording_scenes(script, model):
                                              influence=influences[i][0] if i in influences else None)
                 if turn.get("_effort"):
                     enacted.add(movement["source"])
+                if turn.get("_privacy") == "hold":
+                    privacy_played.add(disclosure["line"])
                 directed.append(turn)
             lines = directed
             lines = radio_focus.direct(script, scene, lines, beats, members)
@@ -995,6 +1002,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["relationship_style"] = radio_habits.RELATION_STYLE
             script["trust_style"] = radio_address.TRUST_STYLE
             script["rebuild_style"] = radio_address.REBUILD_STYLE
+            script["privacy_style"] = radio_privacy.STYLE
             script["trust_start"] = trust_start
             script["rapport_style"] = radio_address.RAPPORT_STYLE
             script["rapport_start"] = rapport_start
@@ -1118,6 +1126,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_listener.prepare_reactions(script)
             radio_listener.prepare_intakes(script)
             radio_rapport.prepare(script, initial_trust)
+            radio_privacy.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES
@@ -1144,6 +1153,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_hurt.freeze(script, scenes)
         radio_rapport.freeze(script, scenes)
         radio_trust.freeze(script, scenes)
+        radio_privacy.freeze(script, scenes)
         radio_knowledge.freeze(script, scenes)
         radio_listener.freeze_intakes(script, scenes)
         radio_subtext.freeze_mixed(script, scenes)

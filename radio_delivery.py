@@ -32,6 +32,7 @@ import radio_disclosure
 import radio_interplay
 import radio_knowledge
 import radio_perception
+import radio_privacy
 import radio_physical
 import radio_phrasing
 import radio_subtext
@@ -270,6 +271,26 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base.append(voice)
     voice_end = len(base)
     _diction(base, line, script)
+    if (mode == "scene" and original.get("private_exchange") and space != "telephone"
+            and not (body or beat or carry or impulse or undertone or listening or pair_cue or influence)
+            and (not insight or (original.get("insight") or {}).get("kind") == "tell")
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_entrance", "_response", "_handoff"))
+            and not any(intentional(p) for p in local)):
+        privacy = radio_privacy.cue(script, original, " ".join(local))
+        if privacy:
+            parts = base + [p for p in local if p not in base]
+            ambient = radio_soundscape.voice(line, original, script)
+            if ambient == "crowd" and original["private_exchange"]["kind"] == "hold":
+                parts.append("Uğultuda yanındakinin duyacağı kadar net konuş.")
+            elif ambient:
+                parts.append(radio_soundscape.CUES[ambient])
+            parts.append(privacy)
+            if len(" ".join(parts)) <= 250:
+                result = dict(line, direction=_direction(parts, voice), _expressive=True,
+                              _privacy=original["private_exchange"]["kind"])
+                if ambient:
+                    result["_ambient"] = ambient
+                return result
     if (mode == "scene" and space != "telephone" and not (body or carry or undertone or insight or pair_cue
             or impulse or influence or listening or (beat or {}).get("source") == "exchange")
             and not any(line.get(k) for k in ("_wait", "_interrupted", "_handoff", "_entrance", "_response",

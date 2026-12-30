@@ -186,6 +186,11 @@ WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı 
          "Karakterin duymadığı açıklamayı veya ileride öğreneceği bilgiyi önceki sözlerine taşıma. "
          "Kaynağın anlamını koru, kalıp söz veya şive uydurma.") + radio_line_arc.GUIDE + radio_sentence.GUIDE
 WRITE += radio_smile.GUIDE
+WRITE += (" Yalnız kaynak destekliyorsa, başkaları duyacağı için sözünü sakınan kişide privacy.event=hold, "
+          "baş başa kalıp aynı konuyu aynı kişiye gerçekten açtığında resume kullan. İkisinde de privacy.topic "
+          "aynı kısa konu adı olsun, sırrı yazma. İlk anda direction içine ‘Başkaları duyabilir.’, ikinci anda "
+          "‘Baş başasınız.’ yaz. Ses kalabalığı biterse sound_change=normal kullan. Ertelenen söze reveal verme. "
+          "Sır, yalnızlık, hitap veya replik uydurma. Diğer durumlarda privacy null.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "

@@ -11,6 +11,7 @@ KNOWLEDGE_EVENTS = ("ask", "suspect", "know", "reveal", "learn")
 SUBTEXTS = ("fear", "sorrow", "jealousy", "deception", "worry", "anger", "shame")
 MASK_STYLE = "composure-v1"
 PERCEPTION_STYLE = "perception-v1"
+PRIVACY_STYLE = "private-conversation-v1"
 DISCLOSURE_STYLE = "disclosure-v1"
 NOTICES = ("probe", "comfort", "tact", "miss")
 EXPOSURES = ("relent", "resist")
