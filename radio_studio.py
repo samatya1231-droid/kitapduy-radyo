@@ -24,6 +24,7 @@ import radio_actions
 import radio_alignment
 import radio_joint
 import radio_scene_flow
+import radio_prosody
 import radio_dialogue_levels
 import radio_perception
 import radio_chamber
@@ -1913,6 +1914,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_soundscape.mark(script, rows, lines, meta["takes"])
     radio_startle.mark(script, rows, lines, dry=use_dry)
     references = {**local_references(rows), **locked}
+    manners = radio_prosody.mark(script, rows) if use_dry else None
     report = review(rows, references)
     if use_dry and checked_turns:
         report["reviewed_turns"] = checked_turns
@@ -2120,6 +2122,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         folder / "radyo.mp3", mix, final_check, rows, offset, clean_voice_mono, export, audio)
     del mix, final_check
     report["final_check"] = inspection
+    if manners:
+        report["prosody"] = radio_prosody.report(
+            manners, rows, inspection.get("speech", {}).get("measurements", []), locked)
     if speech := inspection.get("speech"):
         print(f'Konuşma hızı ve hece netliği · {len(speech["measurements"])} ölçüm, '
               f'{speech["flagged"]} dinleme önerisi.')

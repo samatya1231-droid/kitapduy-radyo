@@ -670,6 +670,26 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _concert_queue():
+    cast = {
+        "A": {"name": "Selin", "voice_type": "female", "delivery": "Berrak ve doğal söyle.",
+              "speech": {"pace": "atik", "breath": "bağlı", "emphasis": "net"}},
+        "B": {"name": "Cem", "voice_type": "male", "delivery": "Sıcak ve tok konuş.",
+              "speech": {"pace": "ölçülü", "breath": "rahat", "emphasis": "yumuşak"}},
+    }
+    lines = [
+        turn("Selin", "Gün ağarmadan gişenin önüne gittim, ama kuyruk sokağın başına kadar uzanıyordu.", "Ona anlat."),
+        turn("Cem", "Bütün sabah burada telefonun başında bekledim, fakat seni aramaya elim varmadı.", "Dürüst ol."),
+        turn("Selin", "Peki neden bana haber vermedin?", "Sebebini sor."),
+        turn("Cem", "O konsere yalnız gidersin sandım.", "Ona bak."),
+        turn("Selin", "İki bilet aldım ben, Cem.", "Biletleri göster.", focus_word="İki"),
+        turn("Cem", "Ben de iki bilet aldım.", "Gülümseyerek itiraf et.", pause_ms=800),
+    ]
+    return {"title": "Konser Kuyruğu", "cast": cast,
+            "scenes": [{"id": "oda", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _height_marks():
     lines = [
         turn("Elif", "Şu çizgiye bak. Ben bu kadar küçük müydüm?", "Gülümseyerek sor."),
@@ -686,6 +706,7 @@ def _height_marks():
 
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
           "kapidaki-cizgi": _height_marks,
+          "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
           "toren": _ceremony,
           "imza": _signature,
@@ -721,6 +742,8 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
 
 def prepare(scene="kapidaki"):
     script = pilot_gemini._prepare_performances(SCENES[scene]())
+    if scene == "konser-kuyrugu":
+        script["rhythm_style"] = pilot.radio_habits.RHYTHM_STYLE
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
                   articulation_style=pilot.radio_articulation.STYLE,
                   breath_style=pilot.radio_breath_plan.DYNAMIC,
@@ -819,6 +842,7 @@ def prepare(scene="kapidaki"):
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
+                  prosody_style=pilot.radio_prosody.STYLE,
                   register_style=pilot.radio_scene_flow.REGISTER)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     initial_trust = script.get("trust_start", [])
@@ -872,6 +896,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_smalltalk.freeze(script, scenes)
     pilot.radio_preparation.freeze(script, scenes)
     pilot.radio_scene_flow.freeze(script, scenes)
+    pilot.radio_prosody.freeze(script, scenes)
     return script, scenes
 
 

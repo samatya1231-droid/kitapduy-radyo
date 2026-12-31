@@ -73,6 +73,7 @@ import radio_reaction
 import radio_attunement
 import radio_turns
 import radio_scene_flow
+import radio_prosody
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -522,6 +523,7 @@ def recording_scenes(script, model):
                 takes = radio_scene_flow.regroup(takes, set(CAST_SLOTS), _joint_take)
             radio_scene_flow.direct(takes, scene, script, originals, beats)
             radio_scene_flow.keep_voice(takes, scene, script, originals, beats)
+            radio_prosody.direct(takes, scene, script, originals, beats)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -996,6 +998,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["take_policy"] = TAKE_POLICY
             script["scene_flow_style"] = radio_scene_flow.STYLE
             script["register_style"] = radio_scene_flow.REGISTER
+            script["prosody_style"] = radio_prosody.STYLE
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
@@ -1203,6 +1206,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_smalltalk.freeze(script, scenes)
         radio_preparation.freeze(script, scenes)
         radio_scene_flow.freeze(script, scenes)
+        radio_prosody.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

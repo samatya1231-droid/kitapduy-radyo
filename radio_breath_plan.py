@@ -271,6 +271,9 @@ def plan(rows, lines, base, gaps, *, natural=False):
                 or (natural and not quiet_interval(base[left:right]))):
             continue
         target = 320 if row["mode"] == "narration" else 280
+        if natural and row["mode"] == "scene" and row.get("breath_habit"):
+            from radio_prosody import BREATH_MS
+            target = BREATH_MS.get(row["breath_habit"], target)
         extra = min(105*MS, (target + min(35, point.length-30))*MS - (right-left))
         if extra >= 45*MS:
             yield row["line"], left, right, extra

@@ -80,6 +80,10 @@ def rhythm(actor, line, beat=None):
 
 
 PACE = {"ölçülü": "Ölçülü ilerle.", "akıcı": "Akıcı konuş.", "atik": "Çevik ve net konuş."}
+BREATH = {"kısa": "kısa bir nefes payı bırak.", "rahat": "rahatça soluk al.",
+          "bağlı": "akışı bozmadan soluk al."}
+EMPHASIS = {"yumuşak": "Vurgun yumuşak olsun.", "net": "Vurguyu net bir söyleyişle ver.",
+            "ritmik": "Vurguyu ritimle duyur."}
 REACTION = {"keskin": "Vurguları keskinleştir.", "tutuk": "İlk söze çekinerek gir.",
             "kontrollü": "Gerilimi dizginle.", "telaşlı": "Telaşı heceleri yutmadan duyur."}
 SURPRISE = ("soğukkanlı", "temkinli", "kolay irkilir")
@@ -88,7 +92,8 @@ ADDRESS = {"samimi": "İçten seslen.", "resmi": "Resmiyeti koru.",
            "mesafeli": "Mesafeni koru.", "şefkatli": "Şefkatle seslen."}
 # The listener's role relative to the speaker. Trust and suspicion are temporary.
 RELATIONS = ("ebeveyn", "evlat", "kardeş", "eş", "dost", "amir", "ast")
-FIELDS = {"pace": "Tempo", "syntax": "Cümleler", "words": "Sözcük seçimi", "humor": "Mizah",
+FIELDS = {"pace": "Tempo", "breath": "Nefes", "emphasis": "Vurgu",
+          "syntax": "Cümleler", "words": "Sözcük seçimi", "humor": "Mizah",
           "anger": "Öfkelendiğinde", "fear": "Korktuğunda", "surprise": "Ani ses duyduğunda",
           "conflict": "Kendisine çıkışıldığında"}
 
@@ -98,6 +103,7 @@ def _choice(values):
 
 
 SCHEMA = {"type": "object", "properties": {
+    "breath": _choice(BREATH), "emphasis": _choice(EMPHASIS),
     "pace": _choice(PACE), "syntax": _choice(("kısa", "bağlantılı", "soru ağırlıklı", "değişken")),
     "words": {"type": "string", "maxLength": 60}, "humor": {"type": "string", "maxLength": 36},
     "anger": _choice(REACTION), "fear": _choice(REACTION),
@@ -204,6 +210,11 @@ WRITE += (" Yalnız kaynak destekliyorsa, başkaları duyacağı için sözünü
           "‘Baş başasınız.’ yaz. Ses kalabalığı biterse sound_change=normal kullan. Ertelenen söze reveal verme. "
           "Sır, yalnızlık, hitap veya replik uydurma. Diğer durumlarda privacy null.")
 PLAN = ("\nÖnce her rol için kaynaktaki konuşmadan speech çıkar. pace tempo, syntax cümle yapısı, "
+        "breath uzun sözlerdeki olağan soluk düzeni (kısa, rahat, düşünceleri birbirine bağlı), "
+        "emphasis önemli sözü nasıl öne çıkardığıdır (yumuşak, net, ritmik). "
+        "Bu üç özelliği sakin anlardaki tekrarlanan davranıştan veya açık oyuncu tarifinden çıkar. "
+        "Tek bir heyecandan, yaştan veya cinsiyetten sonuç çıkarma. İşaret yoksa null bırak. "
+        "Özel bir sahne gerektirmedikçe kalıcı özellikleri direction içinde tekrarlama. "
         "words sözcük seçimi, humor mizah biçimi, anger ve fear kendi öfke ve korku tepkisi, "
         "surprise ani bir ses duyduğundaki alışkanlığıdır. Bunu yalnız belirgin mizaç veya tekrarlanan "
         "davranıştan çıkar. Tek bir korku anını alışkanlık sayma. conflict kendisine çıkışıldığında ne yaptığı, address "

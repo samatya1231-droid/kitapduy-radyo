@@ -1792,6 +1792,24 @@ def page(path, rows, report, pauses=None, *, events=()):
         identity.append(f"<article><b>{title}</b><p>{note}</p><div>"
                         + jump(a, f"{a}. replik") + jump(b, f"{b}. replik")
                         + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>')
+    manner_cards = []
+    for name, card in report.get("prosody", {}).items():
+        labels = {"pace": "Tempo", "breath": "Nefes", "emphasis": "Vurgu"}
+        traits = " · ".join(f"{label} {escape(card['traits'][key])}"
+                             for key, label in labels.items() if key in card["traits"])
+        examples = {}
+        for key, number in card["examples"].items():
+            examples.setdefault(number, []).append(labels[key])
+        clips = "".join(jump(n, " ve ".join(parts)) for n, parts in examples.items())
+        extra = []
+        if "series_rate" in card:
+            extra.append(f'Seri ortancası {card["series_rate"]:.1f} hece/sn')
+        if "episode_rate" in card:
+            extra.append(f'Bu bölümde {card["measured"]} replikte ortanca hız {card["episode_rate"]:.1f} hece/sn')
+        if card.get("compare_line"):
+            clips += jump(card["compare_line"], "Hız farkını dinle")
+        speed = '<p>' + ' · '.join(extra).replace('.', ',') + '</p>' if extra else ''
+        manner_cards.append(f'<article><b>{escape(name)}</b><p>{traits}</p>{speed}<div>{clips}</div></article>')
     flow = report.get("scene_flow", {})
     passages = []
     kinds = {"pivot": "Duygu değişimi", "carry": "Süren duygu", "listen": "Dinleyip karşılık verme",
@@ -2045,6 +2063,9 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
 """
         + final_clips(rows, report, pauses or {})
         + summary
+        + ("<h2>Karakterlerin konuşma alışkanlıkları</h2><p>Kartlarda oyuncunun konuşma biçimi, "
+           "düğmelerde bu özelliklerin istendiği replikler yer alır. "
+           "Hız karşılaştırması için en az üç uygun replik gerekir.</p>" + "".join(manner_cards) if manner_cards else "")
         + ("<h2>Sahne boyunca oyunculuk</h2><p>Karakter yeniden söze girdiğinde ses rengini koruyor mu? "
            "İşaretler dinleme içindir. Heyecan da sesi yükseltebilir.</p>"
            + "".join(passages) if passages else "")

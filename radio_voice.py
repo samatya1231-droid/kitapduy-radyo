@@ -109,6 +109,8 @@ class VoiceCoach:
         self.state = state
         self.refs = read_profiles(script, script.get("voice_profiles"))
         self.samples = defaultdict(list)
+        import radio_prosody
+        self.rates = defaultdict(dict) if script.get("prosody_style") == radio_prosody.STYLE else None
         self.recording = script["recording"]
         self.labels = {role(line)[0]: self.recording["voices"][line["speaker"]]
                        for scene in script["scenes"] for line in scene["lines"]}
@@ -142,6 +144,8 @@ class VoiceCoach:
                 continue
             if self.cast_check and len(lines[0]["text"].split()) >= 4:
                 self.cast_check.learn(key, pcm)
+            if self.rates is not None and key[1] == "scene" and "typical_rate" not in self.refs.get(key, {}):
+                self._learn_rate(key, lines[0], pcm)
             if key in self.refs:
                 continue
             if len(self.samples[key]) >= 9:
@@ -149,6 +153,23 @@ class VoiceCoach:
                     continue
                 self.samples[key].pop(0)
             self.samples[key].append(m)
+
+    def _learn_rate(self, key, line, pcm):
+        """Only isolated, ordinary lines count. Replaying a checkpoint is not new evidence."""
+        from radio_prosody import ordinary
+        from radio_speech_check import VOWELS, rehearsal_rate, words
+        from radio_turns import FAST
+        from radio_reaction import plain
+
+        samples = self.rates[key]
+        text = words(line["text"])
+        if (len(samples) >= 9 or text in samples or not ordinary(line) or len(text.split()) < 5
+                or sum(ch in VOWELS for ch in text) < 12 or FAST.search(plain(line.get("direction")))
+                or any(ch.isdigit() for ch in line["text"])):
+            return
+        rate = rehearsal_rate(pcm, line["text"])
+        if rate is not None and 2 <= rate <= 8.5:
+            samples[text] = rate
 
     def restore(self, path, lines):
         pcm = path.read_bytes()
@@ -249,6 +270,8 @@ class VoiceCoach:
         return candidate
 
     def persist(self, store):
+        from radio_prosody import steady_rate
+
         additions = {key: ref for key, v in self.samples.items() if (ref := profile(v))}
         # A resumed episode may have finished its rehearsal on a different runner.
         additions.update(self.refs)
@@ -269,8 +292,14 @@ class VoiceCoach:
                     continue
                 entry = data["voices"].setdefault(voice, {"name": name})
                 if entry["name"] == name and mode not in entry:
-                    entry[mode] = ref
+                    entry[mode] = dict(ref)
                     changed = True
+                if (self.rates is not None and entry["name"] == name and valid(entry.get(mode))
+                        and "typical_rate" not in entry[mode]):
+                    rate = steady_rate(list(self.rates[name, mode].values()))
+                    if rate is not None:
+                        entry[mode]["typical_rate"] = rate
+                        changed = True
             if not changed or store.commit(roster, version):
                 return
         print("Ses profilleri bu çalıştırmada kadroya yazılamadı.", flush=True)

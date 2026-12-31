@@ -480,6 +480,22 @@ Stüdyoda `ses-kontrol.html` içindeki **Sahne boyunca oyunculuk** bölümünden
 
 Daha önce üretilmiş bir bölümü kendi oyuncu kayıtlarıyla yeniden mikslemek için **Radyo stüdyosu** içindeki **Eski kayıt için güncel oda takibini kullan** seçeneğini açabilirsin. Komut satırındaki karşılığı `--refresh-rooms`. Kuru oyuncu kaydı mevcutsa eksik oda takibini ekler. Eski senaryoyu veya oyuncuların seslendirmesini değiştirmez.
 
+### Karakterin temposu, soluğu ve vurgusu
+
+Yeni oyunlarda her karakterin `speech` kartı aynı seri boyunca saklanır. Oyuncu sırası değişse veya karakter bilinen bir lakapla geri dönse bile mevcut tercihler korunur. Başka bir eserde aynı adı ya da sesi kullanan kişi kendi kartıyla başlar.
+
+| Özellik | Seçenekler | Etkisi |
+| --- | --- | --- |
+| `pace` | ölçülü, akıcı, atik | Sakin repliklerde oyuncunun konuşma hızına yön verir. |
+| `breath` | kısa, rahat, bağlı | Uzun bir sözde doğal düşünce geçişini ve uygun nefes aralığını belirler. |
+| `emphasis` | yumuşak, net, ritmik | Sözcüğün nasıl öne çıkarılacağını belirler. Senaryodaki anlam odağı korunur. |
+
+Senaryo yazarı kalıcı alışkanlıkları metindeki tekrarlanan ipuçlarından çıkarır. Dayanak bulamadığı alanlar boş kalabilir. Bir karakterin yalnızca bir sahnede telaşlanması, sonraki bölümlerde de hızlı konuşmasına yol açmaz. Özellikle belirtilmiş duygu, durak, fısıltı ve fiziksel hareket önceliklidir. Miks sırasında mevcut bir sessizlik iki kanalda da doğrulanırsa uzun cümledeki nefes arası en fazla 105 ms uzayabilir. Konuşma hızlandırılmaz ve yapay nefes eklenmez.
+
+En az üç farklı, sakin ve tek başına kaydedilmiş replikte birbirine yakın hız ölçülürse serinin ses profiline bir referans kaydedilebilir. Hesaplama tahmini hece sayısını konuşma süresine böler. Karakter, ses ve model aynı kaldığı sürece açık tempo tercihi olmayan rollerde bu değer yol gösterir. Bu durumda 4,5 hece/sn altı ölçülü, 6,3 üstü atik, arası akıcı kabul edilir. Bunlar uygulamanın başlangıç ayarlarıdır. Bölümde en az üç uygun örnek varsa seri hızından yüzde 25'i aşan fark dinleme sayfasında işaretlenir. Bu fark tek başına seslendirmeyi tekrarlatmaz.
+
+**Kısa oyunculuk provası → Konser Kuyruğu** ile Selin ve Cem'in altı repliğini karşılaştırabilirsin. Canlı prova mevcut ses ve kelime kontrolü kotasını kullanır. Çevrimdışı planı görmek için `python3 -B scene_rehearsal.py --scene konser-kuyrugu` çalıştır. `ses-kontrol.html` içindeki **Karakterlerin konuşma alışkanlıkları** bölümü tercihleri, örnek replikleri ve yeterli veri olduğunda hız ölçümlerini gösterir.
+
 ### Duygu değiştiğinde oyuncunun sesini koruma
 
 Yeni diyaloglarda oyuncuya kendi ses aralığında kalması ve duyguyu vurguyla taşıması hatırlatılır. Bu not yalnızca yer varsa eklenir. Oyuncu kartı, telaffuz ve özel sahne yönergeleri korunur. Kayıt tekrar tek başına alındığında da aynı yönerge kullanılır.
