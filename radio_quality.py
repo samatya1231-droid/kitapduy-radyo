@@ -1155,19 +1155,30 @@ def line_arc_clips(rows):
         mark = face or row.get("emotion_arc") or {}
         kind = mark.get("expression" if face else "kind")
         choices = radio_face.READINGS if face else radio_line_arc.ARCS
-        if kind not in choices or (row["name"], kind) in seen:
+        turn = radio_face.TURNS.get(face.get("opening")) if face else None
+        example = row["name"], kind, turn
+        if kind not in choices or example in seen:
             continue
         label = choices[kind].label
+        transition = ""
         if face:
             label = f'{escape(face["listener"])} · {label} · «{escape(face["after_word"])}» sonrasında'
-        seen.add((row["name"], kind))
+            if turn:
+                label = f'{turn.label} · {label}'
+                at = face.get("change_ms")
+                if at and row["radio_start_ms"] < at < row["radio_end_ms"]:
+                    left = max(row["radio_start_ms"], at-1600)
+                    right = min(row["radio_end_ms"], at+2100)
+                    transition = (f'<button data-start="{left}" data-end="{right}">'
+                                  'Ton değişimini dinle</button>')
+        seen.add(example)
         start, end = max(0, row["radio_start_ms"]-120), row["radio_end_ms"]
         detail = {"shaped": "Vurgu, ölçülen duraklara göre düzenlendi.",
                   "kept": "Kayıttaki ses düzeyi farkları korundu."}.get(
                       mark.get("status"), "Oyuncuya yönerge verildi. Ek vurgu uygulanmadı.")
         yield (f'<article><b>{escape(row["name"])} · {label}</b>'
                f'<p>{row["line"]}. replik · {detail}</p>'
-               f'<button data-start="{start}" data-end="{end}">Repliği baştan sona dinle</button></article>')
+               f'<button data-start="{start}" data-end="{end}">Repliği baştan sona dinle</button>{transition}</article>')
         if len(seen) >= 10:
             break
 

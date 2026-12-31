@@ -552,9 +552,13 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and not any(intentional(p) for p in local)
             and not (beat and (beat["stage"] in ("held", "peak") or beat.get("source") in ("news", "exchange", "mask")))):
         note = original["face_reaction"]
-        parts = [_VOICE if p == voice else p for p in base]
-        parts += [p for p in local if p not in parts]
-        parts.append(radio_face.cue(note))
+        turn = radio_face.turn_for(script, note)
+        # A specific turn carries its own opening. Keep the actor card and
+        # diction but don't repeat the same local direction in the prompt.
+        parts = [_VOICE if p == voice else p for i, p in enumerate(base) if not turn or i != optional_local]
+        parts += [p for p in local if p not in parts and (not turn or plain(p) != plain(turn.start))]
+        measured = turn and radio_habits.clean(actor.get("speech")).get("pace") == "ölçülü"
+        parts.append(radio_face.cue(note, turn, measured=measured))
         direction = " ".join(parts)
         if len(direction) <= 250:
             return dict(line, direction=direction, _expressive=True, _face=note["expression"])

@@ -52,6 +52,7 @@ on:
           - Kapıdaki Çizgi (iki kayıt)
           - Konser Kuyruğu
           - Perde Açılmadan
+          - İkinci Fincan
 
 permissions:
   contents: read
@@ -72,6 +73,7 @@ jobs:
             inputs.sahne == 'Kapıdaki Çizgi (iki kayıt)' && 'kapidaki-cizgi' ||
             inputs.sahne == 'Konser Kuyruğu' && 'konser-kuyrugu' ||
             inputs.sahne == 'Perde Açılmadan' && 'perde-acilmadan' ||
+            inputs.sahne == 'İkinci Fincan' && 'ikinci-fincan' ||
             inputs.sahne == 'Son Sıra' && 'son-sira' ||
             inputs.sahne == 'Tören' && 'toren' ||
             inputs.sahne == 'İmza' && 'imza' ||

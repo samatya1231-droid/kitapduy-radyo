@@ -51,14 +51,16 @@ _PRIORITY = ("listening", "knowledge", "insight", "trust", "trust_change", "phys
              "hesitation_after", "sound_beat", "sound_reply", "pace_turn", "turn_return")
 
 
-def direct_pair(script, scene, line, members, frame):
+def direct_pair(script, scene, line, members, frame, *, allow_joke_opening=False):
     """Resolve a live, unambiguous exchange for the relationship passes."""
     speaker = line.get("speaker")
     if (frame != "present" or speaker not in members or line.get("perspective", "scene") != "scene"
             or scene.get("space") == "telephone" or line.get("space") == "telephone"
             or address._QUOTED.search(line["text"]) or address._REPORT.search(plain(line["text"]))
-            or radio_habits.in_disguise(script, line) or radio_subtext.deceptive(line, script)
-            or _PRETEND.search(plain(radio_emotion._parts(line, script)[1]))):
+            or radio_habits.in_disguise(script, line) or radio_subtext.deceptive(line, script)):
+        return
+    cue = plain(radio_emotion._parts(line, script)[1])
+    if _PRETEND.search(cue) and not (allow_joke_opening and cue == "sakayla basla"):
         return
     cast = script["cast"]
     target = address.listener(line, cast, members)

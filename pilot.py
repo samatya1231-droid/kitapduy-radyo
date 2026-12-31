@@ -1084,6 +1084,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["focus_style"] = radio_focus.STYLE
             script["arc_style"] = radio_line_arc.STYLE
             script["face_style"] = radio_face.STYLE
+            script["face_turn_style"] = radio_face.TURN_STYLE
             script["gaze_style"] = radio_face.GAZE_STYLE
             script["sentence_style"] = radio_sentence.STYLE
             script["smile_style"] = radio_smile.STYLE

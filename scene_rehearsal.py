@@ -670,6 +670,30 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _second_cup():
+    cast = {
+        "A": {"name": "İpek", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
+              "speech": {"pace": "akıcı"}},
+        "B": {"name": "Bora", "voice_type": "male", "delivery": "Tok ve yumuşak konuş.",
+              "speech": {"pace": "ölçülü"}},
+    }
+    lines = [
+        turn("İpek", "İki kahve söyledim.", "Masaya bak."),
+        turn("Bora", "Biri benim için mi?", "Fincana bak."),
+        turn("İpek", "Karşımda başka kim var?", "Ona dön."),
+        turn("Bora", "Sonunda beni hatırladın. Öyle demek istemedim.", "Ona bak.", action_frame="present",
+             face_reaction={"listener": "İpek", "opening": "teasing",
+                            "expression": "downcast", "after_word": "hatırladın"}),
+        turn("İpek", "Üç aydır her cuma bu masada seni bekliyorum.", "Gözlerine bak."),
+        turn("Bora", "Bunu bilmiyordum. Gelecek cuma kahveler benden.", "Ona bak.", pause_ms=800,
+             face_reaction={"listener": "İpek", "opening": "guarded",
+                            "expression": "smile", "after_word": "bilmiyordum"}),
+    ]
+    return {"title": "İkinci Fincan", "cast": cast,
+            "scenes": [{"id": "masa", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _before_curtain():
     cast = {
         "A": {"name": "Deniz", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
@@ -726,6 +750,7 @@ def _height_marks():
 
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
           "perde-acilmadan": _before_curtain,
+          "ikinci-fincan": _second_cup,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -841,6 +866,7 @@ def prepare(scene="kapidaki"):
                   focus_style=pilot.radio_focus.STYLE,
                   arc_style=pilot.radio_line_arc.STYLE,
                   face_style=pilot.radio_face.STYLE,
+                  face_turn_style=pilot.radio_face.TURN_STYLE,
                   gaze_style=pilot.radio_face.GAZE_STYLE,
                   sentence_style=pilot.radio_sentence.STYLE,
                   smile_style=pilot.radio_smile.STYLE,

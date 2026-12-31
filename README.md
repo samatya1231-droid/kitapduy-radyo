@@ -344,6 +344,19 @@ Bu geçiş için ikişer veya daha fazla kelimelik iki ila dört parça yeterlid
 
 `dinle.html` geçişin hedefini gösterir. `ses-kontrol.html` içinde **Replik içinde duygu değişimi** bölümünden örnek replikleri bütünüyle dinleyebilirsin. Stüdyo, yalnızca doğrulanmış sözcük zamanları doğal duraklarla örtüştüğünde ve ses düzeyleri birbirine yakınsa en fazla 0,65 dB ek düzenleme yapar. Dinleme kartı bu düzenlemenin uygulanıp uygulanmadığını gösterir. Duygunun nasıl duyulduğunu dinleyerek değerlendirmek gerekir.
 
+**Replik sürerken niyet değişimi** için senaryo yazarı, kaynağın desteklediği ilk tonu ve dinleyenin ifadesini birlikte işaretleyebilir. Örneğin “Sonunda beni hatırladın. Öyle demek istemedim.” repliğinde Bora şakayla başlar. İpek’in yüzü düşünce “hatırladın” sözünden sonra gülüşünü bırakır ve ciddileşir. Oyuncu iki cümleyi tek seferde söyler.
+
+| İlk söyleyiş | Dinleyenin ifadesi | Konuşanın devamı |
+| --- | --- | --- |
+| Şakacı | Yüzü düşer | Gülüşü kaybolur, ciddileşir |
+| Israrcı | Ürker | Üstelemeyi bırakıp yatıştırır |
+| Mesafeli | Gülümser | Sesine hafif bir sıcaklık gelir |
+| Kendinden emin | Anlamadığı yüzünden okunur | Sözcükleri daha belirgin söyler |
+
+Geçiş için `face_reaction.opening` ve `expression` birlikte değerlendirilir. İlk niyet açık değilse genel mimik yönergesi korunur. Konuşan kişinin şaka yapması tek başına bir tepki başlatmaz. Kime hitap ettiği belirsizse, dinleyeni göremiyorsa veya geçiş sözcüğü tekrarlanıyorsa bu yorum atlanır. Kaydedilmiş bölümlerin sesleri değişmez.
+
+**Kısa oyunculuk provası → İkinci Fincan** ile iki geçişi aynı sahnede deneyebilirsin. Çevrimdışı oyunculuk planı için `python3 -B scene_rehearsal.py --scene ikinci-fincan` çalıştır. Sesli provada, geçişin iki yanındaki sözcük zamanları doğrulanmışsa `ses-kontrol.html` içindeki **Ton değişimini dinle** düğmesi o kesiti oynatır. Bu işaret reji hedefini gösterir. Oyuncunun tonu nasıl değiştirdiğini dinleyerek kontrol edebilirsin.
+
 ### Sözcük vurgusu
 
 Yeni uyarlamalarda ve sahne provalarında bir önceki soru, cevapta hangi sözcüğün öne çıkacağını değiştirebilir. Örneğin aynı replik üç farklı biçimde oynanabilir.

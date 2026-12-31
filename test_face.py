@@ -41,6 +41,109 @@ def audio():
 
 
 class FaceTests(unittest.TestCase):
+    def test_rehearsal_keeps_both_turns_in_the_same_voice_and_take(self):
+        script, scenes = scene.prepare("ikinci-fincan")
+        take, = scenes[0]["lines"]
+        turns = take["turns"]
+        self.assertEqual([t["text"] for t in turns],
+                         [t["text"] for t in scene._second_cup()["scenes"][0]["lines"]])
+        self.assertEqual([t.get("_face") for t in turns], [None, None, None, "downcast", None, "smile"])
+        for i, opening, word in [(3, "teasing", "hatırladın"), (5, "guarded", "bilmiyordum")]:
+            t = turns[i]
+            self.assertEqual(t["speaker"], "B")
+            self.assertEqual(t["face_reaction"]["opening"], opening)
+            self.assertEqual(t["direction"].count(face.TURNS[opening].start), 1)
+            self.assertIn("«"+word+"»", t["direction"])
+            self.assertIn(face.TURNS[opening].restrained, t["direction"])
+            self.assertIn("Ses rengini koru.", t["direction"])
+            self.assertLessEqual(len(t["direction"]), 250)
+        again = pilot.recording_scenes(json.loads(json.dumps(script)), script["recording"]["model"])
+        self.assertEqual(scenes, again)
+        script.pop("face_turn_style")
+        legacy = record(script)[3]
+        self.assertIn(face.READINGS["downcast"].cue, legacy["direction"])
+        self.assertNotIn("Şakayla başla.", legacy["direction"])
+
+    def test_partner_reaction_needs_both_the_expression_and_an_opening(self):
+        schema = pilot_writer._strict_schema(face.SCHEMA)["properties"]["opening"]["anyOf"]
+        self.assertEqual(set(schema[0]["enum"]), set(face.TURNS))
+        self.assertIn({"type": "null"}, schema)
+        for key, change in face.TURNS.items():
+            for initial, explicit in [(change.start, None), ("Ona bak.", key)]:
+                with self.subTest(key=key, initial=initial):
+                    note = dict(listener="Murat", expression=change.expression,
+                                opening=explicit, after_word="BİTTİ")
+                    data = sample(text="Hazırlık bitti. Artık yola çıkabiliriz.", direction=initial,
+                                  face_reaction=note)
+                    data["cast"]["A"]["speech"] = {"pace": "akıcı"}
+                    script = prepare(data)
+                    directed = record(script)[4]
+                    self.assertEqual(directed["direction"].count(change.start), 1)
+                    self.assertIn(change.change, directed["direction"])
+                    self.assertEqual(directed["face_reaction"]["opening"], key)
+                    self.assertNotIn("hurt", script["scenes"][0]["lines"][5])
+        plain_script = prepare(sample(direction="Ona bak."))
+        ordinary = record(plain_script)[4]
+        self.assertIn(face.READINGS["downcast"].cue, ordinary["direction"])
+        self.assertNotIn("opening", ordinary["face_reaction"])
+        self.assertNotIn("_face", record(prepare(sample(direction="Şakayla başla.", face_reaction=None)))[4])
+
+    def test_playful_opening_never_bypasses_visibility_or_competing_directions(self):
+        for change in ("hidden", "elsewhere", "disguise", "wrong_name", "overlap", "past", "wrong_pair",
+                       "bad_opening", "conflict", "phone", "sarcasm", "ambiguous_word", "inner"):
+            with self.subTest(change=change):
+                data = scene._second_cup()
+                lines = data["scenes"][0]["lines"]
+                turn = lines[3]
+                note = turn["face_reaction"]
+                if change == "hidden":
+                    lines[2]["movement"] = "turn_away"
+                elif change == "elsewhere":
+                    lines[2]["space"] = "stone_corridor"
+                elif change == "disguise":
+                    turn["direction"] = "Şakayla başla. Sesini değiştir."
+                elif change == "wrong_name":
+                    note["listener"] = "Bora"
+                elif change == "overlap":
+                    lines[2]["pause_ms"] = -80
+                elif change == "past":
+                    turn["action_frame"] = "reported"
+                elif change == "wrong_pair":
+                    note["expression"] = "afraid"
+                elif change == "bad_opening":
+                    note["opening"] = ["teasing"]
+                elif change == "conflict":
+                    turn["smile_hint"] = "warm"
+                elif change == "phone":
+                    data["scenes"][0]["space"] = "telephone"
+                elif change == "sarcasm":
+                    turn["direction"] = "Şakayla başla. Alay et."
+                elif change == "ambiguous_word":
+                    turn["text"] = "Sonunda beni hatırladın. Bugün hatırladın."
+                else:
+                    turn["perspective"] = "inner"
+                self.assertNotIn("_face", record(prepare(data))[3])
+
+    def test_review_jumps_to_the_two_verified_words_only(self):
+        x, row, line = audio()
+        line["face_reaction"].update(opening="teasing", word_index=77, change_ms=31000)
+        face.mark(dict(face_style=face.STYLE, face_turn_style=face.TURN_STYLE), [row], [line])
+        change = row["face_reaction"]
+        self.assertEqual(change["word_index"], 2)
+        self.assertNotIn("change_ms", change)
+        clock = row["_clock"]
+        left, right = clock[1:3]
+        clock[1] = (*left[:4], "speech")
+        face.stamp([row], 100)
+        self.assertNotIn("change_ms", change)
+        clock[1] = left
+        face.stamp([row], 100)
+        self.assertEqual(change["change_ms"], 100+round((left[3]+right[2])*500/SR))
+        row.update(radio_start_ms=100, radio_end_ms=100+round(1000*len(x)/SR))
+        card, = radio_quality.line_arc_clips([row])
+        self.assertIn("Ton değişimini dinle", card)
+        self.assertIn(face.TURNS["teasing"].label, card)
+
     def test_one_take_change_of_tone_at_the_right_word_and_identical_replay(self):
         script, scenes = scene.prepare("ilan")
         take, = scenes[0]["lines"]

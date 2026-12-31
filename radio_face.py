@@ -8,6 +8,7 @@ from radio_wordmarks import words
 
 STYLE = "face-reaction-v1"
 GAZE_STYLE = "averted-gaze-v1"
+TURN_STYLE = "face-turn-v1"
 
 
 class Gaze(NamedTuple):
@@ -44,12 +45,41 @@ READINGS = {
     "puzzled": Reading("Kafası karıştı", "anlamadığını yüzünden oku. Kalanını tane tane söyle.", -.15),
     "afraid": Reading("Gözlerinde korku belirdi", "gözlerindeki korkuyu gör. Ürkütmeden, sakin ve net konuş.", -.5),
 }
+
+
+class Turn(NamedTuple):
+    expression: str
+    label: str
+    start: str
+    change: str
+    restrained: str
+
+
+# The speaker's initial intention and the listener's visible response are
+# separate pieces of evidence. A downcast face alone does not imply a joke.
+TURNS = {
+    "teasing": Turn("downcast", "Şakadan ciddiyete", "Şakayla başla.",
+                    "yüzü düşünce gülüşün sönsün. Kalanını içten ve ciddi söyle.",
+                    "yüzü düşünce sesindeki ince gülüş kaybolsun. Sade ve ciddi bitir."),
+    "pressing": Turn("afraid", "Isrardan yatıştırmaya", "Üsteleyerek başla.",
+                     "korkusunu görünce üstelemeyi bırak. Sesini yumuşatıp güven ver.",
+                     "ürktüğünü gör. Sonraki vurguyu hafiflet, sakin bitir."),
+    "guarded": Turn("smile", "Mesafeden sıcaklığa", "Mesafeli başla.",
+                    "gülümsediğini görünce rahatla. Son sözlerin biraz ısınsın.",
+                    "gülümsemesini gör. Yalnız son sözünde hafif bir sıcaklık sezilsin."),
+    "assured": Turn("puzzled", "Kendinden emin anlatımdan açıklamaya", "Kendinden emin başla.",
+                    "anlamadığını fark et. Kalanını ona tane tane anlat.",
+                    "yüzündeki soruyu gör. Sesini yükseltmeden sözcükleri ayır."),
+}
+_OPENINGS = {plain(turn.start): key for key, turn in TURNS.items()}
+_NEUTRAL = {"ona bak", "ona don", "gozlerine bak", "yuzune bak", "karsindakine bak"}
 SCHEMA = {
     "type": "object", "required": ["listener", "expression", "after_word"],
     "properties": {
         "listener": {"type": "string"},
         "expression": {"type": "string", "enum": list(READINGS)},
         "after_word": {"type": "string", "maxLength": 30},
+        "opening": {"type": "string", "enum": list(TURNS)},
     },
 }
 GUIDE = (
@@ -57,9 +87,15 @@ GUIDE = (
     "söyleyişini değiştiriyorsa konuşana face_reaction ver. listener dinleyenin kadrodaki tam adı. "
     "expression yüzü düştüyse downcast, gülümsediyse smile, anlamadığı belliyse puzzled, korktuysa afraid. "
     "after_word değişimden hemen önceki doğal durağın son kelimesi olsun, metinde bir kez geçsin. "
-    "Her biri en az iki kelimelik 2–4 düşünce gerekir. direction ilk niyeti versin. emotion, emotion_arc, "
+    "Her biri en az iki kelimelik 2–4 düşünce gerekir. opening boşsa direction ilk niyeti versin. emotion, emotion_arc, "
     "phrase_intent ve focus_word boş kalsın. Mimik veya söz uydurma, tepkiyi sesli metne ekleme. "
-    "Telefon, anı, görünmeyen yüz veya belirsizlikte face_reaction null."
+    "Telefon, anı, görünmeyen yüz veya belirsizlikte face_reaction null. "
+    "Kaynakta aynı söz içinde iki aşama da açıksa face_reaction.opening seç. Şaka yaparken karşısındakinin "
+    "yüzü düşünce ciddileşiyorsa teasing + downcast, ısrar ederken korkuyu görünce yatıştırıyorsa "
+    "pressing + afraid, mesafeli başlayıp gülümsemeye ısınıyorsa guarded + smile, kendinden emin anlatırken "
+    "anlaşılmadığını görüp açıklıyorsa assured + puzzled. Bu durumda direction yalnız ‘Ona bak.’ olsun. "
+    "İki kısmı aynı replikte tut. Mimik şimdi görülüyorsa action_frame=present kullan. Başlangıç niyeti "
+    "belirsizse opening null. Özür veya kırgınlık uydurma."
     "\nKonuşanın kendisi karşısındakinden gözlerini kaçırıyorsa ve kaynak nedenini de açıkça veriyorsa "
     "yalnız o repliğe averted_gaze yaz. listener karşısındakinin tam adı, reason utanç için shame, "
     "suçluluk duygusu için guilt, çekingenlik için shyness. Bakıştan suçluluk veya yalan çıkarma. "
@@ -117,6 +153,7 @@ def prepare(script):
     """Resolve the named listener against the staged scene before sending any direction to TTS."""
     faces = script.get("face_style") == STYLE
     gazes = script.get("gaze_style") == GAZE_STYLE
+    turns = script.get("face_turn_style") == TURN_STYLE
     if not (faces or gazes):
         return
     import radio_context
@@ -151,7 +188,21 @@ def prepare(script):
                 continue
             if line.get("emotion") is not None and (not averting or line["emotion"] != GAZES[kind].mood):
                 continue
-            pair = radio_hurt.direct_pair(script, scene, line, members, frames[i])
+            opening = None
+            if turns and not averting:
+                explicit = note.get("opening")
+                inferred = _OPENINGS.get(local)
+                if explicit is not None:
+                    if (not isinstance(explicit, str) or explicit not in TURNS
+                            or (local not in _NEUTRAL and inferred != explicit)):
+                        continue
+                    opening = explicit
+                elif inferred and TURNS[inferred].expression == kind:
+                    opening = inferred
+                if opening and TURNS[opening].expression != kind:
+                    continue
+            pair = radio_hurt.direct_pair(script, scene, line, members, frames[i],
+                                          allow_joke_opening=opening == "teasing")
             if not pair or script["cast"][pair[1]]["name"] != note.get("listener"):
                 continue
             # A later return cannot make a listener who just turned away visible retroactively.
@@ -160,12 +211,17 @@ def prepare(script):
                     or not _visible(script, lines[j]) or (lines[j].get("pause_ms") or 0) < 0
                     or (line.get("projection") or {}).get("listener", note["listener"]) != note["listener"]):
                 continue
-            if averting:
+            if turns or averting:
                 partner = lines[j]
-                if (_EYE_CONTACT.search(local) or line["text"].rstrip().endswith(("…", "...", "-", "—", "–"))
-                        or (line.get("space") or scene.get("space")) != (partner.get("space") or scene.get("space"))
-                        or any(t.get(k) for t in (line, partner) for k in ("sound_reply", "physical_beat"))
+                if ((line.get("space") or scene.get("space")) != (partner.get("space") or scene.get("space"))
                         or (i and (lines[i-1].get("pause_ms") or 0) < 0)):
+                    continue
+                if not averting and ((line.get("space") or scene.get("space")) == "none"
+                                     or any(radio_emotion._time_cut(t) for t in (line, partner))):
+                    continue
+            if averting:
+                if (_EYE_CONTACT.search(local) or line["text"].rstrip().endswith(("…", "...", "-", "—", "–"))
+                        or any(t.get(k) for t in (line, partner) for k in ("sound_reply", "physical_beat"))):
                     continue
                 line["averted_gaze"] = dict(listener=note["listener"], reason=kind)
                 continue
@@ -173,9 +229,22 @@ def prepare(script):
             if point:
                 cut, word = point
                 line["face_reaction"] = dict(listener=note["listener"], expression=kind, after_word=word, cut=cut)
+                if opening:
+                    line["face_reaction"]["opening"] = opening
 
 
-def cue(note):
+def turn_for(script, note):
+    key = note.get("opening")
+    if script.get("face_turn_style") == TURN_STYLE and isinstance(key, str):
+        turn = TURNS.get(key)
+        if turn and turn.expression == note.get("expression"):
+            return turn
+
+
+def cue(note, turn=None, *, measured=False):
+    if turn:
+        change = turn.restrained if measured else turn.change
+        return f'{turn.start} «{note["after_word"]}» sözünden sonra {change}'
     return f'«{note["after_word"]}» sözünden sonra {READINGS[note["expression"]].cue}'
 
 
@@ -227,11 +296,35 @@ def mark(script, rows, lines):
         return
     for row, line in zip(rows, lines, strict=True):
         note = line.get("face_reaction")
-        if (note and row["mode"] == "scene" and row.get("space") != "telephone"
-                and row.get("action_frame") != "reported" and note.get("expression") in READINGS
+        if (isinstance(note, dict) and row["mode"] == "scene" and row.get("space") != "telephone"
+                and isinstance(note.get("listener"), str) and isinstance(note.get("expression"), str)
+                and row.get("action_frame") != "reported" and note["expression"] in READINGS
                 and boundary(line["text"], note.get("after_word")) == (note.get("cut"), note.get("after_word"))):
-            row["face_reaction"] = dict(note, status="directed")
+            mark = {key: note[key] for key in ("listener", "expression", "after_word", "cut")}
+            if turn_for(script, note):
+                mark["opening"] = note["opening"]
+                mark["word_index"] = words(line["text"]).split().index(words(note["after_word"])) + 1
+            row["face_reaction"] = dict(mark, status="directed")
             row["_keep_air"] = True
+
+
+def stamp(rows, offset):
+    """Locate the requested change in the master, without guessing at a word or emotion."""
+    from radio_score import SR
+
+    for row in rows:
+        note = row.get("face_reaction")
+        clock = row.get("_clock")
+        if (not note or not note.get("opening") or not clock or row.get("_overlap")
+                or row.get("reply_alignment") == "uncertain" or row.get("action_frame") == "reported"):
+            continue
+        count = note.get("word_index")
+        if not count or not 0 < count < len(clock):
+            continue
+        left, right = clock[count-1:count+1]
+        if (left[4] == right[4] == "word" and row["start_frame"] <= left[2] < left[3]
+                <= right[2] < right[3] <= row["end_frame"]):
+            note["change_ms"] = offset + round((left[3]+right[2])*500/SR)
 
 
 def levels(note, spans, samples):

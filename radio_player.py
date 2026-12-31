@@ -265,6 +265,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if arc in radio_line_arc.ARCS:
             label += " · " + radio_line_arc.ARCS[arc].label
         if face := r.get("face_reaction"):
+            if opening := radio_face.TURNS.get(face.get("opening")):
+                label += " · " + opening.label
             label += f' · {face["listener"]} · {radio_face.READINGS[face["expression"]].label} («{face["after_word"]}» sonrası)'
         if gaze := r.get("averted_gaze"):
             label += f' → {gaze["listener"]} · Gözlerini kaçırıyor · {radio_face.GAZES[gaze["reason"]].label}'

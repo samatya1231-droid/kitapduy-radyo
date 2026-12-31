@@ -2121,6 +2121,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             print(f"Uzun cümleler · {spaces} doğal duraklamaya nefes payı eklendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
     radio_startle.stamp(rows, offset)
+    radio_face.stamp(rows, offset)
     radio_reply_detail.stamp(rows, offset)
     acting = list(radio_emotion.events(rows, offset))
     if acting:
