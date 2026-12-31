@@ -18,6 +18,10 @@ on:
         type: choice
         options: ['0', '-3', '-6', '-9', '-12', '3']
         default: '0'
+      odalar:
+        description: Eski kayıt için güncel oda takibini kullan
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,7 +69,12 @@ jobs:
       - name: Karakter sesi denetimini hazırla
         run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Müzik, efekt, konuşmacı kontrolü ve zaman çizelgesi
-        run: python -B radio_studio.py --archive "$SOURCE" --theme "$THEME" --gain "$GAIN"
+        env:
+          REFRESH_ROOMS: ${{ inputs.odalar }}
+        run: |
+          args=()
+          if [[ "$REFRESH_ROOMS" == "true" ]]; then args+=(--refresh-rooms); fi
+          python -B radio_studio.py --archive "$SOURCE" --theme "$THEME" --gain "$GAIN" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: radyo-studyo-${{ github.run_id }}-${{ github.run_attempt }}

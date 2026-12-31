@@ -23,6 +23,7 @@ import radio_score as _rs
 import radio_actions
 import radio_alignment
 import radio_joint
+import radio_scene_flow
 import radio_dialogue_levels
 import radio_perception
 import radio_chamber
@@ -1809,7 +1810,7 @@ def _stage_dialogue(base, rows, lines, meta, script, plan, theme):
     return result
 
 
-def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None):
+def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None, *, refresh_rooms=False):
     folder = Path(folder)
     if not -12 <= level <= 3:
         raise ValueError("Müzik düzeyi -12 ile +3 dB arasındadır.")
@@ -1851,6 +1852,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             if cfg_path.is_file():
                 config = validate_production_settings(json.loads(cfg_path.read_text(encoding="utf-8-sig")))
                 apply_production_cues(script, config)
+    if refresh_rooms and use_dry:
+        # After validating the original files, upgrade only this in-memory mix.
+        script.setdefault("room_tracking_style", radio_distance.TRACKING_STYLE)
     automatic = theme == "otomatik"
     theme = script.get("theme", "dram") if automatic else theme
     if theme not in THEMES:
@@ -2130,6 +2134,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["music"] = theme
     report["music_gain_db"] = level
     radio_focus.timeline(script, rows, lines, offset)
+    if use_dry:
+        report["scene_flow"] = radio_scene_flow.review(rows, script)
     for r in rows:
         if r.pop("_before", False):
             r["before_replaced"] = True
@@ -2180,5 +2186,7 @@ if __name__ == "__main__":
     cli.add_argument("--gain", type=float, default=0)
     cli.add_argument("--archive")
     cli.add_argument("--dry-stem", type=Path)
+    cli.add_argument("--refresh-rooms", action="store_true", help="Eski mikslerde güncel oda takibini kullan")
     args = cli.parse_args()
-    render_studio(args.folder, args.theme, args.gain, args.archive, dry_stem=args.dry_stem)
+    render_studio(args.folder, args.theme, args.gain, args.archive, dry_stem=args.dry_stem,
+                  refresh_rooms=args.refresh_rooms)

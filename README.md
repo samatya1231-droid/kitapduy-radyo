@@ -470,6 +470,16 @@ Stüdyo, bu yorum için cevabın başına ikinci bir bekleme eklemez. Repliğin 
 
 `ses-kontrol.html` sayfasında **Sözün altındaki duygu** bölümünde örneği dinleyebilir ve eklenen süreyi görebilirsin. `zamanlama.json` içinde `hesitation.after_word` duraktan önce kaç sözcük olduğunu, `start_ms` repliğin başına göre durağın yerini, `added_ms` eklenen süreyi, `duration_ms` ise son durak uzunluğunu gösterir.
 
+### Sahne boyunca oyunculuk
+
+Yeni diyalog kayıtlarında sistem, aynı sahnede iki oyuncunun birbirine nasıl cevap verdiğini izler. Örneğin bir oyuncunun merakı kaygıya dönüyorsa sesini aniden değiştirmek yerine kaygıyı son söze taşımasını ister. Bu kararları reji notlarından çıkarır. Söylenen cümleleri ve seçilen oyuncuları değiştirmez. Belirgin bir zaman atlamasında, yeni sahnede veya konuşma ortağı değiştiğinde önceki duyguyu taşımaz.
+
+Ortak kayıt destekleniyorsa kısa soru ve cevabı mümkün olduğunca aynı kayda alır. Bir kayıtta en fazla altı replik ve 450 karakter bulunur. Müzik, efekt veya özel bekleme isteyen yerlerde kısa soru için ek süre tanımaz. Ayrı kayda düşen bir replikte aynı oyunculuk yönergesi korunur. Yarım kalan eski üretimlerde onaylanmış kayıtların sırası değişmez.
+
+Stüdyoda `ses-kontrol.html` içindeki **Sahne boyunca oyunculuk** bölümünden aynı karakterin iki konuşmasını karşılaştırabilirsin. Sınırları belirgin, en az dört sözcüklü iki repliğin kuru sesinde dört yarım ton veya daha büyük fark varsa yeniden dinleme için işaretlenir. Bu işaret tek başına hatalı ses anlamına gelmez ve yeni ses isteği başlatmaz.
+
+Daha önce üretilmiş bir bölümü kendi oyuncu kayıtlarıyla yeniden mikslemek için **Radyo stüdyosu** içindeki **Eski kayıt için güncel oda takibini kullan** seçeneğini açabilirsin. Komut satırındaki karşılığı `--refresh-rooms`. Kuru oyuncu kaydı mevcutsa eksik oda takibini ekler. Eski senaryoyu veya oyuncuların seslendirmesini değiştirmez.
+
 ### Karşısındaki ne sezdi?
 
 **Kısa oyunculuk provası** için GitHub Actions içinde aynı adlı iş akışını aç, ana dalı ve **Prova sahnesi** alanından istediğin sahneyi seç. Her prova iki karakter ve altı replikten oluşur. Kayıtlı kitaplara, seri kadrolarına ve üretim sırasına dokunulmaz.
@@ -568,7 +578,9 @@ Bu ayar yeni diyaloglarda kendiliğinden açılır. Daha önce kaydedilmiş sena
 
 API kullanmadan oyunculuk planını incelemek için `python3 -B scene_rehearsal.py --scene bu-kez-ben` çalıştır. Diğer seçenekler `bir-cumle`, `yillar-sonra`, `peron`, `ilk-tren`, `cay`, `bos-sandalye`, `kapidaki`, `mektup` ve `anahtar`. Bu komutlar ses üretmez.
 
-Her yeni çalıştırma tek ortak ses kaydı ve kelime denetimi için mevcut API kotasını kullanır. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` efektsiz oyuncu kaydını, `kontrol-bekleyen-prova.mp3` ilk miksi içerir. Bu iki dosya yalnızca hatayı dinleyerek incelemek içindir. Çevrimdışı oyunculuk planını `python3 -B scene_rehearsal.py` ile görebilirsin.
+**Kısa oyunculuk provası** içinde **Kapıdaki Çizgi (iki kayıt)** seçeneği altı repliği üçer repliklik iki grupta seslendirir. Üçüncü replikteki merakla beşinci replikteki endişeyi ve diğer oyuncunun dördüncü replikte ciddileşmesini dinle. İki kayıt da kelime kontrolünü geçince bölüm mikslenir. Ses üretmeden yönergeleri görmek için `python3 -B scene_rehearsal.py --scene kapidaki-cizgi` çalıştır.
+
+Diğer provalar tek ortak kayıt kullanır. Canlı provalarda ses ve kelime denetimi mevcut API kotasından düşer. Denetim gerekirse aynı ses üzerinde ikinci bir döküm alır. Reddedilen kaydı tekrar seslendirmez. GitHub çıktıları bir gün saklanır. Başarılı provada `radyo.mp3` stüdyo miksidir. Kelime kontrolü başarısız olursa `kontrol-bekleyen-ses.wav` denetimde kalan oyuncu kaydını içerir. Tek kayıtlı provalarda `kontrol-bekleyen-prova.mp3` ilk miksi de sunar. Bunlar yalnızca hatayı dinleyerek incelemek içindir.
 
 Bir karakter korkusunu gizleyip “Ben gayet iyiyim” dediğinde, karşısındaki “Emin misin?” diye sorarken duyduğu tereddüdü tartabilir. Bir başkası kırgınlığı sezince sesini yumuşatabilir veya konuyu üstelemeyebilir. Bu yorum yeni kısa ve uzun uyarlamalarda kendiliğinden çalışır. Ek bir model çağrısı gerekmez.
 

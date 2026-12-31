@@ -7,6 +7,7 @@ import radio_dialogue
 import radio_emotion
 import radio_habits
 import radio_memory
+import radio_scene_flow
 import radio_turns
 from radio_profiles import plain as name_key
 from radio_reaction import classify, plain
@@ -235,6 +236,10 @@ def choose(before, line, beat, script, members, *, heard=None, studio=False):
     if stage and not forms:
         return {"name": role["name"], "form": "doğal", "reply": reply, "rapport": stage}
     if len(forms) != 1:
+        return None
+    if (script.get("scene_flow_style") == radio_scene_flow.STYLE and not stage
+            and forms == {"samimi"} and not any(c.get("relation") for c in matches)
+            and radio_scene_flow.intent(local) in ("resolve", "worry", "surprise", "awe", "seek")):
         return None
     result = {"name": role["name"], "form": forms.pop(), "reply": reply}
     if stage and (stage == "reserved" or result["form"] in ("mesafeli", "resmi")):

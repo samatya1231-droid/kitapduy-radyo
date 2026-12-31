@@ -72,6 +72,7 @@ import radio_habits
 import radio_reaction
 import radio_attunement
 import radio_turns
+import radio_scene_flow
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -515,6 +516,11 @@ def recording_scenes(script, model):
         if grouped and script.get("completion_style") == radio_completion.FAMILIAR:
             _keep_completions_together(takes, max_turns, gap_limit,
                                        smiles=script.get("smile_exchange_style") == radio_smile.EXCHANGE_STYLE)
+        if (policy == TAKE_POLICY and script.get("scene_flow_style") == radio_scene_flow.STYLE
+                and script.get("voice_style") == radio_delivery.STYLE):
+            if grouped and max_turns == 6:
+                takes = radio_scene_flow.regroup(takes, set(CAST_SLOTS), _joint_take)
+            radio_scene_flow.direct(takes, scene, script, originals, beats)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -987,6 +993,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                                  "ending": "Devamı var" if continues else "Final"}
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
+            script["scene_flow_style"] = radio_scene_flow.STYLE
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
@@ -1193,6 +1200,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_lingering.freeze(script, scenes)
         radio_smalltalk.freeze(script, scenes)
         radio_preparation.freeze(script, scenes)
+        radio_scene_flow.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

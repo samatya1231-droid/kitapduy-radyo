@@ -1792,6 +1792,23 @@ def page(path, rows, report, pauses=None, *, events=()):
         identity.append(f"<article><b>{title}</b><p>{note}</p><div>"
                         + jump(a, f"{a}. replik") + jump(b, f"{b}. replik")
                         + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>')
+    flow = report.get("scene_flow", {})
+    passages = []
+    kinds = {"pivot": "Duygu değişimi", "carry": "Süren duygu", "listen": "Dinleyip karşılık verme",
+             "ground": "Ses kimliğini koruma", "answer": "Soruyu yanıtlama"}
+    for item in sorted(flow.get("examples", ()), key=lambda x: (
+            x["kind"] != "pivot", not x["across"], -abs(x["dry_shift"] or 0)))[:8]:
+        a, b = item["anchor"], item["line"]
+        title = escape(str(rows[b-1]["name"])) + " · " + kinds.get(item["kind"], "Perde değişimi")
+        note = "İki ayrı kayıt." if item["across"] else "Aynı kayıt."
+        if item["estimated"]:
+            note += " Konuşmacı sınırı yaklaşık."
+        elif item["dry_shift"] is not None:
+            amount = f'{abs(item["dry_shift"]):.1f}'.replace(".", ",")
+            note += f" Ham sesler arasındaki perde farkı {amount} yarım ses."
+        passages.append(f"<article><b>{title}</b><p>{note}</p><div>"
+                        + jump(a, "İlk söz") + jump(b, "Dönüş")
+                        + '</div><button class="pair" aria-pressed="false">İki sözü art arda dinle</button></article>')
     exchanges = "".join(conversations(rows))
     reentries = "".join(returns(rows))
     tempo = "".join(pace_clips(rows))
@@ -2020,6 +2037,9 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
 """
         + final_clips(rows, report, pauses or {})
         + summary
+        + ("<h2>Sahne boyunca oyunculuk</h2><p>Karakter yeniden söze girdiğinde ses rengini koruyor mu? "
+           "İşaretler dinleme içindir. Heyecan da sesi yükseltebilir.</p>"
+           + "".join(passages) if passages else "")
         + ("<h2>Karakter sesleri</h2><p>Ham kayıtta işaretlenen geçişleri son miks üzerinde dinle. "
            "Bunlar olası farklardır. Oyunculuk ve konuşma biçimi de sesi etkiler.</p>"
            + "".join(identity) if identity else "")

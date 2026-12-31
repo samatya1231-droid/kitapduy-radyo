@@ -670,7 +670,22 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _height_marks():
+    lines = [
+        turn("Elif", "Şu çizgiye bak. Ben bu kadar küçük müydüm?", "Gülümseyerek sor."),
+        turn("Kerem", "Her sabah kapıya dayanırdın. Boyum abime yetişti mi diye.", "Hafifçe takıl."),
+        turn("Elif", "Bir dakika, en üstteki çizgiyi kim çizmiş?", "Merakla sor.", pause_ms=560),
+        turn("Kerem", "Annemin yazısı bu. Bak, yanına tarih de atmış.", "Şakanın bittiğini duyur. Tarihi göster."),
+        turn("Elif", "Kerem, bu tarih geçen ayın on ikisi. Ev on yıldır kilitli.", "Gerçeği söylemekten çekin."),
+        turn("Kerem", "Biliyorum. Peki annem burada kimin boyunu ölçüyordu?", "Ciddi bir cevap ara.", pause_ms=800),
+    ]
+    return {"title": "Kapıdaki Çizgi", "cast": _train_cast(),
+            "scenes": [{"id": "oda", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "kapidaki-cizgi": _height_marks,
           "son-sira": _last_row,
           "toren": _ceremony,
           "imza": _signature,
@@ -802,7 +817,8 @@ def prepare(scene="kapidaki"):
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE,
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
-                  sound_memory_style=pilot.radio_startle.memory.STYLE)
+                  sound_memory_style=pilot.radio_startle.memory.STYLE,
+                  scene_flow_style=pilot.radio_scene_flow.STYLE)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     initial_trust = script.get("trust_start", [])
     pilot.radio_trust.prepare(script)
@@ -854,6 +870,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_lingering.freeze(script, scenes)
     pilot.radio_smalltalk.freeze(script, scenes)
     pilot.radio_preparation.freeze(script, scenes)
+    pilot.radio_scene_flow.freeze(script, scenes)
     return script, scenes
 
 
@@ -887,8 +904,44 @@ def location_preview(script, pcm):
     return stereo
 
 
+def _two_takes(output, script, scenes):
+    """A held beat divides this audition. No retakes and no publication on a failed check."""
+    model = os.getenv("PILOT_TEXT_MODEL") or pilot_gemini.DEFAULT_TEXT_MODEL
+    engine = script["recording"]
+    with TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for i, take in enumerate(scenes[0]["lines"], 1):
+            pcm = pilot_gemini.speak_dialogue(take["turns"], engine["voices"], engine["model"])
+            pilot_qa.verify(pcm, take["text"], model, transcribe=False)
+            path = work / f"01-{i:02d}.pcm"
+            try:
+                marks = pilot_qa.verify(pcm, take["text"], model, transcribe=True, second_opinion=True)
+            except RuntimeError:
+                with wave.open(str(output / "kontrol-bekleyen-ses.wav"), "wb") as stream:
+                    stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                    stream.writeframes(pcm)
+                raise
+            path.write_bytes(pcm)
+            radio_wordmarks.store(path, pcm, take["text"], marks, pilot.save)
+        radio_studio.write(output / "senaryo.json", script)
+        pilot_mix.render(scenes, work, output)
+    report = radio_studio.render_studio(output, level=-3)
+    print(json.dumps(report["master"], ensure_ascii=False))
+
+
 def rehearse(output, *, live=False, scene="kapidaki"):
     script, scenes = prepare(scene)
+    if scene == "kapidaki-cizgi":
+        takes = scenes[0]["lines"]
+        if [len(t.get("turns", ())) for t in takes] != [3, 3]:
+            raise ValueError("İki kayıtlı prova için iki üçlü konuşma bekleniyordu.")
+        for i, take in enumerate(takes, 1):
+            for turn in take["turns"]:
+                print(i, turn["character"], turn["text"], turn["direction"], flush=True)
+        if live:
+            output.mkdir(parents=True, exist_ok=False)
+            _two_takes(output, script, scenes)
+        return
     take, = scenes[0]["lines"]
     turns = take["turns"]
     if len(turns) != 6 or len(take["text"]) > 450:

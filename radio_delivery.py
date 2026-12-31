@@ -25,6 +25,7 @@ import radio_listener
 import radio_line_arc
 import radio_face
 import radio_sentence
+import radio_scene_flow
 import radio_smile
 import radio_smalltalk
 import radio_preparation
@@ -794,7 +795,13 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     # the local objective and specific reactions, including urgent entries.
     rhythm = None
     masked = radio_habits.in_disguise(script, previous, original)
+    specific = (script.get("scene_flow_style") == radio_scene_flow.STYLE and mode == "scene"
+                and radio_scene_flow.intent(" ".join(local)) in ("worry", "resolve", "awe", "surprise", "play"))
+    if specific and not (response or line.get("_handoff") or line.get("_entrance") or beat or line.get("_wait")):
+        # A question about a threat is not necessarily a calm or curious question.
+        note = ""
     if (script.get("rhythm_style") == radio_habits.RHYTHM_STYLE and mode == "scene"
+            and not specific
             and not (masked or carry or body or line.get("_response") or line.get("_handoff")
                      or line.get("_interrupted") or line.get("_wait") or line.get("_entrance"))
             and not any(intentional(p) for p in local)
