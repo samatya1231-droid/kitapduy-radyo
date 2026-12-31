@@ -12,6 +12,8 @@ import radio_floor
 import radio_foley
 import radio_joint
 import radio_motion
+import radio_prop_steps as steps
+from radio_space import DOOR_SIDE
 import radio_prop_dynamics as dynamics
 import radio_prop_space as space
 import radio_settling as settling
@@ -24,6 +26,7 @@ LABELS = {"coin": "Madeni para", "newspaper": "Gazete", "book": "Kitap", "notebo
 ACTIONS = {"drop": "Düşme", "spin": "Dönme", "take": "Eline alma", "open": "Açma", "turn": "Sayfa çevirme", "fold": "Katlama",
            "close": "Kapatma", "pass": "Elden ele verme", "set": "Bırakma", "slide": "Kenara itme",
            "pocket": "Cebe koyma", "unpack": "Cepten çıkarma", "walk": "Adımla birlikte", "show": "Gösterme"}
+ACTIONS.update(steps.LABELS)
 PAPER = {"newspaper", "book", "notebook", "letter", "sheet", "ticket"}
 PAGES = {"newspaper", "book", "notebook"}
 _ITEM = re.compile(r"\b(?:"
@@ -45,23 +48,26 @@ _VERBS = (
     r"(?P<slide>ittim|itti|itip|itiyorum|itiyor)|"
     r"(?P<pass>ver(?:dim|di|ip|irken|iyorum|iyor)|uzat(?:tim|ti|ip|irken|iyorum|iyor))")
 _VERB = re.compile(rf"\b(?:{_VERBS})\b")
-_SPATIAL_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:dim|di|ip|irken|iyorum|iyor))|"
-                           r"(?P<throw>firlat(?:tim|ti|ip|irken|iyorum|iyor))|"
-                           r"(?P<drop>dusurdum|dusurdu|dusuruyorum|dusuruyor|dustu|dustuler|dusup|sekti)|"
-                           r"(?P<spin>dondurdum|dondurdu|donduruyorum|donduruyor|dondu|donuyor|donerek|donup|dondukten sonra durdu))\b")
+_MOVES = (r"(?P<throw>firlat(?:tim|ti|ip|irken|iyorum|iyor))|"
+          r"(?P<drop>dusurdum|dusurdu|dusuruyorum|dusuruyor|dustu|dustuler|dusup|sekti)|"
+          r"(?P<spin>dondurdum|dondurdu|donduruyorum|donduruyor|dondu|donuyor|donerek|donup|dondukten sonra durdu)")
+_REMOVE = "dim|di|ip|irken|iyorum|iyor"
+_SPATIAL_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:{_REMOVE}))|{_MOVES})\b")
+_STEP_VERB = re.compile(rf"\b(?:{_VERBS}|(?P<unpack>cikar(?:{_REMOVE}|inca))|{_MOVES}|{steps.VERBS})\b")
 _SPIN_AFTER = re.compile(r" (?:ve )?(?:yerde )?(?:bir sure )?(?:dondu|donerek durdu|donup durdu)\b")
 _BRIDGE = re.compile(r"(?:(?:elime|eline|elimden|elinden|masaya|masadan|masanin (?:uzerine|ustune)|"
                      r"sehpaya|sehpadan|tezgaha|rafa|raftan|yere|yerden|koltuga|cebime|cebine|cebimden|"
                      r"cebinden|onume|onune|bir kenara|kenara|yavasca|usulca|soyle|dikkatle|sessizce|"
                      r"uzerine|tekrar|ve|sonra|ardindan|onu|geri|hemen|yavas yavas|sana|ona)(?: |$))*")
 _UNSURE = re.compile(r"\b(?:sanki|keske|farz|ruyamda|hayalimde|diyelim|anlattigina gore|dun|gecen hafta)\b")
-_STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar|firlat|ac|kapat|katla|cevir|dusur|dondur)")
 _SHOW = re.compile(r"(?:(?:elindeki|iki) )?(?:(?P<ticket>bilet(?:i|ini|leri|lerini))|"
                    r"(?P<letter>mektub(?:u|unu))|(?P<sheet>kagid(?:i|ini))) (?:usulca )?goster")
 _SCREEN = re.compile(r"\b(?:telefon\w*|ekran\w*|dijital|sanal|elektronik|qr|karekod\w*|e bilet\w*)\b")
 _PAST = {"dusur": "dusurdum", "dondur": "dondurdum", "al": "aldim", "koy": "koydum", "birak": "biraktim", "ver": "verdim",
          "uzat": "uzattim", "cikar": "cikardim", "firlat": "firlattim", "ac": "actim",
          "kapat": "kapattim", "katla": "katladim", "cevir": "cevirdim"}
+_STAGE = re.compile(r"(?P<part>.+) (?P<verb>" + "|".join(_PAST) + ")")
+_STEP_STAGE = re.compile(r"(?P<part>.+) (?P<verb>" + "|".join(_PAST | steps.STAGE) + ")")
 _FAMILIES = {"paper": {"paper", "pages", "pages_rapid", "page_single", "newsprint", "page_turn",
                         "book_set", "book_close", "book_open", "leaf", "sheet", "letter"},
              "keys": {"keys", "keys_jingle", "keyring", "keys_set", "pocket_keys", "keys_drop"},
@@ -69,7 +75,9 @@ _FAMILIES = {"paper": {"paper", "pages", "pages_rapid", "page_single", "newsprin
              "glass": {"glass", "glass_put", "glass_set", "glass_hit", "saucer"}}
 
 
-def _family(item):
+def _family(item, action=None):
+    if action in steps.LOCK:
+        return _FAMILIES["keys"] | steps.LOCK_CUES
     return _FAMILIES["paper" if item in PAPER else item if item in ("keys", "coin") else "glass"]
 
 
@@ -94,7 +102,7 @@ class _Move(NamedTuple):
     staged: bool = False
 
 
-def _actions(row, line, cast, held, spatial=False):
+def _actions(row, line, cast, held, spatial=False, phases=False):
     """Parse only short, grounded Turkish actions. A mention alone has no effect."""
     raw = line["text"]
     text = words(raw)
@@ -107,12 +115,31 @@ def _actions(row, line, cast, held, spatial=False):
                 heads.append(heads[-1]+len(plain)+1)
     cursor = 0
     recent, subject = None, None
-    for verb in (_SPATIAL_VERB if spatial else _VERB).finditer(text):
+    verbs = _STEP_VERB if phases else _SPATIAL_VERB if spatial else _VERB
+    for verb in verbs.finditer(text):
         start, cursor = cursor, verb.end()
+        if phases:
+            sentence = max(h for h in heads if h <= verb.start())
+            if sentence > start:
+                recent, subject, start = None, None, sentence
         part = text[start:verb.start()]
         targets = list((_SPATIAL_ITEM if spatial else _ITEM).finditer(part))
         action = verb.lastgroup
         who = row["name"]
+        if phases:
+            named = _participant(part, cast)
+            step = steps.resolve(row, raw, verb, part, held, recent, named or subject, cast)
+            if step:
+                item, step_action, actor, fresh, force = step
+                anchor = start + len(part)-len(part.lstrip())
+                if visible(raw, anchor, verb.end()) and not re.match(r" (?:mi|mu)\b", text[cursor:]):
+                    yield _Move(item, step_action, actor, None, fresh, anchor, verb, None, None, force)
+                    recent, subject = item, actor
+                continue
+            if action in ("insert", "tear", "pull") or (
+                    action == "open" and targets and targets[-1].lastgroup == "letter"):
+                recent, subject = None, None
+                continue
         if targets:
             obj = targets[-1]
             item = obj.lastgroup
@@ -126,7 +153,7 @@ def _actions(row, line, cast, held, spatial=False):
             anchor = start + obj.start()
             sentence_start = max(h for h in heads if h <= anchor)
             prefix = text[max(start, sentence_start):anchor]
-            subject = _participant(prefix, cast)
+            subject = _participant(prefix, cast) or (subject if phases and recent else None)
             if item == "page":
                 if action != "turn":
                     continue
@@ -226,9 +253,11 @@ def _actions(row, line, cast, held, spatial=False):
         fresh = bool(re.search(r"\b(?:yeni bir|baska bir|diger|ikinci|obur) $", prefix))
         yield _Move(item, action, actor, recipient, fresh, anchor, verb, target, weight, force)
         recent = item
+        if phases:
+            subject = actor
 
 
-def _staged(row, line, cast, held, separated):
+def _staged(row, line, cast, held, separated, phases=False):
     """Accept one explicit instruction to this actor, never an order in the dialogue."""
     if (row["mode"] != "scene" or line.get("speaker") == "N" or row.get("reply_alignment") == "uncertain"
             or row.get("_directed_cues") or row.get("_attention") or row.get("_walk")
@@ -250,7 +279,7 @@ def _staged(row, line, cast, held, separated):
             candidates.append(_Move(show.lastgroup, "show", row["name"], None, False, 0,
                                     show, None, "light", "normal"))
             continue
-        match = _STAGE.fullmatch(words(part))
+        match = (_STEP_STAGE if phases else _STAGE).fullmatch(words(part))
         if not match:
             continue
         if match["verb"] == "dusur":
@@ -260,27 +289,27 @@ def _staged(row, line, cast, held, separated):
                                         stack, None, None, None))
                 continue
         obj = _SPATIAL_ITEM.search(match["part"])
-        if not obj:
+        if not obj and not (phases and re.fullmatch("zarfi", match["part"])):
             continue
-        head = dynamics.modifiers(obj.lastgroup, obj[0], match["part"][:obj.start()], "")[0]
+        head = dynamics.modifiers(obj.lastgroup, obj[0], match["part"][:obj.start()], "")[0] if obj else ""
         if head and not space.is_place(head):
             continue
         subject = re.sub(r"\bcebine\b", "cebime", match["part"])
         subject = re.sub(r"\bcebinden\b", "cebimden", subject)
-        action = subject+" "+_PAST[match["verb"]]
-        candidates.extend(_actions(row, {"text": action}, cast, held, True))
+        action = subject+" "+(_PAST.get(match["verb"]) or steps.STAGE[match["verb"]])
+        candidates.extend(_actions(row, {"text": action}, cast, held, True, phases))
     if len(candidates) == 1:
         yield candidates[0]._replace(staged=True)
 
 
-def _movements(row, line, names, held, spatial, separated):
+def _movements(row, line, names, held, spatial, separated, phases=False):
     # Keep this iterator lazy. A later action such as turning a page needs
     # the owner established by picking up the book earlier in this sentence.
-    spoken = _actions(row, line, names, held, spatial)
+    spoken = _actions(row, line, names, held, spatial, phases)
     if not spatial or not line.get("direction"):
         yield from spoken
         return
-    move = next(_staged(row, line, names, held, separated), None)
+    move = next(_staged(row, line, names, held, separated, phases), None)
     text = words(line["text"])
     if move and move.action == "show":
         moves = list(spoken)
@@ -289,10 +318,11 @@ def _movements(row, line, names, held, spatial, separated):
         else:
             yield move
         return
-    if move is None or len(_SPATIAL_VERB.findall(text)) > 1:
+    verbs = _STEP_VERB if phases else _SPATIAL_VERB
+    if move is None or len(verbs.findall(text)) > 1:
         yield from spoken
         return
-    if (not _SPATIAL_ITEM.search(text) and not _SPATIAL_VERB.search(text)
+    if (not _SPATIAL_ITEM.search(text) and not verbs.search(text)
             and not re.search(r"\bkitaplar\w*\b", text)):
         yield move
         return
@@ -323,6 +353,9 @@ def _advance(state, action, actor, recipient):
         return "closed"
     if action == "turn" and state.get("open") is False:
         return "closed"
+    if action in steps.SOUNDS or state.get("lock"):
+        if reason := steps.advance(state, action):
+            return reason
     if action in ("set", "slide", "drop", "spin"):
         state.update(holder=None, rest=action)
     else:
@@ -347,7 +380,7 @@ def _key_bank(action, force, material=None):
             "unpack":"key_hand"}.get(action, "keyring")
 
 
-def _sound(item, action, variant, material=None, *, spatial=False, force="normal"):
+def _sound(item, action, variant, material=None, *, spatial=False, force="normal", handling=False):
     """A short real recording plus the contact appropriate to the weight of the prop."""
     def sample(name):
         return radio_foley.read_sample(name, variant % len(radio_foley.INDEX[name]))
@@ -359,8 +392,28 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
         sound[at:at+len(other)] += level*other
         return sound
 
+    if action in steps.SOUNDS:
+        cue = steps.SOUNDS[action]
+        if action == "envelope":
+            return "envelope_lift", radio_foley.read_sample("leaf", variant % 2)*.48
+        mono = sample(cue)
+        if action == "twist":
+            # A low bolt follows the metallic turn, as part of the same motion.
+            mono = layer(mono*.72, sample("lock")[round(.145*SR):], .112, .28)
+        if action == "unseal":
+            mono = mono*.72
+        if action == "extract":
+            # Keep the soft paper friction audible without lifting the finger tap.
+            mono = .15*np.tanh(mono*13)
+        return cue, mono
+    if handling and item == "letter" and action == "fold":
+        return "paper_fold", layer(sample("letter_unfold")[round(.38*SR):]*.64,
+                                   radio_foley.read_sample("leaf", variant % 2), .16, .24)
     if action in ("pocket", "unpack"):
-        return "pocket_keys", space.pocket_sound(action, variant)
+        ring = space.pocket_sound(action, variant)
+        if handling and action == "unpack":
+            ring = layer(sample("leather")*.16, ring, .10, 1.)
+        return "pocket_keys", ring
     if action == "show":
         # Keep just the lift of the page. The later impact belongs to a
         # book landing on a table, not a slip of paper held in the air.
@@ -439,6 +492,8 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
         # The first paper takes crumple. Use the tail of a sheet landing flat.
         sheet = radio_foley.read_sample("sheet", 4)[round(.33*SR):]
         soft = np.convolve(sheet, [.15, .7, .15], mode="same").astype(np.float32)
+        if handling and item == "letter":
+            return "paper_set", layer(soft*.33, sample("cloth_drop"), .13, .15)
         return "paper_set", layer(soft*.49, sample("cloth_drop"), .13, .34)
     if action == "slide":
         return "paper_slide", sample("sheet")*.74
@@ -464,7 +519,9 @@ def _time(row, text, anchor, verb, action, valleys):
         return radio_alignment.locate(row, verb.start(), progress=.08,
                                       lead_ms=120 if action in ("take", "turn", "open") else 0,
                                       tail_ms=465 if action == "spin" else 285)
-    if action in ("set", "slide", "pass", "close", "drop", "spin"):
+    if action in steps.SOUNDS:
+        pos = verb.start()
+    elif action in ("set", "slide", "pass", "close", "drop", "spin"):
         pos = verb.start() + .28 * len(verb[0])
     elif action == "turn":
         pos = anchor
@@ -480,7 +537,7 @@ def _time(row, text, anchor, verb, action, valleys):
 def _place(row, actions, seats, end, blocked):
     # Replace only the corresponding generic sounds. Leave unrelated details
     # and every explicit studio edit alone.
-    managed = set().union(*(_family(d["item"]) for d, _, _ in actions))
+    managed = set().union(*(_family(d["item"], d["action"]) for d, _, _ in actions))
     row["_actions"] = [x for x in row.get("_actions", ()) if x[0] not in managed]
     row["_details"] = [x for x in row.get("_details", ()) if x[0] not in managed]
     fixed = row.get("_directed_cues", ())
@@ -488,9 +545,11 @@ def _place(row, actions, seats, end, blocked):
         row.pop("_before", None)
     occupied = [(at, at+len(clip)) for _,at,clip,*_ in row["_details"]]
     occupied.extend((at, at+len(radio_actions._sample(cue))) for cue,at,_ in row["_actions"])
+    # A whole key sequence can precede a door already scheduled by the room.
+    limit = 4 if any(d["action"] in steps.SOUNDS for d, _, _ in actions) else 3
     for index, (info, at, clip) in enumerate(actions):
         item, act, owner = info["item"], info["action"], info["actor"]
-        family = _family(item)
+        family = _family(item, act)
         slots = [slot for slot in ("before","during","after") if row.get(slot) in family]
         if info["status"] != "ready":
             if len(actions) == 1:
@@ -506,15 +565,16 @@ def _place(row, actions, seats, end, blocked):
             continue
         cue, sample, variant = clip
         stop = end
-        if index+1 < len(actions):
-            stop = min(stop, actions[index+1][1]-round(.12*SR))
+        next_at = next((pos for move, pos, _ in actions[index+1:] if move["status"] == "ready"), None)
+        if next_at is not None:
+            stop = min(stop, next_at-round(.12*SR))
         if any(l-.10*SR < at < r+.10*SR for l,r in occupied):
             info["status"] = "busy"
             continue
         for left,_ in occupied:
             if left > at:
                 stop = min(stop, left-round(.08*SR))
-        if min(len(sample), stop-at) < .105*SR or len(occupied) >= 3:
+        if min(len(sample), stop-at) < .105*SR or len(occupied) >= limit:
             info["status"] = "busy"
             continue
         if act in ("drop", "spin"):
@@ -526,6 +586,9 @@ def _place(row, actions, seats, end, blocked):
         duration = min(len(sample), stop-at)
         start_pan = _position(owner, row, seats, at)
         stop_pan = _position(info.get("recipient", owner), row, seats, at+duration)
+        if act in steps.LOCK:
+            start_pan = stop_pan = DOOR_SIDE
+            info["place"] = "lock"
         start_pan = info.get("from_pan", start_pan)
         if "rest_pan" in info:
             stop_pan = info["rest_pan"]
@@ -535,7 +598,8 @@ def _place(row, actions, seats, end, blocked):
             stop_pan *= .6
         info.update(status="mixed", cue=cue, pan=[start_pan, round(stop_pan,3)])
         row.setdefault("_props", {})[at] = info
-        bank = _key_bank(act, info.get("force", "normal"), info.get("material")) if item == "keys" else cue
+        bank = (_key_bank(act, info.get("force", "normal"), info.get("material"))
+                if item == "keys" and act not in steps.LOCK else cue)
         variation = variant % len(radio_foley.INDEX[bank]) if bank in radio_foley.INDEX else 0
         row["_details"].append((cue, at, sample[:duration], variation, "near", "prop"))
         if slots:
@@ -548,7 +612,7 @@ def _place(row, actions, seats, end, blocked):
         row.pop("_details")
 
 
-def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatial=True):
+def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatial=True, phases=True):
     """Run after actor placement, before the existing foley, clarity and master stages."""
     cast, homes, skipped = {}, {}, {}
     for row in rows:
@@ -576,7 +640,7 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
             continue
         actions, valleys = [], None
         names = cast.get(scene, {})
-        moves = _movements(row, line, names, held, spatial, radio_joint.separated(rows, index))
+        moves = _movements(row, line, names, held, spatial, radio_joint.separated(rows, index), phases and spatial)
         for item, action, actor, recipient, fresh, anchor, verb, target, weight, force, staged in moves:
             if item == "stack":
                 # The shared cascade also handles staged stacks. It needs a
@@ -594,6 +658,9 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
             info = dict(line=row["line"], scene=scene, actor=actor, item=item, action=action,
                         status=reason or "ready", holder=state.get("holder"))
             if spatial and not reason:
+                state.update(last_scene=scene, last_line=row["line"])
+                if phases and item in ("keys", "letter", "book", "notebook", "newspaper"):
+                    info["sequence"] = state.setdefault("sequence", row["line"])
                 if weight:
                     state["weight"] = weight
                 info["weight"] = "light" if action == "turn" else state.get("weight", dynamics.default_weight(item))
@@ -626,7 +693,7 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
                 if not reason:
                     material = info.get("material") if action in ("set", "slide", "take", "drop", "spin") else None
                     cue, sample = _sound(item, action, variant, material, spatial=spatial,
-                                         force=info.get("force", "normal"))
+                                         force=info.get("force", "normal"), handling=spatial and phases)
                     gesture = "set" if action in ("drop", "spin") else action
                     if material:
                         sample = space.contact(sample, material, item, variant, gesture)
@@ -639,6 +706,15 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
             actions.append((info, at, clip))
         if actions:
             _place(row, actions, seats, b, skipped.get(row["line"], set()))
+            # The bolt has already sounded. On a local door opening keep
+            # the movement of the hinge, attenuating a second latch attack.
+            twist = next((at for info, at, _ in actions
+                          if info["action"] == "twist" and info["status"] == "mixed"), None)
+            if twist is not None and not row.get("_directed_cues"):
+                for j, (cue, at, sound, v, distance, source) in enumerate(row.get("_details", ())):
+                    if cue == "open" and source == "local" and 0 < at-twist < 2*SR:
+                        gain = np.interp(np.arange(len(sound))/SR, [0, .24, .41], [.42, .42, .75])
+                        row["_details"][j] = (cue, at, (sound*gain).astype(np.float32), v, distance, source)
         elif (spatial and held.get("keys", {}).get("pocket") == row["name"] and row["mode"] == "scene"
               and row.get("_walk") and row.get("motion", {}).get("kind") in radio_motion.TRAVEL
               and row.get("during") in radio_motion.WALK and a-last_ring >= 5*SR

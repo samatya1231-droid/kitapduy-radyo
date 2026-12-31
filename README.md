@@ -114,6 +114,14 @@ Yeni uyarlamalarda ve provalarda sistem aynı sahnedeki önceki dört repliğe b
 
 Stüdyo, kelime zamanlarını ve iki kanalda aynı yerde duyulan sessizliği doğrularsa var olan arayı en fazla 90 ms uzatabilir. Geçişi **Sözünü değiştirirken → Önceki sözle birlikte dinle** düğmesiyle bağlamı içinde kontrol edebilirsin. `zamanlama.json` içindeki `rethink.from_line` hatırlanan repliğin numarasını gösterir.
 
+## Bir nesnenin peş peşe kullanılması
+
+Yeni yapımlarda stüdyo, nesneyi kimin kullandığını ve son hareketini sahne içinde izler. Anlatıcının söylediği “Deniz anahtarı cebinden çıkarıp kilide soktu, çevirdi ve kapıyı açtı” cümlesinde, Deniz sahnedeki bir oyuncuysa, dört hareket ayrı ayrı zamanlanabilir. Kilide sokma, çevirme ve geri çekme sesleri kapıyla aynı yönden gelir. Anahtar hâlâ kilitteyse ikinci kez takma sesi duyulmaz.
+
+Mektupta zarfı eline alma, açma, mektubu çıkarma, katlarını açma, yeniden katlama ve masaya bırakma ayrı seslerdir. Oyuncu hareketi sözle belirtmiyorsa senaryoda her repliğin `direction` alanına tek bir kısa hareket yazılabilir. Örneğin “Anahtarı kilide sok.” komutu oyuncuya verilmiş bir sahne yönergesiyse ses eklenebilir. Bir karakterin başkasına verdiği sözlü emir tek başına yeterli olmaz.
+
+Sistem yalnızca tanıdığı ve sahnede gerçekleştiğini saptayabildiği hareketleri işler. Eksik adımları kendi kendine tamamlamaz. Elde sözcük zamanları varsa efektler eyleme denk getirilir. Yeterli boşluk yoksa kimi hareketler atlanabilir. `ses-kontrol.html` içinde **Nesne hareketleri → Hareketleri birlikte dinle** ile aynı nesnenin yakın aralıklı seslerini dinleyebilirsin. Kitap, defter ve gazetede de bu dinleme seçeneği kullanılabilir. Eski senaryolar kendi efekt ayarlarını korur.
+
 ## Diyalogda araya girme
 
 **Anlatıcı arası.** Bir karakter soru soruyor, anlatıcı kısa bir bakışı aktarıyor, diğeri cevap veriyor. Yeni uyarlamalarda sistem bu üç repliğin aynı konuşmaya ait olduğunu saptarsa sorunun son vurgusuyla cevabın girişini birlikte yönlendirir. Örneğin kaygıyla sorulan bir soruya karşı oyuncu yumuşak girer. Anlatıcı, kahramanlardan biri olsa bile dinleyiciye dönük söyleyişini korur. Geri dönüşlerde, telefon konuşmasında, sahne değişiminde ve özel oyunculuk ya da efekt işaretleriyle çakışan yerlerde olağan plan sürer.

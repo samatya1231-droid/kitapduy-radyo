@@ -2,6 +2,13 @@
 
 Aşağıdaki tablodaki kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Tablodaki dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
 
+### Kilit ve mektup sesleri
+
+Bu bölümdeki altı kısa ses KitapDuy için OpenAI Sound ile üretildi. Kayıtlar tek kanala indirildi, 24 kHz’e dönüştürüldü, sessiz aralardan kesildi ve giriş çıkışları yumuşatıldı.
+
+* `foley/key_insert.wav` anahtarın kilide sürtünmesiyle son metal temasını birleştirir. `foley/key_turn.wav` çevrilme anıdır. Miks sırasında `foley/lock.wav` içinden kısa bir mekanizma sesi eklenir. `foley/key_remove.wav` içinde metalin geri çekilmesine aşağıdaki kyles kaydından kısa bir anahtar hareketi eşlik eder.
+* `foley/envelope_open.wav`, `foley/letter_draw.wav` ve `foley/letter_unfold.wav` sırasıyla zarfın kenarını açma, kâğıdı çekme ve katlarını açma hareketleridir. Yeniden katlama için kâğıt hışırtısının sonu sayfa sesiyle birleştirilir.
+
 ### Anahtar hareketleri
 
 Anahtar sesleri iki CC0 saha kaydından kesildi. Kayıtlar tek kanala ve 24 kHz'e dönüştürüldü. Alt frekanslar süzüldü, düzeyler ayarlandı ve kesim kenarları yumuşatıldı. Kaynaklardaki başlangıç zamanları `foley/index.json` içinde milisaniye olarak bulunur.

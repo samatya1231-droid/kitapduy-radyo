@@ -405,6 +405,34 @@ def performance_clips(events):
             break
 
 
+def sequence_clips(events):
+    """Review the actual performed gestures together, without filling missing steps."""
+    tracks = {}
+    for e in sorted(events, key=lambda event: event.get("start_ms", 0)):
+        item = e.get("prop")
+        if item not in PROP_LABELS or e.get("action") not in PROP_ACTIONS or not e.get("sequence"):
+            continue
+        key = item, e["sequence"]
+        runs = tracks.setdefault(key, [])
+        if (not runs or e["start_ms"]-runs[-1][-1]["end_ms"] > 6000
+                or e["end_ms"]-runs[-1][0]["start_ms"] > 18000):
+            runs.append([])
+        runs[-1].append(e)
+    shown = set()
+    for (item, _), runs in tracks.items():
+        if item in shown:
+            continue
+        best = max(runs, key=lambda run: len({e["action"] for e in run}))
+        if len({e["action"] for e in best}) < 2:
+            continue
+        shown.add(item)
+        actions = " → ".join(PROP_ACTIONS[e["action"]] for e in best)
+        start, end = max(0, best[0]["start_ms"]-420), best[-1]["end_ms"]+550
+        yield (f'<article><b>{PROP_LABELS[item]} · {escape(best[0]["actor"])}</b>'
+               f'<p>{actions}</p><button data-start="{start}" data-end="{end}">'
+               'Hareketleri birlikte dinle</button></article>')
+
+
 def prop_clips(events):
     """Give priority to distinct gestures, including the receiver of a handoff."""
     shown = set()
@@ -1923,7 +1951,7 @@ def page(path, rows, report, pauses=None, *, events=()):
         acoustics = (f'<h2>Oda ve yankı</h2><p>{echoes["checked"]} replik ölçüldü. '
                      f'{echoes["limited"]} replikte yankı azaltıldı. Yansımalar konuşmadan '
                      f'en az {abs(echoes["ceiling_db"]):g} dB aşağıda tutuldu.</p>' + "".join(room_clips(rows)))
-    props = "".join(prop_clips(events))
+    props = "".join(sequence_clips(events)) + "".join(prop_clips(events))
     performance_examples = "".join(performance_clips(events))
     suggestions = {"audible_action": "Ses efekti bu hareketi tek başına anlatıyor mu?",
                    "long_narration": "Bu bölümün bir kısmını karakterler konuşarak aktarabilir mi?",

@@ -8,6 +8,7 @@ import radio_habits
 import radio_affection
 import radio_hurt
 import radio_silent
+import radio_prop_steps
 import radio_line_arc
 import radio_face
 import radio_sentence
@@ -491,6 +492,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         lref = int(ev.get("line", 0)) if "line" in ev else 0
         if when in ("before", "during", "after"):
             cue_name = str(ev.get("cue") or ev.get(when) or "none")
+            if ev.get("prop") and ev.get("action") in radio_prop_steps.LABELS:
+                cue_name = radio_prop_steps.LABELS[ev["action"]]
             en = int(ev.get("end_ms", st + 480))
             add_foley(when, cue_name, st, max(st + 80, en), line_ref=lref, aligned=str(ev.get("aligned", "")),
                       timing=str(ev.get("timing", "")))

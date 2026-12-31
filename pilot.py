@@ -66,6 +66,7 @@ import radio_silent
 import radio_perception
 import radio_genre
 import radio_physical
+import radio_prop_steps
 import radio_distance
 import radio_soundscape
 import radio_startle
@@ -1117,6 +1118,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["tears_style"] = radio_physical.TEARS_STYLE
             script["gesture_style"] = radio_physical.GESTURE_STYLE
             script["prop_space_style"] = radio_physical.PROP_STYLE
+            script["prop_steps_style"] = radio_prop_steps.STYLE
             script["contact_reply_style"] = radio_contact_reply.STYLE
             script["role_motif_style"] = radio_genre.MOTIF_STYLE
             script["gesture_sync_style"] = radio_physical.SYNC_STYLE

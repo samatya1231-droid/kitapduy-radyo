@@ -68,6 +68,7 @@ import radio_face
 import radio_affection
 import radio_outburst
 import radio_props
+import radio_prop_steps
 import radio_cue_timing
 import radio_prop_space
 import radio_motion
@@ -1800,7 +1801,8 @@ def _stage_dialogue(base, rows, lines, meta, script, plan, theme):
         radio_foley.apply(turns, lines, plan, mono, find_speech_valleys, series)
         radio_distance.stage(script, turns, mono, find_speech_valleys, continuous)
         props = radio_props.plan(turns, lines, mono, find_speech_valleys, series, plan, continuous=continuous,
-                                 spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE)
+                                 spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE,
+                                 phases=script.get("prop_steps_style") == radio_prop_steps.STYLE)
         moved = radio_cue_timing.place(turns, track)
         radio_foley.retime_after(turns, lines, mono, find_speech_valleys)
         notes = dict(confirmed_pauses=confirmed, props=props, cue_shifts=moved)

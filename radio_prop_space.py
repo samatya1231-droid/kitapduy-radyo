@@ -17,7 +17,7 @@ MATERIALS = {"tahta": "wood", "ahsap": "wood", "cam": "glass", "tas": "stone",
              "kilim": "carpet", "parke": "wood", "seramik": "stone"}
 SURFACES = {"wood": "Ahşap", "glass": "Cam", "stone": "Taş", "metal": "Metal",
             "fabric": "Kumaş", "leather": "Deri", "carpet": "Halı"}
-NAMES = {"table": "Masa", "counter": "Tezgâh", "side_table": "Sehpa",
+NAMES = {"lock": "Kapı kilidi", "table": "Masa", "counter": "Tezgâh", "side_table": "Sehpa",
          "shelf": "Raf", "floor": "Zemin", "pocket": "Cep", "armchair": "Koltuk",
          "sofa": "Kanepe", "tray": "Tepsi", "rug": "Zemin"}
 _TOP = r"(?:ustune|uzerine|ustunden|uzerinden|ustunde|uzerinde)"

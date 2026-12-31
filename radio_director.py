@@ -15,8 +15,8 @@ from pilot_writer import DEFAULT_SCRIPT_MODEL, _extract_json, _request_issue
 
 BANK = Path(__file__).resolve().parent / "audio" / "foley"
 INDEX = json.loads((BANK / "index.json").read_text("utf8"))
-# Movement-specific key recordings are chosen by the prop tracker.
-CUES = tuple(k for k in INDEX if not k.startswith("key_"))
+# These close-ups belong to the prop tracker. Never request a second layer.
+CUES = tuple(k for k in INDEX if not k.startswith(("key_", "letter_", "envelope_")))
 DISTANCE = ("near", "far", "approach", "away", "pass")
 MOODS = ("memory", "empty_chair", "inquiry", "trace", "street", "reveal")
 PLAN = "ses-plani.json"

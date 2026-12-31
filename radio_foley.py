@@ -543,6 +543,6 @@ def mix_details(mix, voice, row, space, lead, events):
         if prop:
             events[-1].update(prop=prop["item"], action=prop["action"], actor=prop["actor"],
                               recipient=prop.get("recipient"), pan=prop["pan"])
-            for key in ("material", "place", "staged", "weight", "force", "settling", "contact_offsets_ms"):
+            for key in ("material", "place", "staged", "weight", "force", "settling", "contact_offsets_ms", "sequence"):
                 if key in prop:
                     events[-1][key] = prop[key]
