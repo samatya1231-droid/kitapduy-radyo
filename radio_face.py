@@ -58,6 +58,9 @@ class Turn(NamedTuple):
 # The speaker's initial intention and the listener's visible response are
 # separate pieces of evidence. A downcast face alone does not imply a joke.
 TURNS = {
+    "harsh": Turn("downcast", "Sert çıkıştan pişmanlığa", "Sert başla.",
+                  "yüzünün düştüğünü gör. Dur, pişmanlıkla yumuşa. Sesin net kalsın.",
+                  "kırıldığını gör. Bir an dur, vurgun çözülsün. Pişmanlığın usulca duyulsun."),
     "teasing": Turn("downcast", "Şakadan ciddiyete", "Şakayla başla.",
                     "yüzü düşünce gülüşün sönsün. Kalanını içten ve ciddi söyle.",
                     "yüzü düşünce sesindeki ince gülüş kaybolsun. Sade ve ciddi bitir."),
@@ -93,7 +96,9 @@ GUIDE = (
     "Kaynakta aynı söz içinde iki aşama da açıksa face_reaction.opening seç. Şaka yaparken karşısındakinin "
     "yüzü düşünce ciddileşiyorsa teasing + downcast, ısrar ederken korkuyu görünce yatıştırıyorsa "
     "pressing + afraid, mesafeli başlayıp gülümsemeye ısınıyorsa guarded + smile, kendinden emin anlatırken "
-    "anlaşılmadığını görüp açıklıyorsa assured + puzzled. Bu durumda direction yalnız ‘Ona bak.’ olsun. "
+    "anlaşılmadığını görüp açıklıyorsa assured + puzzled. Sert çıkışının muhatabını incittiğini yüzünden "
+    "görüp hemen aynı replikte sözünü açıkça geri alıyorsa harsh + downcast, after_word sert kısmın son sözcüğü. "
+    "Bu durumlarda direction yalnız ‘Ona bak.’ olsun. "
     "İki kısmı aynı replikte tut. Mimik şimdi görülüyorsa action_frame=present kullan. Başlangıç niyeti "
     "belirsizse opening null. Özür veya kırgınlık uydurma."
     "\nKonuşanın kendisi karşısındakinden gözlerini kaçırıyorsa ve kaynak nedenini de açıkça veriyorsa "
@@ -197,7 +202,8 @@ def prepare(script):
                             or (local not in _NEUTRAL and inferred != explicit)):
                         continue
                     opening = explicit
-                elif inferred and TURNS[inferred].expression == kind:
+                elif inferred and TURNS[inferred].expression == kind and (
+                        inferred != "harsh" or script.get("remorse_style") == radio_hurt.REMORSE_STYLE):
                     opening = inferred
                 if opening and TURNS[opening].expression != kind:
                     continue
@@ -228,6 +234,14 @@ def prepare(script):
             point = boundary(line["text"], note.get("after_word"))
             if point:
                 cut, word = point
+                if opening == "harsh":
+                    from radio_rethink import regrets_words
+                    # The word is unique and at a clause boundary. Check the whole
+                    # remainder so a denial or a renewed attack can't count as regret.
+                    end = next(m.end() for m in re.finditer(r"\w+", line["text"]) if m.group() == word)
+                    if (script.get("remorse_style") != radio_hurt.REMORSE_STYLE
+                            or not regrets_words(line["text"][end:].lstrip(".,!?;: "))):
+                        continue
                 line["face_reaction"] = dict(listener=note["listener"], expression=kind, after_word=word, cut=cut)
                 if opening:
                     line["face_reaction"]["opening"] = opening
@@ -241,9 +255,19 @@ def turn_for(script, note):
             return turn
 
 
-def cue(note, turn=None, *, measured=False):
+_REGRET = {
+    "keskin": ("kırıldığını gör. Bir an dur, sert vurgun çözülsün. Pişman ama net bitir.", 355),
+    "tutuk": ("kırıldığını gör. Bir an tutul, pişmanlığın duyulsun. Toparlanıp net bitir.", 455),
+    "telaşlı": ("kırıldığını gör. Hızını kes, pişmanlıkla yumuşa. Heceleri net bırak.", 380),
+    "kontrollü": ("kırıldığını gör. Bir an dur. Pişmanlığın hafifçe duyulsun, net konuş.", 405),
+}
+
+
+def cue(note, turn=None, *, measured=False, anger=None):
     if turn:
         change = turn.restrained if measured else turn.change
+        if turn == TURNS["harsh"] and anger in _REGRET:
+            change = _REGRET[anger][0]
         return f'{turn.start} «{note["after_word"]}» sözünden sonra {change}'
     return f'«{note["after_word"]}» sözünden sonra {READINGS[note["expression"]].cue}'
 
@@ -304,6 +328,14 @@ def mark(script, rows, lines):
             if turn_for(script, note):
                 mark["opening"] = note["opening"]
                 mark["word_index"] = words(line["text"]).split().index(words(note["after_word"])) + 1
+                if mark["opening"] == "harsh":
+                    from radio_hurt import REMORSE_STYLE
+                    if script.get("remorse_style") != REMORSE_STYLE:
+                        continue
+                    actor = script["cast"][line["speaker"]]
+                    habit = (actor.get("speech") or {}).get("anger")
+                    mark["remorse"] = dict(kind="regret", after_word=mark["word_index"],
+                                           target_ms=_REGRET.get(habit, (None, 390))[1])
             row["face_reaction"] = dict(mark, status="directed")
             row["_keep_air"] = True
 

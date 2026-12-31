@@ -13,6 +13,48 @@ from test_reception import studio
 
 
 class CheckedAngerTests(unittest.TestCase):
+    def test_retraction_softens_the_first_word_only_after_hearing_the_other_person(self):
+        for habit, (cue, target) in radio_hurt.REMORSE.items():
+            with self.subTest(habit=habit):
+                sample = scene._account_book()
+                sample["cast"]["B"]["speech"] = {"anger": habit}
+                lines = sample["scenes"][0]["lines"]
+                lines[4]["text"] = "Beni çok kırdın."
+                lines[5].pop("emotion")
+                lines[5]["text"] = "Sana böyle söylememeliydim."
+                script = prepare(sample)
+                direction = record(script)[-1]["direction"]
+                self.assertIn(cue, direction)
+                self.assertIn("Ses rengini koru.", direction)
+                self.assertNotIn(radio_hurt.CHECKS[habit][0], direction)
+                rows, _ = studio(script, 460)
+                self.assertTrue(rows[-1]["checked_anger"]["remorse"])
+                self.assertEqual(rows[-1]["emotional_pause"]["duration_ms"], min(460+145, target))
+                self.assertIn("Kırdığını duyunca pişman oluyor", "".join(radio_quality.hurt_clips(rows, {})))
+                self.assertEqual(radio_hurt.prepare(script), [{"kırılan": "Ece", "kime": "Murat"}])
+
+    def test_no_remorse_if_still_angry_unconfirmed_or_reading_an_old_script(self):
+        for case in ("anger", "no_cue", "no_hurt", "denial", "question", "old"):
+            with self.subTest(case=case):
+                data = scene._account_book()
+                lines = data["scenes"][0]["lines"]
+                lines[5]["text"] = "Bunu söylememeliydim."
+                if case != "anger":
+                    lines[5].pop("emotion")
+                if case == "no_cue":
+                    lines[5]["direction"] = "Ona bak."
+                elif case == "no_hurt":
+                    lines[4].update(text="Zarfı açtım.", word_reaction=None)
+                elif case == "denial":
+                    lines[5]["text"] = "Öyle demek istemedim ama hak ettin."
+                elif case == "question":
+                    lines[5]["text"] = "Öyle demek istemedim mi?"
+                script = prepare(data)
+                if case == "old":
+                    script.pop("remorse_style")
+                    radio_hurt.prepare(script)
+                self.assertFalse(script["scenes"][0]["lines"][-1].get("checked_anger", {}).get("remorse"))
+
     def test_writer_to_actor_and_replay(self):
         for guide in (radio_habits.PLAN, radio_habits.WRITE):
             self.assertIn("Kırıldığını fark et.", guide)

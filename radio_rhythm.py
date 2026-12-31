@@ -955,7 +955,7 @@ def _emotional_pauses(base, rows, lines, gaps):
                     extra = min(130*MS, target-(right-left))
                     kind = "emotion_gaze_"+gaze["reason"]
                 else:
-                    target = radio_hurt.CHECKS[check["kind"]][1]*MS
+                    target = radio_hurt.check_reading(check)[1]*MS
                     extra = min(145*MS, target-(right-left))
                     kind = "emotion_checked_anger"
                 if (right-left >= 135*MS and extra >= 45*MS and np.max(abs(base[left:right])) < .001

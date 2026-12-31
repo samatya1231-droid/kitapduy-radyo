@@ -338,7 +338,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             and (not beat or (beat.get("stage") in ("begin", "carry", "rise")
                               and (beat.get("emotion") == "anger" or beat.get("role") == "anger")))):
         # Keep the voice lock and diction. Replace generic rising anger, don't layer it.
-        parts = [_VOICE if p == voice else p for p in base] + [radio_hurt.CHECKS[check][0]]
+        cue, _ = radio_hurt.check_reading(original["checked_anger"])
+        parts = [_VOICE if p == voice else p for p in base] + [cue]
         if len(" ".join(parts)) <= 250:
             result = dict(line, direction=" ".join(parts), _expressive=True, _checked_anger=check)
             result.pop("checked_anger", None)
@@ -527,6 +528,7 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
                     parts.append(part)
             return dict(line, direction=_direction(parts, voice), _expressive=True)
     if (script.get("rethink_style") in radio_rethink.STYLES and mode == "scene"
+            and (original.get("face_reaction") or {}).get("opening") != "harsh"
             and not (body or carry or impulse or insight or undertone or listening)
             and not (attuned and attuned not in radio_reaction.ADAPTIVE and script["rethink_style"] == radio_rethink.STYLE)
             and not any(intentional(p) for p in local)
@@ -588,8 +590,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         # diction but don't repeat the same local direction in the prompt.
         parts = [_VOICE if p == voice else p for i, p in enumerate(base) if not turn or i != optional_local]
         parts += [p for p in local if p not in parts and (not turn or plain(p) != plain(turn.start))]
-        measured = turn and radio_habits.clean(actor.get("speech")).get("pace") == "ölçülü"
-        parts.append(radio_face.cue(note, turn, measured=measured))
+        habits = radio_habits.clean(actor.get("speech"))
+        parts.append(radio_face.cue(note, turn, measured=habits.get("pace") == "ölçülü", anger=habits.get("anger")))
         direction = " ".join(parts)
         if len(direction) <= 250:
             return dict(line, direction=direction, _expressive=True, _face=note["expression"])

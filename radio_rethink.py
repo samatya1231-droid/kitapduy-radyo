@@ -742,6 +742,19 @@ def performance(kind, local, actor=None):
     return READINGS[kind].cue
 
 
+_OWN_WORDS = re.compile(r"(?:(?:sana|size) )?(?:boyle|oyle) (?:konusmamaliydim|soylememeliydim|dememeliydim)|"
+                        r"(?:seni|sizi) (?:kirmak|incitmek) istemedim|(?:cok )?agir konustum|"
+                        r"(?:bu )?sozum (?:cok )?agir oldu|(?:oyle|boyle) demek istemedim")
+
+
+def regrets_words(text):
+    """Only an explicit retraction, with the partner's reaction established separately."""
+    if re.search(r'[?…“”"«»]|\.{2}|[—–]', text):
+        return False
+    statement = plain(text)
+    return bool(_REGRET.fullmatch(statement) or _OWN_WORDS.fullmatch(statement))
+
+
 def identify(text, cue):
     """Require a single unambiguous switch. Never infer regret from an apology alone."""
     if (not text or re.search(r'[“”"«»‘?]|\d|(?<!\w)[’\x27]|[’\x27](?!\w)', text)

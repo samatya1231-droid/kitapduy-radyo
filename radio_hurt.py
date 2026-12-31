@@ -16,6 +16,7 @@ from radio_reaction import classify, plain
 
 STYLE = radio_memory.HURT_STYLE
 CHECK_STYLE = "checked-anger-v1"
+REMORSE_STYLE = "partner-remorse-v1"
 CHECK_NOTE = "kirildigini fark et"
 # Acting cue and desired total quiet in ms, including the actor's own pause.
 CHECKS = {
@@ -24,6 +25,22 @@ CHECKS = {
     "tutuk": ("Kırıldığını duyunca bir an dur. İlk söze güçlükle gir, öfkeni tutarak devam et.", 610),
     "telaşlı": ("Kırıldığını duyunca bir an dur. Öfkeyle hızlanacakken kendini tut, net bitir.", 565),
 }
+REMORSE = {
+    "kontrollü": ("Kırıldığını duyunca dur. Öfken çözülsün, pişmanlığını sade ve net söyle.", 555),
+    "keskin": ("Kırıldığını duy. Bir an dur, keskin vurgunu bırak. Pişmanlıkla yumuşa, net bitir.", 520),
+    "tutuk": ("Kırıldığını duyunca bir an tutul. İlk sözde pişmanlığın duyulsun, toparlanıp net bitir.", 630),
+    "telaşlı": ("Kırıldığını duyunca hızını kes. Pişmanlığın sesine yerleşsin, sonuna kadar net konuş.", 580),
+}
+
+
+def check_reading(note):
+    return (REMORSE if note.get("remorse") else CHECKS)[note["kind"]]
+
+
+def check_label(note):
+    return "Kırdığını duyunca pişman oluyor" if note.get("remorse") else "Kırdığını fark edip öfkesini dizginliyor"
+
+
 _REJECT_CHECK = re.compile(r"\b(?:ozur|affet\w*|bagisla\w*|kusura bakma\w*|umurumda degil|"
                            r"hak ettin\w*|sana ne|iyi ki kirdim|yine olsa yine|kizgin degilim)\b")
 _SPOKEN_HURT = re.compile(r"(?:(?:beni (?:cok )?(?:kirdin|incittin)(?:iz)?|(?:cok )?(?:kirildim|incindim))"
@@ -90,6 +107,10 @@ def _check_anger(script, scene, i, pairs, number):
     habit = (script["cast"][pair[0]].get("speech") or {}).get("anger")
     answer["checked_anger"] = {"kind": habit if habit in CHECKS else "kontrollü",
                                "name": script["cast"][pair[1]]["name"], "origin": number-2}
+    if script.get("remorse_style") == REMORSE_STYLE and not answer.get("emotion"):
+        from radio_rethink import regrets_words
+        if regrets_words(answer["text"]):
+            answer["checked_anger"]["remorse"] = True
 
 
 def prepare(script):

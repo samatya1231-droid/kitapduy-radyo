@@ -1189,6 +1189,8 @@ def line_arc_clips(rows):
             label = f'{escape(face["listener"])} · {label} · «{escape(face["after_word"])}» sonrasında'
             if turn:
                 label = f'{turn.label} · {label}'
+                if rest := (face.get("remorse") or {}).get("duration_ms"):
+                    label += f' · {rest} ms durak'
                 at = face.get("change_ms")
                 if at and row["radio_start_ms"] < at < row["radio_end_ms"]:
                     left = max(row["radio_start_ms"], at-1600)
@@ -1303,7 +1305,7 @@ def hurt_clips(rows, pauses):
             rest = (f' · Ara {pause["recorded_ms"]} → {pause["duration_ms"]} ms'
                     if pause.get("kind") == "emotion_checked_anger" else "")
             yield (f'<article><b>{escape(row["name"])} → {escape(check["name"])}</b>'
-                   f'<p>{row["scene"]}. sahne · Kırdığını fark edip öfkesini dizginliyor{rest}</p>'
+                   f'<p>{row["scene"]}. sahne · {radio_hurt.check_label(check)}{rest}</p>'
                    f'<button data-start="{max(0, rows[i-2]["radio_start_ms"]-120)}" '
                    f'data-end="{row["radio_end_ms"]}">Üç repliği dinle</button></article>')
         mark = row.get("hurt") or {}

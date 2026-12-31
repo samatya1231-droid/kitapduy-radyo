@@ -239,7 +239,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += f' → {feeling["name"]} · {radio_affection.entry(feeling).label}'
         hurt = r.get("hurt") or {}
         if check := r.get("checked_anger"):
-            label += f' → {check["name"]} · Kırdığını fark edip öfkesini dizginliyor'
+            label += f' → {check["name"]} · {radio_hurt.check_label(check)}'
         if hurt.get("phase") in ("onset", "declined", "accepted") and not (r.get("address") or {}).get("hurt"):
             label += f' → {hurt["name"]} · {radio_hurt.LABELS[hurt["phase"]]}'
         intention = (r.get("sentence_rhythm") or {}).get("kind")

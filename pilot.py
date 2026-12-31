@@ -1075,6 +1075,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["personal_style"] = radio_listener.PERSONAL_STYLE
             script["hurt_style"] = radio_hurt.STYLE
             script["checked_anger_style"] = radio_hurt.CHECK_STYLE
+            script["remorse_style"] = radio_hurt.REMORSE_STYLE
             script["affection_style"] = radio_affection.STYLE
             script["reunion_style"] = radio_affection.REUNION_STYLE
             script["reaction_bed_style"] = radio_listener.REACTION_STYLE

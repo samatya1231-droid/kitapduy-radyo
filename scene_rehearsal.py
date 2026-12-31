@@ -670,6 +670,28 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _broken_pen():
+    cast = {
+        "A": {"name": "Ece", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
+              "speech": {"pace": "akıcı"}},
+        "B": {"name": "Murat", "voice_type": "male", "delivery": "Tok ve duru konuş.",
+              "speech": {"pace": "ölçülü", "anger": "keskin"}},
+    }
+    lines = [
+        turn("Ece", "Babanın dolma kalemini buldum.", "Kalemi uzat."),
+        turn("Murat", "Ucuna ne olmuş bunun?", "Kaleme bak."),
+        turn("Ece", "Cebimden düştü. Yaptıracaktım.", "Ona dön."),
+        turn("Murat", "Sen her şeyi mahvediyorsun! Bunu söylememeliydim.", "Ona bak.",
+             action_frame="present", face_reaction=dict(listener="Ece", expression="downcast",
+                                                       opening="harsh", after_word="mahvediyorsun")),
+        turn("Ece", "Üç gündür nasıl söyleyeceğimi düşünüyorum.", "Gözlerini kaldır."),
+        turn("Murat", "Ver, bir de ben bakayım.", "Elini uzat."),
+    ]
+    return {"title": "Kırık Kalem", "cast": cast,
+            "scenes": [{"id": "oda", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _shop_for_sale():
     cast = {
         "A": {"name": "Ece", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
@@ -793,6 +815,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "ikinci-fincan": _second_cup,
           "son-bilet": _last_ticket,
           "satilik-dukkan": _shop_for_sale,
+          "kirik-kalem": _broken_pen,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -897,6 +920,7 @@ def prepare(scene="kapidaki"):
                   personal_style=pilot.radio_listener.PERSONAL_STYLE,
                   hurt_style=pilot.radio_hurt.STYLE,
                   checked_anger_style=pilot.radio_hurt.CHECK_STYLE,
+                  remorse_style=pilot.radio_hurt.REMORSE_STYLE,
                   affection_style=pilot.radio_affection.STYLE,
                   reunion_style=pilot.radio_affection.REUNION_STYLE,
                   reaction_bed_style=pilot.radio_listener.REACTION_STYLE,

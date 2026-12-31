@@ -55,6 +55,7 @@ on:
           - İkinci Fincan
           - Son Bilet
           - Satılık Dükkân
+          - Kırık Kalem
 
 permissions:
   contents: read
@@ -78,6 +79,7 @@ jobs:
             inputs.sahne == 'İkinci Fincan' && 'ikinci-fincan' ||
             inputs.sahne == 'Son Bilet' && 'son-bilet' ||
             inputs.sahne == 'Satılık Dükkân' && 'satilik-dukkan' ||
+            inputs.sahne == 'Kırık Kalem' && 'kirik-kalem' ||
             inputs.sahne == 'Son Sıra' && 'son-sira' ||
             inputs.sahne == 'Tören' && 'toren' ||
             inputs.sahne == 'İmza' && 'imza' ||

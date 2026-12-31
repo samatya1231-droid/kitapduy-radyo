@@ -13,6 +13,7 @@ import pilot_writer
 import radio_episode
 import radio_breath
 import radio_face as face
+import radio_pause
 import radio_phrasing
 import radio_quality
 import radio_tone
@@ -41,6 +42,83 @@ def audio():
 
 
 class FaceTests(unittest.TestCase):
+    def test_visible_hurt_replaces_generic_regret_in_one_take_without_rewriting(self):
+        self.assertIn("harsh + downcast", face.GUIDE)
+        for habit in ("keskin", "kontrollü", "tutuk", "telaşlı"):
+            with self.subTest(habit=habit):
+                data = scene._broken_pen()
+                data["cast"]["B"]["speech"]["anger"] = habit
+                script = prepare(data)
+                turns = record(script)
+                self.assertEqual([t["text"] for t in turns], [t["text"] for t in data["scenes"][0]["lines"]])
+                self.assertEqual([i for i, t in enumerate(turns) if t.get("_face")], [3])
+                cue = turns[3]["direction"]
+                self.assertIn("Ses rengini koru.", cue)
+                self.assertIn("«mahvediyorsun»", cue)
+                self.assertIn(face._REGRET[habit][0], cue)
+                self.assertLessEqual(len(cue), 250)
+                self.assertNotIn("rethink", script["scenes"][0]["lines"][3])
+                self.assertEqual(turns, record(json.loads(json.dumps(script))))
+        script, scenes = scene.prepare("kirik-kalem")
+        take, = scenes[0]["lines"]
+        self.assertEqual(len(take["turns"]), 6)
+        self.assertEqual(scenes, pilot.recording_scenes(json.loads(json.dumps(script)), script["recording"]["model"]))
+
+    def test_do_not_assume_regret_from_a_glance_or_a_question(self):
+        for tail in ("Bunu söylememeliydim mi?", "Bunu söylememeliydim ama hak ettin.",
+                     "Keşke biraz düşünseydin.", "Başka ne bekliyordun?", "Pişman değilim."):
+            with self.subTest(tail=tail):
+                data = scene._broken_pen()
+                data["scenes"][0]["lines"][3]["text"] = "Sen her şeyi mahvediyorsun! " + tail
+                self.assertNotIn("_face", record(prepare(data))[3])
+        for blocked in ("other_room", "hidden", "past", "overlap", "other_listener"):
+            with self.subTest(blocked=blocked):
+                data = scene._broken_pen()
+                lines = data["scenes"][0]["lines"]
+                if blocked == "other_room":
+                    lines[2]["space"] = "telephone"
+                elif blocked == "hidden":
+                    lines[2]["movement"] = "turn_away"
+                elif blocked == "past":
+                    lines[3]["action_frame"] = "reported"
+                elif blocked == "overlap":
+                    lines[2]["pause_ms"] = -40
+                else:
+                    lines[3]["face_reaction"]["listener"] = "Murat"
+                self.assertNotIn("_face", record(prepare(data))[3])
+
+    def test_regret_uses_only_verified_silence_and_never_pads_a_breath(self):
+        script, _ = scene.prepare("kirik-kalem")
+        line = script["scenes"][0]["lines"][3]
+        ms = SR // 1000
+        for case in ("clean", "breath", "uncertain", "overlap", "unmarked", "long", "music", "wrong_word"):
+            with self.subTest(case=case):
+                stop = 800 + (465 if case == "long" else 240)
+                signal = np.full(((stop+450)*ms, 2), .04)
+                signal[800*ms:stop*ms] = 0
+                frames = [[i*ms, (i+200)*ms] for i in (0, 200, 400, 600, stop, stop+200)]
+                row = dict(mode="scene", line=4, start_frame=0, end_frame=len(signal), _word_frames=frames)
+                face.mark(script, [row], [line])
+                if case == "breath":
+                    signal[915*ms:935*ms, 1] = .015
+                elif case == "uncertain":
+                    row["reply_alignment"] = "uncertain"
+                elif case == "overlap":
+                    row["_overlap"] = True
+                elif case == "unmarked":
+                    row.pop("_word_frames")
+                elif case == "music":
+                    row["music_cue"] = "start"
+                elif case == "wrong_word":
+                    frames[3][1] += 30*ms
+                changes = list(radio_pause.reconsider([row], [line], signal, []))
+                self.assertEqual(changes, [(4, 800*ms, stop*ms, 90*ms)] if case == "clean" else [])
+                info = row["face_reaction"]["remorse"]
+                if case in ("clean", "long"):
+                    self.assertEqual(info["duration_ms"], 330 if case == "clean" else 465)
+                else:
+                    self.assertNotIn("duration_ms", info)
+
     def test_rehearsal_keeps_both_turns_in_the_same_voice_and_take(self):
         script, scenes = scene.prepare("ikinci-fincan")
         take, = scenes[0]["lines"]
@@ -71,10 +149,10 @@ class FaceTests(unittest.TestCase):
         for key, change in face.TURNS.items():
             for initial, explicit in [(change.start, None), ("Ona bak.", key)]:
                 with self.subTest(key=key, initial=initial):
-                    note = dict(listener="Murat", expression=change.expression,
-                                opening=explicit, after_word="BİTTİ")
-                    data = sample(text="Hazırlık bitti. Artık yola çıkabiliriz.", direction=initial,
-                                  face_reaction=note)
+                    text, word = ("Her şeyi mahvettin! Bunu söylememeliydim.", "MAHVETTİN") if key == "harsh" else (
+                        "Hazırlık bitti. Artık yola çıkabiliriz.", "BİTTİ")
+                    note = dict(listener="Murat", expression=change.expression, opening=explicit, after_word=word)
+                    data = sample(text=text, direction=initial, face_reaction=note)
                     data["cast"]["A"]["speech"] = {"pace": "akıcı"}
                     script = prepare(data)
                     directed = record(script)[4]

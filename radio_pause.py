@@ -195,14 +195,14 @@ def hesitations(rows, lines, base, gaps):
             last = right
 
 
-def _thought_break(row, text, audio):
+def _thought_break(row, text, audio, info):
     """Locate one sustained break between the two words, never inside either one."""
-    cut = row["rethink"]["after_word"]
+    cut = info["after_word"]
     tokens = spoken_words(text).split()
     if not 0 < cut < len(tokens) or len(audio) < 850*MS:
         return
     marks = row.get("_word_frames")
-    if marks is None and row["rethink"]["kind"] in radio_rethink.THOUGHTS:
+    if marks is None and info["kind"] in radio_rethink.THOUGHTS:
         # A searching voice can have several small gaps. Never choose one
         # by estimating the word position from the length of the sentence.
         return
@@ -215,7 +215,12 @@ def _thought_break(row, text, audio):
     spans = []
     for channel in audio.T:
         pauses = list(_pauses(channel, margin=36))
-        if marks:
+        if row.get("face_reaction") and marks:
+            # The 5 ms meter can straddle the word clock by one frame.
+            # Intersect the two, never extending silence into a word.
+            pauses = [(max(a, start), min(b, stop)) for a, b in pauses
+                      if start-5*MS <= a < b <= stop+5*MS]
+        elif marks:
             pauses = [(a, b) for a, b in pauses if start <= a and b <= stop]
         if len(pauses) != 1:
             return
@@ -277,7 +282,10 @@ def reconsider(rows, lines, base, gaps, *, tighten=False):
     """Adjust only silence within an existing change of mind."""
     last = -8*SR
     for row, line in zip(rows, lines, strict=True):
-        info = row.get("rethink")
+        remorse = (row.get("face_reaction") or {}).get("remorse")
+        if remorse and (not row.get("_word_frames") or row.get("reply_alignment") == "uncertain"):
+            continue
+        info = row.get("rethink") or remorse
         if (not info or not info.get("after_word")
                 or info["kind"] in ("held_farewell", "own_fault", "apology", "need_time")):
             continue
@@ -286,11 +294,11 @@ def reconsider(rows, lines, base, gaps, *, tighten=False):
                 or any(row.get(k) for k in ("_overlap", "_intentional", "_projected", "physical_beat",
                                            "response", "handoff", "entrance", "listening", "reaction"))
                 or any(row.get(k, "none") != "none" for k in ("before", "during", "after", "music_cue"))
-                or any(g.left < b and g.right > a for g in gaps)):
+                or (not remorse and any(g.left < b and g.right > a for g in gaps))):
             continue
         if info["kind"] in radio_rethink.RESTARTS and row.get("reply_alignment") == "uncertain":
             continue
-        span = _thought_break(row, line["text"], base[a:b])
+        span = _thought_break(row, line["text"], base[a:b], info)
         if not span:
             if tighten and info["kind"] in radio_rethink.REDIRECTS:
                 edit = _long_redirect(row, line["text"], base[a:b])
@@ -302,7 +310,13 @@ def reconsider(rows, lines, base, gaps, *, tighten=False):
                     yield row["line"], a+left, a+right, -trim
             continue
         left, right = span
-        limit = 90 if info["kind"] in radio_rethink.THOUGHTS else 145
+        if remorse:
+            # Joint takes can include part of the next inter-speaker gap.
+            # A change there is safe, a second edit inside the speech isn't.
+            marks = row["_word_frames"]
+            if any(g.left < a+marks[-1][1] and g.right > a+marks[0][0] for g in gaps):
+                continue
+        limit = 90 if remorse or info["kind"] in radio_rethink.THOUGHTS else 145
         extra = min(limit*MS, info["target_ms"]*MS-(right-left))
         if extra < 50*MS:
             extra = 0
@@ -317,7 +331,7 @@ def planned(rows, lines, voice, *, corrections=False, repetitions_only=False):
     last = -12*SR
     for row, line in zip(rows, lines, strict=True):
         a, b = row["start_frame"], row["end_frame"]
-        if row.get("rethink") or row.get("affection"):
+        if row.get("rethink") or row.get("affection") or (row.get("face_reaction") or {}).get("remorse"):
             continue
         repair = (corrections and row["mode"] == "scene" and line.get("action_frame") != "reported"
                   and row.get("response") in (None, "repair")
