@@ -217,6 +217,23 @@ def pace_clips(rows):
 def returns(rows):
     """Include the lead-in and the short answer before the first speaker picks up again."""
     for i, row in enumerate(rows):
+        resume = row.get("resumption") or {}
+        if i >= 2 and resume.get("role") == "return" and resume.get("kind") in radio_rejoin.RESUMPTIONS:
+            first, partner = rows[i-2:i]
+            names = " → ".join(escape(r["name"]) for r in (first, partner, row))
+            title = radio_rejoin.RESUMPTIONS[resume["kind"]][0]
+            details = []
+            for label, info in (("Araya giriş", partner.get("resumption") or {}), ("Dönüş", resume)):
+                if info.get("status") == "adjusted":
+                    details.append(f'{label} {info["recorded_ms"]} ms → {info["final_ms"]} ms')
+                elif info.get("status") == "kept":
+                    details.append(f'{label} {info["recorded_ms"]} ms')
+                else:
+                    details.append(f"{label} arası korundu")
+            yield (f'<article><b>{names}</b><p>{title} · {" · ".join(details)}</p>'
+                   f'<button data-start="{first["radio_start_ms"]}" data-end="{row["radio_end_ms"]}">'
+                   'Üç repliği birlikte dinle</button></article>')
+            continue
         timing = row.get("turn_return")
         if i < 2 or not timing or timing["kind"] not in radio_rejoin.RETURNS:
             continue

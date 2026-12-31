@@ -131,7 +131,7 @@ def identify(rows, lines, voice, *, script=None):
     for i in range(1, len(rows)):
         prev, curr = rows[i-1], rows[i]
         before, answer = lines[i-1], lines[i]
-        if (curr.get("checked_anger") or curr.get("reply_preparation") or curr.get("face_reaction")
+        if (curr.get("resumption") or curr.get("checked_anger") or curr.get("reply_preparation") or curr.get("face_reaction")
                 or curr.get("averted_gaze")):
             # Preserve the deliberate handoff instead of rushing the response.
             continue
@@ -562,7 +562,7 @@ def shorten(base, gaps):
     return out
 
 
-def shared_quiet(base, prev, curr, mid, *, match_edges=False, aligned=False):
+def shared_quiet(base, prev, curr, mid, *, match_edges=False, aligned=False, clip_edges=False):
     """Only count the part of the pause that is quiet in both channels."""
     if (not aligned and prev["group"] == curr["group"] and any(r["boundary"] == "tahmini" and not r.get("_word_frames")
                                                for r in (prev, curr))):
@@ -573,6 +573,17 @@ def shared_quiet(base, prev, curr, mid, *, match_edges=False, aligned=False):
     if match_edges and any(abs(a-b) > 10*MS for a, b in zip(*spans, strict=True)):
         return None
     left, right = max(s[0] for s in spans), min(s[1] for s in spans)
+    if clip_edges:
+        # A 5 ms analysis window can straddle a word edge. Shrink the
+        # measured silence to the word clock, never extend it into speech.
+        if prev.get("_word_frames"):
+            stop = prev["start_frame"] + prev["_word_frames"][-1][1]
+            if left < stop <= left+5*MS:
+                left = stop
+        if curr.get("_word_frames"):
+            start = curr["start_frame"] + curr["_word_frames"][0][0]
+            if right-5*MS <= start < right:
+                right = start
     if ((prev.get("_word_frames") and prev["start_frame"]+prev["_word_frames"][-1][1] > left)
             or (curr.get("_word_frames") and curr["start_frame"]+curr["_word_frames"][0][0] < right)):
         return None
@@ -587,7 +598,7 @@ def _timed_handoff(base, prev, row, lines):
            for t, line in zip((prev, row), lines, strict=True)):
         return None
     mid = (prev["end_frame"]+row["start_frame"])//2
-    return shared_quiet(base, prev, row, mid, match_edges=True)
+    return shared_quiet(base, prev, row, mid, match_edges=True, clip_edges=bool(row.get("resumption")))
 
 
 def _doubt_pauses(base, rows, lines, gaps):
@@ -783,7 +794,12 @@ def _timed_replies(base, rows, lines, script, gaps):
         prev, row = rows[i-1:i+1]
         quick = row.get("quick_entry")
         smile = row.get("smile_timing")
-        info = smile or quick or row.get("completion")
+        resumed = row.get("resumption")
+        info = resumed or smile or quick or row.get("completion")
+        if resumed and (quick or smile or row.get("completion") or prev["end_frame"] > row["start_frame"]
+                        or any(t.get("reply_alignment") == "uncertain" or t.get("lingering")
+                               or t.get("tone_repair") or t.get("_projected") for t in (prev, row))):
+            continue
         if smile and (quick or row.get("completion") or any(
                 t.get("reply_alignment") == "uncertain" or t.get("tone_repair") or t.get("lingering")
                 or t.get("_projected") or t.get("sound_reply") for t in (prev, row))):
@@ -808,7 +824,7 @@ def _timed_replies(base, rows, lines, script, gaps):
             continue
         # A quiet consonant may occupy the edge of an otherwise empty gap.
         # Keep both outer margins intact. The whole editable core must be silent.
-        margin = 20*MS if paired else 0
+        margin = 20*MS if paired or resumed else 0
         if (not 65*MS <= length <= 720*MS or min(mid-left, right-mid) < 25*MS
                 or np.max(np.abs(base[left+margin:right-margin])) >= .0001
                 or any(g.left < right and g.right > left for g in gaps)
@@ -823,6 +839,20 @@ def _timed_replies(base, rows, lines, script, gaps):
         measured = radio_cadence.pulse_at(base[:, 0], left, right, prev, row)
         actor = (script.get("cast") or {}).get(lines[i]["speaker"])
         pulse = measured[0] if measured else None
+        if resumed:
+            goal = radio_rejoin.resume_target(info, actor, pulse, lines[i-1]["pause_ms"])
+            info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal, final_ms=round(length/MS))
+            # Do not fabricate overlap or stretch a word. Let a tightly played
+            # return breathe a little, without erasing a deliberate quick pickup.
+            limit = 500 if info["role"] == "cut" else 360
+            trim = min(limit*MS, length-goal*MS)
+            if info["role"] == "return" and length < 110*MS:
+                trim = max(-80*MS, length-min(goal, 160)*MS)
+            elif trim < 40*MS:
+                continue
+            gaps.append(Gap(row["line"], "resume_"+info["role"], left+margin, right-margin, trim, bool(measured)))
+            info.update(status="adjusted", final_ms=round((length-trim)/MS))
+            continue
         if smile:
             # Preserve the actor's comic pause. Only tighten surplus quiet, and
             # leave a held laugh or an intentionally long beat untouched.
@@ -1066,6 +1096,7 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
         radio_face.mark_gaze(script, rows, lines)
         radio_preparation.mark(script, rows, lines)
         radio_sentence.mark(script, rows, lines)
+        radio_rejoin.mark(script, rows, lines)
     radio_breath_plan.mark(script or {}, rows, lines)
     gaps = identify(rows, lines, base[:, 0], script=script)
     if active and script.get("hidden_doubt_style") == radio_perception.DOUBT_STYLE:
@@ -1073,9 +1104,13 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
     if active and script.get("attunement_style") == radio_attunement.DYNAMIC:
         _partner_rests(base, rows, lines, script, gaps)
     if active and (script.get("completion_style") in radio_completion.STYLES
+                   or script.get("resume_style") == radio_rejoin.RESUME_STYLE
                    or script.get("spontaneous_style") == radio_interplay.SPONTANEOUS_STYLE
                    or script.get("smile_exchange_style") == radio_smile.EXCHANGE_STYLE):
         _timed_replies(base, rows, lines, script, gaps)
+        for row in rows:
+            if row.get("resumption"):
+                row["_keep_air"] = True
     if active and script.get("conversation_style") == radio_interplay.CONVERSATION_STYLE:
         for i, row in enumerate(rows[1:], 1):
             kind = "stop" if row.get("entrance") == "stop" else row.get("response")

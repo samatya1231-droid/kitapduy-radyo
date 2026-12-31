@@ -670,6 +670,26 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _last_ticket():
+    cast = {
+        "A": {"name": "Duru", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
+              "speech": {"pace": "akıcı"}},
+        "B": {"name": "Selim", "voice_type": "male", "delivery": "Tok ve yumuşak konuş.",
+              "speech": {"pace": "ölçülü"}},
+    }
+    lines = [
+        turn("Duru", "O bileti niye sakladın?", "Bilete bak."),
+        turn("Selim", "Arkasını çevirdin mi?", "Gözlerine bak."),
+        turn("Duru", "Bir adres yazıyor.", "Kâğıda bak."),
+        turn("Selim", "Bak, o adresin hemen altında—", "Ona dön.", pause_ms=-100),
+        turn("Duru", "Bir dakika!", "Sözünü kes.", pause_ms=180),
+        turn("Selim", "Babamın imzası var.", "Kaldığın yerden devam et.", pause_ms=800),
+    ]
+    return {"title": "Son Bilet", "cast": cast,
+            "scenes": [{"id": "bilet", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _second_cup():
     cast = {
         "A": {"name": "İpek", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
@@ -751,6 +771,7 @@ def _height_marks():
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
           "perde-acilmadan": _before_curtain,
           "ikinci-fincan": _second_cup,
+          "son-bilet": _last_ticket,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -858,6 +879,7 @@ def prepare(scene="kapidaki"):
                   reunion_style=pilot.radio_affection.REUNION_STYLE,
                   reaction_bed_style=pilot.radio_listener.REACTION_STYLE,
                   return_style=pilot.radio_rejoin.STYLE,
+                  resume_style=pilot.radio_rejoin.RESUME_STYLE,
                   pace_style=pilot.radio_pacing.STYLE,
                   disclosure_style=pilot.radio_disclosure.STYLE,
                   admission_pause_style=pilot.radio_disclosure.PAUSE_STYLE,
@@ -921,6 +943,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_focus.freeze(script, scenes)
     pilot.radio_line_arc.freeze(script, scenes)
     pilot.radio_face.freeze(script, scenes)
+    pilot.radio_rejoin.freeze(script, scenes)
     pilot.radio_sentence.freeze(script, scenes)
     pilot.radio_smile.freeze(script, scenes)
     pilot.radio_breath_plan.freeze(script, scenes)

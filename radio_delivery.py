@@ -42,7 +42,7 @@ import radio_physical
 import radio_phrasing
 import radio_subtext
 from radio_reaction import EXCHANGE_STYLE, PLAYS, RESPONSES, SHORT_REPLIES, classify, plain
-from radio_turns import NOTES, protected
+from radio_turns import GAPS, NOTES, protected
 
 LEGACY_STYLE = "actor-v1"
 STYLE = "actor-v2"
@@ -168,6 +168,29 @@ def everyday(line, script, cue, *, serious):
     direction = " ".join(parts+[cue])
     if len(direction) <= 250:
         return direction
+
+
+def resume_turns(script, scene, turns, members, *, joint):
+    """Keep both ends of the same sentence in one performance whenever the model allows."""
+    for i, kind in radio_rejoin.resumptions(script, scene, turns, members):
+        group = turns[i-2:i+1]
+        cues = ("Son sözcüğü tam söyle. Cümleyi kapatmadan sözü ona bırak.",
+                "Son heceyi yakala. İlk vurgudan sonra geri çekil, ona yer aç.",
+                radio_rejoin.RESUMPTIONS[kind][1])
+        directions = [everyday(t, script, cue, serious=False)
+                      for t, cue in zip(scene["lines"][i-2:i+1], cues, strict=True)]
+        if not all(directions):
+            continue
+        for turn, direction in zip(group, directions, strict=True):
+            turn["direction"] = direction
+        group[2]["_resumption"] = kind
+        group[2]["_response"] = "resume"
+        if joint and len(" ".join(t["text"] for t in group)) <= 450:
+            # A negative pause would force a second take. Keep the actor's last
+            # syllable, even if a later capacity limit separates the recordings.
+            group[0]["pause_ms"] = GAPS["cut_in"]
+            group[1].pop("_entry_window_ms", None)
+            group[1].pop("_takeover", None)
 
 
 def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,

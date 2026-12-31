@@ -317,6 +317,7 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False, re
         line.pop("_shared_smile", None)
         line.pop("_smile", None)
         line.pop("_reply_detail", None)
+        line.pop("resumption", None)
         mode = line.get("perspective")
         if studio and (mode == "narration" or line["speaker"] == "N"):
             line["direction"] = narration_direction(line)
@@ -484,6 +485,7 @@ def recording_scenes(script, model):
             radio_misread.direct(lines, repairs)
             radio_lingering.direct(script, scene, originals, lines, beats, members)
             radio_smalltalk.direct(script, scene, originals, lines, beats, members)
+            radio_delivery.resume_turns(script, scene, lines, members, joint=grouped and max_turns >= 3)
             if script.get("location_style") == radio_soundscape.LOCATION_STYLE and len(members) >= 2:
                 lines = [radio_soundscape.in_place(t, o, scene) for t, o in zip(lines, originals, strict=True)]
         elif script.get("diction_style") == "tr-v1":
@@ -1076,6 +1078,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["reunion_style"] = radio_affection.REUNION_STYLE
             script["reaction_bed_style"] = radio_listener.REACTION_STYLE
             script["return_style"] = radio_rejoin.STYLE
+            script["resume_style"] = radio_rejoin.RESUME_STYLE
             script["pace_style"] = radio_pacing.STYLE
             script["disclosure_style"] = radio_disclosure.STYLE
             script["admission_pause_style"] = radio_disclosure.PAUSE_STYLE
@@ -1188,6 +1191,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_focus.freeze(script, scenes)
         radio_line_arc.freeze(script, scenes)
         radio_face.freeze(script, scenes)
+        radio_rejoin.freeze(script, scenes)
         radio_sentence.freeze(script, scenes)
         radio_smile.freeze(script, scenes)
         radio_breath_plan.freeze(script, scenes)

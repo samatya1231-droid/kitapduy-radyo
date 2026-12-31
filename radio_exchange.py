@@ -7,6 +7,7 @@ import radio_disclosure
 import radio_emotion
 import radio_interplay
 import radio_preparation
+import radio_rejoin
 import radio_rethink
 import radio_turns
 from radio_profiles import PERCEPTION_STYLE
@@ -146,6 +147,12 @@ def score(lines, beats, script, rows=None, *, space=None):
         radio_interplay.plan(local, script, entries, replies, hold, rows, space, beats)
     radio_completion.plan(script, local, replies, entries, hold, rows, space, beats=beats)
     radio_interplay.mark_entries(local, script, entries, hold, rows, space)
+    if script.get("resume_style") == radio_rejoin.RESUME_STYLE:
+        for i, reply in enumerate(replies):
+            if reply and reply.kind == "resume" and (i < 2 or entries[i-1] != "cut_in" or hold[i-1]
+                                                     or radio_rejoin.abandoned(local[i])):
+                # The interruption can be vetoed later by the room, listener or cut budget.
+                replies[i] = None
     return local, replies, entries, hold
 
 

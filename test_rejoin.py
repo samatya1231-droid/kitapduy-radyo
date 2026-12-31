@@ -1,4 +1,5 @@
 """Three-turn direction and timing, with a silent, offline test track."""
+import json
 import unittest
 from copy import deepcopy
 
@@ -9,6 +10,7 @@ import radio_emotion
 import radio_quality
 import radio_rejoin
 import radio_rhythm
+import scene_rehearsal
 from radio_rhythm import MS, SR
 from test_impulse import booth, play
 from test_reply_mix import turn
@@ -223,3 +225,117 @@ class RejoinTest(unittest.TestCase):
         self.assertIn(f'data-end="{row["radio_end_ms"]}"', panel)
         self.assertIn(f'410 ms → {timing["final_ms"]} ms', panel)
         self.assertIn(radio_rejoin.RETURNS["counter"].label, panel)
+
+
+class InterruptedThoughtTests(unittest.TestCase):
+    def setUp(self):
+        self.script, self.takes = scene_rehearsal.prepare("son-bilet")
+        self.lines = self.script["scenes"][0]["lines"]
+        self.model = self.script["recording"]["model"]
+
+    def test_joint_take_preserves_each_role_and_the_original_words_on_resume(self):
+        take, = self.takes[0]["lines"]
+        turns = take["turns"]
+        self.assertEqual([t["text"] for t in turns], [t["text"] for t in self.lines])
+        self.assertEqual([t["speaker"] for t in turns[-3:]], ["B", "A", "B"])
+        self.assertIn("Son sözcüğü tam söyle", turns[-3]["direction"])
+        self.assertIn("Son heceyi yakala", turns[-2]["direction"])
+        self.assertIn(radio_rejoin.RESUMPTIONS["continue"][1], turns[-1]["direction"])
+        self.assertTrue(all("Ses rengini koru." in t["direction"] and len(t["direction"]) <= 250
+                            for t in turns[-3:]))
+        self.assertEqual(self.takes, pilot.recording_scenes(json.loads(json.dumps(self.script)), self.model))
+        self.assertEqual(self.lines[-1]["resumption"], "continue")
+        self.script.pop("resume_style")
+        old = pilot.recording_scenes(self.script, self.model)[0]["lines"]
+        self.assertEqual(len(old), 2)
+        self.assertLess(old[0]["pause_ms"], 0)
+        self.assertNotIn("_resumption", old[-1]["turns"][-1])
+
+    def test_repeat_comes_only_from_the_written_dialogue_and_survives_separate_takes(self):
+        self.lines[-1]["text"] = "Hemen altında babamın imzası var."
+        separate = pilot.recording_scenes(self.script, "single")[0]["lines"]
+        self.assertEqual(len(separate), 6)
+        self.assertEqual(separate[-1]["_resumption"], "repeat")
+        self.assertEqual(separate[-1]["text"], self.lines[-1]["text"])
+        self.assertIn("Tekrarı hafif geç", separate[-1]["direction"])
+        self.assertTrue(separate[-2]["_protect_edge"])
+        self.assertLess(separate[-3]["pause_ms"], 0)
+        self.lines[-1]["text"] = "Altında babamın imzası var."
+        self.assertEqual(pilot.recording_scenes(self.script, "single")[0]["lines"][-1]["_resumption"], "continue")
+
+    def test_unclear_or_protected_exchange_is_never_forced_into_one_sentence(self):
+        for index, edit in [
+            (-3, dict(text="Sana asla söylemedim—")), (-3, dict(text="Bu saatte iki—")),
+            (-3, dict(text="Arkadaşım Selin—")), (-3, dict(text="Bak, o adresin hemen altında…")),
+            (-3, dict(after="knock")), (-2, dict(direction="Sözünü kesme.")),
+            (-2, dict(space="telephone")), (-2, dict(action_frame="reported")),
+            (-2, dict(pause_ms=710)), (-2, dict(text="Bir dakika daha bekle ve bırak kimse duymadan anlatayım.")),
+            (-1, dict(direction="Konuyu değiştir.")), (-1, dict(perspective="inner")),
+            (-1, dict(direction="Kaldığın yerden devam etme.")), (-1, dict(space="stone_corridor")),
+            (-1, dict(direction="Kaldığın yerden devam et. Uzun bir es ver.")),
+            (-1, dict(speaker="C", character="Naz"))]:
+            with self.subTest(change=edit):
+                script = deepcopy(self.script)
+                script["scenes"][0]["lines"][index].update(edit)
+                recorded = pilot.recording_scenes(script, self.model)
+                radio_rejoin.freeze(script, recorded)
+                self.assertNotIn("resumption", script["scenes"][0]["lines"][-1])
+                if edit.get("direction") == "Kaldığın yerden devam etme.":
+                    last = recorded[0]["lines"][-1]
+                    turn = last.get("turns", [last])[-1]
+                    self.assertNotEqual(turn.get("_response"), "resume")
+                    self.assertNotIn("Yarım kalan sözü tamamla", turn["direction"])
+
+    def track(self):
+        lines = self.lines[-3:]
+        audio, rows, _, meta = dialogue(*(t["text"] for t in lines))
+        for row, line in zip(rows, lines, strict=True):
+            count = len(line["text"].split())
+            row.update(name=line["character"], space="wood_room",
+                       _word_frames=[[(320+60*i)*MS, (370+60*i)*MS] for i in range(count)])
+        return audio, rows, lines, meta
+
+    def test_two_distinct_gaps_never_drop_samples_or_shift_the_word_clock(self):
+        audio, rows, lines, meta = self.track()
+        before = deepcopy(rows)
+        output, _, edits = radio_rhythm.arrange(audio, rows, lines, meta, script=self.script)
+        self.assertEqual([e.response for e in edits], ["resume_cut", "resume_return"])
+        self.assertLess(rows[1]["resumption"]["final_ms"], rows[2]["resumption"]["final_ms"])
+        np.testing.assert_array_equal(output[output != 0], audio[audio != 0])
+        for i, (row, old) in enumerate(zip(rows, before, strict=True)):
+            self.assertEqual(row["start_frame"]+row["_word_frames"][0][0],
+                             old["start_frame"]+old["_word_frames"][0][0]-sum(e.trim for e in edits[:i]))
+            row.update(radio_start_ms=row["start_ms"]+50, radio_end_ms=row["end_ms"]+50)
+        card, = radio_quality.returns(rows)
+        self.assertIn("Selim → Duru → Selim", card)
+        self.assertIn("Üç repliği birlikte dinle", card)
+        self.assertIn(f'data-end="{rows[2]["radio_end_ms"]}"', card)
+
+    def test_never_trim_uncertain_words_or_a_breath_in_the_other_channel(self):
+        for change in ("no_marks", "other_channel", "word", "alignment"):
+            audio, rows, lines, meta = self.track()
+            if change == "no_marks":
+                rows[1].pop("_word_frames")
+            elif change == "other_channel":
+                for edge in (SR, 2*SR):
+                    audio[edge-70*MS:edge+70*MS, 1] = .012
+            elif change == "word":
+                rows[1]["_word_frames"] = [[40*MS, 350*MS], [360*MS, 920*MS]]
+            else:
+                rows[1]["reply_alignment"] = "uncertain"
+            out, _, edits = radio_rhythm.arrange(audio, rows, lines, meta, script=self.script)
+            self.assertEqual(edits, [], change)
+            np.testing.assert_array_equal(audio, out)
+            self.assertEqual(rows[-1]["resumption"]["status"], "protected")
+
+    def test_short_return_can_breathe_and_rounding_only_shrinks_measured_silence(self):
+        audio, rows, lines, meta = self.track()
+        rows[1]["_word_frames"][0][0] = 299*MS
+        audio[2*SR-300*MS:2*SR-40*MS] = .13
+        audio[2*SR+40*MS:2*SR+300*MS] = .13
+        output, _, edits = radio_rhythm.arrange(audio, rows, lines, meta, script=self.script)
+        self.assertEqual(len(edits), 2)
+        self.assertLessEqual(edits[0].right, SR+279*MS)
+        self.assertEqual(edits[1].trim, -80*MS)
+        self.assertEqual(rows[-1]["resumption"]["final_ms"], 160)
+        np.testing.assert_array_equal(output[output != 0], audio[audio != 0])

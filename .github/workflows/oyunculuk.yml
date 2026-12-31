@@ -53,6 +53,7 @@ on:
           - Konser Kuyruğu
           - Perde Açılmadan
           - İkinci Fincan
+          - Son Bilet
 
 permissions:
   contents: read
@@ -74,6 +75,7 @@ jobs:
             inputs.sahne == 'Konser Kuyruğu' && 'konser-kuyrugu' ||
             inputs.sahne == 'Perde Açılmadan' && 'perde-acilmadan' ||
             inputs.sahne == 'İkinci Fincan' && 'ikinci-fincan' ||
+            inputs.sahne == 'Son Bilet' && 'son-bilet' ||
             inputs.sahne == 'Son Sıra' && 'son-sira' ||
             inputs.sahne == 'Tören' && 'toren' ||
             inputs.sahne == 'İmza' && 'imza' ||
@@ -127,7 +129,7 @@ jobs:
           test_news_reactions test_surprise_intake test_rethink test_restart test_deception test_hidden_doubt test_challenge test_perception test_joint test_mixed_feelings
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion
-          test_shared_floor test_spontaneous
+          test_shared_floor test_spontaneous test_rejoin
           test_smile test_smile_exchange test_natural_replies test_attention test_sound_memory test_gesture_sync test_gesture_reply
           test_prop_space test_prop_dynamics test_prop_surfaces test_settling test_contact_reply
           test_listener_beat test_role_music test_adaptation_review test_cue_timing test_scene_flow test_register test_prosody

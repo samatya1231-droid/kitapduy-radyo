@@ -128,6 +128,18 @@ Stüdyo, olağan bir cevap fazla erken geliyorsa oyuncunun konuşma hızına, c�
 
 **Senaryoda söz kesme** için senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Böyle bir söz kesmede, ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
 
+**Kesilen cümleye dönüş** için yeni uyarlamalarda sistem aynı kişinin yarım bıraktığı düşünceyi kısa bir itirazdan sonra tamamladığı konuşmaları izler. **Kısa oyunculuk provası → Son Bilet** sahnesinde bunu deneyebilirsin.
+
+| Oyuncu | Replik | Oyunculuk |
+| --- | --- | --- |
+| Selim | Bak, o adresin hemen altında— | Son heceyi tam söyler, düşünceyi açık bırakır. |
+| Duru | Bir dakika! | Araya girer, ilk vurgudan sonra sözü geri bırakır. |
+| Selim | Babamın imzası var. | Kendi tınısıyla aynı cümleyi tamamlar. |
+
+Senarist araya girişte “Sözünü kes.”, dönüşte “Kaldığın yerden devam et.” yönergesini kullanır. Sistem sahneyi, konuşanları, muhatapları ve replik sınırlarını kontrol eder. Ortadaki itiraz en fazla yedi sözcük olabilir. Kaynakta ilk kişi son birkaç sözcüğü tekrarlıyorsa tekrarı hafif söyleyip yeni bilgiye vurgu yapar. Sistem repliğe tekrar veya dolgu sözcüğü eklemez. Konu değiştiğinde, araya bir efekt girdiğinde veya konuşmacılar belirsizse bu üçlü yorum uygulanmaz.
+
+Kayıt modeli ve grup sınırları izin verdiğinde üç replik birlikte seslendirilir. Ortak kayıtta stüdyo sözcük zamanlarını ve iki kanaldaki sessizliği doğrular. Araya girişteki fazla boşluğu kısaltabilir, ilk kişi hemen geri dönerse en fazla 80 ms nefes payı bırakabilir. Konuşma hızı değişmez. `ses-kontrol.html` içindeki **Sözü geri alma** bölümünde iki arayı karşılaştırabilir ve üç repliği birlikte dinleyebilirsin. `zamanlama.json` içindeki `resumption` alanı yapılan düzenlemeyi gösterir. Eski kayıt planları korunur.
+
 **Kendiliğinden söze girme** tam bir cümlenin ardından da duyulabilir. Örneğin “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye itiraz eden oyuncu hemen karşılık verebilir. “Harika, ben de geliyorum!” gibi sevinçli bir giriş ile “Çabuk, buradan çık!” gibi acele bir uyarının oyunculuk notları ve zamanlaması farklıdır. İlk oyuncuya son kelimeyi uzatmadan net bitirmesi söylenir. Sistem sözcük eklemez ve bu geçiş için kayıtları bölmez.
 
 **Son heceyi duyarak cevap verme** yeni uyarlamalarda ve provalarda otomatik çalışır. “Hazır mısın?” sorusuna heyecanla “Hazırım!” diyen oyuncu son heceyi bekler. “Oyun bitti.” sözüne “Hayır, devam ediyor.” diye karşı çıkan oyuncu ilk vurgudan sonra rahatlar. İlk oyuncu son heceyi tam söyler.

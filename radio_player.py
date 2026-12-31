@@ -195,6 +195,9 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + radio_interplay.quick_label(r["quick_entry"])
         elif is_overlap:
             label += f" · Söz kesme ({item['overlap_ms']} ms)"
+        elif (r.get("resumption") or {}).get("kind") in radio_rejoin.RESUMPTIONS:
+            step = r["resumption"]
+            label += " · " + ("Araya giriş" if step["role"] == "cut" else radio_rejoin.RESUMPTIONS[step["kind"]][0])
         elif (r.get("turn_return") or {}).get("kind") in radio_rejoin.RETURNS:
             label += " · " + radio_rejoin.RETURNS[r["turn_return"]["kind"]].label
         elif (r.get("pace_turn") or {}).get("grave") and "recorded_ms" in r["pace_turn"]:
