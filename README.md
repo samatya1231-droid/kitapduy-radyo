@@ -500,6 +500,14 @@ En az üç farklı, sakin ve tek başına kaydedilmiş replikte birbirine yakın
 
 **Ortak kayıtta konuşmacı değişimi** için mekânlı sahnelerde kelime zamanlarıyla ses birlikte incelenir. Tahmin edilen replik sınırı bir sözcüğün içine denk geliyorsa stüdyo, her konuşmacı değişiminde iki kelime arasında tek bir belirgin sessizlik arar. Bütün geçişler doğrulanırsa analiz sınırlarını o aralara taşır. Oyuncunun cümle ortasındaki tereddüdü karşı tarafa geçmez. Bu işlem ses kaydını kesmez ve elle belirlenmiş sınırları değiştirmez.
 
+### İlk tepki ve toparlanma
+
+Yeni uyarlamalarda oyuncu duyduğuna şaşırıyor, gülüşünü tutuyor veya cevabı tartıyorsa sistem repliğin ilk kısa kısmını ayırır. Örneğin “Annem mi? O kadar yolu nasıl geldi?” sözünde şaşkınlığı ilk soruda duyurup ikinci soruda kendi sesine dönmesini ister. Bu ayar var olan oyunculuk notunun yerini alır. Metin, ses modeli ve oyuncu aynı kalır. Oyuncunun yarım kalan soluğunun üstüne bir nefes efekti eklenmez.
+
+Bu yorum için karşılıklı konuşma, kaynağın desteklediği bir tepki ve doğal bir cümle sınırı gerekir. Kısa cevaplarda, alıntıda, telefon konuşmasında, araya girişte ve belirsiz hitapta mevcut okuma korunur. Eski bölümlerin kayıtları yeniden üretilmez.
+
+**Kısa oyunculuk provası → Perde Açılmadan** iki oyuncunun altı repliğini tek kayıtta dener. Önce kotasız planı görmek için `python3 -B scene_rehearsal.py --scene perde-acilmadan` çalıştırabilirsin. Sesli provada `ses-kontrol.html` içindeki **İlk tepki ve toparlanma** bölümünde önceki sözü ve cevabı birlikte dinleyebilirsin. Kelime zamanları doğrulandıysa **Geçişi tekrar dinle** düğmesiyle cevabın devamına dönebilirsin. Raporda oyuncuya verilen yönerge gösterilir. Duygunun kayda nasıl yansıdığını dinleyerek değerlendirmek gerekir.
+
 ### Duygu değiştiğinde oyuncunun sesini koruma
 
 Yeni diyaloglarda oyuncuya kendi ses aralığında kalması ve duyguyu vurguyla taşıması hatırlatılır. Bu not yalnızca yer varsa eklenir. Oyuncu kartı, telaffuz ve özel sahne yönergeleri korunur. Kayıt tekrar tek başına alındığında da aynı yönerge kullanılır.

@@ -199,6 +199,7 @@ def mix_intakes(stereo, rows, dry, quiet_at):
         note = row.get("listening") or {}
         form = note.get("intake")
         if (form not in radio_listener.INTAKES or note.get("from_line") != prev["line"]
+                or row.get("reply_detail")
                 or note.get("recorded_air_ms") or note.get("foley_ms") or not _pair(prev, row, joint=True)
                 or any(r.get("during", "none") != "none" or r.get("music_cue", "none") != "none"
                        or r.get("_holds") or r.get("_turns") or r.get("sound_beat") for r in (prev, row))):

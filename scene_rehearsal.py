@@ -670,6 +670,26 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _before_curtain():
+    cast = {
+        "A": {"name": "Deniz", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
+              "speech": {"surprise": "kolay irkilir", "pace": "akıcı"}},
+        "B": {"name": "Mert", "voice_type": "male", "delivery": "Tok ve yumuşak konuş.",
+              "speech": {"pace": "ölçülü"}},
+    }
+    lines = [
+        turn("Mert", "İstersen bu akşam ilk şarkıyı ben söyleyeyim.", "Ona dön."),
+        turn("Deniz", "Yok, bu kez ben başlayacağım.", "Duyduğunu tart."),
+        turn("Mert", "Dizlerin de sana eşlik edecek mi?", "Dizlerine bak."),
+        turn("Deniz", "Ederse, en azından ritmi kaçırmam.", "Ona dön.", smile_hint="held"),
+        turn("Mert", "Annen de geldi. İlk sırada oturuyor.", "Ona dön."),
+        turn("Deniz", "Annem mi? O kadar yolu nasıl geldi?", "Duyduğuna şaşır.", pause_ms=800),
+    ]
+    return {"title": "Perde Açılmadan", "cast": cast,
+            "scenes": [{"id": "kulis", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _concert_queue():
     cast = {
         "A": {"name": "Selin", "voice_type": "female", "delivery": "Berrak ve doğal söyle.",
@@ -705,6 +725,7 @@ def _height_marks():
 
 
 SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _key,
+          "perde-acilmadan": _before_curtain,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -745,6 +766,7 @@ def prepare(scene="kapidaki"):
     if scene == "konser-kuyrugu":
         script["rhythm_style"] = pilot.radio_habits.RHYTHM_STYLE
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
+                  reply_detail_style=pilot.radio_reply_detail.STYLE,
                   articulation_style=pilot.radio_articulation.STYLE,
                   breath_style=pilot.radio_breath_plan.DYNAMIC,
                   memory_style=pilot.radio_memory.STYLE,
@@ -897,6 +919,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_preparation.freeze(script, scenes)
     pilot.radio_scene_flow.freeze(script, scenes)
     pilot.radio_prosody.freeze(script, scenes)
+    pilot.radio_reply_detail.freeze(script, scenes)
     return script, scenes
 
 

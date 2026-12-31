@@ -113,6 +113,8 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Son sözü inanamayarak soruyorsa ‘duyduğunu anlamaya çalış’ de. Teyit sorusuna şaşkınlık ekleme. "
     "Uygunsa ‘sözüne gülümseyerek karşılık ver’, ‘duyduğuna şaşır’ veya ‘son sözü bir an tart’ "
     "notlarından birini seyrek kullan. smile_hint seçtiğinde ayrıca gülümseme yönergesi verme. "
+    "Kaynakta cevabın başında kısa bir şaşkınlık, tereddüt veya tutulan gülüş varsa ilk sözle "
+    "devamını ayıran doğal noktalama işaretini koru. Fazladan ünlem, dolgu sözü veya efekt ekleme. "
     "Karşındakini dinle, cevabı önceden hazır okuma. "
     "Sahne gerektirmedikçe ‘hemen’ yazma. Sesli gülüş, ünlem veya ek söz uydurma. "
     "Bunları text içine koyma. Olağan konuşmaya tepki ekleme."

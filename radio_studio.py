@@ -25,6 +25,7 @@ import radio_alignment
 import radio_joint
 import radio_scene_flow
 import radio_prosody
+import radio_reply_detail
 import radio_dialogue_levels
 import radio_perception
 import radio_chamber
@@ -1908,6 +1909,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_lingering.mark(script, rows)
         radio_smalltalk.mark(script, rows)
         radio_smile.mark(script, rows, lines)
+        radio_reply_detail.mark(script, rows)
         for row, line in zip(rows, lines, strict=True):
             if script.get("identity_style") == radio_delivery.IDENTITY_STYLE:
                 intent = radio_delivery.voice_intent(line, row.get("acting"))
@@ -2119,6 +2121,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             print(f"Uzun cümleler · {spaces} doğal duraklamaya nefes payı eklendi.")
     events.extend(radio_rhythm.interruptions(rows, offset))
     radio_startle.stamp(rows, offset)
+    radio_reply_detail.stamp(rows, offset)
     acting = list(radio_emotion.events(rows, offset))
     if acting:
         events.extend(acting)

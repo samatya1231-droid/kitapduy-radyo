@@ -74,6 +74,7 @@ import radio_attunement
 import radio_turns
 import radio_scene_flow
 import radio_prosody
+import radio_reply_detail
 from radio_episode import DURATIONS, ENDINGS, LONG_SCENES, long_script, select_episode, source_limit, source_sections
 
 ROOT = Path(__file__).resolve().parent
@@ -315,6 +316,7 @@ def directed_lines(lines, *, responsive=False, projected=False, studio=False, re
         line.pop("smile_exchange_reading", None)
         line.pop("_shared_smile", None)
         line.pop("_smile", None)
+        line.pop("_reply_detail", None)
         mode = line.get("perspective")
         if studio and (mode == "narration" or line["speaker"] == "N"):
             line["direction"] = narration_direction(line)
@@ -524,6 +526,7 @@ def recording_scenes(script, model):
             radio_scene_flow.direct(takes, scene, script, originals, beats)
             radio_scene_flow.keep_voice(takes, scene, script, originals, beats)
             radio_prosody.direct(takes, scene, script, originals, beats)
+            radio_reply_detail.direct(takes, scene, script, originals)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -999,6 +1002,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["scene_flow_style"] = radio_scene_flow.STYLE
             script["register_style"] = radio_scene_flow.REGISTER
             script["prosody_style"] = radio_prosody.STYLE
+            script["reply_detail_style"] = radio_reply_detail.STYLE
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE
@@ -1207,6 +1211,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_preparation.freeze(script, scenes)
         radio_scene_flow.freeze(script, scenes)
         radio_prosody.freeze(script, scenes)
+        radio_reply_detail.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
         save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
     announce = not preview and os.getenv("PILOT_ANNOUNCEMENTS") == "1"

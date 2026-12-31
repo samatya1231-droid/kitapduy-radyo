@@ -51,6 +51,7 @@ on:
           - Mavi Zarf
           - Kapıdaki Çizgi (iki kayıt)
           - Konser Kuyruğu
+          - Perde Açılmadan
 
 permissions:
   contents: read
@@ -70,6 +71,7 @@ jobs:
             inputs.sahne == 'Yıllar Sonra' && 'yillar-sonra' ||
             inputs.sahne == 'Kapıdaki Çizgi (iki kayıt)' && 'kapidaki-cizgi' ||
             inputs.sahne == 'Konser Kuyruğu' && 'konser-kuyrugu' ||
+            inputs.sahne == 'Perde Açılmadan' && 'perde-acilmadan' ||
             inputs.sahne == 'Son Sıra' && 'son-sira' ||
             inputs.sahne == 'Tören' && 'toren' ||
             inputs.sahne == 'İmza' && 'imza' ||
@@ -127,6 +129,7 @@ jobs:
           test_smile test_smile_exchange test_natural_replies test_attention test_sound_memory test_gesture_sync test_gesture_reply
           test_prop_space test_prop_dynamics test_prop_surfaces test_settling test_contact_reply
           test_listener_beat test_role_music test_adaptation_review test_cue_timing test_scene_flow test_register test_prosody
+          test_reply_detail
       - name: Karakter sesi denetimini hazırla
         run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Seçilen provayı seslendir, kelimeleri doğrula ve miksle

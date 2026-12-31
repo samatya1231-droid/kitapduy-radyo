@@ -18,6 +18,7 @@ import radio_line_arc
 import radio_face
 import radio_sentence
 import radio_smile
+import radio_reply_detail
 import radio_breath_plan
 import radio_rethink
 import radio_outburst
@@ -1044,6 +1045,24 @@ def rethink_clips(rows):
             break
 
 
+def reply_detail_clips(rows):
+    """Audition the partner's cue, the first response and the recovery in one pass."""
+    for before, row in pairwise(rows):
+        detail = row.get("reply_detail")
+        if not detail or before["scene"] != row["scene"] or before["name"] == row["name"]:
+            continue
+        start = max(0, before["radio_start_ms"]-80, before["radio_end_ms"]-4200)
+        end = row["radio_end_ms"]
+        resume = detail.get("resume_word_ms")
+        button = ""
+        if resume and row["radio_start_ms"] < resume < end:
+            button = (f'<button data-start="{max(row["radio_start_ms"],resume-550)}" '
+                      f'data-end="{end}">Geçişi tekrar dinle</button>')
+        yield (f'<article><b>{escape(row["name"])} · {radio_reply_detail.LABELS[detail["kind"]]}</b>'
+               f'<p>{row["line"]}. replik · {escape(detail["cue"])}</p>'
+               f'<button data-start="{start}" data-end="{end}">Önceki sözle dinle</button>{button}</article>')
+
+
 def smile_clips(rows):
     """Play the lead-in with the expression when the preceding line belongs to the partner."""
     seen = set()
@@ -1428,12 +1447,15 @@ def listening_clips(rows, pauses):
                 details.append("Ek soluk kullanılmadı")
         if key in radio_listener.LABELS:
             details.append("Oyunculuk notu · "+radio_listener.LABELS[key])
+        detail = row.get("reply_detail")
         if note.get("intake") in radio_listener.INTAKES:
-            details.append("Reji · "+radio_listener.INTAKES[note["intake"]])
+            details.append("Reji · "+escape(detail["cue"] if detail else radio_listener.INTAKES[note["intake"]]))
             if note.get("foley_ms"):
                 details.append(f'Boşluğa {note["foley_ms"]} ms soluk efekti eklendi')
             elif not note.get("recorded_air_ms"):
                 details.append("Ayrı bir nefes ölçülemedi")
+        elif detail:
+            details.append("Reji · "+escape(detail["cue"]))
         elif key in radio_listener.PERSONAL or key in radio_listener.REACTIONS:
             details.append(radio_listener.CUES[key])
         if note.get("recorded_gap_ms"):
@@ -1876,6 +1898,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     sentences = "".join(sentence_clips(rows))
     breathing = "".join(breath_clips(rows))
     smiles = "".join(smile_clips(rows))
+    reply_details = "".join(reply_detail_clips(rows))
     rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
@@ -2172,6 +2195,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
            + exchanges if exchanges else "")
+        + ("<h2>İlk tepki ve toparlanma</h2><p>Reji notlarını dinleyerek kontrol et. "
+           "Oyuncu ilk tepkiden sonra kendi tonuna dönüyor mu?</p>" + reply_details if reply_details else "")
         + ("<h2>Gülümseme ve tutulan gülüş</h2><p>Tebessüm hangi kelimede duyuluyor? "
            "Oyuncu kendi tonuna dönerken sözcükler net kalıyor mu?</p>" + smiles if smiles else "")
         + ("<h2>Duygu ve nefes</h2><p>Solukları değişirken oyuncunun sesi tanıdık kalıyor mu? "
