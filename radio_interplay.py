@@ -16,6 +16,8 @@ SPONTANEOUS_STYLE = "spontaneous-v1"
 ANTICIPATION_STYLE = "last-syllable-v1"
 OVERLAP_STYLE = "measured-entry-v1"
 FLOOR_STYLE = "shared-floor-v1"
+SHARED_START_STYLE = "shared-start-v1"
+SHARED_START_CUES = ("ayni anda soze gir sozu ona birak", "sozu devral", "dinleyip cevap ver")
 ENTRY_MS = {"cut": 30, "protest": 20, "counterpoint": 20, "hurry": 25, "eager": 15}
 ENTRY_NOTES = {
     "cut": "Son sözü yakala. İlk heceyi net ver, sonra kendi hızına dön.",
@@ -115,20 +117,22 @@ _YIELD_VETO = re.compile(r"\b(?:geri cekilme|vazgecme|duraksa\w*|tamamla\w*|ara 
                          r"fisild\w*|taklit\w*|sozu birakma|lafini kesme|soluk\w*|nefes\w*)\b")
 
 
-def _open_turn(a, b, cast, actors, script):
+def _open_turn(a, b, cast, actors, script, *, shared=False):
     """A trailing thought plus a direct intention to enter. Never infer from dots alone."""
     text = a["text"].rstrip()
     tail = re.sub(r"(?:…|\.{3})$", "", text)
     cue, answer = plain(b["direction"]), b["text"].strip()
+    single = shared and plain(tail) in {"ben", "ama", "biz", "sen", "fakat", "peki"}
     if (text == tail or tail.rstrip().endswith(("?", "!", ".", "…", "—", "–"))
-            or not radio_turns.clear_ending(tail) or "?" in tail[-36:]
+            or not (single or radio_turns.clear_ending(tail)) or "?" in tail[-36:]
             or not 1 <= len(plain(answer).split()) <= 16 or answer.startswith(("…", "...", "—"))
-            or answer.endswith(("?", "…", "...", "—", "–"))
+            or answer.endswith(("…", "...", "—", "–")) or (answer.endswith("?") and not shared)
             or radio_address.listener(a, cast, actors) != b["speaker"]
             or radio_address.listener(b, cast, actors) != a["speaker"]
             or radio_habits.in_disguise(script, a, b)
             or any(_YIELD_VETO.search(plain(t["direction"])) or radio_turns.WAIT.search(plain(t["direction"]))
-                   or t.get("emotion") not in (None, "neutral", "joy")
+                   or (t.get("emotion") not in (None, "neutral", "joy")
+                       and not (shared and t.get("emotion") == "anger"))
                    or any(t.get(k) for k in ("listening", "subtext", "undertone", "insight", "pace_turn",
                                              "trust", "perception", "turn_return", "emotion_arc", "sound_reply",
                                              "sound_beat", "focus_word", "word_focus", "hesitation_after",
@@ -466,7 +470,11 @@ def plan(local, script, entries, replies, hold, rows, space, beats=None):
                 and (not rows or (rows[i-1].get("space") == rows[i].get("space") != "none"
                                   and not any(t.get("_overlap") or t.get("reply_alignment") == "uncertain"
                                               for t in rows[i-1:i+1])))):
-            kind = _open_turn(a, b, cast, actors, script)
+            shared = (script.get("shared_start_style") == SHARED_START_STYLE and i+1 < len(local)
+                      and local[i+1]["speaker"] == a["speaker"]
+                      and (not rows or rows[i+1]["scene"] == rows[i]["scene"])
+                      and tuple(plain(t["direction"]) for t in local[i-1:i+2]) == SHARED_START_CUES)
+            kind = _open_turn(a, b, cast, actors, script, shared=shared)
             if kind:
                 b["_entrance"], entries[i], last = kind, "pickup", i
                 continue

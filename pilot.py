@@ -1010,6 +1010,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["turn_style"] = radio_exchange.STYLE
             script["completion_style"] = radio_completion.FAMILIAR
             script["floor_style"] = radio_interplay.FLOOR_STYLE
+            script["shared_start_style"] = radio_interplay.SHARED_START_STYLE
             script["interplay_style"] = radio_interplay.STYLE
             script["conversation_style"] = radio_interplay.CONVERSATION_STYLE
             script["reply_style"] = radio_reaction.REPLY_STYLE

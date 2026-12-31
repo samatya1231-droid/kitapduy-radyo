@@ -670,6 +670,26 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _shop_for_sale():
+    cast = {
+        "A": {"name": "Ece", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
+              "speech": {"pace": "akıcı"}},
+        "B": {"name": "Murat", "voice_type": "male", "delivery": "Tok ve yumuşak konuş.",
+              "speech": {"pace": "ölçülü"}},
+    }
+    lines = [
+        turn("Ece", "Dükkânı satışa mı çıkardın?", "İlanı göster."),
+        turn("Murat", "Başka çaremiz mi var?", "Karşılık ver."),
+        turn("Ece", "Bana da sorabilirdin.", "Ona dön."),
+        turn("Murat", "Ama ben…", "Aynı anda söze gir, sözü ona bırak.", pause_ms=130),
+        turn("Ece", "Babam o tezgâhı kendi elleriyle yaptı!", "Sözü devral.", pause_ms=250),
+        turn("Murat", "Biliyorum. Ben de o tezgâhta büyüdüm.", "Dinleyip cevap ver.", pause_ms=800),
+    ]
+    return {"title": "Satılık Dükkân", "cast": cast,
+            "scenes": [{"id": "dukkan", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _last_ticket():
     cast = {
         "A": {"name": "Duru", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
@@ -772,6 +792,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "perde-acilmadan": _before_curtain,
           "ikinci-fincan": _second_cup,
           "son-bilet": _last_ticket,
+          "satilik-dukkan": _shop_for_sale,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -820,6 +841,7 @@ def prepare(scene="kapidaki"):
                   emotion_style=pilot.radio_emotion.STYLE, turn_style=pilot.radio_exchange.STYLE,
                   completion_style=pilot.radio_completion.FAMILIAR,
                   floor_style=pilot.radio_interplay.FLOOR_STYLE,
+                  shared_start_style=pilot.radio_interplay.SHARED_START_STYLE,
                   interplay_style=pilot.radio_interplay.STYLE, impulse_style=pilot.radio_impulse.STYLE,
                   outburst_style=pilot.radio_outburst.STYLE,
                   conversation_style=pilot.radio_interplay.CONVERSATION_STYLE,

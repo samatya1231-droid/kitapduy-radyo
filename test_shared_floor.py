@@ -6,6 +6,9 @@ import numpy as np
 
 import radio_completion
 import radio_interplay as ip
+import radio_quality
+import radio_rejoin
+import radio_reply_mix
 import radio_rhythm
 import radio_tone
 import scene_rehearsal
@@ -140,3 +143,123 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(enter[-1], 1.)
         voice[-200*MS:] *= .22
         self.assertEqual(radio_tone.floor_gain(voice, frames, turn), 1.)
+
+
+class SharedStartTests(unittest.TestCase):
+    def setUp(self):
+        self.script, self.scenes = scene_rehearsal.prepare("satilik-dukkan")
+        self.lines = self.script["scenes"][0]["lines"]
+
+    def test_one_take_three_distinct_cues_and_a_real_answer(self):
+        take, = self.scenes[0]["lines"]
+        turns = take["turns"]
+        self.assertEqual(turns, record(deepcopy(self.script)))
+        self.assertEqual([t["text"] for t in turns], [t["text"] for t in self.lines])
+        self.assertEqual(self.lines[-1]["resumption"], "shared_start")
+        for model in ("single", "gemini-3.8-flash-tts"):
+            group = record(self.script, model)[-3:]
+            self.assertEqual([t["speaker"] for t in group], ["B", "A", "B"])
+            for turn, cue in zip(group, radio_rejoin.SHARED_CUES, strict=True):
+                self.assertIn(cue, turn["direction"])
+                self.assertLessEqual(len(turn["direction"]), 250)
+                self.assertGreaterEqual(turn["pause_ms"], 0)
+                self.assertNotIn("_interrupted", turn)
+                self.assertNotIn("projection", turn)
+            self.assertNotEqual(group[-1].get("_response"), "resume")
+        self.script.pop("shared_start_style")
+        old = record(self.script)
+        self.assertNotIn("_resumption", old[-1])
+        self.assertIn(ip.CUES["take_floor"], old[-2]["direction"])
+
+    def test_one_word_start_and_anger_preserve_the_actors_own_positions(self):
+        self.lines[-3]["text"] = "Ama…"
+        for i in (-3, -2, -1):
+            source = deepcopy(self.script)
+            lines = source["scenes"][0]["lines"]
+            lines[i]["emotion"] = "anger"
+            turns = record(source)
+            self.assertEqual(turns[-1]["_resumption"], "shared_start")
+            self.assertIn("öfke", turns[i]["direction"].lower())
+            self.assertNotIn("_reply_shape", turns[-1])
+            self.assertNotIn("uzaklaş", turns[-3]["direction"])
+            self.assertTrue(all("Ses rengini koru." in t["direction"] for t in turns[-3:]))
+
+    def test_no_guess_from_punctuation_or_a_different_conversation(self):
+        for index, change in (
+            (-3, dict(direction="Sözü ona bırak.")), (-3, dict(text="Ama ben—")),
+            (-3, dict(text="Ben hiç görmedim…")), (-3, dict(text="Saat iki…")),
+            (-3, dict(text="Ama Selim…")), (-3, dict(text="Bak bunu sana anlatacağım…")),
+            (-3, dict(after="knock")), (-2, dict(space="telephone")), (-2, dict(action_frame="reported")),
+            (-2, dict(direction="Sözü devralma.")), (-2, dict(listener_beat="prepare")),
+            (-1, dict(text="…diyecektim.")), (-1, dict(perspective="inner")), (-1, dict(speaker="C", character="Ali")),
+            (-1, dict(direction="Sözünü kes.")), (-1, dict(space="small_cabin")), (-1, dict(emotion="fear")),
+        ):
+            with self.subTest(change=change):
+                s = deepcopy(self.script)
+                s["scenes"][0]["lines"][index].update(change)
+                turns = record(s)
+                self.assertNotIn("_resumption", turns[-1])
+                radio_rejoin.freeze(s, [{"lines": turns}])
+                self.assertNotIn("resumption", s["scenes"][0]["lines"][-1])
+
+    def studio(self, issue=None):
+        lines = self.lines[-3:]
+        audio, rows, _, meta = dialogue(*(t["text"] for t in lines))
+        audio *= np.sin(np.arange(len(audio))*.09)[:, None]
+        lead = 155 if issue == "no_room" else 170
+        audio[:lead*MS] = 0
+        for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
+            count = len(line["text"].split())
+            row.update(name=line["character"], space="wood_room", _seat=(-.21 if i == 1 else .21))
+            start = lead if i == 0 else 300
+            points = np.linspace(start*MS, 700*MS, count+1).astype(int).tolist()
+            row["_word_frames"] = [list(pair) for pair in zip(points, points[1:])]
+        if issue == "existing_air":
+            audio[50*MS:100*MS, 1] = .015
+        elif issue == "marks":
+            rows[1].pop("_word_frames")
+        elif issue == "short":
+            audio[2*SR-300*MS:2*SR-45*MS] = .13
+            audio[2*SR+45*MS:2*SR+300*MS] = .13
+        elif issue == "uncertain":
+            rows[1]["reply_alignment"] = "uncertain"
+        out, _, gaps = radio_rhythm.arrange(audio, rows, lines, meta, script=self.script)
+        np.testing.assert_array_equal(out[out != 0], audio[audio != 0])
+        for row in rows:
+            row.update(radio_start_ms=row["start_ms"], radio_end_ms=row["end_ms"])
+        original = out.copy()
+        radio_reply_mix.listeners(rows, lines, out, out[:, 0], radio_rhythm.shared_quiet, None, preparation=True)
+        np.testing.assert_array_equal(out, original)
+        mix = np.zeros_like(out)
+        events = [dict(when="before", start_ms=0, end_ms=100)] if issue == "effect" else []
+        radio_reply_mix.mix_listeners(mix, rows, 0, events)
+        self.assertFalse(np.any(mix[out != 0]))
+        return rows, gaps, mix, events
+
+    def test_shared_start_uses_a_short_entry_then_waits_for_the_answer(self):
+        rows, gaps, mix, events = self.studio()
+        self.assertEqual([g.response for g in gaps], ["shared_start_enter", "shared_start_return"])
+        self.assertEqual(rows[0]["floor_turn"]["role"], "leave")
+        self.assertLess(rows[1]["resumption"]["final_ms"], rows[2]["resumption"]["final_ms"])
+        self.assertGreaterEqual(rows[2]["resumption"]["final_ms"], 250)
+        event, = events
+        self.assertEqual((event["placement"], event["actor"]), ("shared_start", "Ece"))
+        self.assertLessEqual(event["end_ms"], 135)
+        self.assertGreater(np.std(mix[:, 0]), np.std(mix[:, 1]))
+        card, = radio_quality.returns(rows)
+        self.assertIn("Murat → Ece → Murat", card)
+        self.assertIn("Dinledikten sonra yanıt", card)
+        self.assertIn("kısa soluk", card)
+        rows, gaps, _, _ = self.studio("short")
+        self.assertEqual(gaps[-1].trim, -150*MS)
+        self.assertEqual(rows[-1]["resumption"]["final_ms"], 240)
+
+    def test_breath_and_timing_vetoes(self):
+        for issue in ("marks", "existing_air", "effect", "uncertain", "no_room"):
+            with self.subTest(issue=issue):
+                rows, edits, mix, _ = self.studio(issue)
+                self.assertFalse(mix.any())
+                self.assertNotIn("breath_ms", rows[1]["resumption"])
+                if issue in ("marks", "uncertain"):
+                    self.assertFalse(edits)
+                    self.assertNotIn("floor_turn", rows[0])

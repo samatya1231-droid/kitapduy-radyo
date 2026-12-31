@@ -842,15 +842,24 @@ def _timed_replies(base, rows, lines, script, gaps):
         if resumed:
             goal = radio_rejoin.resume_target(info, actor, pulse, lines[i-1]["pause_ms"])
             info.update(status="kept", recorded_ms=round(length/MS), target_ms=goal, final_ms=round(length/MS))
+            shared = info["kind"] == radio_rejoin.SHARED
+            if shared and info["role"] == "enter" and not any(t.get("floor_turn") for t in (prev, row)):
+                prev["floor_turn"] = dict(kind="take_floor", role="leave", partner=row["line"])
+                row["floor_turn"] = dict(kind="take_floor", role="enter", partner=prev["line"])
             # Do not fabricate overlap or stretch a word. Let a tightly played
             # return breathe a little, without erasing a deliberate quick pickup.
-            limit = 500 if info["role"] == "cut" else 360
+            limit = 500 if info["role"] in ("cut", "enter") else 360
             trim = min(limit*MS, length-goal*MS)
-            if info["role"] == "return" and length < 110*MS:
+            if shared and info["role"] == "return" and length < (goal-55)*MS:
+                # The actor has changed course after hearing the other person.
+                # Give that answer a beat, without padding an already natural rest.
+                trim = max(-150*MS, trim)
+            elif info["role"] == "return" and length < 110*MS:
                 trim = max(-80*MS, length-min(goal, 160)*MS)
             elif trim < 40*MS:
                 continue
-            gaps.append(Gap(row["line"], "resume_"+info["role"], left+margin, right-margin, trim, bool(measured)))
+            event = ("shared_start_" if shared else "resume_") + info["role"]
+            gaps.append(Gap(row["line"], event, left+margin, right-margin, trim, bool(measured)))
             info.update(status="adjusted", final_ms=round((length-trim)/MS))
             continue
         if smile:

@@ -128,6 +128,18 @@ Stüdyo, olağan bir cevap fazla erken geliyorsa oyuncunun konuşma hızına, c�
 
 **Senaryoda söz kesme** için senarist ani tehlike veya tartışma sırasında yarım kalan düşünceyi uzun çizgiyle, karşı oyuncunun girişini “sözünü kes” yönergesiyle işaretleyebilir. Ortak kayıtta kısa bir uyarı için yalnız ölçülen sessizlik kısalır. Böyle bir söz kesmede, ayrı kayıtlarda ancak her iki sözcüğün zamanları doğrulanmışsa ve ilk sesin son ünlüsü iyice sönmüşse sonraki ses en fazla 30 milisaniye o ünlünün üzerine girebilir. Belirsiz muhatap, bekleme yönergesi ve korunan sözcük sonları bu geçişi engeller.
 
+**Tartışmada aynı anda söze yeltenme** için **Kısa oyunculuk provası → Satılık Dükkân** sahnesini seçebilirsin. Murat ve Ece aynı anda konuşmaya hazırlanır. Murat ilk sözcüklerini tamamlayıp susar. Ece itirazını bitirince Murat duyduğuna karşılık verir.
+
+| Oyuncu | Replik | Senaryodaki yönerge |
+| --- | --- | --- |
+| Murat | Ama ben… | Aynı anda söze gir, sözü ona bırak. |
+| Ece | Babam o tezgâhı kendi elleriyle yaptı! | Sözü devral. |
+| Murat | Biliyorum. Ben de o tezgâhta büyüdüm. | Dinleyip cevap ver. |
+
+Yeni uyarlamalarda senarist bu üç adımı yalnızca kaynak destekliyorsa işaretler. İlk giriş bir ila üç sözcüktür. Kimin kime konuştuğu, aynı yerde olmaları ve ilk kişinin yanıt vermesi birlikte denetlenir. Üç nokta tek başına bu yorumu başlatmaz. Öfke sürüyorsa oyuncu onu yanıtındaki ilk vurguda duyurabilir.
+
+Stüdyo iki oyuncunun sözcüklerini üst üste bindirmeden, uygun bir sessizlik varsa sözü alacak oyuncunun yönünden kısa bir soluk duyurur. Ses kaydında soluk varsa, bir efektle çakışıyorsa veya kelime zamanları belirsizse bu ekleme atlanır. Sözü alan kişinin girişi kısa tutulur. İlk kişinin yanıtından önce gerekiyorsa en fazla 150 ms düşünme payı eklenir. `ses-kontrol.html` içindeki **Sözü geri alma** bölümünde üç repliği birlikte dinleyebilirsin. `zamanlama.json` içinde bu konuşma `shared_start` işaretiyle, soluk eklendiyse süresi `breath_ms` alanıyla gösterilir.
+
 **Kesilen cümleye dönüş** için yeni uyarlamalarda sistem aynı kişinin yarım bıraktığı düşünceyi kısa bir itirazdan sonra tamamladığı konuşmaları izler. **Kısa oyunculuk provası → Son Bilet** sahnesinde bunu deneyebilirsin.
 
 | Oyuncu | Replik | Oyunculuk |

@@ -15,7 +15,14 @@ from radio_reaction import plain
 
 STYLE = "rejoin-v1"
 RESUME_STYLE = "interrupted-thought-v1"
+SHARED = "shared_start"
+SHARED_CUES = (
+    "Onunla aynı anda atıl. Sesini duyunca son heceni tam söyleyip sus, onu dinle.",
+    "İkiniz de konuşmak üzeresiniz. Sana yer açtığı an söze gir. Bağırmadan itirazını tamamla.",
+    "Son sözünü duyana kadar bekle. İlk çıkışın yumuşasın, duyduğuna kendi ritminle cevap ver.",
+)
 RESUMPTIONS = {
+    SHARED: ("Birlikte söze yeltenme ve karşılık verme", SHARED_CUES[-1]),
     "continue": ("Kesilen cümleyi sürdürme",
                  "Araya gireni duy. Aynı tonda, tek cümlenin ikinci yarısı gibi bağla."),
     "repeat": ("Son sözleri tekrarlayarak dönme",
@@ -34,27 +41,56 @@ def abandoned(line):
     return bool(_BREAK.search(plain(line.get("direction"))))
 
 
+def shared_cues(lines):
+    """The actor gives up the turn, not necessarily the argument."""
+    a, b, c = lines
+    start, enter, reply = SHARED_CUES
+    if a.get("emotion") == "anger":
+        start = "Öfkeyle aynı anda söze atıl. Onu duyunca heceyi bitirip kendini tut."
+    if b.get("emotion") == "anger":
+        enter = "Birlikte söze atılın. Sana yer açınca öfkeni ilk vurguda duyur, bağırmadan bitir."
+        reply = "İtirazın sonunu dinle. Onun öfkesine kapılmadan alçak ve net cevap ver."
+    if c.get("emotion") == "anger" or (not c.get("emotion") and a.get("emotion") == "anger"):
+        reply = "Sözünü bitirene kadar dinle. Öfkeni tut, yanıtındaki ilk vurguda biraz duyur."
+    return start, enter, reply
+
+
 def resumptions(script, scene, turns, members):
-    """Only join an actual, directed interruption and the same actor's explicit return."""
-    if script.get("resume_style") != RESUME_STYLE or not any(t.get("_interrupted") for t in turns):
+    """Resolve an interrupted sentence or a voluntary handoff followed by a reply."""
+    together = script.get("shared_start_style") == radio_interplay.SHARED_START_STYLE
+    if script.get("resume_style") != RESUME_STYLE or not any(
+            t.get("_interrupted") or (together and t.get("_yield_floor")) for t in turns):
         return
     cast = script.get("cast") or {}
     lines = scene["lines"]
     frames = list(radio_context.frames({"scenes": [scene]}))
     for i in range(2, len(lines)):
         lead, interject, resume = group = turns[i-2:i+1]
-        if (not lead.get("_interrupted") or interject.get("_handoff") != "cut_in"
-                or resume.get("_response") not in (None, "resume") or resume.get("_interrupted")
-                or resume.get("_handoff") or resume.get("_entrance")
-                or any(t.get(k) for t in group for k in
-                       ("_wait", "_expressive", "_identity_protected", "_effort", "_yield_floor"))):
+        shared = together and lead.get("_yield_floor") and interject.get("_entrance") == "take_floor"
+        if (resume.get("_interrupted") or resume.get("_handoff") or resume.get("_entrance")
+                or any(t.get(k) for t in group for k in ("_wait", "_identity_protected", "_effort"))):
             continue
         a, b, c = src = lines[i-2:i+1]
+        if shared:
+            angry = any(t.get("emotion") == "anger" for t in src)
+            if (not 1 <= len(plain(a["text"]).split()) <= 3 or not 2 <= len(plain(b["text"]).split()) <= 16
+                    or not 0 <= b["pause_ms"] <= 400 or c["text"].lstrip().startswith(("…", "..."))
+                    or radio_dialogue._ends(c, "…", "...") or (resume.get("_expressive") and not angry)
+                    or any(t.get("emotion") not in (None, "neutral", "anger") for t in src)
+                    or any(t.get("_response") or t.get("_interrupted") for t in group)
+                    or any(t.get(k) for t in src for k in ("smile_hint", "affection", "hurt", "physical_state",
+                                                           "emotion_hold", "checked_anger", "trust", "outburst"))
+                    or tuple(plain(radio_emotion._parts(t, script)[1]) for t in src) != radio_interplay.SHARED_START_CUES):
+                continue
+        elif (not lead.get("_interrupted") or interject.get("_handoff") != "cut_in"
+              or resume.get("_response") not in (None, "resume")
+              or not radio_dialogue._ends(a, "—", "–") or not radio_turns.clear_ending(a["text"])
+              or not 1 <= len(plain(b["text"]).split()) <= 7 or not 0 <= b["pause_ms"] <= 320
+              or any(t.get("_expressive") or t.get("_yield_floor") for t in group)):
+            continue
         rooms = {t.get("space") or scene.get("space") for t in src}
         if (not radio_dialogue._pair(a, b) or not radio_dialogue._pair(b, c)
                 or a["speaker"] != c["speaker"] or a.get("character") != c.get("character")
-                or not radio_dialogue._ends(a, "—", "–") or not radio_turns.clear_ending(a["text"])
-                or not 1 <= len(plain(b["text"]).split()) <= 7 or not 0 <= b["pause_ms"] <= 320
                 or c.get("pause_ms", 0) < 0 or radio_dialogue._ends(b, "—", "–", "…", "...")
                 or radio_dialogue._ends(c, "—", "–") or len(rooms) != 1 or rooms & {"none", "telephone"}
                 or "reported" in frames[i-2:i+1] or radio_habits.in_disguise(script, *src)
@@ -64,6 +100,10 @@ def resumptions(script, scene, turns, members):
                        for t in src)
                 or any(radio_address.listener(t, cast, members) != target["speaker"]
                        for t, target in ((a, b), (b, c), (c, b)))):
+            continue
+        if shared:
+            together = False
+            yield i, SHARED
             continue
         cues = [plain(radio_emotion._parts(t, script)[1]) for t in src]
         if (not radio_turns.CUT.search(cues[1]) or not radio_dialogue._REJOIN.search(cues[2])
@@ -88,7 +128,12 @@ def freeze(script, scenes):
         for i, (line, turn) in enumerate(zip(scene["lines"], turns, strict=True)):
             line.pop("resumption", None)
             kind = turn.get("_resumption")
-            if (i >= 2 and kind in RESUMPTIONS and turns[i-2].get("_interrupted")
+            if (i >= 2 and kind == SHARED and script.get("shared_start_style") == radio_interplay.SHARED_START_STYLE
+                    and turns[i-2].get("_yield_floor") and turns[i-1].get("_entrance") == "take_floor"
+                    and all(cue in t["direction"] for cue, t in zip(
+                        shared_cues(scene["lines"][i-2:i+1]), turns[i-2:i+1], strict=True))):
+                line["resumption"] = SHARED
+            elif (i >= 2 and kind in ("repeat", "continue") and turns[i-2].get("_interrupted")
                     and turns[i-1].get("_handoff") == "cut_in" and RESUMPTIONS[kind][1] in turn["direction"]):
                 line["resumption"] = kind
 
@@ -135,7 +180,9 @@ def mark(script, rows, lines):
                        or r.get("action_frame") == "reported" or r.get("resumption") for r in group)
                 or any(radio_turns.protected(a, b) for a, b in ((first, other), (other, back)))):
             continue
-        for row, role in ((other, "cut"), (back, "return")):
+        if kind == SHARED and script.get("shared_start_style") != radio_interplay.SHARED_START_STYLE:
+            continue
+        for row, role in ((other, "enter" if kind == SHARED else "cut"), (back, "return")):
             row["resumption"] = dict(kind=kind, role=role, from_line=first["line"], status="protected")
 
 
@@ -144,6 +191,10 @@ def resume_target(info, actor, pulse, written):
     shift = {"atik": -15, "ölçülü": 20}.get(pace, 0)
     if pulse is not None:
         shift += round((pulse-200)*.25)
+    if info["kind"] == SHARED:
+        if info["role"] == "enter":
+            return min(110, max(65, 85+shift))
+        return max(written, min(380, max(235, 290+shift)))
     if info["role"] == "cut":
         return max(80, min(135, 100+shift))
     base = 220 if info["kind"] == "repeat" else 165

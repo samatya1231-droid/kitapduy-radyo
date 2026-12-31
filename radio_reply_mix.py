@@ -12,6 +12,7 @@ import radio_cadence
 import radio_habits
 import radio_listener
 import radio_preparation
+import radio_rejoin
 from radio_profiles import LISTENER_BEATS
 from radio_reaction import ADAPTIVE, classify, plain
 from radio_phrasing import _spans
@@ -305,20 +306,56 @@ def _preparation_gap(prev, row, stereo, dry, clip, gap, valleys):
     return gap
 
 
+def _shared_start(prev, row, stereo, dry, clip):
+    """Let the second actor draw breath just before the first actor's short false start."""
+    first, second = _with_word_frames(prev), _with_word_frames(row)
+    if not first.get("_word_frames") or not second.get("_word_frames") or not len(clip):
+        return
+    a, b = first["start_frame"], second["start_frame"]
+    onset = a+first["_word_frames"][0][0]
+    answer = b+second["_word_frames"][0][0]
+    stop = onset-35*MS
+    room = stop-a-35*MS
+    if room < 95*MS or not a < onset < first["end_frame"] <= b < answer < row["end_frame"]:
+        return
+    if room < len(clip):
+        # Fade in the voiced part of the intake and retain its natural release.
+        clip = clip[-room:].copy()
+        clip[:15*MS] *= np.sin(np.linspace(0., np.pi/2, 15*MS))**2
+    start = stop-len(clip)
+    if (not 130*MS <= answer-onset <= 850*MS
+            or np.max(abs(dry[start-35*MS:stop])) > .002
+            or np.max(abs(stereo[start-35*MS:stop])) > .003
+            or np.std(dry[onset:min(onset+230*MS, b)]) < .009
+            or np.std(dry[answer:row["end_frame"]]) < .009
+            or any(radio_breath.leading_air(stereo[t["start_frame"]:t["end_frame"]], t["_word_frames"][0][0])
+                   for t in (first, second))):
+        return
+    # Keep the short, wordless gesture on the incoming actor's side. No
+    # change to the voice stem, word clock or length of the existing pause.
+    level = np.clip(np.std(stereo[b:row["end_frame"]]), .018, .11)
+    gain = min(.12, level*10**(-26/20)/max(.001, np.std(clip)))
+    row["_silent_reply"] = ("breath", start, clip*gain, float(row["_seat"]), "shared_start")
+    return stop
+
+
 def listeners(rows, lines, stereo, dry, quiet, valleys, *, preparation=False):
     """Reserve a small reaction in an existing rest, never over a word or another intake."""
     last = -20*SR
     seen = set()
     for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
-        kind = line.get("listener_beat")
+        handoff = row.get("resumption") or {}
+        shared = (handoff.get("kind") == radio_rejoin.SHARED and handoff.get("role") == "enter"
+                  and handoff.get("status") in ("adjusted", "kept"))
+        kind = "impatient" if shared else line.get("listener_beat")
         if (not i or not isinstance(kind, str) or kind not in LISTENER_BEATS or row["scene"] in seen
                 or row["start_frame"]-last < 16*SR or "_seat" not in row):
             continue
         prev = rows[i-1]
-        planned = preparation and kind in radio_preparation.CUES
+        planned = not shared and preparation and kind in radio_preparation.CUES
         if planned and (row.get("reply_preparation") or {}).get("kind") != kind:
             continue
-        if not preparation and kind in ("impatient", "prepare"):
+        if not shared and not preparation and kind in ("impatient", "prepare"):
             continue
         if (not _pair(prev, row, joint=True) or line.get("action_frame") == "reported"
                 or any(r.get("during", "none") != "none" or r.get("music_cue", "none") != "none"
@@ -332,6 +369,11 @@ def listeners(rows, lines, stereo, dry, quiet, valleys, *, preparation=False):
         try:
             clip = _listener_sound(kind)
         except (KeyError, IndexError, OSError, ValueError, EOFError, wave.Error):
+            continue
+        if shared:
+            if prev["start_frame"]-last >= 16*SR and (end := _shared_start(prev, row, stereo, dry, clip)):
+                seen.add(row["scene"])
+                last = end
             continue
         a, b = prev["start_frame"], prev["end_frame"]
         reply = row["start_frame"]
@@ -384,8 +426,12 @@ def mix_listeners(mix, rows, lead, events):
         if note := row.get("reply_preparation"):
             end_ms = start_ms + round(len(clip)/MS)
             note.update(status="mixed", start_ms=start_ms, end_ms=end_ms, placement=placement)
-        events.append(dict(line=row["line"], when="listening", actor=row["name"], listener_beat=kind,
-                           start_ms=start_ms, end_ms=end_ms, pan=pan))
+        event = dict(line=row["line"], when="listening", actor=row["name"], listener_beat=kind,
+                     start_ms=start_ms, end_ms=end_ms, pan=pan)
+        if placement == "shared_start":
+            event["placement"] = placement
+            row["resumption"]["breath_ms"] = end_ms-start_ms
+        events.append(event)
 
 
 def _level(stereo, tail):

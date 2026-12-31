@@ -223,13 +223,18 @@ def returns(rows):
             names = " → ".join(escape(r["name"]) for r in (first, partner, row))
             title = radio_rejoin.RESUMPTIONS[resume["kind"]][0]
             details = []
-            for label, info in (("Araya giriş", partner.get("resumption") or {}), ("Dönüş", resume)):
+            handoff = partner.get("resumption") or {}
+            shared = resume["kind"] == radio_rejoin.SHARED
+            if shared and handoff.get("breath_ms"):
+                details.append("Söze hazırlanırken kısa soluk")
+            labels = ("Sözü devralma", "Dinledikten sonra yanıt") if shared else ("Araya giriş", "Dönüş")
+            for label, info in zip(labels, (handoff, resume), strict=True):
                 if info.get("status") == "adjusted":
                     details.append(f'{label} {info["recorded_ms"]} ms → {info["final_ms"]} ms')
                 elif info.get("status") == "kept":
                     details.append(f'{label} {info["recorded_ms"]} ms')
                 else:
-                    details.append(f"{label} arası korundu")
+                    details.append(f"{label} için kayıttaki ara korundu")
             yield (f'<article><b>{names}</b><p>{title} · {" · ".join(details)}</p>'
                    f'<button data-start="{first["radio_start_ms"]}" data-end="{row["radio_end_ms"]}">'
                    'Üç repliği birlikte dinle</button></article>')
@@ -382,6 +387,8 @@ def performance_clips(events):
     for event in events:
         kind = event.get("listener_beat")
         label = LISTENER_BEATS.get(kind)
+        if event.get("placement") == "shared_start":
+            label = "Birlikte söze hazırlanma"
         if event.get("cue") == "role_motif":
             label = "Karakterin müzik motifi"
         key = (label, event.get("actor"))

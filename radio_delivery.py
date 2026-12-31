@@ -152,7 +152,7 @@ def _diction(base, line, script):
             base.append(note)
 
 
-def everyday(line, script, cue, *, serious):
+def everyday(line, script, cue, *, serious, replace_local=False):
     """Replace a generic answer or repeated onset, keeping identity and every local cue."""
     actor, parts, local = _actor_card(line, script, False)
     if any(intentional(p) for p in local):
@@ -161,7 +161,8 @@ def everyday(line, script, cue, *, serious):
         parts = radio_attunement.serious(parts)
     parts.append(_VOICE)
     _diction(parts, line, script)
-    parts += [p for p in local if p not in parts]
+    if not replace_local:
+        parts += [p for p in local if p not in parts]
     pace = radio_habits.PACE.get(radio_habits.clean(actor.get("speech")).get("pace"))
     if pace and pace not in parts and len(" ".join(parts+[pace, cue])) <= 250:
         parts.append(pace)
@@ -174,16 +175,23 @@ def resume_turns(script, scene, turns, members, *, joint):
     """Keep both ends of the same sentence in one performance whenever the model allows."""
     for i, kind in radio_rejoin.resumptions(script, scene, turns, members):
         group = turns[i-2:i+1]
-        cues = ("Son sözcüğü tam söyle. Cümleyi kapatmadan sözü ona bırak.",
-                "Son heceyi yakala. İlk vurgudan sonra geri çekil, ona yer aç.",
-                radio_rejoin.RESUMPTIONS[kind][1])
-        directions = [everyday(t, script, cue, serious=False)
-                      for t, cue in zip(scene["lines"][i-2:i+1], cues, strict=True)]
+        shared = kind == radio_rejoin.SHARED
+        originals = scene["lines"][i-2:i+1]
+        cues = radio_rejoin.shared_cues(originals) if shared else (
+            "Son sözcüğü tam söyle. Cümleyi kapatmadan sözü ona bırak.",
+            "Son heceyi yakala. İlk vurgudan sonra geri çekil, ona yer aç.",
+            radio_rejoin.RESUMPTIONS[kind][1])
+        directions = [everyday(t, script, cue, serious=False, replace_local=shared)
+                      for t, cue in zip(originals, cues, strict=True)]
         if not all(directions):
             continue
         for turn, direction in zip(group, directions, strict=True):
             turn["direction"] = direction
         group[2]["_resumption"] = kind
+        if shared:
+            group[2].pop("_reply_shape", None)
+            group[2]["_expressive"] = True
+            continue
         group[2]["_response"] = "resume"
         if joint and len(" ".join(t["text"] for t in group)) <= 450:
             # A negative pause would force a second take. Keep the actor's last
