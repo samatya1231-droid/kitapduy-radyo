@@ -353,6 +353,8 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
         key = row["name"], row["mode"]
         a, b = max(0, row["start_frame"]), min(len(stereo), row["end_frame"])
         mono = stereo[a:b].mean(axis=1, dtype=np.float64)
+        if (row.get("correction") or {}).get("reference") == "diyalog":
+            return mono
         targets = refs
         if row["boundary"] == "tahmini":
             cast = casts[row["group"]]

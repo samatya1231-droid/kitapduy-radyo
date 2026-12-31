@@ -181,7 +181,7 @@ Oda, liman, istasyon, yağmur ve dört temel efekt (`bell`, `knock`, `footsteps`
 
 - Yeni kayıtlarda sistem aynı karakterin aynı sesle ve aynı modelle alınan en az iki ölçülebilir, ayrık repliğinden bir profil çıkarır. Dinleyiciye anlatım, iç ses ve sahne konuşması ayrı tutulur. Yeterli örnek yoksa karşılaştırma ertelenir. Kelime kontrolüyle tamamlanan bölümlerde seri kadrosuna yalnız sayısal özet yazılır. Yerleşmiş profiller her bölümde yeniden öğrenilmez.
 - **Kayıt sırasında** belirgin perde ve tını farkı birlikte görülürse sistem aynı oyuncularla bir ek deneme yapabilir. Bu ölçüm için ortak kayıtta aynı oyuncunun en az iki repliğinde aynı yönde sapma gerekir. Yeni karakter karşılaştırması da aşağıdaki koşullarda aynı deneme hakkını kullanır. Kayıt başına en fazla bir, bölüm boyunca toplam en fazla iki ek ses kimliği denemesi yapılır. Kota sonrası devam etmek bu sayacı sıfırlamaz. Bu kayıtlar ses ve seçilen denetime göre döküm kotası kullanabilir. Söz denetimi tekrarları ayrı sayılır. Ek kayıt iyileşme sağlamazsa, kontrolden geçmezse veya kotaya takılırsa onaylı ilk ses korunur.
-- **Stüdyo miksinde** yalnız kesin zaman sınırları olan repliklere karaktere göre küçük düzeltmeler uygulanır. Perde kaydırması en fazla 1,35 yarım sestir. Tek başına perde farkı tekrar kayda yol açmaz. Ses ölçümleri oyuncunun kimliğini kesin olarak doğrulayamaz. Ortak konuşmanın tahmini kesimleri kalıcı profil oluşturmaz. Sherlock'un ilk bölümünde dinlenerek doğrulanan geçişler temel dosyanın sağlama toplamına bağlanmıştır.
+- **Stüdyo miksinde** kesin zaman sınırları olan repliklere karaktere göre küçük düzeltmeler uygulanır. Ortak kayıtlarda aşağıda anlatılan sessizlik ve oyuncu kontrolleriyle geçici bir karşılaştırma da yapılabilir. Perde kaydırması en fazla 1,35 yarım tondur. Tek başına perde farkı tekrar kayda yol açmaz. Ses ölçümleri oyuncunun kimliğini kesin olarak doğrulayamaz. Ortak konuşmanın tahmini kesimleri kalıcı profil oluşturmaz. Sherlock'un ilk bölümünde dinlenerek doğrulanan geçişler temel dosyanın sağlama toplamına bağlanmıştır.
 - Stüdyo giriş, ara geçiş ve kapanış arasındaki uzun boşluklara aynı temada hafif müzik yerleştirir. Konuşma ve ortam türü seviyeyi belirler. Müziksiz sürüm için **kapali** seçilebilir. Stüdyoda yeni seslendirme yapılmaz.
 
 ### Karakter seslerini karşılaştırma
@@ -479,6 +479,16 @@ Ortak kayıt destekleniyorsa kısa soru ve cevabı mümkün olduğunca aynı kay
 Stüdyoda `ses-kontrol.html` içindeki **Sahne boyunca oyunculuk** bölümünden aynı karakterin iki konuşmasını karşılaştırabilirsin. Sınırları belirgin, en az dört sözcüklü iki repliğin kuru sesinde dört yarım ton veya daha büyük fark varsa yeniden dinleme için işaretlenir. Bu işaret tek başına hatalı ses anlamına gelmez ve yeni ses isteği başlatmaz.
 
 Daha önce üretilmiş bir bölümü kendi oyuncu kayıtlarıyla yeniden mikslemek için **Radyo stüdyosu** içindeki **Eski kayıt için güncel oda takibini kullan** seçeneğini açabilirsin. Komut satırındaki karşılığı `--refresh-rooms`. Kuru oyuncu kaydı mevcutsa eksik oda takibini ekler. Eski senaryoyu veya oyuncuların seslendirmesini değiştirmez.
+
+### Duygu değiştiğinde oyuncunun sesini koruma
+
+Yeni diyaloglarda oyuncuya kendi ses aralığında kalması ve duyguyu vurguyla taşıması hatırlatılır. Bu not yalnızca yer varsa eklenir. Oyuncu kartı, telaffuz ve özel sahne yönergeleri korunur. Kayıt tekrar tek başına alındığında da aynı yönerge kullanılır.
+
+Stüdyo, sahne akışı kaydedilmiş yapımlarda iki kişinin beş replik boyunca sırayla konuştuğu kısımları inceler. İlk oyuncu ayrı bir kayıtta yeniden söze girdiğinde aynı odadaki önceki iki sözü birbiriyle uyuşuyorsa geçici bir karşılaştırma yapılır. İki oyuncunun seslerinin ayırt edilebilmesi ve tahmini replik sınırlarında yeterli sessizlik bulunması gerekir. Bir seri profili varsa yerel ölçümlerin onunla da uyuşması gerekir. Bu örnekler oyuncunun kalıcı ses profiline eklenmez.
+
+Tek bir sözcüğün vurgusu veya yalnızca perde değişikliği düzeltme başlatmaz. Hem ses rengi hem konuşma aralığı belirgin biçimde değişmişse stüdyo, cümlenin iniş çıkışlarını koruyarak en fazla 1,35 yarım ton ve frekans bandı başına en fazla 1,5 dB düzeltme dener. Sonucu tekrar ölçer. Perde ayarı denetimi geçmezse yalnızca tını düzeltmesini sınar. O da uygun olmazsa kaynak sesi korur. Konuşmacı modeli yoksa veya iki ses karışıyorsa bu işlem atlanır. Bunun için ek seslendirme isteği yapılmaz.
+
+Prova için **Kapıdaki Çizgi (iki kayıt)** seçilebilir. `ses-kontrol.html` içinde **Sahne boyunca oyunculuk** bölümünde aynı oyuncunun iki sözünü dinle. `kontrol.json` içindeki `register_matches` uygulanan düzeltmeleri gösterir. `anchors` karşılaştırılan replikleri, `semitones` perde değişimini, `eq_db` frekans bantlarındaki ayarları gösterir. Bunlar oyuncu kimliğinin kesin doğrulandığı anlamına gelmez.
 
 ### Karşısındaki ne sezdi?
 

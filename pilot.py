@@ -521,6 +521,7 @@ def recording_scenes(script, model):
             if grouped and max_turns == 6:
                 takes = radio_scene_flow.regroup(takes, set(CAST_SLOTS), _joint_take)
             radio_scene_flow.direct(takes, scene, script, originals, beats)
+            radio_scene_flow.keep_voice(takes, scene, script, originals, beats)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -994,6 +995,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         if script.get("recording_format") == "dialogue-v2":
             script["take_policy"] = TAKE_POLICY
             script["scene_flow_style"] = radio_scene_flow.STYLE
+            script["register_style"] = radio_scene_flow.REGISTER
             script["response_style"] = "responsive-v2"
             script["emotion_style"] = radio_emotion.STYLE
             script["turn_style"] = radio_exchange.STYLE

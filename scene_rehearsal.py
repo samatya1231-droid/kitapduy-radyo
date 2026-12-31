@@ -818,7 +818,8 @@ def prepare(scene="kapidaki"):
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE,
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
-                  scene_flow_style=pilot.radio_scene_flow.STYLE)
+                  scene_flow_style=pilot.radio_scene_flow.STYLE,
+                  register_style=pilot.radio_scene_flow.REGISTER)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
     initial_trust = script.get("trust_start", [])
     pilot.radio_trust.prepare(script)

@@ -1921,9 +1921,13 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     report["adaptation"] = radio_drama.adaptation(script)
     if use_dry:
         import radio_identity
+        import radio_register
+        from radio_tone import shift_pitch
         check = radio_identity.audit(dry_mono, rows, lines)
         report["turn_alerts"] = list(radio_joint.suspect_seams(rows, lines, dry_mono))
         report["identity"] = check
+        report["register_matches"] = radio_register.apply(
+            base, dry_mono, rows, script, references, check, shift_pitch, alerts=report["turn_alerts"])
         print(f"Karakter sesi · {check['measured']} replik, {check['references']} referans, "
               f"{len(check['findings'])} dinleme önerisi.")
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
@@ -2078,7 +2082,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             comparisons = [{"line": r["line"], "anchor_line": r["correction"]["anchor_line"]}
                            for r in rows if (r.get("correction") or {}).get("reference") == "sahne"]
             report["voice_matching"]["scene_pairs"] = comparisons
-            print(f"Aynı sahnede tını dengesi · {len(comparisons)} replik. Ses perdesi korundu.")
+            if comparisons:
+                print(f"Aynı sahnede tını dengesi · {len(comparisons)} replik. Ses perdesi korundu.")
+            if report.get("register_matches"):
+                print(f"Önceki iki replikle ses denetimi · {len(report['register_matches'])} düzeltme.")
         print(f"Ses tutarlılığı · {len(matched)} replikte doğrulandı. {shifted} replikte perde ayarlandı.")
     for move in delivery:
         events.append(dict(move, start_ms=move["start_ms"]+offset, end_ms=move["end_ms"]+offset))

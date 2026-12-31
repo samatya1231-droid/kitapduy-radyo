@@ -1797,10 +1797,18 @@ def page(path, rows, report, pauses=None, *, events=()):
     kinds = {"pivot": "Duygu değişimi", "carry": "Süren duygu", "listen": "Dinleyip karşılık verme",
              "ground": "Ses kimliğini koruma", "answer": "Soruyu yanıtlama"}
     for item in sorted(flow.get("examples", ()), key=lambda x: (
+            (rows[x["line"]-1].get("correction") or {}).get("reference") != "diyalog",
             x["kind"] != "pivot", not x["across"], -abs(x["dry_shift"] or 0)))[:8]:
         a, b = item["anchor"], item["line"]
         title = escape(str(rows[b-1]["name"])) + " · " + kinds.get(item["kind"], "Perde değişimi")
         note = "İki ayrı kayıt." if item["across"] else "Aynı kayıt."
+        adjustment = rows[b-1].get("correction") or {}
+        if adjustment.get("reference") == "diyalog":
+            a1, a2 = adjustment["anchors"]
+            note += f" Tını, aynı oyuncunun {a1}. ve {a2}. repliklerine göre dengelendi."
+            if adjustment["semitones"]:
+                shift = f'{adjustment["semitones"]:+.2f}'.replace(".", ",")
+                note += f" Perde değişimi {shift} yarım ton."
         if item["estimated"]:
             note += " Konuşmacı sınırı yaklaşık."
         elif item["dry_shift"] is not None:

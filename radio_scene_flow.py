@@ -5,6 +5,7 @@ import radio_emotion
 from radio_reaction import plain
 
 STYLE = "scene-flow-v1"
+REGISTER = "actor-register-v1"
 
 # Read only the local stage direction, never words being quoted in the script
 # or an actor's permanent description. More specific coaching has priority.
@@ -244,6 +245,39 @@ def direct(takes, scene, script, originals, beats):
                 break
 
 
+def keep_voice(takes, scene, script, originals, beats):
+    """Use the very same actor instruction in a joint take and a solo retry."""
+    if script.get("register_style") != REGISTER or scene.get("space") == "telephone":
+        return
+    from radio_delivery import _VOICE, intentional, disguised
+
+    turns = (t for take in takes for t in take.get("turns", [take]))
+    for turn, source, beat in zip(turns, originals, beats, strict=True):
+        local = source.get("direction", "")
+        if (not _scene(source) or intentional(local) or disguised(local)
+                or turn.get("_identity_protected") or turn.get("_effort")
+                or source.get("projection") or source.get("physical_beat")):
+            continue
+        change = turn.get("_scene_flow") or {}
+        if not (change or beat or turn.get("_expressive") or source.get("undertone")
+                or source.get("emotion") not in (None, "", "neutral")):
+            continue
+        # The long version keeps the usual age/accent line. Do not truncate
+        # names, diction or a more specific emotional instruction to fit.
+        direction = turn["direction"]
+        if "Perdeni koru" in direction or "aynı perdede" in direction:
+            continue
+        for reminder in (_VOICE, "Tını, yaş ve aksan sabit."):
+            if reminder not in direction:
+                continue
+            for note in ("Kendi ses aralığında kal, duyguyu vurguyla ver.", "Ana perdeni koru."):
+                candidate = direction.replace(reminder, reminder + " " + note, 1)
+                if len(candidate) <= 250:
+                    turn["direction"] = candidate
+                    break
+            break
+
+
 def freeze(script, scenes):
     """Save only stage decisions that fit the final prompt. Indices are local to the scene."""
     if script.get("scene_flow_style") != STYLE:
@@ -306,9 +340,11 @@ def review(rows, script):
             if (not estimated and all(r.get("words", 0) >= 4 for r in (prior, current))
                     and all(p and p > 0 and isfinite(p) for p in pitches)):
                 delta = round(12*log2(pitches[1]/pitches[0]), 1)
-            if not note and not (delta and abs(delta) >= 4):
+            matched = (current.get("correction") or {}).get("reference") == "diyalog"
+            if not note and not matched and not (delta and abs(delta) >= 4):
                 continue
-            examples.append(dict(anchor=prior["line"], line=current["line"], kind=note.get("kind"),
+            kind = note.get("kind") or ("ground" if matched else None)
+            examples.append(dict(anchor=prior["line"], line=current["line"], kind=kind,
                                  across=across, estimated=estimated, dry_shift=delta))
         start += len(lines)
     return dict(directed=decisions, linked=changes, examples=examples)
