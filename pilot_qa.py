@@ -343,7 +343,7 @@ def _recognition_audio(pcm, presenter, *, review=False):
             if a and b < len(silent) and 8 <= b-a <= 20:
                 pos = ((a+b)//2)*480
                 pcm = pcm[:pos] + b"\0\0"*3120 + pcm[pos:]
-    if presenter:
+    if presenter or review:
         pcm = b"\0\0"*7200 + pcm + b"\0\0"*10800
     wav = io.BytesIO()
     with wave.open(wav, "wb") as stream:
@@ -373,6 +373,10 @@ def verify(pcm: bytes, text: str, model: str, *, transcribe: bool = True, second
             raise
         if presenter:
             audio = _recognition_audio(pcm, True, review=True)
+        elif provider == "gemini" and transcript.strip().upper() == "[SES YOK]":
+            # The technical gate found signal. Give the blind second pass
+            # quiet edges, even when the first word starts at sample zero.
+            audio = _recognition_audio(pcm, False, review=True)
         if provider == "gemini":
             print("Döküm farklı. Aynı ses, metin paylaşılmadan tekrar denetleniyor.", flush=True)
             # If transcription is unavailable, propagate the provider error so

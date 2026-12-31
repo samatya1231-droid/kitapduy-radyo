@@ -496,6 +496,8 @@ En az üç farklı, sakin ve tek başına kaydedilmiş replikte birbirine yakın
 
 **Kısa oyunculuk provası → Konser Kuyruğu** ile Selin ve Cem'in altı repliğini karşılaştırabilirsin. Canlı prova mevcut ses ve kelime kontrolü kotasını kullanır. Çevrimdışı planı görmek için `python3 -B scene_rehearsal.py --scene konser-kuyrugu` çalıştır. `ses-kontrol.html` içindeki **Karakterlerin konuşma alışkanlıkları** bölümü tercihleri, örnek replikleri ve yeterli veri olduğunda hız ölçümlerini gösterir.
 
+**Kâğıt hışırtısı** için reji notuna ayrı bir cümle olarak “Biletleri göster.”, “Mektubu göster.” veya “Kâğıdı göster.” yazılabilir. Stüdyo hareketi oyuncunun sözüne yakın bir duraklamaya yerleştirmeye çalışır. Bir bilet satın aldığını söylemek, dijital bilet göstermek veya geçmişteki bir olayı anlatmak bu efekti tetiklemez.
+
 ### Duygu değiştiğinde oyuncunun sesini koruma
 
 Yeni diyaloglarda oyuncuya kendi ses aralığında kalması ve duyguyu vurguyla taşıması hatırlatılır. Bu not yalnızca yer varsa eklenir. Oyuncu kartı, telaffuz ve özel sahne yönergeleri korunur. Kayıt tekrar tek başına alındığında da aynı yönerge kullanılır.

@@ -20,11 +20,11 @@ from radio_director import entries
 from radio_score import SR, seed
 
 LABELS = {"coin": "Madeni para", "newspaper": "Gazete", "book": "Kitap", "notebook": "Defter", "letter": "Mektup",
-          "sheet": "Kâğıt", "keys": "Anahtar", "glass": "Bardak", "cup": "Fincan"}
+          "sheet": "Kâğıt", "ticket": "Bilet", "keys": "Anahtar", "glass": "Bardak", "cup": "Fincan"}
 ACTIONS = {"drop": "Düşme", "spin": "Dönme", "take": "Eline alma", "open": "Açma", "turn": "Sayfa çevirme", "fold": "Katlama",
            "close": "Kapatma", "pass": "Elden ele verme", "set": "Bırakma", "slide": "Kenara itme",
-           "pocket": "Cebe koyma", "unpack": "Cepten çıkarma", "walk": "Adımla birlikte"}
-PAPER = {"newspaper", "book", "notebook", "letter", "sheet"}
+           "pocket": "Cebe koyma", "unpack": "Cepten çıkarma", "walk": "Adımla birlikte", "show": "Gösterme"}
+PAPER = {"newspaper", "book", "notebook", "letter", "sheet", "ticket"}
 PAGES = {"newspaper", "book", "notebook"}
 _ITEM = re.compile(r"\b(?:"
     r"(?P<newspaper>gazete(?:yi|mi|sini|nin|sinin))|(?P<book>kitab(?:i|imi|ini|in|inin))|"
@@ -56,6 +56,9 @@ _BRIDGE = re.compile(r"(?:(?:elime|eline|elimden|elinden|masaya|masadan|masanin 
                      r"uzerine|tekrar|ve|sonra|ardindan|onu|geri|hemen|yavas yavas|sana|ona)(?: |$))*")
 _UNSURE = re.compile(r"\b(?:sanki|keske|farz|ruyamda|hayalimde|diyelim|anlattigina gore|dun|gecen hafta)\b")
 _STAGE = re.compile(r"(?P<part>.+) (?P<verb>al|koy|birak|ver|uzat|cikar|firlat|ac|kapat|katla|cevir|dusur|dondur)")
+_SHOW = re.compile(r"(?:(?:elindeki|iki) )?(?:(?P<ticket>bilet(?:i|ini|leri|lerini))|"
+                   r"(?P<letter>mektub(?:u|unu))|(?P<sheet>kagid(?:i|ini))) (?:usulca )?goster")
+_SCREEN = re.compile(r"\b(?:telefon\w*|ekran\w*|dijital|sanal|elektronik|qr|karekod\w*|e bilet\w*)\b")
 _PAST = {"dusur": "dusurdum", "dondur": "dondurdum", "al": "aldim", "koy": "koydum", "birak": "biraktim", "ver": "verdim",
          "uzat": "uzattim", "cikar": "cikardim", "firlat": "firlattim", "ac": "actim",
          "kapat": "kapattim", "katla": "katladim", "cevir": "cevirdim"}
@@ -237,6 +240,16 @@ def _staged(row, line, cast, held, separated):
         return
     candidates = []
     for part in re.split(r"[.;…]", raw):
+        # Buying or mentioning a ticket makes no sound. Only a physical reveal
+        # in the actor's own blocking warrants a short paper rustle.
+        show = _SHOW.fullmatch(words(part))
+        if (show and not _SCREEN.search(words(raw+" "+line["text"]))
+                and line.get("action_frame") != "reported"
+                and not row.get("_actions") and not row.get("_details")
+                and all(row.get(k, "none") == "none" for k in ("before", "during", "after"))):
+            candidates.append(_Move(show.lastgroup, "show", row["name"], None, False, 0,
+                                    show, None, "light", "normal"))
+            continue
         match = _STAGE.fullmatch(words(part))
         if not match:
             continue
@@ -269,6 +282,13 @@ def _movements(row, line, names, held, spatial, separated):
         return
     move = next(_staged(row, line, names, held, separated), None)
     text = words(line["text"])
+    if move and move.action == "show":
+        moves = list(spoken)
+        if moves:
+            yield from moves
+        else:
+            yield move
+        return
     if move is None or len(_SPATIAL_VERB.findall(text)) > 1:
         yield from spoken
         return
@@ -341,6 +361,21 @@ def _sound(item, action, variant, material=None, *, spatial=False, force="normal
 
     if action in ("pocket", "unpack"):
         return "pocket_keys", space.pocket_sound(action, variant)
+    if action == "show":
+        # Keep just the lift of the page. The later impact belongs to a
+        # book landing on a table, not a slip of paper held in the air.
+        def flutter(bank, index, seconds):
+            x = radio_foley.read_sample(bank, index)[:round(seconds*SR)]
+            x = x - np.convolve(x, np.hanning(81)/40, mode="same")
+            return x * np.minimum(1, np.hanning(len(x))*2)
+
+        if item == "ticket":
+            x = layer(flutter("leaf", 3+variant%3, .215),
+                      flutter("leaf", variant%2, .16), .076, .42)
+        else:
+            x = flutter("sheet", 2+variant%2, .30).astype(np.float32)
+        x *= min(2., .135/max(.001, float(np.max(abs(x)))))
+        return "paper_show", x
     if item == "coin":
         if action == "take" or action == "pass":
             return "change", sample("change")[:round(.25*SR)]*.37
@@ -570,8 +605,12 @@ def plan(rows, lines, voice, pauses, series, direction, *, continuous=(), spatia
                 valleys = pauses(voice[a:b], min_ms=92, thresh_db=-41)
             if staged:
                 info["staged"] = True
-                at = a+round(.40*(b-a))
-                gaps = [a+u for u,v in valleys if .23*(b-a) <= u <= .65*(b-a)]
+                if action == "show":
+                    at = a+round(.10*SR)
+                    gaps = [a+u for u,v in valleys if u < .45*(b-a) and v-u >= .14*SR]
+                else:
+                    at = a+round(.40*(b-a))
+                    gaps = [a+u for u,v in valleys if .23*(b-a) <= u <= .65*(b-a)]
                 if gaps:
                     at = min(gaps, key=lambda pos: abs(pos-at))
             else:

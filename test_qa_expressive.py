@@ -1,8 +1,9 @@
 """Offline tests for Turkish QA normalization, expressive acting safety, and second opinion."""
+import base64
 import io
-import json
 import os
 import unittest
+import wave
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -214,6 +215,17 @@ class TurkishNormalizationAndExpressiveQATest(unittest.TestCase):
         self.assertIn(expected_clause, first_prompt)
         self.assertIn(expected_clause, review_prompt)
         self.assertNotEqual(first_prompt, review_prompt)
+
+    def test_silence_report_changes_only_the_recognition_copy(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": ""}):
+            self.gemini.side_effect = [self._hearing("[SES YOK]"), self._hearing("Notunu aldım")]
+            qa.verify(self.pcm, "Notunu aldım", qa.DEFAULT_TEXT_MODEL, second_opinion=True)
+        a, b = self.gemini.call_args_list
+        for call, start, end in [(a, 0, 0), (b, 7200, 10800)]:
+            parts = call.args[1]["contents"][0]["parts"]
+            self.assertNotIn("Notunu aldım", parts[0]["text"])
+            with wave.open(io.BytesIO(base64.b64decode(parts[1]["inlineData"]["data"]))) as f:
+                self.assertEqual(f.readframes(f.getnframes()), bytes(2*start)+self.pcm+bytes(2*end))
 
     def test_second_opinion_uses_alternate_gemini_model_when_groq_unavailable(self):
         # 1. No Groq key (gemini_only=False): primary uses DEFAULT_TEXT_MODEL, second uses TRANSCRIPT_MODELS[1].

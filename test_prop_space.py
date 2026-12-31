@@ -13,6 +13,26 @@ def walk(name="Deniz", **kw):
 
 
 class PropSpace(unittest.TestCase):
+    def test_paper_reveal_requires_an_explicit_physical_instruction(self):
+        for stage, item in (("Biletleri göster.", "ticket"), ("Mektubu göster.", "letter"),
+                            ("Kâğıdı göster.", "sheet")):
+            _, decisions, events, mix = play(dict(text="Cem, ben iki bilet aldım.", direction=stage))
+            self.assertEqual(len(decisions), 1)
+            self.assertEqual(events[0]["prop"], item)
+            self.assertEqual(events[0]["action"], "show")
+            self.assertLessEqual(events[0]["end_ms"]-events[0]["start_ms"], 320)
+            self.assertTrue(np.any(mix))
+        for data in [dict(text="Biletleri göster.", direction=""), dict(text="Bilet aldım.", direction=""),
+                     dict(text="Bileti telefondan açtım."), dict(text="Bunlar dijital biletler."),
+                     dict(text="Biletleri aldım.", direction="Biletleri gösterme."),
+                     dict(text="Hani o biletler?", direction="Dünkü biletleri göster."),
+                     dict(text="Bunlar senin.", boundary="tahmini"),
+                     dict(text="Biletler şurada.", space="telephone"),
+                     dict(text="Bilet aldım.", action_frame="reported")]:
+            data.setdefault("direction", "Biletleri göster.")
+            _, _, events, _ = play(data)
+            self.assertFalse(any(e.get("action") == "show" for e in events), data)
+
     def test_return_to_resting_place_then_change_hands(self):
         rows, notes, events, _ = play(
             "Anahtarı soldaki cam masaya bıraktım.", walk(),

@@ -107,7 +107,7 @@ def place(rows, stereo):
             if not fixed and at not in row.get("_cue_shifts", {}) and not (hit and hit[-1] == "word"):
                 staged = prop.get("staged")
                 radius = (360 if staged else 160)*MS
-                if staged and j == 0 and prop["action"] in ("take", "unpack"):
+                if staged and j == 0 and prop["action"] in ("take", "unpack", "show"):
                     floor = _pickup_start(rows, i, stereo, floor)
                     # A longer move is reserved for the shared silence, never
                     # for another clause far into this speaker's answer.

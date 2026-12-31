@@ -116,6 +116,9 @@ SCHEMA = {"type": "object", "properties": {
 }}
 WRITE = ("\nHer kişinin speech kaydını repliklerine yansıt. Cümle yapısı ve kelimeleri kişiye, "
          "hitabı muhataba göre kur. Aynı kişi farklı muhataplara farklı yakınlıkta konuşabilir. "
+         "Oyuncu o anda fiziksel bir bileti, mektubu veya kâğıdı gerçekten gösteriyorsa direction "
+         "içinde ayrı cümle olarak ‘Bileti göster.’, ‘Mektubu göster.’ veya ‘Kâğıdı göster.’ yaz. "
+         "Geçmişteki bir alışverişte, ekranda veya yalnızca bahsi geçtiğinde bu hareketi ekleme. "
          "O anki niyet önceliklidir. Hitabı belli etmek için isim ekleme. "
          "Anlamı değiştiren bir karşıtlık, düzeltme, ikna gerekçesi veya belirgin bir sorunun cevabında "
          "focus_word için replikte bir kez geçen tek sözcüğü aynen seç. Kişi soruluyorsa kişiyi, "

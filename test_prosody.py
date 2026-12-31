@@ -45,7 +45,7 @@ class ActorCards(unittest.TestCase):
         self.assertIn("akışı bozmadan soluk al", lines[0]["direction"])
         self.assertIn("rahatça soluk al", lines[1]["direction"])
         self.assertIn("Vurgun yumuşak olsun.", lines[1]["direction"])
-        self.assertIn("“İki” sözcüğünü net vurgula.", lines[4]["direction"])
+        self.assertIn("“iki” sözcüğünü net vurgula.", lines[4]["direction"])
         self.assertEqual([l["text"] for l in lines],
                          [l["text"] for l in scene_rehearsal._concert_queue()["scenes"][0]["lines"]])
         self.assertTrue(all(len(l["direction"]) <= 250 for l in lines))

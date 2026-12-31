@@ -7,7 +7,7 @@ from radio_score import SR
 
 WEIGHTS = {"light": "Hafif", "medium": "Orta ağırlıkta", "heavy": "Ağır"}
 FORCES = {"gentle": "Usulca", "normal": "Doğal", "firm": "Sertçe"}
-_PAPER = {"letter", "sheet", "newspaper"}
+_PAPER = {"letter", "sheet", "newspaper", "ticket"}
 _BOOKS = {"book", "notebook"}
 _SOFT = (r"usulca|usul usul|nazikce|yavasca|yavas yavas|agir agir|sessizce|hafifce|"
          r"incitmeden|dikkatle|dikkatlice|ozenle|yumusakca|parmak uclariyla|"

@@ -682,7 +682,7 @@ def _concert_queue():
         turn("Cem", "Bütün sabah burada telefonun başında bekledim, fakat seni aramaya elim varmadı.", "Dürüst ol."),
         turn("Selin", "Peki neden bana haber vermedin?", "Sebebini sor."),
         turn("Cem", "O konsere yalnız gidersin sandım.", "Ona bak."),
-        turn("Selin", "İki bilet aldım ben, Cem.", "Biletleri göster.", focus_word="İki"),
+        turn("Selin", "Cem, ben iki bilet aldım.", "Biletleri göster.", focus_word="iki"),
         turn("Cem", "Ben de iki bilet aldım.", "Gülümseyerek itiraf et.", pause_ms=800),
     ]
     return {"title": "Konser Kuyruğu", "cast": cast,
