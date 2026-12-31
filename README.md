@@ -122,6 +122,14 @@ Stüdyo, kelime zamanlarını ve iki kanalda aynı yerde duyulan sessizliği do�
 
 **Karşısındakini dinleyen oyuncu** yeni uyarlamalarda ve provalarda duyduğu söze uygun bir tepki verebilir. Şakaya karşılık verirken ilk kelimede hafifçe gülümseyebilir, beklenmedik bir sözü duyunca küçük bir soluk alabilir veya cevabını tartabilir. Oyunculuk notu yalnızca seslendirme yönergesine eklenir. Aynı oyuncu aynı tepkiyi aynı sahnede bir kez alır. Sistem repliğe sözcük, kahkaha veya ayrı bir nefes kaydı eklemez.
 
+**Konuşma arasındaki küçük hareketler** için **Kısa oyunculuk provası → Mutfak Lambası** sahnesini seçebilirsin. Kemal, kızının güvenle döndüğünü anlayınca son sözünden sonra hafifçe soluk verir. Bu anı ilk olarak aynı kayıt içinde oyuncunun canlandırması istenir. Altı replik tek kayda sığar.
+
+Yeni uyarlamalarda senarist iki kişilik bir sahnede, kaynakta açıkça tarif edilen bir hareketi biten repliğin `silent_beat` alanına işaretleyebilir. `actor` hareketi yapan kişinin tam adıdır. `kind` konuşanın soluk vermesi için `release`, dinleyenin kıpırdanması için `sleeve` olur. Konuşan devam ederken dinleyenin bir önceki replikten hâlâ orada olduğu anlaşılabiliyorsa kıpırtı onun yönünden gelir. Geçmiş anlatımında, telefonda ve belirsiz sahnelerde bu hareketler kullanılmaz.
+
+Stüdyo, doğrulanmış kelime zamanları arasındaki iki kanalı inceler. Olası bir nefes algılarsa arayı korur. Kayıtta zaten ses varsa ikinci bir efekt bindirmez. Yalnızca yeterince uzun ve temiz bir boşluk varsa, son hecenin sönmesini de hesaba katarak hafif bir soluk veya kumaş hışırtısı yerleştirebilir. Bu efekt için ara uzatılmaz. Sahne başına en fazla bir ekleme yapılır ve iki ekleme arasında en az 16 saniye bırakılır. Ek seslendirme isteği gönderilmez.
+
+Eklenen sesi `ses-kontrol.html` içinde **Sahneyi dinle** ile kontrol edebilirsin. `zamanlama.json` içindeki `silent_action` hareketi, kişiyi ve işlem sonucunu gösterir. `mixed` sesin eklendiğini, `recorded` olası bir soluk algılandığını, `occupied` boşlukta ses bulunduğunu, `kept` ise başka bir nedenle ekleme yapılmadığını belirtir. Bu özellik yeni senaryolarda etkinleşir.
+
 Stüdyo, olağan bir cevap fazla erken geliyorsa oyuncunun konuşma hızına, cümlenin uzunluğuna ve soru olup olmadığına göre iki kanaldaki temiz sessizliği en fazla 135 ms uzatır. Oyuncu zaten soluk almışsa veya ilk sözcükten sonra bekliyorsa bu arayı korur. Uyarılar ve bilinçli söz kesmeler kendi ritmini izler. Daha önce kaydedilmiş senaryoların ayarları korunur.
 
 `dinle.html` ve `ses-kontrol.html` içinde oyunculuk notlarını inceleyebilirsin. `zamanlama.json` dosyasında `listening` alanı tepkiyi, `reply_space_ms` ise olağan cevaplara eklenen süreyi gösterir. Notlar oyuncudan istenen yorumu belirtir. Soluğun veya gülümsemenin kayıtta nasıl duyulduğunu dinleyerek değerlendirebilirsin.

@@ -7,6 +7,7 @@ import json
 import radio_habits
 import radio_affection
 import radio_hurt
+import radio_silent
 import radio_line_arc
 import radio_face
 import radio_sentence
@@ -284,6 +285,13 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         if r.get("insight", {}).get("kind") in READINGS:
             label += " · " + READINGS[r["insight"]["kind"]].label
         listening = r.get("listening") or {}
+        if action := r.get("silent_action"):
+            if action["status"] == "mixed":
+                label += f' · {action["actor"]} · {radio_silent.LABELS[action["kind"]]}'
+            elif action["status"] in ("recorded", "occupied"):
+                label += " · Aradaki doğal ses korundu"
+        if r.get("natural_pause_ms"):
+            label += f' · Doğal ara korundu ({r["natural_pause_ms"]} ms)'
         if preparation := r.get("reply_preparation"):
             label += " · " + LISTENER_BEATS[preparation["kind"]]
         if (listening.get("kind") in radio_listener.NEWS or listening.get("kind") in radio_listener.PERSONAL

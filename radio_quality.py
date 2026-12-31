@@ -39,6 +39,7 @@ import radio_hurt
 import radio_affection
 import radio_completion
 import radio_rejoin
+import radio_silent
 import radio_pacing
 import radio_review
 import radio_soundscape
@@ -387,6 +388,8 @@ def performance_clips(events):
     for event in events:
         kind = event.get("listener_beat")
         label = LISTENER_BEATS.get(kind)
+        if event.get("when") == "silent_action":
+            label = radio_silent.LABELS.get(event.get("silent_action"))
         if event.get("placement") == "shared_start":
             label = "Birlikte söze hazırlanma"
         if event.get("cue") == "role_motif":

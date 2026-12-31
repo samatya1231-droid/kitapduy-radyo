@@ -53,6 +53,7 @@ import radio_misread
 import radio_lingering
 import radio_smalltalk
 import radio_preparation
+import radio_silent
 import radio_breath
 import radio_declick
 import radio_deesser
@@ -1467,6 +1468,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_window.mix(mix, rows, events, lead_frames)
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
         radio_reply_mix.mix_listeners(mix, rows, lead_frames, events)
+        radio_silent.mix(mix, rows, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
             effects = mix[lead_frames:lead_frames+len(stereo)]
@@ -2049,6 +2051,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             radio_reply_mix.listeners(rows, lines, base, clean_voice_mono, radio_rhythm.shared_quiet,
                                       find_speech_valleys,
                                       preparation=script.get("preparation_style") == radio_preparation.STYLE)
+        if script.get("silent_style") == radio_silent.STYLE:
+            radio_silent.stage(rows, lines, base, clean_voice_mono)
         ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 

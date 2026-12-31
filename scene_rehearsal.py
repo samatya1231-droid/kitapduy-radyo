@@ -670,6 +670,25 @@ def _last_row():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _kitchen_light():
+    cast = {
+        "A": {"name": "Dilek", "voice_type": "female", "delivery": "Duru ve sıcak konuş."},
+        "B": {"name": "Kemal", "voice_type": "male", "delivery": "Tok ve doğal konuş."},
+    }
+    lines = [
+        turn("Dilek", "Baba, hâlâ ayakta mısın?", "Kapıdan seslen."),
+        turn("Kemal", "Saat kaç oldu, haberin var mı?", "Kızına dön."),
+        turn("Dilek", "Son otobüs de gelmeyince yürüdüm.", "Yanına gel."),
+        turn("Kemal", "Ben de başına bir şey geldi sandım.", "Yüzüne bak.", pause_ms=395,
+             action_frame="present", silent_beat={"actor": "Kemal", "kind": "release"}),
+        turn("Dilek", "Sen beni burada mı bekledin?", "Bir an düşün."),
+        turn("Kemal", "Çorbanı ısıtayım mı?", "Konuyu değiştir."),
+    ]
+    return {"title": "Mutfak Lambası", "cast": cast,
+            "scenes": [{"id": "ev", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _broken_pen():
     cast = {
         "A": {"name": "Ece", "voice_type": "female", "delivery": "Berrak ve sıcak konuş.",
@@ -816,6 +835,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "son-bilet": _last_ticket,
           "satilik-dukkan": _shop_for_sale,
           "kirik-kalem": _broken_pen,
+          "mutfak-lambasi": _kitchen_light,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -950,6 +970,7 @@ def prepare(scene="kapidaki"):
                   lingering_style=pilot.radio_lingering.STYLE,
                   smalltalk_style=pilot.radio_smalltalk.STYLE,
                   preparation_style=pilot.radio_preparation.STYLE,
+                  silent_style=pilot.radio_silent.STYLE,
                   attunement_style=pilot.radio_attunement.DYNAMIC, reply_style=pilot.radio_reaction.REPLY_STYLE,
                   dialogue_timing_style=pilot.radio_rethink.TIMING_STYLE,
                   recall_style=pilot.radio_rethink.RECALL_STYLE,
@@ -982,6 +1003,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_privacy.prepare(script)
     pilot.radio_preparation.prepare(script)
     pilot.radio_face.prepare(script)
+    pilot.radio_silent.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
     scenes = pilot.recording_scenes(script, model)

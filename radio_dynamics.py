@@ -272,15 +272,17 @@ def role_music(bus, rows, series, theme, lead, gate, events, moments):
 def leave_room_for_listener(bus, events):
     """Only dip an existing bed when the listener sound actually made the mix."""
     for event in events:
-        if not event.get("listener_beat"):
+        silent = event.get("when") == "silent_action"
+        if not event.get("listener_beat") and not silent:
             continue
         a, b = event["start_ms"]*MS, event["end_ms"]*MS
         if a >= b or b > len(bus) or reserved(events, a, b):
             continue
         start, stop = max(0, a-260*MS), min(len(bus), b+410*MS)
-        _gain(bus, start, a, 1., .60)
-        bus[a:b] *= .60
-        _gain(bus, b, stop, .60, 1.)
+        level = .78 if silent else .60
+        _gain(bus, start, a, 1., level)
+        bus[a:b] *= level
+        _gain(bus, b, stop, level, 1.)
 
 
 def shape(bus, rows, lead, events, *, chamber=False):

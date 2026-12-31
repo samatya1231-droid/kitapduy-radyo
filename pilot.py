@@ -60,6 +60,7 @@ import radio_misread
 import radio_lingering
 import radio_smalltalk
 import radio_preparation
+import radio_silent
 import radio_perception
 import radio_genre
 import radio_physical
@@ -488,6 +489,7 @@ def recording_scenes(script, model):
             radio_delivery.resume_turns(script, scene, lines, members, joint=grouped and max_turns >= 3)
             if script.get("location_style") == radio_soundscape.LOCATION_STYLE and len(members) >= 2:
                 lines = [radio_soundscape.in_place(t, o, scene) for t, o in zip(lines, originals, strict=True)]
+            radio_silent.direct(script, scene, lines)
         elif script.get("diction_style") == "tr-v1":
             lines = [articulate(line) for line in lines]
         takes = []
@@ -1105,6 +1107,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["lingering_style"] = radio_lingering.STYLE
             script["smalltalk_style"] = radio_smalltalk.STYLE
             script["preparation_style"] = radio_preparation.STYLE
+            script["silent_style"] = radio_silent.STYLE
             script["dialogue_timing_style"] = radio_rethink.TIMING_STYLE
             script["recall_style"] = radio_rethink.RECALL_STYLE
             script["concession_style"] = radio_rethink.CONCESSION_STYLE
@@ -1173,6 +1176,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             radio_privacy.prepare(script)
             radio_preparation.prepare(script)
             radio_face.prepare(script)
+            radio_silent.prepare(script)
         if pending and script.get("take_policy") == TAKE_POLICY and (snapshot[0] or {}).get("voice_profiles"):
             script["voice_profiles"] = snapshot[0]["voice_profiles"]
     voices = VOICES

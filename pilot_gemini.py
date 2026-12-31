@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import radio_habits
 import radio_line_arc
 import radio_face
+import radio_silent
 import radio_sentence
 import radio_smile
 import radio_rethink
@@ -162,6 +163,7 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "yanıt hazırlıyorsa prepare, söze girmekten vazgeçip sonra cevaplıyorsa withhold, "
     "sabırsızca sırasını bekliyorsa impatient kullan. Bunları cevap veren kişiye yaz. "
     "Olağan dinlemede null bırak. Söz kesme, yeni replik, ünlem veya nefes yönergesi ekleme."
+    + radio_silent.GUIDE
 )
 
 REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
@@ -190,6 +192,7 @@ _LINE_FIELDS = {
     "gesture_continues": {"type": "boolean"},
     "gesture_word": {"type": "string", "maxLength": 30},
     "listener_beat": {"type": "string", "enum": list(LISTENER_BEATS)},
+    "silent_beat": radio_silent.SCHEMA,
     "sound_change": {"type": "string", "enum": list(radio_soundscape.STATES)},
     "window": {"type": "string", "enum": list(radio_soundscape.WINDOW)},
     "sound_reaction": {"type": "string", "enum": list(radio_startle.KINDS)},
@@ -834,6 +837,9 @@ def _prepare_performances(script):
             if (not isinstance(line.get("listener_beat"), str) or line["listener_beat"] not in LISTENER_BEATS
                     or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
                 line.pop("listener_beat", None)
+            if (not radio_silent.valid(line.get("silent_beat")) or role_id == "N"
+                    or line.get("perspective") != "scene" or line.get("action_frame") == "reported"):
+                line.pop("silent_beat", None)
             if line.get("gesture_word") is None:
                 line.pop("gesture_word", None)
             elif not isinstance(line["gesture_word"], str) or len(line["gesture_word"]) > 30:

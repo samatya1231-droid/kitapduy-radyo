@@ -14,6 +14,7 @@ import radio_habits
 import radio_hurt
 import radio_face
 import radio_preparation
+import radio_silent
 import radio_physical
 import radio_perception
 import radio_subtext
@@ -1206,6 +1207,7 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
                 and np.max(abs(base[extra.left:extra.right])) < .006
                 and all(extra.right <= g.left or extra.left >= g.right for g in gaps)):
             gaps.append(extra)
+    radio_silent.protect(script, rows, lines, base, gaps)
     gaps.sort(key=lambda g: g.left)
     if not gaps:
         radio_startle.place(rows, lambda frame: frame)

@@ -14,6 +14,8 @@ Anahtar sesleri iki CC0 saha kaydından kesildi. Kayıtlar tek kanala ve 24 kHz'
 
 `intakes/quick.wav` ve `intakes/soft.wav` bu proje için OpenAI Sound ile üretilen sözsüz soluk efektleridir. İki kısa soluk kesildi, dip gürültüsü filtrelendi ve kayıtların başı ile sonu yumuşatıldı. Oyuncunun kendi nefesi duyulduğunda kullanılmazlar.
 
+`intakes/release.wav` (530 ms, soluk verme) ve `intakes/sleeve.wav` (390 ms, giysi hışırtısı) bu proje için OpenAI Sound ile üretildi. Ayrı kayıtlardan seçilen hareketler tek kanala indirildi, 24 kHz'e örneklendi, alçak frekansları süzüldü ve uçları yumuşatıldı. Stüdyo bu sesleri yalnızca doğrulanmış boşlukta kullanır.
+
 | Dosya | Kaynak ve kayıt sahibi | Düzenleme |
 |---|---|---|
 | `bell.wav` | [Various Sound Effects](https://opengameart.org/content/various-sound-effects) · laleksic · `bell.wav` | Perde düşürülüp tizler yumuşatıldı. |
