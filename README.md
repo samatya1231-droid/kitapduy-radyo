@@ -498,6 +498,8 @@ En az üç farklı, sakin ve tek başına kaydedilmiş replikte birbirine yakın
 
 **Kâğıt hışırtısı** için reji notuna ayrı bir cümle olarak “Biletleri göster.”, “Mektubu göster.” veya “Kâğıdı göster.” yazılabilir. Stüdyo hareketi oyuncunun sözüne yakın bir duraklamaya yerleştirmeye çalışır. Bir bilet satın aldığını söylemek, dijital bilet göstermek veya geçmişteki bir olayı anlatmak bu efekti tetiklemez.
 
+**Ortak kayıtta konuşmacı değişimi** için mekânlı sahnelerde kelime zamanlarıyla ses birlikte incelenir. Tahmin edilen replik sınırı bir sözcüğün içine denk geliyorsa stüdyo, her konuşmacı değişiminde iki kelime arasında tek bir belirgin sessizlik arar. Bütün geçişler doğrulanırsa analiz sınırlarını o aralara taşır. Oyuncunun cümle ortasındaki tereddüdü karşı tarafa geçmez. Bu işlem ses kaydını kesmez ve elle belirlenmiş sınırları değiştirmez.
+
 ### Duygu değiştiğinde oyuncunun sesini koruma
 
 Yeni diyaloglarda oyuncuya kendi ses aralığında kalması ve duyguyu vurguyla taşıması hatırlatılır. Bu not yalnızca yer varsa eklenir. Oyuncu kartı, telaffuz ve özel sahne yönergeleri korunur. Kayıt tekrar tek başına alındığında da aynı yönerge kullanılır.

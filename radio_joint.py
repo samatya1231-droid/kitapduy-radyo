@@ -32,12 +32,50 @@ def _pauses(signal, speech, timed):
             yield a*HOP, b*HOP, int(p)
 
 
-def _quiet_center(dry, a, b):
+def _quiet_span(dry, a, b):
     # A sigh can sit inside a long pause. Keep the marker in actual quiet.
     frames = dry[a:b].reshape(-1, HOP)
     quiet = (np.std(frames, axis=1) < .002) & (np.max(np.abs(frames), axis=1) < .007)
     i, j = max(_runs(quiet), key=lambda span: span[1]-span[0])
-    return a+int(i+j)*HOP//2
+    return a+int(i)*HOP, a+int(j)*HOP
+
+
+def _quiet_center(dry, a, b):
+    lo, hi = _quiet_span(dry, a, b)
+    return (lo+hi)//2
+
+
+def word_pauses(dry, group, marks):
+    """Resolve a shared take only if every handoff has a unique pause between words."""
+    names = [line.get("character") or line.get("speaker") for line in group]
+    if (not all(names) or any(a == b for a, b in pairwise(names))
+            or any(line.get("perspective", "scene") != "scene" or line.get("speaker") == "N"
+                   or line.get("pause_ms", 0) < 0 for line in group)
+            or len(marks) != len(group) or not all(marks)):
+        return
+    speech = _speech(dry)
+    if speech is None or len(speech) < 28*len(group):
+        return
+    frames = speech*HOP
+    if any(not np.any((frames >= a-2*HOP) & (frames < b+2*HOP))
+           for turn in marks for a, b in turn):
+        return
+    gaps = list(_pauses(dry, speech, True))
+    cuts, positions = [], [0]
+    for before, after in pairwise(marks):
+        left, right = before[-1][1], after[0][0]
+        matches = [(a, b, p) for a, b, p in gaps if left <= (a+b)//2 <= right]
+        if len(matches) != 1:
+            return
+        a, b, pos = matches[0]
+        start, end = _quiet_span(dry, a, b)
+        lo, hi = max(start, left), min(end, right)
+        if hi-lo < 6*HOP:
+            return
+        cuts.append((lo+hi)//2)
+        positions.append(pos)
+    if min(np.diff([*positions, len(speech)])) >= 28:
+        return cuts
 
 
 def name_pauses(dry, group):

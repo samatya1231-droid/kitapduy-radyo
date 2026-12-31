@@ -316,6 +316,16 @@ def timeline(script, meta, signal):
             if dialogue and not restart:
                 edges = [start, *(start+cut for cut in dialogue), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
+        if (onsite and count > 1 and not take.get("bounds") and all(marks)
+                and any(not marks[i-1][-1][1] <= parts[i][0]-take["start"] <= marks[i][0][0]
+                        for i in range(1, count))):
+            # An estimate inside a timed word would discard its actor's entire
+            # clock. Move the analysis edges only, never split or edit the PCM.
+            start, end = take["start"], take["end"]
+            cuts = radio_joint.word_pauses(signal[start:end], group, marks)
+            if cuts:
+                edges = [start, *(start+cut for cut in cuts), end]
+                parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
         if (script.get("attention_style") == radio_startle.ATTENTION_STYLE and count > 1
                 and not take.get("bounds") and all(marks)):
             # A pause inside a sentence can attract the estimated change of speaker.

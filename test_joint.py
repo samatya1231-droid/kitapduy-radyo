@@ -33,6 +33,41 @@ def scan(dry, rows, lines, *, mix=None, offset=257):
     return check, check.finish(mp3, rows, offset, dry)
 
 
+class SharedWordPauses(unittest.TestCase):
+    def test_word_clock_keeps_a_hesitation_with_its_own_speaker(self):
+        import radio_studio as studio
+        import radio_soundscape
+        dry, _, _ = dialogue((1000, 2800), ((820, 1200), (1620, 1980), (2600, 3000)), 4000)
+        lines = [dict(text="Geliyorsun.", character="Defne", speaker="A"),
+                 dict(text="Ben mi?", character="Tuna", speaker="B"),
+                 dict(text="Evet.", character="Defne", speaker="A")]
+        script = dict(scenes=[dict(lines=lines)], location_style=radio_soundscape.LOCATION_STYLE)
+        marks = [[a*MS, b*MS] for a,b in [(90,850), (1160,1600), (1990,2580), (2940,3940)]]
+        take = dict(start=0, end=len(dry), bounds=[], count=3, scene=1, word_frames=marks)
+        meta = dict(takes=[take], sample_rate=1000*MS)
+        original = dry.copy()
+        legacy = studio.timeline(dict(script, location_style=None), meta, dry)
+        self.assertGreater(legacy[1]["start_ms"], 1200)
+        rows = studio.timeline(script, meta, dry)
+        self.assertTrue(850 < rows[1]["start_ms"] < 1160)
+        self.assertTrue(2600 < rows[2]["start_ms"] < 2940)
+        radio_alignment.prepare(rows, lines, dry)
+        self.assertEqual([len(r["_clock"]) for r in rows], [1, 2, 1])
+        self.assertTrue(all(r["boundary"] == "tahmini" for r in rows))
+        np.testing.assert_array_equal(dry, original)
+        take["bounds"] = [[0,900*MS],[1100*MS,2650*MS],[2900*MS,len(dry)]]
+        self.assertEqual([r["start_ms"] for r in studio.timeline(script, meta, dry)], [0,1100,2900])
+
+    def test_no_reassignment_on_ambiguity_missing_speech_or_overlap(self):
+        dry, _, lines = dialogue(gaps=((720, 1020), (1380, 1620)))
+        marks = [[[150*MS, 675*MS]], [[1060*MS, 1330*MS]]]
+        self.assertTrue(radio_joint.word_pauses(dry, lines, marks))
+        for other in ([[1640*MS, 1870*MS]], [[780*MS, 920*MS]], None):
+            self.assertIsNone(radio_joint.word_pauses(dry, lines, [marks[0], other]))
+        lines[0]["pause_ms"] = -30
+        self.assertIsNone(radio_joint.word_pauses(dry, lines, marks))
+
+
 class ReplyAfterRestart(unittest.TestCase):
     def test_do_not_assign_the_second_half_to_the_listener(self):
         import radio_studio
