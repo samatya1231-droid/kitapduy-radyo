@@ -16,6 +16,8 @@ from pilot_gemini import (CAST_SLOTS, DEFAULT_TEXT_MODEL, DEFAULT_TTS_MODEL, FIN
                           compose_direction, extract_local_direction, speak, speak_dialogue)
 from pilot_mix import _apply_edge_fades, _dialogue_bounds, render
 from pilot_qa import QualityMismatch, verify, _words
+import pilot_qa
+import radio_pickup
 from pilot_writer import DEFAULT_SCRIPT_MODEL
 from radio_cast import CastStore, RecordingConflict, bind_cast, cast_hint, persist_cast
 from radio_profiles import CUE_SLOTS, EVENTS, THEMES, continuity, name_key, settings, story_guide, valid_cue
@@ -531,6 +533,7 @@ def recording_scenes(script, model):
             radio_scene_flow.keep_voice(takes, scene, script, originals, beats)
             radio_prosody.direct(takes, scene, script, originals, beats)
             radio_reply_detail.direct(takes, scene, script, originals)
+            radio_pickup.direct(takes, scene, script)
         scenes.append({**scene, "lines": takes})
     return scenes
 
@@ -670,6 +673,62 @@ def solo_direction(turns, index, retry, mismatch=None):
                     cue += " Yavaş ve net söyle."
                 return clear_delivery(direction, cue)
     return retake_direction(direction, mismatch) if retry else direction
+
+
+def _take_id(line, format_id, voices, model, word_check, text_model):
+    qa = text_model if word_check else ""
+    if line.get("turns"):
+        cast = [(t["text"], t["direction"], t["speaker"], voices[t["speaker"]]) for t in line["turns"]]
+        return identity(format_id, cast, model, word_check, qa)
+    return identity("speech-v1", line["text"], line["direction"], voices[line["speaker"]],
+                    model, word_check, qa)
+
+
+def _capture_pickup(state, sn, ln, left, aside, right, voices, model, text_model, coach):
+    """Try one verified performance. Leave existing approvals and solo retries alone."""
+    turns = radio_pickup.pair(left, aside, right)
+    if not turns or not model.startswith("gemini-3.8-"):
+        return False
+    shots = (left, right)
+    slots = [f"{sn:02d}-{n:02d}" for n in (ln, ln+2)]
+    keys = [_take_id(t, "dialogue-v2", voices, model, True, text_model) for t in shots]
+    for slot, key in zip(slots, keys):
+        if (any((state / (slot + ext)).exists() for ext in (".pcm", ".ok"))
+                or any(state.glob(slot + "-" + key + ".*"))):
+            return False
+    prefix = slots[0] + "-insert-" + identity(radio_pickup.STYLE, keys)
+    pending = state / (prefix + ".pending")
+    separate = state / (prefix + ".separate")
+    if separate.exists() or not (pending.is_file() or pilot_qa.timed_transcription_available()):
+        return False
+    print(f"{slots[0]} ve {slots[1]} anlatıcı arası için birlikte oynanıyor.", flush=True)
+    pcm = pending.read_bytes() if pending.is_file() else speak_dialogue(turns, voices, model)
+    parts = None
+    try:
+        marks = verify_take(pcm, left["text"]+" "+right["text"], text_model, True, pending)
+        parts = radio_pickup.split(pcm, marks, left, right)
+        if parts:
+            for (audio, _), line in zip(parts, shots):
+                verify(audio, line["text"], text_model, transcribe=False)
+    except QualityMismatch:
+        parts = None
+    if not parts:
+        save(separate, b"")
+        print("Ortak kayıt güvenle ayrılamadı. Normal kayıt planı korunuyor.", flush=True)
+        return False
+    # Keep the normal per-slot voice checks, word clocks and resumable IDs.
+    # The ordinary cache path learns each approved voice in playback order.
+    for slot, line, key, (audio, frames) in zip(slots, shots, keys, parts, strict=True):
+        path = state / (slot + ".pcm")
+        if coach:
+            timing = {hashlib.sha256(audio).digest(): frames}
+            audio = choose_take(coach, slot, audio, line.get("turns", [line]), voices,
+                                model, text_model, True, timing=timing)
+            frames = timing.get(hashlib.sha256(audio).digest())
+        save(path, audio)
+        radio_wordmarks.store(path, audio, line["text"], frames, save)
+        save(path.with_suffix(".ok"), (key + hashlib.sha256(audio).hexdigest()).encode("ascii"))
+    return True
 
 
 def verify_take(pcm, text, text_model, word_check, pending):
@@ -1108,6 +1167,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["smalltalk_style"] = radio_smalltalk.STYLE
             script["preparation_style"] = radio_preparation.STYLE
             script["silent_style"] = radio_silent.STYLE
+            script["pickup_style"] = radio_pickup.STYLE
             script["dialogue_timing_style"] = radio_rethink.TIMING_STYLE
             script["recall_style"] = radio_rethink.RECALL_STYLE
             script["concession_style"] = radio_rethink.CONCESSION_STYLE
@@ -1221,6 +1281,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_smalltalk.freeze(script, scenes)
         radio_preparation.freeze(script, scenes)
         radio_scene_flow.freeze(script, scenes)
+        radio_pickup.freeze(script, scenes)
         radio_prosody.freeze(script, scenes)
         radio_reply_detail.freeze(script, scenes)
         save(script_path, json.dumps(script, ensure_ascii=False).encode())
@@ -1266,18 +1327,20 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             save(script_path, json.dumps(script, ensure_ascii=False).encode())
             save(output / "senaryo.json", json.dumps(script, ensure_ascii=False, indent=2).encode())
             save(output / rehearsal.PAGE, (folder / rehearsal.PAGE).read_bytes())
+        positions = {(sn, ln) for sn, ln, _ in batch}
         for sn, ln, line in batch:
             scene = scenes[sn-1]
             slot = f"{sn:02d}-{ln:02d}"
             pcm_file, receipt = state / (slot + ".pcm"), state / (slot + ".ok")
             turns = line.get("turns")
-            if turns:
-                signature = identity(script["recording_format"], [(t["text"], t["direction"], t["speaker"], voices[t["speaker"]])
-                                                     for t in turns], voice_model, word_check, text_model if word_check else "")
-            else:
+            signature = _take_id(line, script.get("recording_format"), voices, voice_model, word_check, text_model)
+            if not turns:
                 voice = voices[line["speaker"]]
-                signature = identity("speech-v1", line["text"], line["direction"], voice, voice_model,
-                                     word_check, text_model if word_check else "")
+            if (not preview and word_check and script.get("pickup_style") == radio_pickup.STYLE
+                    and script.get("recording_format") == "dialogue-v2" and (sn, ln+2) in positions
+                    and scene["lines"][ln].get("_pickup")):
+                _capture_pickup(state, sn, ln, line, scene["lines"][ln], scene["lines"][ln+1],
+                                voices, voice_model, text_model, coach)
             if pcm_file.is_file() and receipt.is_file():
                 digest = hashlib.sha256(pcm_file.read_bytes()).hexdigest()
                 saved = receipt.read_text(encoding="ascii")

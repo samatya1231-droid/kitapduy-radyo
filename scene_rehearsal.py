@@ -815,6 +815,20 @@ def _concert_queue():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _two_piers():
+    lines = [
+        turn("Elif", "Demek o akşam iskeledeydin.", "Yüzüne bak."),
+        turn("Kerem", "Biletin hâlâ bende.", "Sözcükleri tart."),
+        turn("Elif", "Beni sahiden orada bekledin mi?", "Kaygıyla sor.", pause_ms=320),
+        turn("Anlatıcı", "Kerem, Elif'in yüzüne baktı.", "Kısaca anlat.", perspective="narration", pause_ms=320),
+        turn("Kerem", "Son vapur kalkana kadar.", "Yalın söyle."),
+        turn("Elif", "Ben de öbür iskeledeydim.", "Gerçeği ilk kez anla.", pause_ms=780),
+    ]
+    return {"title": "İki İskele", "cast": _train_cast(),
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _height_marks():
     lines = [
         turn("Elif", "Şu çizgiye bak. Ben bu kadar küçük müydüm?", "Gülümseyerek sor."),
@@ -836,6 +850,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "satilik-dukkan": _shop_for_sale,
           "kirik-kalem": _broken_pen,
           "mutfak-lambasi": _kitchen_light,
+          "iki-iskele": _two_piers,
           "kapidaki-cizgi": _height_marks,
           "konser-kuyrugu": _concert_queue,
           "son-sira": _last_row,
@@ -979,6 +994,7 @@ def prepare(scene="kapidaki"):
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
+                  pickup_style=pilot.radio_pickup.STYLE,
                   prosody_style=pilot.radio_prosody.STYLE,
                   register_style=pilot.radio_scene_flow.REGISTER)
     pilot.radio_subtext.prepare(script, planner=pilot.radio_tension.plan)
@@ -1006,6 +1022,8 @@ def prepare(scene="kapidaki"):
     pilot.radio_silent.prepare(script)
     model = pilot_gemini.DEFAULT_TTS_MODEL
     script["recording"] = {"model": model, "voices": {"A": "Kore", "B": "Charon"}}
+    if scene == "iki-iskele":
+        script["recording"]["voices"]["N"] = pilot_gemini.VOICES["N"]
     scenes = pilot.recording_scenes(script, model)
     pilot.radio_reaction.freeze_replies(script, scenes)
     pilot.radio_focus.freeze(script, scenes)
@@ -1035,6 +1053,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_smalltalk.freeze(script, scenes)
     pilot.radio_preparation.freeze(script, scenes)
     pilot.radio_scene_flow.freeze(script, scenes)
+    pilot.radio_pickup.freeze(script, scenes)
     pilot.radio_prosody.freeze(script, scenes)
     pilot.radio_reply_detail.freeze(script, scenes)
     return script, scenes
@@ -1070,16 +1089,25 @@ def location_preview(script, pcm):
     return stereo
 
 
-def _two_takes(output, script, scenes):
-    """A held beat divides this audition. No retakes and no publication on a failed check."""
+def _separate_takes(output, script, scenes, *, insert=False):
+    """Keep the approved dialogue on either side of an optional narrator."""
     model = os.getenv("PILOT_TEXT_MODEL") or pilot_gemini.DEFAULT_TEXT_MODEL
     engine = script["recording"]
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for i, take in enumerate(scenes[0]["lines"], 1):
-            pcm = pilot_gemini.speak_dialogue(take["turns"], engine["voices"], engine["model"])
-            pilot_qa.verify(pcm, take["text"], model, transcribe=False)
+        takes = scenes[0]["lines"]
+        if insert:
+            pilot._capture_pickup(work, 1, 1, *takes, engine["voices"], engine["model"], model, None)
+        for i, take in enumerate(takes, 1):
             path = work / f"01-{i:02d}.pcm"
+            if path.is_file():
+                continue
+            if take.get("turns"):
+                pcm = pilot_gemini.speak_dialogue(take["turns"], engine["voices"], engine["model"])
+            else:
+                pcm = pilot_gemini.speak(take["text"], take["direction"],
+                                         engine["voices"][take["speaker"]], engine["model"])
+            pilot_qa.verify(pcm, take["text"], model, transcribe=False)
             try:
                 marks = pilot_qa.verify(pcm, take["text"], model, transcribe=True, second_opinion=True)
             except RuntimeError:
@@ -1097,16 +1125,19 @@ def _two_takes(output, script, scenes):
 
 def rehearse(output, *, live=False, scene="kapidaki"):
     script, scenes = prepare(scene)
-    if scene == "kapidaki-cizgi":
+    if scene in ("kapidaki-cizgi", "iki-iskele"):
         takes = scenes[0]["lines"]
-        if [len(t.get("turns", ())) for t in takes] != [3, 3]:
-            raise ValueError("İki kayıtlı prova için iki üçlü konuşma bekleniyordu.")
+        insert = scene == "iki-iskele"
+        expected = [3, 1, 2] if insert else [3, 3]
+        if ([len(t.get("turns", [t])) for t in takes] != expected
+                or (insert and not pilot.radio_pickup.pair(*takes))):
+            raise ValueError("Provanın kayıt sırası değişti.")
         for i, take in enumerate(takes, 1):
-            for turn in take["turns"]:
+            for turn in take.get("turns", [take]):
                 print(i, turn["character"], turn["text"], turn["direction"], flush=True)
         if live:
             output.mkdir(parents=True, exist_ok=False)
-            _two_takes(output, script, scenes)
+            _separate_takes(output, script, scenes, insert=insert)
         return
     take, = scenes[0]["lines"]
     turns = take["turns"]

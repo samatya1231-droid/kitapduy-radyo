@@ -137,7 +137,8 @@ class Direction(unittest.TestCase):
                     self.assertEqual([t["direction"] for t in flatten(scenes[0]["lines"])],
                                      [t["direction"] for t in flatten(solo[0]["lines"])])
                     self.assertTrue(all(len(t["direction"]) <= 250 for t in flatten(scenes[0]["lines"])))
-                    self.assertEqual(len(scenes[0]["lines"]), 2 if name == "kapidaki-cizgi" else 1)
+                    expected = {"kapidaki-cizgi": 2, "iki-iskele": 3}.get(name, 1)
+                    self.assertEqual(len(scenes[0]["lines"]), expected)
 
     def test_both_approved_takes_reach_one_mix(self):
         def render(scenes, work, output):

@@ -15,6 +15,7 @@ import radio_hurt
 import radio_face
 import radio_preparation
 import radio_silent
+import radio_pickup
 import radio_physical
 import radio_perception
 import radio_subtext
@@ -105,6 +106,7 @@ def quiet_at(voice, start, end, boundary):
 
 def identify(rows, lines, voice, *, script=None):
     gaps = []
+    radio_pickup.mark(script, rows)
     beats = [r.get("acting") for r in rows]
     radio_privacy.mark(script, lines, rows)
     actors = {}
@@ -155,6 +157,17 @@ def identify(rows, lines, voice, *, script=None):
             extra = 1630*MS - (right-left)
             if 80*MS < extra <= 850*MS and np.max(abs(voice[left:right]), initial=0.) < .0001:
                 gaps.append(Gap(curr["line"], "suspense", left, right, -extra))
+            continue
+        # Keep an in-scene glance inside the question, not a narrator reset.
+        # Only add air to measured silence. Never remove a performed pause.
+        insert = curr.get("pickup") or prev.get("pickup")
+        if (insert in radio_pickup.NOTES and (script or {}).get("pickup_style") == radio_pickup.STYLE
+                and prev["group"] != curr["group"] and prev["scene"] == curr["scene"]):
+            target = radio_pickup.NOTES[insert][2 if curr.get("pickup") else 3]
+            extra = target*MS - (right-left)
+            if (extra > 35*MS and right-left >= 60*MS
+                    and np.max(abs(voice[left:right]), initial=0.) < .0001):
+                gaps.append(Gap(curr["line"], "dialogue_insert", left, right, -extra))
             continue
         if (prev["mode"] == "scene" and curr["mode"] == "narration"
                 and prev["group"] != curr["group"] and right-left >= 60*MS
@@ -1183,6 +1196,8 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
         _consider_answer(base, rows, lines, gaps)
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
+        if g.response == "dialogue_insert":
+            return np.max(abs(base[g.left:g.right, 1]), initial=0.) < .0001
         if g.response in ("sound_pause", "hidden_pause", "stop", "weigh", "hesitate", "breath_space", "considered_answer"):
             return True  # These planners already check both channels.
         row = rows[g.line-1]

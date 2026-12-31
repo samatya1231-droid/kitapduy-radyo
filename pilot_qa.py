@@ -277,6 +277,12 @@ def _alternate_transcript_model(model, exclude_model=None):
     return model
 
 
+def timed_transcription_available():
+    """A narrator insert requires actual word times even after text QA passes."""
+    return (not gemini_only.get() and bool(os.environ.get("GROQ_API_KEY", "").strip())
+            and time.monotonic() >= _groq_retry_at and _groq_formats.get("timed", True))
+
+
 def _transcript(wav, model, *, presenter=False):
     global _groq_retry_at
     key = os.environ.get("GROQ_API_KEY", "").strip()

@@ -1897,6 +1897,16 @@ def page(path, rows, report, pauses=None, *, events=()):
         passages.append(f"<article><b>{title}</b><p>{note}</p><div>"
                         + jump(a, "İlk söz") + jump(b, "Dönüş")
                         + '</div><button class="pair" aria-pressed="false">İki sözü art arda dinle</button></article>')
+    inserts = []
+    for a, aside, b in zip(rows, rows[1:], rows[2:]):
+        if not aside.get("pickup"):
+            continue
+        start, end = a["radio_start_ms"], b["radio_end_ms"]
+        first = aside["radio_start_ms"] - a["radio_end_ms"]
+        last = b["radio_start_ms"] - aside["radio_end_ms"]
+        inserts.append(f'<article><b>{escape(a["name"])} → {escape(b["name"])}</b>'
+                       f'<p>Anlatımdan önce {first} ms, cevaptan önce {last} ms.</p>'
+                       f'<button data-start="{start}" data-end="{end}">Sorudan cevaba dinle</button></article>')
     exchanges = "".join(conversations(rows))
     reentries = "".join(returns(rows))
     tempo = "".join(pace_clips(rows))
@@ -2129,6 +2139,8 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Karakterlerin konuşma alışkanlıkları</h2><p>Kartlarda oyuncunun konuşma biçimi, "
            "düğmelerde bu özelliklerin istendiği replikler yer alır. "
            "Hız karşılaştırması için en az üç uygun replik gerekir.</p>" + "".join(manner_cards) if manner_cards else "")
+        + ("<h2>Anlatıcı arası</h2><p>Oyuncu kısa anlatımın ardından karşısındakinin sorusuna "
+           "aynı konuşmanın içinden yanıt veriyor mu?</p>" + "".join(inserts) if inserts else "")
         + ("<h2>Sahne boyunca oyunculuk</h2><p>Karakter yeniden söze girdiğinde ses rengini koruyor mu? "
            "İşaretler dinleme içindir. Heyecan da sesi yükseltebilir.</p>"
            + "".join(passages) if passages else "")
