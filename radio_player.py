@@ -231,6 +231,10 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
                 label += f' · {action} · {move["continues_to"]}. replikte tamamlıyor'
             else:
                 label += " · " + BODY_ACTIONS.get(move.get("body_action"), MOVEMENTS[motion])
+        if (r.get("motion") or {}).get("rest"):
+            label += " · Yolda durup devam ediyor"
+        if (r.get("motion") or {}).get("head_from"):
+            label += " · Önceki dönüşten devam ediyor"
         acting = r.get("acting") or {}
         if acting.get("emotion") in FEELING and acting.get("stage") in STAGE:
             label += " · " + acting_label(acting)

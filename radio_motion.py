@@ -232,6 +232,12 @@ def _gesture(kind, cue, focus, voice, pauses):
 
 _QUICK = re.compile(r"\b(?:hizli|hizla|aceleyle|kosarak|kosar adim|cabucak)\b")
 _SLOW = re.compile(r"\b(?:agir agir|yavasca|yavas yavas|temkinli|usulca)\b")
+_STOP = re.compile(r"\b(?:yari yolda|yolun ortasinda|yururken|adim atarken|bir an) "
+                   r"(?:(?:kisa bir sure|bir an) )?(?:dur|durup|durakla|duraklayip|bekle)\b")
+_RESUME = re.compile(r"\b(?:(?:yurumeye|yoluna|adim atmaya) devam et|"
+                     r"(?:tekrar|yeniden) (?:yuru|hareket et|yola koyul))\b")
+_HOLD = re.compile(r"\b(?:oyle kal|o yone donuk kal|bakisini koru|gozunu ayirma|donuk bekle)\b")
+_GLANCE = re.compile(r"\b(?:bir an|kisaca|hemen geri|yeniden don|geri don|tekrar don)\b")
 
 
 def _route(m, n, cue):
@@ -266,6 +272,54 @@ def _route(m, n, cue):
     m["end"] = min(last, first+round(seconds*SR))
 
 
+def _stop_midwalk(row, cue, voice, pauses, limit):
+    """One authored stop, timed on the actor's real breath. Never stretch speech."""
+    m = row["motion"]
+    stop = _STOP.search(cue)
+    if (not stop or not _RESUME.search(cue, stop.end()) or m.get("from_room")
+            or m["kind"] in ROOM_MOVES or row.get("_omit_steps") or "bir adim" in cue
+            or row.get("_route") or row.get("_counted") or "during" in row.get("_directed_cues", ())):
+        return
+    # A writer may have supplied a matching bed already. Replace it once,
+    # never layer a second walk on top of it or over a manual cue.
+    surface = {"steps_wood": "wood", "steps_corridor": "stone",
+               "steps": "auto", "footsteps": "auto"}.get(row.get("during"))
+    if not row.get("_walk") and not surface:
+        return
+    a, b = m["start"], m["end"]
+    room = limit-b
+    if room < .42*SR or b-a < 1.6*SR:
+        return
+    # Leave a whole recorded footfall on each side. Keep the old walking
+    # speed and use only time that was previously spent at the destination.
+    gaps = [(p, q) for p, q in pauses(voice, min_ms=140, thresh_db=-40)
+            if a+.80*SR <= p <= b-.80*SR and .28 <= (p-a)/(b-a) <= .72]
+    if not gaps:
+        return
+    p, q = min(gaps, key=lambda gap: abs(gap[0]-(a+b)/2))
+    # Give the last sole contact room to decay inside the breath.
+    settle = min(round(.21*SR), (q-p)//2, b-p-round(.8*SR))
+    hold = min(room, round(.94*SR), max(round(.51*SR), q-p+round(.13*SR)))
+    m["rest"] = (int(p+settle), int(p+settle+hold))
+    m["end"] = int(b+hold)
+    row.setdefault("_walk", surface)
+
+
+def _head_at_reply(row, held, voice, pauses):
+    """Keep the final mouth direction through the first phrase, not the feet."""
+    m = row["motion"]
+    n = len(voice)
+    if m.get("facing"):
+        start, end = m["facing"]["start"], m["facing"]["end"]
+    else:
+        gaps = [p for p, q in pauses(voice, min_ms=100, thresh_db=-40)
+                if .24*SR <= p <= min(1.65*SR, n-.42*SR)]
+        start = gaps[0] if gaps else round(min(.50*SR, .29*n))
+        end = min(n, start+round(.52*SR))
+    m["head_from"] = dict(line=held["line"], toward=held["toward"], pan=held["pan"],
+                          axis=held["axis"], start=start, end=end)
+
+
 def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=False, spatial=False, room_cast=None):
     """Resolve poses before recording and in the studio. Only time the motion with real audio."""
     actors = {}
@@ -279,6 +333,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
     # only, never the result of a scripted crossing or a move to another room.
     preferred = {}
     homes, poses, entrances, outside = {}, {}, {}, {}
+    heads = {}
     doors, entered = continuity.Doors(), set()
     rooms = None
     for row, line in zip(rows, lines, strict=True):
@@ -287,6 +342,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
             scene = row["scene"]
             if scene not in continuous or cut:
                 homes, poses, entrances, outside, previous = {}, {}, {}, {}, None
+                heads.clear()
                 doors, entered = continuity.Doors(), set()
                 rooms = radio_rooms.Rooms(room_cast) if room_cast is not None else None
             # Reserve returning actors before seating newcomers. Keep the
@@ -315,6 +371,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                 action = continuity.narrated_move(row, line, homes)
                 actions = (action,) if action else ()
             for name, left in actions:
+                heads.pop(name, None)
                 home = entrances.setdefault(name, homes[name])
                 if left:
                     outside[name] = "next_room"
@@ -327,8 +384,12 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                     homes[name] = home
                 continuity.note(row, "narrated_exit" if left else "narrated_entry", actor=name)
         if row["mode"] != "scene" or row.get("space") in ("telephone", "none"):
+            heads.clear()
             continue
         actor = row["name"]
+        held = heads.pop(actor, None)
+        verified = bool(line.get("_blocking"))
+        uncertain = row.get("boundary") == "tahmini" and not verified
         tracked = (rooms and row.get("space") in INDOORS and continuity.present(row)
                    and line.get("action_frame") != "reported")
         if tracked:
@@ -367,7 +428,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
         if kind == "to_window" and row.get("space", "wood_room") not in INDOORS:
             kind, source = None, None
         if (kind in GESTURES and (row.get("_overlap") or row.get("_attention")
-                or row.get("boundary") == "tahmini" or (voice is not None and b-a < .55*SR))):
+                or uncertain or (voice is not None and b-a < .55*SR))):
             kind, source = None, None
         start = poses.get(actor, (home, 0., 0.))
         origin_room = outside.get(actor)
@@ -410,7 +471,7 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
         follows_walk = False
         if (facing and line.get("_facing") and not directed and not origin_room
                 and kind in (None, "turn", "near", "far", "to_door", "to_window", "left", "right", "away", "approach")
-                and not row.get("_attention") and row.get("boundary") != "tahmini"
+                and not row.get("_attention") and not uncertain
                 and continuity.present(row) and (voice is None or b-a >= .55*SR)):
             listener, cue = line["_facing"]
             if listener in homes and listener not in outside and listener != actor:
@@ -472,7 +533,13 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                 # movement in a recording with estimated speaker boundaries.
                 row["_run_pan"] = float(curve(previous, np.array([move["end"]]))[0][0])
         previous = row
-        if kind in (None, "still") and end == (home, 0., 0.):
+        blocking = spatial and verified and continuity.present(row) and not origin_room and kind not in ROOM_MOVES
+        if (not blocking or not held or kind not in (None, "still", "turn", "turn_away")
+                or held["pose"] != start or start != end or held["space"] != row.get("space")
+                or held["toward"] in outside or row["line"]-held["line"] > 2
+                or not 0 <= a-held["until"] <= 9*SR or b-a < .55*SR):
+            held = None
+        if not held and kind in (None, "still") and end == (home, 0., 0.):
             if tracked:
                 rooms.record(row, actor, outside)
             continue
@@ -504,11 +571,18 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                 motion["adjoining_space"] = adjacent
         if tracked:
             rooms.record(row, actor, outside)
+        limit = last
         if (spatial and continuity.present(row) and not directed and not row.get("_attention")
-                and row.get("boundary") != "tahmini" and not row.get("_hearing")):
+                and (row.get("boundary") != "tahmini" or blocking) and not row.get("_hearing")):
             motion["spatial"] = True
             _route(motion, b-a, timing)
             first, last = motion["start"], motion["end"]
+        if blocking and row.get("boundary") == "tahmini":
+            motion["verified_edges"] = True
+        if blocking and motion["kind"] == "still" and start == end and start[1] != 0.:
+            motion["fixed_mark"] = True
+        if held:
+            _head_at_reply(row, held, voice[a:b], pauses)
         # Require a concrete walk, not a head turn, a single step or a metaphor.
         if (kind in TRAVEL
                 and moving and last-first > .72*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
@@ -520,6 +594,17 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
             row["during"] = {"stone_corridor": "steps_corridor", "wood_room": "steps_wood",
                              "exterior_open": "outside_walk"}.get(row.get("space"), "steps")
             row["_walk"] = radio_floor.recent(direction) or "auto"
+        if blocking and motion.get("spatial"):
+            if kind in TRAVEL:
+                _stop_midwalk(row, direction, voice[a:b], pauses, limit)
+                if row.get("_walk"):
+                    motion["stride"] = True
+            if (turn and kind != "bend" and "return_start" not in turn
+                    and (_HOLD.search(direction) or (kind in TRAVEL and not turn.get("object")))
+                    and not _GLANCE.search(line["_facing"][1] if line.get("_facing") else direction)):
+                x, _, axis = voice_curve(row, np.array([b-a-1]))
+                heads[actor] = dict(line=row["line"], toward=turn["toward"], pose=end, until=b,
+                                    space=row.get("space"), pan=float(x[0]), axis=float(axis[0]))
 
 
 def _progress(m, frames):
@@ -528,13 +613,28 @@ def _progress(m, frames):
     return np.clip((frames-m["start"])/max(1, m["end"]-m["start"]), 0., 1.)
 
 
+def _smooth(t):
+    return t*t*(3-2*t)
+
+
+def travel_phase(m, frames):
+    """Ease to a full stop and back into the walk on the same sample clock."""
+    if "rest" not in m:
+        return _smooth(_progress(m, frames))
+    a, b = m["rest"]
+    left, right = a-m["start"], m["end"]-b
+    portion = left/(left+right)
+    return (portion*_smooth(np.clip((frames-m["start"])/left, 0., 1.))
+            + (1.-portion)*_smooth(np.clip((frames-b)/right, 0., 1.)))
+
+
 def curve(row, frames):
     motion = row["motion"]
-    t = _progress(motion, frames)
-    phase = t*t*(3-2*t)
+    phase = travel_phase(motion, frames)
     x, depth, off = (a + (b-a)*phase for a, b in zip(motion["origin"], motion["target"]))
     if motion.get("kind") in ("lean_in", "pass_by"):
         # The closest point is inside the line, not at its end.
+        t = _progress(motion, frames) if "rest" not in motion else phase
         near = np.sin(np.pi*t)**2
         closest = max(-.46, motion["origin"][1]-.41) if motion["kind"] == "lean_in" else -.29
         depth += (closest-depth)*near
@@ -542,11 +642,22 @@ def curve(row, frames):
         if motion["kind"] == "lean_in":
             x *= 1-.26*near
     # Joint recordings can have estimated turn boundaries. Narrow the movement.
-    scale = .68 if row.get("boundary") == "tahmini" and not motion.get("body_action") else 1.
+    scale = (.68 if row.get("boundary") == "tahmini" and not motion.get("body_action")
+             and not motion.get("verified_edges") else 1.)
     return np.clip(x*scale, -.48, .48), depth*scale, off*scale
 
 
 def voice_curve(row, frames):
+    x, depth, off = _mouth(row, frames)
+    held = row["motion"].get("head_from")
+    if held:
+        u = _smooth(np.clip((frames-held["start"])/max(1, held["end"]-held["start"]), 0., 1.))
+        x = held["pan"] + (x-held["pan"])*u
+        off = held["axis"] + (off-held["axis"])*u
+    return x, depth, off
+
+
+def _mouth(row, frames):
     """The mouth can point back toward a listener while the feet keep going."""
     x, depth, off = curve(row, frames)
     turn = row["motion"].get("facing")
@@ -649,6 +760,12 @@ def event(row, lead):
     m = row["motion"]
     pan, depth, _ = curve(row, np.array([m["start"], m["end"]]))
     detail = {}
+    if "rest" in m:
+        detail["rest"] = {k: round(1000*(row["start_frame"]+lead+v)/SR)
+                          for k, v in zip(("start_ms", "end_ms"), m["rest"])}
+    if held := m.get("head_from"):
+        detail["head_from"] = dict(line=held["line"], toward=held["toward"],
+                                   end_ms=round(1000*(row["start_frame"]+lead+held["end"])/SR))
     if m.get("body_action"):
         detail["body_action"] = m["body_action"]
         if "continues_to" in m:

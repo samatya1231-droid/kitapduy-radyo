@@ -13,6 +13,7 @@ STYLE = "distance-v1"
 FACING_STYLE = "facing-v1"
 MOVEMENT_STYLE = "movement-v1"
 SPATIAL_STYLE = "perspective-v1"
+BLOCKING_STYLE = "blocking-v1"
 ROOM_STYLE = "shared-room-v1"
 TRACKING_STYLE = "room-tracking-v1"
 LABELS = {
@@ -123,7 +124,8 @@ def _facing(line, cast, members, cue):
 def _movement(line, row, cue, cast, members):
     """Use the actor's local stage direction only, never words spoken to another person."""
     if (line.get("movement") not in (None, "approach") or row.get("_directed_motion") or row.get("_attention")
-            or row.get("boundary") == "tahmini" or _VETO.search(cue) or _NO_TURN.search(cue)
+            or (row.get("boundary") == "tahmini" and not line.get("_blocking"))
+            or _VETO.search(cue) or _NO_TURN.search(cue)
             or _STILL.search(cue) or radio_address._QUOTED.search(line["direction"])
             or line.get("physical_beat") or line.get("sound_beat")):
         return
@@ -157,11 +159,14 @@ def _movement(line, row, cue, cast, members):
 
 def stage(script, rows, voice, pauses, continuous):
     # Keep audio dependencies out of the plan-only CLI.
+    import radio_joint
     import radio_motion
 
     enabled = script.get("distance_style") == STYLE
     facing = enabled and script.get("facing_style") == FACING_STYLE
     movement = enabled and script.get("movement_style") == MOVEMENT_STYLE
+    blocking = (movement and script.get("spatial_style") == SPATIAL_STYLE
+                and script.get("blocking_style") == BLOCKING_STYLE)
     environment = voice is not None and script.get("environment_style") == radio_soundscape.ENVIRONMENT_STYLE
     cast = script.get("cast") or {}
     lines, listeners = [], {}
@@ -179,6 +184,7 @@ def stage(script, rows, voice, pauses, continuous):
             line.pop("_look_at", None)
             line.pop("_approach_to", None)
             line.pop("_adjoining", None)
+            line.pop("_blocking", None)
             row = rows[len(lines)]
             lines.append(line)
             if script.get("room_tracking_style") == TRACKING_STYLE and row["mode"] == "scene":
@@ -193,6 +199,16 @@ def stage(script, rows, voice, pauses, continuous):
                     line["movement"] = "still"
                 continue
             cue = plain(line["direction"])
+            if (blocking and row.get("reply_alignment") != "uncertain"
+                    and (row.get("boundary") != "tahmini" or radio_joint.separated(rows, len(lines)-1))
+                    and not row.get("_directed_motion") and not row.get("_attention")
+                    and not row.get("_hearing") and not _VETO.search(cue)
+                    and not radio_address._QUOTED.search(line["direction"])
+                    and not line.get("body_action") and original.get("movement") != "still"
+                    and line.get("action_frame") != "reported"):
+                line["_blocking"] = True
+                # "Yürümeye devam et" is affirmative, unlike "yürüme".
+                cue = re.sub(r"\byurumeye devam et\b", "tekrar yuru", cue)
             if environment:
                 if adjoining:
                     line["_adjoining"] = adjoining

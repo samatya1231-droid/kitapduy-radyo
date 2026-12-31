@@ -16,6 +16,9 @@ def _tilt(profile):
 
 
 def _eligible(row):
+    mark = row.get("motion") or {}
+    if mark.get("fixed_mark") or mark.get("head_from"):
+        return False
     return (row.get("mode") == "scene" and row.get("_seat")
             and row.get("space") not in ("none", "telephone")
             and row.get("boundary") in ("tek", "ayrı", "tahmini")

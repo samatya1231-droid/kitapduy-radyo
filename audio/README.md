@@ -2,6 +2,10 @@
 
 Aşağıdaki tablodaki kayıtlar [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanmış kaynaklardan hazırlandı. Tablodaki dosyalar tek kanallı ve 24 kHz örnekleme hızında. Kısa efektler WAV, ortamlar kayıpsız FLAC biçiminde. Üretim sırasında harici ses indirilmez.
 
+### Ahşap zeminde yürüyüş
+
+`foley/shoe_oak.wav` için OpenAI Sound ile KitapDuy'a özel bir ahşap parke yürüyüşü üretildi. Düşük frekanslı uğultu azaltıldı ve 24 kHz tek kanallı kayıttan beş ayrı adım kesildi. İlk dört örnek yürüyüşte dönüşümlü kullanılır. Beşinci örnekte topuğun ardından tabanın yere yerleşmesi duyulur. Bu örnek, oyuncu yürüyüşün ortasında durduğunda kullanılır.
+
 ### Kilit ve mektup sesleri
 
 Bu bölümdeki altı kısa ses KitapDuy için OpenAI Sound ile üretildi. Kayıtlar tek kanala indirildi, 24 kHz’e dönüştürüldü, sessiz aralardan kesildi ve giriş çıkışları yumuşatıldı.

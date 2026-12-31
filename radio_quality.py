@@ -542,12 +542,13 @@ def movement_clips(rows, events):
     for i, row in enumerate(rows):
         group = by_line[row["line"]]
         move = next((e for e in group if e.get("when") == "movement"), None)
-        if not move or move["movement"] not in labels:
+        if not move or (move["movement"] not in labels and not move.get("head_from")):
             continue
         kind = move["movement"]
         facing = move.get("facing")
         adjacent = move.get("adjoining_space")
-        sample = kind, facing["toward"] if facing and facing.get("object") else bool(facing), adjacent
+        sample = (kind, facing["toward"] if facing and facing.get("object") else bool(facing),
+                  adjacent, "rest" in move, "head_from" in move)
         if sample in used:
             continue
         used.add(sample)
@@ -563,11 +564,18 @@ def movement_clips(rows, events):
         toward = f' · Hedef kişi {escape(move["toward"])}' if move.get("toward") else ""
         if adjacent in rooms:
             toward += f' · Bitişik mekân · {rooms[adjacent]}'
+        if rest := move.get("rest"):
+            toward += f' · Yolda {rest["end_ms"]-rest["start_ms"]} ms duruyor'
+        if held := move.get("head_from"):
+            toward += f' · {held["line"]}. replikten süren dönüş · {escape(held["toward"])}'
+            start = next((max(0, prev["radio_end_ms"]-1700) for prev in rows[max(0, i-2):i]
+                          if prev["line"] == held["line"]), start)
         if facing:
             end = max(end, min(row["radio_end_ms"]+180, facing.get("return_end_ms", facing["end_ms"])+1400))
             turn_minute, turn_second = divmod(facing["start_ms"]//1000, 60)
             toward += f' · {turn_minute:02}:{turn_second:02} baş dönüşü · {escape(facing["toward"])}'
-        yield (f'<article><b>{escape(row["name"])} · {labels[kind]}{toward}</b>'
+        label = labels.get(kind, "Yerini koruyor")
+        yield (f'<article><b>{escape(row["name"])} · {label}{toward}</b>'
                f'<p>{row["line"]}. replik · {minute:02}:{second:02}</p>'
                f'<button data-start="{start}" data-end="{end}">Hareketi dinle</button></article>')
         if len(used) == 8:

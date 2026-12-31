@@ -70,6 +70,7 @@
   "roll": [["cards/dice-throw-1.ogg", 6545], ["cards/dice-throw-2.ogg", 11410], ["cards/dice-throw-3.ogg", 23636], ["cards/die-throw-1.ogg", 28562], ["cards/die-throw-2.ogg", 39159], ["cards/die-throw-3.ogg", 53889], ["cards/die-throw-4.ogg", 59417]],
   "saucer": [["impact/impactPlate_light_000.ogg", 3945], ["impact/impactPlate_light_001.ogg", 8948], ["impact/impactPlate_light_002.ogg", 13068], ["impact/impactPlate_light_003.ogg", 17032], ["impact/impactPlate_light_004.ogg", 21799]],
   "sheet": [["rubberduck/paper_01.ogg", 9924], ["rubberduck/paper_02.ogg", 23071], ["rubberduck/paper_03.ogg", 35688], ["rubberduck/paper_04.ogg", 49554], ["laleksic/turn_page.wav", 66138]],
+  "shoe_oak": [["KitapDuy/Sound-oak-1", 7920], ["KitapDuy/Sound-oak-2", 15840], ["KitapDuy/Sound-oak-3", 23520], ["KitapDuy/Sound-oak-4", 31440], ["KitapDuy/Sound-oak-stop", 39240]],
   "shuffle": [["cards/card-shuffle.ogg", 69755]],
   "shut": [["rpg/doorClose_1.ogg", 10536], ["rpg/doorClose_2.ogg", 21542], ["rpg/doorClose_3.ogg", 38122], ["rpg/doorClose_4.ogg", 49945], ["rubberduck/door_close_01.ogg", 58338], ["rubberduck/door_close_02.ogg", 73127], ["rubberduck/door_close_03.ogg", 81246], ["rubberduck/door_close_04.ogg", 88104], ["laleksic/door_close.wav", 102644]],
   "slam": [["rubberduck/slam_01.ogg", 9330], ["rubberduck/slam_02.ogg", 18951], ["rubberduck/slam_03.ogg", 29801], ["rubberduck/slam_04.ogg", 36729], ["rubberduck/slam_05.ogg", 43417], ["rubberduck/slam_06.ogg", 53662], ["rubberduck/slam_07.ogg", 64166]],

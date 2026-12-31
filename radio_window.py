@@ -80,7 +80,8 @@ def _action(script, line, row, pause):
 
 def _track_distance(room, line, row):
     """A single exterior follows the first arrival and the last departure."""
-    if (not radio_continuity.present(row) or row.get("boundary") == "tahmini"
+    if (not radio_continuity.present(row)
+            or (row.get("boundary") == "tahmini" and not (row.get("motion") or {}).get("verified_edges"))
             or line.get("action_frame") == "reported"):
         return
     near = room["near"]
@@ -221,7 +222,17 @@ def shape(bed, script, rows, locations, render, voice, find_pauses):
             row["_window"] = (at, stop, target, outside, latch)
         distance = [(start, 0.)]
         for row, at, stop, near in room["moves"]:
-            _ramp(distance, at, stop, float(near))
+            motion = row.get("motion") or {}
+            if "rest" in motion:
+                # The exterior stops coming closer when the actor pauses.
+                a, b = motion["rest"]
+                mid = radio_motion.travel_phase(motion, np.array([a]))[0]
+                value = float(mid if near else 1.-mid)
+                _ramp(distance, at, row["start_frame"]+a, value)
+                distance.append((row["start_frame"]+b, value))
+                _ramp(distance, row["start_frame"]+b, stop, float(near))
+            else:
+                _ramp(distance, at, stop, float(near))
             state = "near" if near else "away"
             if row["mode"] == "narration":
                 state = "reset"

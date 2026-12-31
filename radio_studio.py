@@ -1300,6 +1300,12 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         stereo_sfx = apply_space_to_sfx(bed_mono, space=foley_space, pan=pan)
                     at_s = lead + start_frame / SR
                     gain_db = -7.5 if r.get("_stride") else (-11.5 if r.get("_walk") else -8.5)
+                    if motion and motion.get("stride") and surface == "wood":
+                        # Preserve audible sole detail on a projected line, but
+                        # pull it back for a low voice. Never lift the dialogue.
+                        spoken = raw_voice[start_frame:stop_frame]
+                        rms = np.sqrt(np.mean(spoken**2)) if len(spoken) else 0.
+                        gain_db += float(np.clip(20*np.log10(max(.001, rms)/.085), -5., 3.))
                     gain = 10.0 ** (gain_db / 20.0)
                     lay(mix, at_s, stereo_sfx, gain)
                     events.append(

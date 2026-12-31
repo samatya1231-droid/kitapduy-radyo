@@ -112,6 +112,8 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Yankı, kısık ses ve filtre isteme. Uzak muhatabın adını ve yürüyüşü direction içinde belirt. "
     "Kaynakta varsa adım hızını belirt. Baş dönüşünü zaman ve hedefle ayrı yaz. "
     "‘Kapıya yürü. Son soruda başını Can’a çevir.’ "
+    "Kaynakta yürürken durup tekrar yola çıkıyorsa ‘Yarı yolda dur. Sonra yürümeye devam et.’ yaz. "
+    "Cevabı o yöne dönük bekliyorsa dönüşe ‘Öyle kal.’ ekle. Kısa bakış için ‘Bir an’ de. "
     "Yalnız bakışta movement null. ‘Son sözde bakışı rafa yönelt.’ Hareket uydurma."
     "\nKarşısındakinin sözünü dinlerken belirgin bir tepki varsa yalnız cevap verenin direction alanına yaz. "
     "Kaynak gerektiriyorsa ‘soluğunu bir an tut’, ‘kaygıyla yutkun’ veya ‘cevabı tart’ gibi tek bir not seç. "

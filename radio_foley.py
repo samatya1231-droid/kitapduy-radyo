@@ -408,21 +408,30 @@ def measured_walk(row, series, a, b):
     return start, out, len(moments), {"board":"wood", "pavement":"stone"}.get(cue, cue)
 
 
-def _footfalls(cue, frames, row, series):
+def _footfalls(cue, frames, row, series, *, resumed=False, stopping=False):
     """Place individual recorded steps along one walk, with room to come to rest."""
     out = np.zeros(frames, np.float32)
     if frames < .40*SR:
         return out
     step = seed(series, row.get("name", ""), "stride") % 86 + 510
-    rng = np.random.default_rng(seed(series, row["scene"], row["line"], cue, "route"))
+    rng = np.random.default_rng(seed(series, row["scene"], row["line"], cue, "resume" if resumed else "route"))
     samples = [read_sample(cue, i) for i in range(len(INDEX[cue]))]
+    # The last oak take is a weight transfer followed by the sole settling.
+    # Reserve it for a deliberate stop, never two clacks per walking step.
+    settle = samples.pop() if cue == "shoe_oak" else None
     # Keep the attacks out of the fades and let the last recording finish.
     first = round(.115*SR)
     last = frames-max(map(len, samples))-round(.09*SR)
+    if stopping and settle is not None:
+        # The heel leads the final sole contact by 120 ms. Let the second
+        # contact land on the breath, with a short fade before absolute rest.
+        settle = settle[:round(.257*SR)].copy()
+        settle[-720:] *= np.linspace(1., 0., 720)
+        last = frames-len(settle)
     if last < first:
         return out
     count = 1 + round((last-first)/(step*SR/1000))
-    times = np.linspace(first, last, count)
+    times = np.linspace(last if stopping and count == 1 else first, last, count)
     if count > 2:
         times[1:-1] += rng.uniform(-.046, .046, count-2)*SR
     previous = -1
@@ -431,7 +440,7 @@ def _footfalls(cue, frames, row, series):
         if pick == previous:
             pick = (pick+1) % len(samples)
         previous = pick
-        foot = samples[pick]
+        foot = settle if stopping and i == count-1 and settle is not None else samples[pick]
         weight = (.82 if i % 2 else 1.)*rng.uniform(.87, 1.05)
         if i == count-1:
             weight *= .82
@@ -445,9 +454,20 @@ def actor_steps(row, series, frames=None):
     if floor == "auto":
         floor = row.get("_previous_floor") or radio_floor.ROOMS.get(row.get("space"))
     cue = radio_floor.STEPS.get(floor, "path")
-    variant = seed(series, row["scene"], row["line"], cue) % len(INDEX[cue])
-    take = (_footfalls(cue, frames, row, series) if frames is not None
-            else performance(cue, variant, series, row["line"]))
+    motion = row.get("motion") or {}
+    if cue == "board" and motion.get("stride") and frames is not None and frames >= .68*SR:
+        cue = "shoe_oak"
+    if frames is not None and "rest" in motion:
+        # The bed may begin a few ms after the line. Its end is the arrival.
+        origin = motion["end"]-frames
+        a, b = (p-origin for p in motion["rest"])
+        take = np.zeros(frames, np.float32)
+        take[:a] = _footfalls(cue, a, row, series, stopping=True)
+        take[b:] = _footfalls(cue, frames-b, row, series, resumed=True)
+    else:
+        variant = seed(series, row["scene"], row["line"], cue) % len(INDEX[cue])
+        take = (_footfalls(cue, frames, row, series) if frames is not None
+                else performance(cue, variant, series, row["line"]))
     return take * (.12/max(1e-6, float(np.max(np.abs(take))))), floor or "path"
 
 

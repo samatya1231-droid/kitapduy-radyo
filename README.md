@@ -872,6 +872,16 @@ Konuşma kanalında stüdyo ilk yansımaları, odanın yankısını ve varsa bit
 
 `ses-kontrol.html` içindeki **Oda ve yankı** bölümünde kaç repliğin ölçüldüğünü görebilir ve yankısı azaltılan örnekleri dinleyebilirsin. `zamanlama.json` içinde `room_position` konuşanın konumunu, `room_return.relative_db` replikteki yansımanın doğrudan sese göre düzeyini verir. Bu işlem ek seslendirme isteği göndermez. Önceden kaydedilmiş senaryolar kendi ayarlarını korur.
 
+**Yürürken durma ve cevap bekleme**
+
+Yeni uyarlamalarda ve oyunculuk provalarında stüdyo, ses ile adımları aynı hareket planına göre yerleştirir. Bu özellik tüm kitaplarda geçerlidir ve ek seslendirme kotası kullanmaz. Daha önce kaydedilen senaryoların ayarları korunur.
+
+* **Yarı yolda durma.** “Pencereye yürü. Yarı yolda dur. Sonra yürümeye devam et.” gibi bir oyuncu yönergesi varsa stüdyo kayıtta doğal bir ara arar. O arada adımlar, sesin uzaklaşması ve pencere dışından gelen sesin yaklaşması birlikte durur. Oyuncunun yürüyüşü bitirmesi için yeterli süre yoksa stüdyo durak eklemez. Ahşap zeminde son adımda tabanın yere yerleşmesi de duyulur.
+* **Dönüp cevap bekleme.** “Kapıya yürü. Son soruda başını Can’a çevir.” dendiğinde ayaklar kapıya giderken ses Can’a yönelir. Oyuncu yerinde dönüyorsa “Pencereye bak. Öyle kal.” da kullanılabilir. Aynı oyuncu en fazla bir kısa cevabın ardından dokuz saniye içinde yeniden konuşursa ilk sözleri önceki yönden gelir. Sonra ses yeni bakışa ya da doğal duruşuna yumuşakça döner. “Bir an bak” gibi geçici bakışlar taşınmaz.
+* **Kontrol.** Ortak kayıtlarda stüdyo, konuşmacıların ayrıldığı araları ölçer. Geçiş belirsizse yeni hareketi uygulamaz. Sahne kesildiğinde veya oyuncu oda değiştirdiğinde önceki bakışı bırakır. Yönergeleri yalnızca olay o anda yaşanıyorsa oyuncunun `direction` alanına yaz. Replik metnindeki bir emir, tek başına bu hareketleri başlatmaz.
+
+`blocking_style = blocking-v1` açıkken `ses-kontrol.html` içinde **Hareketi dinle** düğmesiyle duruşu ve karşılıklı konuşmayı kontrol edebilirsin. `zamanlama.json` dosyasında hareketin `rest` alanı duruşun başlangıç ve bitişini milisaniye cinsinden gösterir. `head_from.line` ise dönüşün hangi replikten taşındığını belirtir.
+
 **Hareketi kulaklıkta ve tek hoparlörde dinleme**
 
 Yeni uyarlamalar ve oyunculuk provaları ayrı konuşma kanalında `spatial_style = perspective-v1` kullanır. Kulaklıkta oyuncunun hangi yönden geldiğini, tek hoparlörde ise doğrudan sesiyle odadan yansıyan sesin dengesi değiştikçe yaklaşıp uzaklaştığını duyabilirsin. Stüdyo bu geçişler için konuşmayı hızlandırmaz ve ses perdesini değiştirmez.
@@ -880,7 +890,7 @@ Yeni uyarlamalar ve oyunculuk provaları ayrı konuşma kanalında `spatial_styl
 - “Başını Can’a çevir” sesin rengini ve yönünü hafifçe değiştirir. Oyuncu başını çevirdiğinde odanın öbür tarafına geçmez. “Soldan sağa geç” ise sesi dinleyicinin önünden geçirir.
 - Replik sırasında bir kapı açılıyorsa stüdyo geçişi kapı sesiyle eşler. Oyuncu kapı kapanmadan önce geçer. İki odanın yankısı da aynı zamanlamayı izler.
 
-Önce **ses-kontrol.html** içindeki **Hareketi dinle** düğmesiyle geçişi kulaklıkta dene. Sonra aynı kısmı tek hoparlörde dinleyerek uzaktaki kişinin sözlerinin anlaşılır kaldığını kontrol edebilirsin. Stüdyo elle belirlenmiş hareketleri ve konuşmacı sınırı tahmini olan kayıtları önceki ayarlarıyla işler. Eski senaryolarda bu özellik kendiliğinden açılmaz ve ek seslendirme isteği gerekmez.
+Önce **ses-kontrol.html** içindeki **Hareketi dinle** düğmesiyle geçişi kulaklıkta dene. Sonra aynı kısmı tek hoparlörde dinleyerek uzaktaki kişinin sözlerinin anlaşılır kaldığını kontrol edebilirsin. Stüdyo elle belirlenmiş hareketleri ve konuşmacı geçişi doğrulanamayan kayıtları önceki ayarlarıyla işler. Eski senaryolarda bu özellik kendiliğinden açılmaz ve ek seslendirme isteği gerekmez.
 
 **Pencereye yürüyüş, bakış ve eğilme.** Yeni diyalog ve prova kayıtları `movement_style = movement-v1` kullanır. Ayrı konuşma kanalıyla yapılan stüdyo miksinde “Pencereye yürüyüp son soruda başını Can’a çevir” yönergesi iki aşamada işlenir. Konuşan pencereye gider, adımları durduğunda yüzünü Can’a çevirir. Pencerenin odanın sağında olduğu varsayılır. Yürüyüş süresi, zemin ve konuşan kişiye göre tekil adım kayıtları seçilir. Baş dönüşü tek başına adım sesi oluşturmaz.
 
