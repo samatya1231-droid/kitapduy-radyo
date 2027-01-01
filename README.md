@@ -892,6 +892,14 @@ Yeni uyarlamalarda ve oyunculuk provalarında stüdyo, ses ile adımları aynı 
 
 `blocking_style = blocking-v1` açıkken `ses-kontrol.html` içinde **Hareketi dinle** düğmesiyle duruşu ve karşılıklı konuşmayı kontrol edebilirsin. `zamanlama.json` dosyasında hareketin `rest` alanı duruşun başlangıç ve bitişini milisaniye cinsinden gösterir. `head_from.line` ise dönüşün hangi replikten taşındığını belirtir.
 
+**Konuşma ve adımların aynı yolu izlemesi**
+
+Yeni uyarlamalarda ve kısa provalarda `walking_style = walking-v1` otomatik açılır. Oyuncu yönergesine (`direction`) “Konuşurken pencereye doğru usulca yürü.” yazıldığında stüdyo, seçtiği ayakkabı kayıtlarında ayağın yere bastığı anları ölçer. Konuşanın sesi bu ritimle yer değiştirir. Yarı yolda durursa konumu sabit kalır. Bir sonraki repliğe vardığı noktadan başlar. İki kişilik sahnede “Ona doğru birkaç adım at.” yönergesi karşısındaki kişinin son konumunu hedefler.
+
+Yalnızca pencereye bakmak, başka birine yürümesini söylemek veya geçmişte olanları aktarmak bu yürüyüşü başlatmaz. Ortak kayıtta konuşmacı sınırları doğrulanmamışsa yeni eşleme uygulanmaz. Elle verilmiş efektler ve sayısı belirlenmiş adımlar korunur. Daha önce kaydedilmiş senaryolarda bu ayar yoksa eski yürüyüş düzeni devam eder.
+
+`ses-kontrol.html` içindeki **Hareketi dinle** bölümünde eşleşen adım sayısını görebilirsin. `zamanlama.json` içinde ilgili `movement` olayının `footfalls_ms` listesi, açılış süresi dâhil son miksteki basış anlarını verir.
+
 **Hareketi kulaklıkta ve tek hoparlörde dinleme**
 
 Yeni uyarlamalar ve oyunculuk provaları ayrı konuşma kanalında `spatial_style = perspective-v1` kullanır. Kulaklıkta oyuncunun hangi yönden geldiğini, tek hoparlörde ise doğrudan sesiyle odadan yansıyan sesin dengesi değiştikçe yaklaşıp uzaklaştığını duyabilirsin. Stüdyo bu geçişler için konuşmayı hızlandırmaz ve ses perdesini değiştirmez.

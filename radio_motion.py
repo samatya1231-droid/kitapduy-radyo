@@ -493,7 +493,10 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
         if kind in GESTURES and voice is not None:
             turn = _gesture(kind, direction, line.get("_look_at"), voice[a:b], pauses)
         # A visit to the door must not swap the actor's side of the room.
-        end = destination(kind, start, entrance if kind == "away" else home, partner)
+        # The door/window mark belongs to the actor's original side. Repeating
+        # a cue after crossing the centre must not move the mark a second time.
+        fixed = line.get("_paced") and kind in ("to_window", "to_door")
+        end = destination(kind, start, entrance if kind == "away" or fixed else home, partner)
         if head_only:
             end = start
         if kind in ("approach", "enter_room") and target in homes and target not in outside:
@@ -587,16 +590,27 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
         if (kind in TRAVEL
                 and moving and last-first > .72*SR and not row.get("_overlap") and row.get("action_frame") != "reported"
                 and row.get("during", "none") == "none" and not row.get("_details") and not row.get("_actions")
+                and not (line.get("_paced") and ("during" in row.get("_directed_cues", ()) or row.get("_omit_steps")))
                 and not {line.get("before"), line.get("after")} & WALK
                 and not re.search(r"\b(?:gibi|sanki|degil|adim atma|yurume|yurumeden)\b", direction)
                 and not (motion.get("spatial") and "bir adim" in direction)
-                and (_WALK.search(direction) or (facing and "yuruyup" in direction.split()))):
+                and (line.get("_on_foot") or _WALK.search(direction) or (facing and "yuruyup" in direction.split()))):
             row["during"] = {"stone_corridor": "steps_corridor", "wood_room": "steps_wood",
                              "exterior_open": "outside_walk"}.get(row.get("space"), "steps")
             row["_walk"] = radio_floor.recent(direction) or "auto"
         if blocking and motion.get("spatial"):
             if kind in TRAVEL:
                 _stop_midwalk(row, direction, voice[a:b], pauses, limit)
+                if (line.get("_paced") and moving and last-first > .72*SR
+                        and not row.get("_omit_steps") and "during" not in row.get("_directed_cues", ())
+                        and not row.get("reaction")):
+                    motion["pace"] = "quick" if _QUICK.search(timing) else "slow" if _SLOW.search(timing) else "normal"
+                    # A matching walking cue from the writer uses the same
+                    # feet. Keep counted steps and authored routes intact.
+                    floor = {"steps_wood": "wood", "steps_corridor": "stone", "steps": "auto",
+                             "footsteps": "auto", "outside_walk": "stone"}.get(row.get("during"))
+                    if floor and not (row.get("_counted") or row.get("_route")):
+                        row.setdefault("_walk", floor)
                 if row.get("_walk"):
                     motion["stride"] = True
             if (turn and kind != "bend" and "return_start" not in turn
@@ -617,15 +631,34 @@ def _smooth(t):
     return t*t*(3-2*t)
 
 
+def _leg(m, frames, start, end):
+    t = np.clip((frames-start)/max(1, end-start), 0., 1.)
+    heels = [p for p in m.get("contacts", ()) if start < p < end]
+    if not heels:
+        return _smooth(t)
+    # Carry momentum through each landing. Transfer only part of the weight
+    # on the individual steps, so the voice never stalls or bounces in pitch.
+    knots = [start, *heels, end]
+    spans = np.diff(knots)
+    weights = np.sqrt(spans / (end-start))
+    cumulative = np.r_[0., np.cumsum(weights)]
+    cumulative /= cumulative[-1]
+    index = np.interp(frames, knots, np.arange(len(knots)))
+    i = np.minimum(index.astype(int), len(spans)-1)
+    transfer = cumulative[i] + (cumulative[i+1]-cumulative[i])*_smooth(index-i)
+    return .76*_smooth(t) + .24*transfer
+
+
 def travel_phase(m, frames):
     """Ease to a full stop and back into the walk on the same sample clock."""
     if "rest" not in m:
-        return _smooth(_progress(m, frames))
+        if not m.get("contacts"):
+            return _smooth(_progress(m, frames))
+        return _leg(m, frames, m["start"], m["end"])
     a, b = m["rest"]
     left, right = a-m["start"], m["end"]-b
     portion = left/(left+right)
-    return (portion*_smooth(np.clip((frames-m["start"])/left, 0., 1.))
-            + (1.-portion)*_smooth(np.clip((frames-b)/right, 0., 1.)))
+    return portion*_leg(m, frames, m["start"], a) + (1.-portion)*_leg(m, frames, b, m["end"])
 
 
 def curve(row, frames):
@@ -634,7 +667,7 @@ def curve(row, frames):
     x, depth, off = (a + (b-a)*phase for a, b in zip(motion["origin"], motion["target"]))
     if motion.get("kind") in ("lean_in", "pass_by"):
         # The closest point is inside the line, not at its end.
-        t = _progress(motion, frames) if "rest" not in motion else phase
+        t = phase if "rest" in motion or motion.get("contacts") else _progress(motion, frames)
         near = np.sin(np.pi*t)**2
         closest = max(-.46, motion["origin"][1]-.41) if motion["kind"] == "lean_in" else -.29
         depth += (closest-depth)*near
@@ -740,6 +773,10 @@ def walking_sound(mono, row, space, offset=0):
     n = len(mono)
     frames = np.arange(n) + offset
     pos, depth, _ = curve(row, frames)
+    if contacts := row["motion"].get("contacts"):
+        # Small alternating shoe positions around the torso. Both share the
+        # same distance and direction, even when the actor looks back.
+        pos += np.interp(frames, contacts, [.026*(-1)**i for i in range(len(contacts))])
     if offset < 0 or offset >= row["end_frame"] - row["start_frame"]:
         # Connect the footsteps to the nearest end of the spoken movement.
         t = np.linspace(0., 1., n)
@@ -760,6 +797,8 @@ def event(row, lead):
     m = row["motion"]
     pan, depth, _ = curve(row, np.array([m["start"], m["end"]]))
     detail = {}
+    if contacts := m.get("contacts"):
+        detail["footfalls_ms"] = [round(1000*(row["start_frame"]+lead+p)/SR) for p in contacts]
     if "rest" in m:
         detail["rest"] = {k: round(1000*(row["start_frame"]+lead+v)/SR)
                           for k, v in zip(("start_ms", "end_ms"), m["rest"])}

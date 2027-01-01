@@ -1296,7 +1296,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 walk = radio_foley.measured_walk(r, series, a, b) if during_name in DURING_CONTINUOUS else None
                 if walk:
                     step_start, steps, count, surface = walk
-                    placed = apply_space_to_sfx(steps, space=foley_space, pan=pan)
+                    if (r.get("motion") or {}).get("pace"):
+                        placed = radio_motion.walking_sound(steps, r, foley_space, step_start-a)
+                    else:
+                        placed = apply_space_to_sfx(steps, space=foley_space, pan=pan)
                     lay(mix, lead+step_start/SR, placed, .74 if r.get("_counted") else .52)
                     events.append(dict(line=line_no, when="during", cue=during_name,
                                        aligned="continuous", source="recorded_walk",
@@ -1304,18 +1307,14 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                                        start_ms=round(1000*(lead+step_start/SR)),
                                        end_ms=round(1000*(lead+(step_start+len(steps))/SR))))
                 elif during_name in DURING_CONTINUOUS and not r.get("reaction", {}).get("refocus"):
-                    offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
+                    offset_frames, stop = radio_foley.bed_span(r, span_frames)
                     motion = r.get("motion")
-                    stop_frame = b
-                    if (motion and motion["kind"] in radio_motion.TRAVEL and during_name in radio_motion.WALK
-                            and motion["end"] > motion["start"] and not r.get("_overlap")):
-                        offset_frames = max(offset_frames, motion["start"])
-                        stop_frame = min(b, a + motion["end"])
+                    stop_frame = a + stop
                     start_frame = a + offset_frames
                     target_frames = max(1, stop_frame - start_frame)
                     surface = None
                     if r.get("_stride"):
-                        sample, surface = radio_foley.actor_steps(r, series, target_frames)
+                        sample, surface = r.get("_shoe_take") or radio_foley.actor_steps(r, series, target_frames)
                     elif r.get("_walk"):
                         sample, surface = radio_foley.actor_steps(r, series)
                     else:
@@ -2121,6 +2120,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         if script.get("location_style") == radio_soundscape.LOCATION_STYLE:
             radio_shared_room.position(rows, resolve_space)
         radio_gesture.synchronize(script, rows, lines, clean_voice_mono, find_speech_valleys)
+        radio_foley.sync_walks(rows, script.get("series_cast", script["title"]))
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     checks = report.get("identity", {}).get("findings", ())
@@ -2314,7 +2314,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         for key in ("_limit_room", "_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_book_count", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
                     "_clock", "_effort_cuts", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_contact", "_window", "_window_bed", "_window_distance",
-                    "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
+                    "_walk", "_stride", "_shoe_take", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_route", "_route_stand", "_route_begin", "_route_arrive", "_counted", "_omit_steps", "_review_shift",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):
             r.pop(key, None)

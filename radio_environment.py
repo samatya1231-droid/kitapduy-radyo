@@ -316,7 +316,12 @@ def _balance(bus, voice, lead, rows, cues):
         prior, last = last, max(last, b)
         name = event.get("cue") or event.get("after")
         row = rows[event["line"]-1]
-        if (a < prior or a < 0 or b > len(voice) or b-a < 60*MS or not _present(row)
+        movement = row.get("motion") or {}
+        paced = bool(name in WALK and event.get("source") == "movement" and movement.get("contacts"))
+        # A shared recording can have real pause boundaries on both sides.
+        # Unlock only this isolated recorded walk, never other effects in it.
+        verified = paced and movement.get("verified_edges")
+        if (a < prior or a < 0 or b > len(voice) or b-a < 60*MS or not _present(row, boundary=not verified)
                 or (i+1 < len(ordered) and _range(ordered[i+1], lead)[0] < b)
                 or event.get("distance", "near") != "near" or event.get("force") in ("soft", "gentle")
                 or event.get("source") == "period"):
@@ -333,6 +338,10 @@ def _balance(bus, voice, lead, rows, cues):
             continue
         reference = _level(voice[row["start_frame"]:row["end_frame"]])
         gain = min(9. if walk else 4., (-17 if walk else -16) + reference - 20*np.log10(peak))
+        if paced:
+            # Retain the surface contrast and distance across the whole
+            # stride. Normalizing each step would undo the retreat.
+            gain = min(gain, 3. if event.get("surface") == "carpet" else 6.)
         if gain < .75:
             continue
         ramp = np.clip(np.minimum(np.arange(len(clip)), np.arange(len(clip))[::-1])/(12*MS), 0, 1)

@@ -580,6 +580,8 @@ def movement_clips(rows, events):
         toward = f' · Hedef kişi {escape(move["toward"])}' if move.get("toward") else ""
         if adjacent in rooms:
             toward += f' · Bitişik mekân · {rooms[adjacent]}'
+        if steps := move.get("footfalls_ms"):
+            toward += f' · Sesle eşleşen {len(steps)} adım'
         if rest := move.get("rest"):
             toward += f' · Yolda {rest["end_ms"]-rest["start_ms"]} ms duruyor'
         if held := move.get("head_from"):

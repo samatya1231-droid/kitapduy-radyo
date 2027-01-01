@@ -408,12 +408,14 @@ def measured_walk(row, series, a, b):
     return start, out, len(moments), {"board":"wood", "pavement":"stone"}.get(cue, cue)
 
 
-def _footfalls(cue, frames, row, series, *, resumed=False, stopping=False):
+def _footfalls(cue, frames, row, series, *, resumed=False, stopping=False, contacts=None, offset=0):
     """Place individual recorded steps along one walk, with room to come to rest."""
     out = np.zeros(frames, np.float32)
     if frames < .40*SR:
         return out
     step = seed(series, row.get("name", ""), "stride") % 86 + 510
+    pace = (row.get("motion") or {}).get("pace")
+    step *= {"quick": .80, "slow": 1.24}.get(pace, 1.)
     rng = np.random.default_rng(seed(series, row["scene"], row["line"], cue, "resume" if resumed else "route"))
     samples = [read_sample(cue, i) for i in range(len(INDEX[cue]))]
     # The last oak take is a weight transfer followed by the sole settling.
@@ -445,6 +447,12 @@ def _footfalls(cue, frames, row, series, *, resumed=False, stopping=False):
         if i == count-1:
             weight *= .82
         out[at:at+len(foot)] += foot*weight
+        if contacts is not None:
+            # Mark the first substantial attack of the selected shoe, not
+            # the file's leading air or the second tap of a settling sole.
+            peak = np.abs(foot)
+            if peak.size and peak.max() > 1e-6:
+                contacts.append(int(offset + at + np.argmax(peak >= .24*peak.max())))
     return out
 
 
@@ -453,7 +461,7 @@ def corridor(surface, frames, row, series):
     return _footfalls(radio_floor.STEPS[surface], frames, row, series, stopping=True)
 
 
-def actor_steps(row, series, frames=None):
+def actor_steps(row, series, frames=None, *, contacts=None):
     """Choose an actual footfall recording for an inferred walk."""
     floor = row["_walk"]
     if floor == "auto":
@@ -467,13 +475,42 @@ def actor_steps(row, series, frames=None):
         origin = motion["end"]-frames
         a, b = (p-origin for p in motion["rest"])
         take = np.zeros(frames, np.float32)
-        take[:a] = _footfalls(cue, a, row, series, stopping=True)
-        take[b:] = _footfalls(cue, frames-b, row, series, resumed=True)
+        take[:a] = _footfalls(cue, a, row, series, stopping=True, contacts=contacts)
+        take[b:] = _footfalls(cue, frames-b, row, series, resumed=True, contacts=contacts, offset=b)
     else:
         variant = seed(series, row["scene"], row["line"], cue) % len(INDEX[cue])
-        take = (_footfalls(cue, frames, row, series) if frames is not None
+        take = (_footfalls(cue, frames, row, series, contacts=contacts) if frames is not None
                 else performance(cue, variant, series, row["line"]))
     return take * (.12/max(1e-6, float(np.max(np.abs(take))))), floor or "path"
+
+
+def bed_span(row, frames):
+    """Sample offsets relative to the start of this line, shared by voice and effects."""
+    offset = round(.080*SR) if frames >= round(.24*SR) else 0
+    motion = row.get("motion")
+    if (motion and motion["kind"] in radio_motion.TRAVEL and row.get("during") in radio_motion.WALK
+            and motion["end"] > motion["start"] and not row.get("_overlap")):
+        return max(offset, motion["start"]), min(frames, motion["end"])
+    return offset, frames
+
+
+def sync_walks(rows, series):
+    """Cast the feet before positioning the voice. Reuse this very take in the mix."""
+    for row in rows:
+        motion = row.get("motion") or {}
+        if not (motion.get("pace") and motion.get("stride") and row.get("_stride")):
+            continue
+        if (row.get("during") not in radio_motion.WALK or row.get("_omit_steps")
+                or row.get("attention_skipped") == row["during"] or row.get("_overlap")
+                or row.get("_counted") or row.get("_route")):
+            continue
+        start, end = bed_span(row, row["end_frame"]-row["start_frame"])
+        if end-start < .40*SR or end != motion["end"]:
+            continue
+        contacts = []
+        row["_shoe_take"] = actor_steps(row, series, end-start, contacts=contacts)
+        if contacts:
+            motion["contacts"] = [t+start for t in contacts]
 
 
 def street_tail(mix, rows, lead, events):

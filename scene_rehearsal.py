@@ -937,6 +937,7 @@ def prepare(scene="kapidaki"):
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,
                   spatial_style=pilot.radio_distance.SPATIAL_STYLE,
                   blocking_style=pilot.radio_distance.BLOCKING_STYLE,
+                  walking_style=pilot.radio_distance.WALKING_STYLE,
                   gesture_style=pilot.radio_physical.GESTURE_STYLE,
                   prop_space_style=pilot.radio_physical.PROP_STYLE,
                   prop_steps_style=pilot.radio_prop_steps.STYLE,

@@ -14,6 +14,7 @@ FACING_STYLE = "facing-v1"
 MOVEMENT_STYLE = "movement-v1"
 SPATIAL_STYLE = "perspective-v1"
 BLOCKING_STYLE = "blocking-v1"
+WALKING_STYLE = "walking-v1"
 ROOM_STYLE = "shared-room-v1"
 TRACKING_STYLE = "room-tracking-v1"
 LABELS = {
@@ -47,6 +48,17 @@ _HEAD_VERB = (r" (?:dogru )?(?:(?:basini|yuzunu) )?"
 _NO_TURN = re.compile(r"\b(?:donme\w*|cevirme\w*|kipirdama|fisilda\w*|kisik sesle|kiligin[ad]\w*)\b")
 _WINDOW = re.compile(r"\bpencere(?:ye|nin yanina) (?:dogru )?(?:yuru(?:rken|yerek|yup)?|"
                      r"ilerle(?:yerek|rken)?|git|giderken|yaklas(?:arak|irken)?)\b")
+_CROSS = re.compile(
+    r"\b(?:(?P<window>pencereye|cama|(?:pencerenin|camin) (?:yanina|onune))|"
+    r"(?P<door>kapiya|kapinin (?:yanina|onune))|(?P<side>sola|saga)|"
+    r"(?P<partner>ona|yanina|karsindakine|muhatabina)) "
+    r"(?:(?:dogru|kadar) )?(?:(?:usulca|hizla|aceleyle|temkinli|agir agir|yavasca|yavas yavas|"
+    r"adim adim|(?:agir|kucuk|hizli|yavas) adimlarla) )?"
+    r"(?:yuru(?:r|rken|yerek|yup)?|ilerle(?:r|rken|yerek|yip)?|git|gider(?:ken)?|"
+    r"yaklas(?:ir|arak|irken|ip)?|birkac adim at(?:ar|arken|arak|ip)?)\b")
+_NO_WALK = re.compile(r"\b(?:kafanda|dusun\w*|hayalen|rolu|olsa\w*|yurudugunu|"
+                      r"ilerleme\w*|uzaklasma\w*|kalmis|yerinden|adim atmadan|"
+                      r"geriye donuk|yurumus\w*|anims\w*|yapma\w*)\b")
 _BEHIND = re.compile(r"\b(?:(?:arkani|sirtini|arkasini) don(?:erek|up|erken)?|"
                      r"(?:arkaya|geriye) don(?:erek|up|erken)?)\b")
 _TOWARD = r" (?:dogru )?(?:yuruyup|yuruyerek|adim adim|bir adim|biraz) yaklas(?:ip|irken|arak)?\b"
@@ -121,6 +133,36 @@ def _facing(line, cast, members, cue):
         return partner, turns[0]
 
 
+def _crossing(line, cue, cast, members):
+    """One unambiguous walk by the speaker. Never mine spoken dialogue for a route."""
+    hits = list(_CROSS.finditer(cue))
+    if len(hits) > 1:
+        return
+    kind = line.get("movement")
+    if hits:
+        hit = hits[0]
+        route = {"window": "to_window", "door": "to_door", "partner": "approach",
+                 "side": "left" if hit["side"] == "sola" else "right"}[hit.lastgroup]
+        if kind and kind != route:
+            return
+        if hit["partner"]:
+            if len(members) != 2 or line["speaker"] not in members:
+                return
+            partner = next(iter(members - {line["speaker"]}))
+            name = (cast.get(partner) or {}).get("name")
+            if not name:
+                return
+            line["_approach_to"] = name
+        line["movement"] = route
+        line["_on_foot"] = True
+    elif kind in ("to_window", "to_door") and not (_HEAD.search(cue) or _LOOK.search(cue)
+            or re.search(r"\b(?:bak\w*|don\w*|seslen\w*|goz\w*|izle\w*)\b", cue)):
+        # These two explicit script marks denote a walk even if the direction
+        # contains only an acting note. A look or a named object is not a walk.
+        line["_on_foot"] = True
+    line["_paced"] = True
+
+
 def _movement(line, row, cue, cast, members):
     """Use the actor's local stage direction only, never words spoken to another person."""
     if (line.get("movement") not in (None, "approach") or row.get("_directed_motion") or row.get("_attention")
@@ -167,6 +209,7 @@ def stage(script, rows, voice, pauses, continuous):
     movement = enabled and script.get("movement_style") == MOVEMENT_STYLE
     blocking = (movement and script.get("spatial_style") == SPATIAL_STYLE
                 and script.get("blocking_style") == BLOCKING_STYLE)
+    walking = blocking and script.get("walking_style") == WALKING_STYLE
     environment = voice is not None and script.get("environment_style") == radio_soundscape.ENVIRONMENT_STYLE
     cast = script.get("cast") or {}
     lines, listeners = [], {}
@@ -185,6 +228,8 @@ def stage(script, rows, voice, pauses, continuous):
             line.pop("_approach_to", None)
             line.pop("_adjoining", None)
             line.pop("_blocking", None)
+            line.pop("_on_foot", None)
+            line.pop("_paced", None)
             row = rows[len(lines)]
             lines.append(line)
             if script.get("room_tracking_style") == TRACKING_STYLE and row["mode"] == "scene":
@@ -209,11 +254,15 @@ def stage(script, rows, voice, pauses, continuous):
                 line["_blocking"] = True
                 # "Yürümeye devam et" is affirmative, unlike "yürüme".
                 cue = re.sub(r"\byurumeye devam et\b", "tekrar yuru", cue)
+                if (walking and not line.get("physical_beat") and not line.get("sound_beat")
+                        and not _STILL.search(cue) and not _NO_TURN.search(cue) and not _NO_WALK.search(cue)):
+                    _crossing(line, cue, cast, members)
             if environment:
                 if adjoining:
                     line["_adjoining"] = adjoining
                 if (line.get("movement") == "to_window" and not row.get("_directed_motion")
-                        and (_STILL.search(cue) or _VETO.search(cue) or _LOOK.search(cue) and not _WINDOW.search(cue))):
+                        and (_STILL.search(cue) or _VETO.search(cue)
+                             or _LOOK.search(cue) and not (_WINDOW.search(cue) or line.get("_on_foot")))):
                     line["movement"] = "still"
             if movement:
                 _movement(line, row, cue, cast, members)
