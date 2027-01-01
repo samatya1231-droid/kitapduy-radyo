@@ -1,0 +1,976 @@
+{
+  "story": "son-emanet.txt",
+  "plan": "96f5706bd9d4b07146ae97a89c2d8580e495dfbf468fec0fbfdd71d7bd06cd4a",
+  "narrator": "Leyla",
+  "minutes": 10,
+  "split": false,
+  "pilot_episode": 1,
+  "cast": {
+    "A": {
+      "name": "Leyla",
+      "delivery": "Sıcak, orta perdede, yalın ve net bir İstanbul Türkçesi.",
+      "profile": "Otuz dört yaşında. Özlemini sorular ve küçük şakalarla gizliyor.",
+      "archetype": "female_warm_mature",
+      "vocal_persona": "Yumuşak başlangıç, duyguyu saklarken çabuklaşan ama temiz sözcükler.",
+      "voice_type": "female"
+    },
+    "B": {
+      "name": "Cem",
+      "delivery": "Tok, sakin, anlaşılır. Şakayı ciddi bir sesle söyle.",
+      "profile": "Leyla'nın ağabeyi, otuz sekiz yaşında. Emanetçi ve marangoz. Utancını işine sığınarak saklıyor.",
+      "archetype": "male_crisp_adult",
+      "vocal_persona": "Kısa ve açık cevaplar, zor sözü söylemeden önce bir an duruş.",
+      "voice_type": "male"
+    }
+  },
+  "episodes": [
+    {
+      "title": "Son Emanet",
+      "scenes": [
+        {
+          "id": "scene-01",
+          "ambience": "room",
+          "space": "wood_room",
+          "music_mode": "theme",
+          "scene_tone": "dram",
+          "lines": [
+            {
+              "character": "Leyla",
+              "text": "Garın emanet odasının önünde durdum. Kapıyı üçüncü kez çaldığımda içeriden ağabeyimin sesini duydum.",
+              "direction": "O akşama dön. Ağabeyinin sesini ilk kez duyuyormuş gibi son kelimeye doğru yavaşla.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "knock",
+              "pause_ms": 230
+            },
+            {
+              "character": "Cem",
+              "text": "Leyla, bir kere vurunca da duyuyorum.",
+              "direction": "Kapının arkasından, gülümsemeni sakla.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 160,
+              "movement": "behind_door"
+            },
+            {
+              "character": "Leyla",
+              "text": "İlk ikisinde açsaydın o zaman.",
+              "direction": "Gülmemeye çalış. Şakanın tutmasını bekle.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "lock_click",
+              "pause_ms": 650
+            },
+            {
+              "character": "Leyla",
+              "text": "Cem kapıyı açtı. Elinde babamın mavi hırkası vardı. Omzunda da tozdan bir çizgi. On iki yıl sonra ağabeyimle ilk kez baş başaydık. Kaşlarının arasındaki o derin çizgiyi ilk defa o akşam gördüm.",
+              "direction": "Kendi kendine fark eder gibi söyle. Son soru yalnız dinleyiciye.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 350,
+              "during": "door_open"
+            },
+            {
+              "character": "Cem",
+              "text": "Telefonun çekmiyor mu senin? Üç gündür arıyorum. Bir mesaj attın, geleceğim dedin, o kadar.",
+              "direction": "Sitem ederken bir yandan da elindekine bak.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 240,
+              "emotion": "worry"
+            },
+            {
+              "character": "Leyla",
+              "text": "Çekiyor. Nereye koyayım bunu?",
+              "direction": "Soruyu duymazdan gel. Bir an evvel elini boşalt.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 190
+            },
+            {
+              "character": "Cem",
+              "text": "Ne o?",
+              "direction": "Pakete doğru eğil.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 150
+            },
+            {
+              "character": "Leyla",
+              "text": "Börek. Hani çok acele gel dedin ya. Ben de sen yine yemek yemeyi unutursun diye... Peynirli tarafı sağda.",
+              "direction": "Biraz gereksiz konuştuğunu fark et. Son sözü aceleyle araya sıkıştır.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 290
+            },
+            {
+              "character": "Cem",
+              "text": "Senin sağın mı, benim sağım mı?",
+              "direction": "Çocukken oynadığınız oyunu hatırlat. Cevabı zaten biliyorsun.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "emotion": "joy"
+            },
+            {
+              "character": "Leyla",
+              "text": "İkimiz de güldük. Çocukluğumuzda da bizim evde yönler böyle tarif edilirdi. Ağabeyime sarılmak için bunca yol gelmiştim. Onun yerine uzanıp omzundaki tozu silkeledim.",
+              "direction": "Gülüşün ilk cümleye bulaşsın. Sarılmak derken bir parça dur.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 420
+            },
+            {
+              "character": "Leyla",
+              "text": "Babam garın emanetçisiydi. Biz yukarıdaki lojmanda büyüdük. Babam emekli olunca tezgâhı Cem devraldı. Bu gece son tren kalkınca eski gar kapanacaktı.",
+              "direction": "Tanıdık bir evi tarif eder gibi. Bu gece sözünü acele etmeden söyle.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 520,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Cem",
+              "text": "Şunu alabilir misin? Bir ucundan tutsan yeter. Sapına dikkat et, kopacak gibi.",
+              "direction": "Ağırlığı hissederek konuş. Bavulu ona uzat.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 260
+            },
+            {
+              "character": "Leyla",
+              "text": "Benim adım yazıyor burada. Bu... Bu babamın yazısı. Cem, ne zaman bıraktı bunu?",
+              "direction": "Önce yazıyı tanı, hemen ardından başını kaldırıp ağabeyine sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 340,
+              "emotion": "surprise"
+            },
+            {
+              "character": "Cem",
+              "text": "Sen gittikten bir ay sonra. Sonra her cuma gelip içine bir şeyler koydu. Hastaneye yatana kadar. Bana da sakın yedek anahtar alma, bir gün Leyla getirir, dedi.",
+              "direction": "Alışkanlığı anlatır gibi başla. Hastanede kısa bir durak ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 310,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "Bende bavulun anahtarı ne gezer?",
+              "direction": "Şaşkınlığını öfkeye çevirmeden sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 200
+            },
+            {
+              "character": "Cem",
+              "text": "Ben sana yolladım. Sarı zarfla. Hani ilk işe girdiğin yaz.",
+              "direction": "Hatırlamasını bekle. Son iki kelimede sesindeki güven azalsın.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390
+            },
+            {
+              "character": "Leyla",
+              "text": "O zarfı açmadım, Cem.",
+              "direction": "Doğru kelimeyi seçmeye çalış. İsmini yumuşak söyle.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 940,
+              "emotion": "shame"
+            },
+            {
+              "character": "Leyla",
+              "text": "Bir şey söyleyecek oldu. Sonra hırkayı katlamaya başladı. Önce bir kolunu, sonra ötekini düzeltti.",
+              "direction": "Elleriyle oyalanışını izle. Son sözü bekle.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 490
+            },
+            {
+              "character": "Cem",
+              "text": "Peki. O zaman bavulu al götür. Evde açarsın.",
+              "direction": "Kırgınlığını işini yaparak sakla.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 170
+            },
+            {
+              "character": "Leyla",
+              "text": "Hemen eve dönmem gerekmiyor. Trenime daha kırk dakika var. Sen bana şu zarfı neden yolladığını bir anlat bakalım.",
+              "direction": "İlk kez karşısında dur. Son cümleyi iyice ona yönelt.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 350,
+              "emotion": "resolve"
+            },
+            {
+              "character": "Cem",
+              "text": "Yanında mı?",
+              "direction": "Cevaptan çekinerek sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "paper",
+              "pause_ms": 680
+            },
+            {
+              "character": "Leyla",
+              "text": "Neredeyse on iki senedir yanımda.",
+              "direction": "Bakışını kaçırmadan, sözü uzatma.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1060
+            }
+          ]
+        },
+        {
+          "id": "scene-02",
+          "ambience": "station",
+          "space": "exterior_open",
+          "music_mode": "none",
+          "scene_tone": "dram",
+          "lines": [
+            {
+              "character": "Leyla",
+              "text": "Cem bavulu aldı. Beni perona çıkardı. Emanet odasının duvarı boyunca yürüyüp üstü örtülü bankta durduk. Tren makas değiştiriyordu. Bir ara sesimi yükseltmek zorunda kaldım.",
+              "direction": "Yürüyüşün hızını hissettir, durunca yavaşla. Sonra dinleyiciyi konuşmaya taşı.",
+              "perspective": "narration",
+              "before": "footsteps",
+              "after": "none",
+              "pause_ms": 380
+            },
+            {
+              "character": "Leyla",
+              "text": "Burada mı konuşacağız? İçeride sandalye kalmamış mı?",
+              "direction": "Biraz uzağına seslen. Ne yaptığını anlamıyorsun.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 250,
+              "movement": "far"
+            },
+            {
+              "character": "Cem",
+              "text": "Şuraya bak. Saatin altına. Sen o gece tam orada bekliyordun.",
+              "direction": "Saate dön. Yüzüne bakmak istemediğin için ayrıntıyı uzat.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "movement": "turn"
+            },
+            {
+              "character": "Leyla",
+              "text": "Evet. Elimde iki bilet. Biri benim, biri senin. O kadar para vermişim, hiç değilse boş koltuğa ayaklarımı uzatırım dedim. Onu da yapamadım.",
+              "direction": "Hafif bir alayla başla. Sonunda sesindeki şaka kaybolsun.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 380,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Cem",
+              "text": "Niye?",
+              "direction": "Ondan gözlerini ayırmadan sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 360
+            },
+            {
+              "character": "Leyla",
+              "text": "Deli miyim neyim, her istasyonda birileri bindi. Belki Cem de biner diye düşündüm. Sabaha kadar yanımdaki koltuğu boş tuttum.",
+              "direction": "Önce kendine takıl. Koltuğu neden boş tuttuğunu ona şimdi ilk kez söyle.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 740,
+              "emotion": "sorrow",
+              "action_frame": "reported"
+            },
+            {
+              "character": "Cem",
+              "text": "Ben o gece buradaydım, Leyla.",
+              "direction": "Sesini kısma. Son heceyi söylemek sana zor gelsin.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1060,
+              "emotion": "shame"
+            },
+            {
+              "character": "Leyla",
+              "text": "Bankın bir ucuna oturdum. O ayakta kaldı.",
+              "direction": "Duyduğun sözün ağırlığını bir an üzerinden atamadan anlat.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 430
+            },
+            {
+              "character": "Leyla",
+              "text": "Beni gördün mü?",
+              "direction": "Bir ihtimali son kez yokla.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 340
+            },
+            {
+              "character": "Cem",
+              "text": "Gördüm.",
+              "direction": "Cevabı sakince ve açıkça ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 360
+            },
+            {
+              "character": "Leyla",
+              "text": "Peki ben seni niye görmedim?",
+              "direction": "Nedenini duymaktan kaçınır gibi yavaşla.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "emotion": "doubt"
+            },
+            {
+              "character": "Cem",
+              "text": "Çünkü emanet odasının ışığını söndürdüm.",
+              "direction": "Dümdüz söyle. Kendini savunma.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1180,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "Yukarıda, lojmanın mutfağında, o gece babamın çay kaşığını lavaboya düşürdüğünü hatırladım. Bir de arkamızdan seslendiğini. İkimiz birden gidince orada kiminle kavga edecekmiş. Gülmüştük.",
+              "direction": "Son soruda babanın neşesini hatırla. Onun sesini taklit etme.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 510,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "Babam mı kal dedi sana?",
+              "direction": "Kendine makul bir sebep arar gibi.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 320
+            },
+            {
+              "character": "Cem",
+              "text": "Keşke deseydi. Kaç kere o cümleyi söylemesini bekledim, bir bilsen.",
+              "direction": "Önce ağzından kaçır. Sonra kardeşine dön.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 330,
+              "emotion": "sorrow"
+            },
+            {
+              "character": "Leyla",
+              "text": "Söylemedi mi?",
+              "direction": "Şimdi şaşırarak sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 140
+            },
+            {
+              "character": "Cem",
+              "text": "Biletimin parasını o verdi. Gömleğimi ütüledi. Perona kadar getirdi. Ben atölyede çalışacağım diyordum ya sana... O iş olmadı. İki hafta önce mektup gelmişti.",
+              "direction": "Hazırlıklar aklına geldikçe say. Asıl haberi sade ve açık ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 230,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "İyi de benim işim olmuştu. Bir süre ikimiz de benim maaşımla...",
+              "direction": "Ona hemen bir çıkış yolu göster. Cümlenin sonunu açık bırak.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 80
+            },
+            {
+              "character": "Cem",
+              "text": "Biliyorum. Sen bunu diyeceksin diye saklandım zaten.",
+              "direction": "Ne diyeceğini tahmin et. Kendine kızgınsın.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 580
+            },
+            {
+              "character": "Leyla",
+              "text": "Ben çocukken senin çıraklık paranla ayakkabı aldığımızı hatırlıyor musun? İki numara büyük. Beş sene giydim onları. İnsan kardeşinin parasını yemekle ölmüyor, Cem.",
+              "direction": "Ayakkabıların büyüklüğüne gülümse. Sonda gözlerinin içine bak.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 320,
+              "emotion": "anger",
+              "action_frame": "reported"
+            },
+            {
+              "character": "Cem",
+              "text": "Biliyorum.",
+              "direction": "İtiraz edecek halin kalmamış gibi cevap ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 110
+            },
+            {
+              "character": "Leyla",
+              "text": "Bir daha biliyorum dersen şu bavulu sana ta eve kadar taşıtırım.",
+              "direction": "Kızgınlığının arasından eski şakanız geri gelsin.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 190
+            },
+            {
+              "character": "Cem",
+              "text": "Taşırım. Senin bileğin de hâlâ ağrıyor zaten.",
+              "direction": "Doğal söyle. Fazla şey söylediğini son kelimede fark et.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 320
+            },
+            {
+              "character": "Leyla",
+              "text": "Onu nereden biliyorsun?",
+              "direction": "Merakla, kızgınlığın yarıda kalsın.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 330,
+              "emotion": "surprise"
+            },
+            {
+              "character": "Cem",
+              "text": "Babam söylerdi.",
+              "direction": "Bir an ona bak, içini çekmeden konuş.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 780
+            },
+            {
+              "character": "Leyla",
+              "text": "Bavulu al da içeri gel, Cem. Üşüdüm.",
+              "direction": "Şimdi yakından söyle. Sesinin sıcaklığı geri gelsin.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1150
+            }
+          ]
+        },
+        {
+          "id": "scene-03",
+          "ambience": "room",
+          "space": "wood_room",
+          "music_mode": "none",
+          "scene_tone": "dram",
+          "lines": [
+            {
+              "character": "Leyla",
+              "text": "Emanet odasında çay hâlâ sıcaktı. Cem iki bardak doldurdu. Kaşığı benim bardağımda çevirmeye başladı.",
+              "direction": "Bir süre ikiniz de konuşmamışsınız gibi sakince başla. Sonunda kaşığa dikkat kesil.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 620
+            },
+            {
+              "character": "Leyla",
+              "text": "Şeker kullanmıyorum artık.",
+              "direction": "Bunu çoktan bilmesi gerektiğini hissettir.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 270
+            },
+            {
+              "character": "Cem",
+              "text": "Ben de. Elim alışmış.",
+              "direction": "Mahcup bir gülüşle, söyleyecek başka bir şey aramadan bitir.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 840
+            },
+            {
+              "character": "Leyla",
+              "text": "Kaşığı çıkardı. Ben onun bardağından bir yudum aldım. Önce sıcaklığı geçti boğazımdan. Sonra söyleyeceğim lafların en ağırı.",
+              "direction": "O âna döner gibi söyle. Son kelimeyi tamamlayınca acele etme.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "glass_set",
+              "pause_ms": 1320
+            },
+            {
+              "character": "Leyla",
+              "text": "Ben babamla yıllarca bayramdan bayrama konuştum. Senin yüzünden.",
+              "direction": "Yıllarca kelimesine yaslan, ikinci cümlende kendine de kız.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 580,
+              "emotion": "anger"
+            },
+            {
+              "character": "Cem",
+              "text": "Biliyorum.",
+              "direction": "Eski cevabını verdiğini çok geç fark et.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 90
+            },
+            {
+              "character": "Leyla",
+              "text": "Hayır, bilmiyorsun. Hastanede bile sordum. Cem niye gitmedi diye sordum. Yüzüme baktı. Kızım, oğlanın sırrını ben mi vereyim, dedi. O gün de kızdım adama.",
+              "direction": "Cevabın üstüne git. Babandan söz ederken öfken yerini utanca bıraksın.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Cem",
+              "text": "Leyla...",
+              "direction": "Söz almak iste, hazır olmadığını görünce dur.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 100
+            },
+            {
+              "character": "Leyla",
+              "text": "Bir dakika. Şimdi sen konuşursan ben yine böreğin hangi tarafı peynirli, onu anlatmaya başlayacağım.",
+              "direction": "Sözünün kesilmesine izin verme. Sonunda kendine küçük bir gülüş kalsın.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 680
+            },
+            {
+              "character": "Leyla",
+              "text": "Sarı zarfı elime aldım. Kenarına yapıştırdığı bant kurumuştu. Tırnağımı altına sokunca tek parça hâlinde kalktı. İçinden bir anahtarla bir kâğıt düştü.",
+              "direction": "Dikkatini tamamen ellerine ver. Anahtar seni şaşırtsın.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "keys",
+              "pause_ms": 510
+            },
+            {
+              "character": "Leyla",
+              "text": "Bu babamın yazısı.",
+              "direction": "İlk anda gözlerine inanama.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 220
+            },
+            {
+              "character": "Cem",
+              "text": "Önce benimkini oku. Kâğıdın öbür tarafını.",
+              "direction": "Heyecanını saklayarak yönlendir.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "paper",
+              "pause_ms": 300
+            },
+            {
+              "character": "Leyla",
+              "text": "Ben gelemedim. Babam sana bir bavul ayırdı. Sen bir gün gelirsen birlikte açarız.",
+              "direction": "Yazıyı ilk defa görüyorsun. Okurken aralarda ona bak.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 360
+            },
+            {
+              "character": "Cem",
+              "text": "Devamı da var.",
+              "direction": "Bitirmesini iste, alçak ama net konuş.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 270
+            },
+            {
+              "character": "Leyla",
+              "text": "Yalnız gelirsen de aç. İçinde senin de hakkın var.",
+              "direction": "Okumayı bitirince başını kaldır.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 670
+            },
+            {
+              "character": "Leyla",
+              "text": "Niye aramadın ağabey? İki satır yazacağına bir kere arasan ya.",
+              "direction": "Ağabey derken beklediğin yılları hissettir. Karşılık bekle.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "emotion": "sorrow"
+            },
+            {
+              "character": "Cem",
+              "text": "Kaç defa aradım. Senin sesini duyunca yüzüm kalmadı. Bir keresinde yanlış numara diye azarladın beni. O kadar hoşuma gitti ki. Hâlâ bana kızıyorsun diye bir daha aradım.",
+              "direction": "Utanarak başla. Azarladığını hatırlayınca küçük bir gülüşle açıl. Sonunu açık söyle.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 720,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "Cem anahtarı avucuma bıraktı. Kilide soktum. İlk çevirdiğimde açılmadı. Ağabeyim bavulun kapağına iki eliyle bastırdı. Bir daha çevirdim.",
+              "direction": "Parmaklarının ucuna bak. İkinci denemede onun yardımını hisset.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "lock_click",
+              "pause_ms": 680
+            },
+            {
+              "character": "Leyla",
+              "text": "Bir sürü bilet... Bunları niye saklamış ki?",
+              "direction": "Gördüğün şeye isim vermekte zorlan.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 220,
+              "emotion": "surprise"
+            },
+            {
+              "character": "Cem",
+              "text": "Çevir birini.",
+              "direction": "Çekinerek cesaret ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "paper",
+              "pause_ms": 390
+            },
+            {
+              "character": "Leyla",
+              "text": "Leyla bugün ilk maaşını aldı. Telefonda bana belli etmeden ağladı.",
+              "direction": "Başta okuyorsun, sonuna doğru hatırlıyorsun.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 730,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "Bak, bir tane daha. Cem ilk masasını yaptı. Dört ayağı da aynı boyda. Şükür.",
+              "direction": "Gözlerin doluyken gülümse. Son kelimeyi babanın şakasını anlayınca bırak.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 750,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Cem",
+              "text": "Onları ben sana anlatıyordum baba. Sen ne ara yazdın hepsini?",
+              "direction": "İlkinde gülüşün takılsın. Sonunda yanındaki kardeşine değil babana seslen.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1380,
+              "emotion": "sorrow"
+            }
+          ]
+        },
+        {
+          "id": "scene-04",
+          "ambience": "room",
+          "space": "wood_room",
+          "music_mode": "drone",
+          "scene_tone": "dram",
+          "lines": [
+            {
+              "character": "Leyla",
+              "text": "Bavulun dibinden kocaman bir tren bileti çıktı. İki parça kartonu birbirine dikmiş, üstüne bizim çocukken oynadığımız oyunun adını yazmıştı. İki Kişilik Kompartıman. Bir de kalkış saati için boşluk bırakmıştı.",
+              "direction": "Oyunun adını bulunca şaşkınlığın dağılsın. Boşluğu fark et.",
+              "perspective": "narration",
+              "before": "paper",
+              "after": "none",
+              "pause_ms": 360
+            },
+            {
+              "character": "Leyla",
+              "text": "Dur, zarftaki kâğıdın arkasında babamın yazdığı bir şey daha var. Yolculardan biri gelmezse öteki onu bekleyecek. Ne zamana kadar bekleyeceğine kendi karar verir.",
+              "direction": "Bir an heyecanlan, sonra yazıyı dikkatle oku. Karar verirken durul.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390
+            },
+            {
+              "character": "Cem",
+              "text": "Başka?",
+              "direction": "Daha fazlasını duymaya muhtaçsın.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 180
+            },
+            {
+              "character": "Leyla",
+              "text": "Yok. Altında da imzası. İstasyon şefi diye imzalamış bir de. Ömründe bir gün şeflik yapamadı. Şu bilette bari hevesini almış.",
+              "direction": "Bir aile şakasını yeniden bulmuşsun gibi ağabeyine dön.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 650,
+              "emotion": "joy"
+            },
+            {
+              "character": "Cem",
+              "text": "Gidiş biletin var mı senin?",
+              "direction": "Kâğıttan gözünü kaldırmadan sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 220
+            },
+            {
+              "character": "Leyla",
+              "text": "Var. Neden sordun?",
+              "direction": "Sesinde umut duyulsun ama ona belli etme.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 280
+            },
+            {
+              "character": "Cem",
+              "text": "Bir dahaki gelişinde... Yani atölyeye uğramak istersen, otogardan yürüyerek on dakika. Sana bir şey göstermek istiyorum.",
+              "direction": "Çekingenliğini güzergâhı tarif ederek gizle. Sonunu toparla.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 330,
+              "emotion": "worry"
+            },
+            {
+              "character": "Leyla",
+              "text": "Dört ayağı da aynı boyda mı?",
+              "direction": "Şakayı önceden hazırlamamış gibi hemen cevap ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 160
+            },
+            {
+              "character": "Cem",
+              "text": "Bu sefer altı. Kocaman bir yemek masası. Ama bizim evin kapısından geçmiyor. Üç aydır atölyede başında tek başıma yemek yiyorum.",
+              "direction": "Kendinle dalga geç. Tek başına yediğini ağzından kaçır.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "action_frame": "reported"
+            },
+            {
+              "character": "Leyla",
+              "text": "Benim yarın işim var, Cem.",
+              "direction": "Birden ciddileş. Olumsuz cevabı vermek isteme.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390
+            },
+            {
+              "character": "Cem",
+              "text": "Tamam. Ben sadece... Bir dahaki sefere dedim zaten.",
+              "direction": "Sözünü geri al, kırıldığını belli etmemeye çalış.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1100,
+              "emotion": "shame"
+            }
+          ],
+          "continues": true
+        },
+        {
+          "id": "scene-05",
+          "ambience": "station",
+          "space": "exterior_open",
+          "music_mode": "theme",
+          "scene_tone": "dram",
+          "lines": [
+            {
+              "character": "Leyla",
+              "text": "Son tren perona yanaşmıştı. Cem kapıyı açtı. Bavulu o taşıdı, börek paketini ben. Saatin altına gelince durdum. Elimi ağabeyime uzattım.",
+              "direction": "Bir karar vermişsin ama daha ona söyleme. Saate gelince hızını kes.",
+              "perspective": "narration",
+              "before": "footsteps",
+              "after": "none",
+              "pause_ms": 460
+            },
+            {
+              "character": "Leyla",
+              "text": "Kalemin var mı?",
+              "direction": "Olağan bir şey sorar gibi.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 200
+            },
+            {
+              "character": "Cem",
+              "text": "Biletin telefonda değil mi?",
+              "direction": "Niyetini çözmeye çalış.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 170
+            },
+            {
+              "character": "Leyla",
+              "text": "Öteki bilete yazacağım.",
+              "direction": "Gülüşünü belli etme. Öteki sözcüğüne yaslan.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 610
+            },
+            {
+              "character": "Leyla",
+              "text": "Cebinden babamın dolma kalemini çıkardı. Kapağını açıp verdi.",
+              "direction": "Kalemi tanıyınca bir an yavaşla, fazla büyütme.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 520
+            },
+            {
+              "character": "Leyla",
+              "text": "Kalkış saatine ne yazayım?",
+              "direction": "Artık ne istediğini onun da anlamasını bekle.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 350
+            },
+            {
+              "character": "Cem",
+              "text": "Seni bilmem. Benim sabah dokuzda atölyeyi açmam lazım.",
+              "direction": "Durumu anlamadığını belli et. Yanlış bir şey söylemekten çekin.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 340
+            },
+            {
+              "character": "Leyla",
+              "text": "Sekiz buçukta aç. Çayı sen yaparsın.",
+              "direction": "Ona bir hediye verir gibi sakin söyle. Sonunda gülümse.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 720,
+              "emotion": "resolve",
+              "music_cue": "theme_enter"
+            },
+            {
+              "character": "Cem",
+              "text": "Peki ya işin?",
+              "direction": "Sevincin önüne küçük bir endişe geçsin.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 300,
+              "emotion": "surprise"
+            },
+            {
+              "character": "Leyla",
+              "text": "Şimdi arar, bir gün izin isterim. Vermezlerse... Onu da sabah düşünürüz.",
+              "direction": "İlk kez rahat konuş. Sonunda ikiniz adına karar ver.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 710,
+              "emotion": "relief"
+            },
+            {
+              "character": "Leyla",
+              "text": "Tren kalkarken Cem, yıllar önceki gibi, börek paketini ortasından ikiye böldü.",
+              "direction": "Ayrılmadığınızı doğrudan söylemeden, o küçük hareketin keyfini çıkar.",
+              "perspective": "narration",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 420,
+              "during": "train"
+            },
+            {
+              "character": "Cem",
+              "text": "Peynirli tarafı hangisiydi, Leyla?",
+              "direction": "Şimdi çok yakınındasın. Başta sorduğun soruyu bu kez içtenlikle sor.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 390,
+              "emotion": "joy"
+            },
+            {
+              "character": "Leyla",
+              "text": "Ver bakayım. Bu defa ben de karıştırdım.",
+              "direction": "Bir lokma almadan hemen önce ağabeyine içten bir gülüşle dön. Son hece net olsun.",
+              "perspective": "scene",
+              "before": "none",
+              "after": "none",
+              "pause_ms": 1180,
+              "emotion": "joy"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
