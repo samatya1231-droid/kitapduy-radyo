@@ -141,6 +141,16 @@ class TurkishBoundaries(unittest.TestCase):
         self.assertIn("küçücük dur", note)
         self.assertLessEqual(len(note), 250)
 
+    def test_failed_initial_vowel_boundary_preserves_entire_spoken_text(self):
+        sentence = "Bavulu al da içeri gel, Cem."
+        mismatch = self.mismatch(sentence, "Pavlu aldı içeri gel, Cem.")
+        self.assertEqual(pilot.retake_text(sentence, mismatch), "Bavulu, al da içeri gel, Cem.")
+        self.assertEqual(pilot.retake_text(sentence, None), sentence)
+        for other in ("Bavulu getir.", "Bavulu, al.", "Başka biri.", sentence.ljust(450)):
+            self.assertEqual(pilot.retake_text(other, mismatch), other)
+        late = self.mismatch(sentence, "Bavulu el da içeri gel, Cem.")
+        self.assertEqual(pilot.retake_text(sentence, late), sentence)
+
     def test_full_first_person_question_can_lose_a_space_but_never_a_sound(self):
         for word, particle in (("deli", "miyim"), ("haklı", "mıyım"), ("yorgun", "muyum"),
                                ("özgür", "müyüm")):

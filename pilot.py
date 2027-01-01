@@ -579,6 +579,19 @@ def _in_context(hint, text, words, offset):
     return hint
 
 
+def retake_text(text, mismatch):
+    """Separate fused vowels at a failed opening only. QA always reads the original."""
+    if not mismatch or len(text) >= 450 or not getattr(mismatch, "heard_word", ""):
+        return text
+    match = re.match(r"^([^\W\d_]{4,}[aeıioöuü]) +([aeıioöuüAEIİOÖUÜ])", text)
+    if not match or getattr(mismatch, "expected_index", None) != 0:
+        return text
+    if _words(match[1]) != [mismatch.expected_word] or mismatch.expected_word == mismatch.heard_word:
+        return text
+    candidate = text[:match.end(1)] + "," + text[match.end(1):]
+    return candidate if _words(candidate) == _words(text) else text
+
+
 def retake_direction(direction, mismatch=None, *, expected_word="", text=""):
     """Prefer a targeted articulation nudge when QA identifies the missed word."""
     want = expected_word.strip() if isinstance(expected_word, str) else ""
@@ -887,7 +900,7 @@ def recover_exchange(turns, slot, signature, state, voice_model, text_model, wor
                 print(f"{slot} ayrı replik {index + 1}/{len(turns)} (deneme {attempt + 1}).", flush=True)
                 direction = solo_direction(turns, index, retry=bool(attempt), mismatch=mismatch)
                 pcm = (pending.read_bytes() if pending.is_file() else
-                       speak(turn["text"], direction, voices[turn["speaker"]], voice_model))
+                       speak(retake_text(turn["text"], mismatch), direction, voices[turn["speaker"]], voice_model))
                 try:
                     checked = pcm
                     frames = verify_take(pcm, turn["text"], text_model, word_check, pending)
@@ -1397,7 +1410,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
                 else:
                     direction = (retake_direction(line["direction"], last_mismatch, text=line["text"])
                                  if attempt else line["direction"])
-                    pcm = speak(line["text"], direction, voice, voice_model)
+                    pcm = speak(retake_text(line["text"], last_mismatch), direction, voice, voice_model)
                 try:
                     checked = pcm
                     frames = verify_take(pcm, line["text"], text_model, word_check, pending)
