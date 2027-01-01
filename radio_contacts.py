@@ -93,7 +93,9 @@ def _clause(row, match, raw, audio, gaps):
         portion = np.searchsorted(speech, u)/len(speech)
         if (abs(portion-target) <= .045
                 and all(abs(portion-fractions[b-1]) > .075 for b in breaks if b != index+1)):
-            hits.append((index, u+round(.032*SR), v))
+            # Keep a soft word-final consonant clear when the acoustic boundary is approximate.
+            lead = min(.115*SR, (v-u)*.18)
+            hits.append((index, u+round(lead), v))
     if len(hits) == 1:
         return *hits[0], "clause"
 
