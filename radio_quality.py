@@ -767,7 +767,7 @@ def startle_clips(rows, pauses):
         beat = row.get("reaction") or {}
         kind, cue = beat.get("kind"), beat.get("cue")
         at, resume = beat.get("sound_ms"), beat.get("resume_ms")
-        if (kind not in radio_startle.LABELS or cue not in radio_startle.NAMES
+        if (kind not in radio_startle.LABELS or cue not in radio_startle.SOURCES
                 or not isinstance(at, int) or not isinstance(resume, int)):
             continue
         end = clip_end(row, resume, 4500, pauses)
@@ -787,7 +787,7 @@ def startle_clips(rows, pauses):
                     and earlier.get("cue") == cue and type(stamp) is int and 0 < at-stamp <= 15000):
                 compare = (f'<button data-start="{max(0, stamp-1200)}" data-end="{end}">'
                            'Önceki sesle dinle</button>')
-        yield (f'<article><b>{escape(row["name"])} · {radio_startle.NAMES[cue]}</b>'
+        yield (f'<article><b>{escape(row["name"])} · {radio_startle.SOURCES[cue]}</b>'
                f'<div><button data-start="{max(0, at-1800)}" data-end="{end}">'
                f'{detail} <time>{at//60000:02}:{at//1000%60:02}</time>'
                f'</button>{compare}</div></article>')

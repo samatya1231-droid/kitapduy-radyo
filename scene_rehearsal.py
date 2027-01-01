@@ -997,6 +997,7 @@ def prepare(scene="kapidaki"):
                   concession_style=pilot.radio_rethink.CONCESSION_STYLE,
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE,
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
+                  refocus_style=pilot.radio_startle.REFOCUS_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
                   pickup_style=pilot.radio_pickup.STYLE,

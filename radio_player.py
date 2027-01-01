@@ -333,7 +333,7 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
         reaction = r.get("reaction") or {}
         if reaction.get("kind") in radio_startle.LABELS:
             label += " · " + radio_startle.label(reaction)
-        elif r.get("attention_skipped") in radio_startle.NAMES:
+        elif r.get("attention_skipped") in radio_startle.SOURCES:
             label += " · Uygun durak bulunamadı · Efekt atlandı"
         if follow := radio_startle.reply_label(r.get("sound_reply") or {}):
             label += " · " + follow

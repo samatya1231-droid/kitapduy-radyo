@@ -823,7 +823,7 @@ def _prepare_performances(script):
                 if not isinstance(line["during"], str) or line["during"].strip() not in EVENTS:
                     raise ValueError("Eşzamanlı foley alanı geçersiz.")
                 line["during"] = line["during"].strip()
-            if line.get("attention_after") is None or line.get("during") not in radio_startle.NAMES:
+            if line.get("attention_after") is None or line.get("during") not in radio_startle.SOURCES:
                 line.pop("attention_after", None)
             elif not isinstance(line["attention_after"], str) or len(line["attention_after"]) > 30:
                 line["attention_after"] = ""  # A malformed hint must never select another pause.

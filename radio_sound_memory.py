@@ -79,7 +79,8 @@ def prepare(script, startle, listen):
                     source = current
                 direction = plain(radio_emotion._parts(line, script)[1])
                 text = plain(line["text"])
-                if (cue not in ("knock", "thunder") or line.get("emotion") in ("fear", "urgency", "surprise")
+                if ((cue not in ("knock", "thunder") and not note.get("refocus"))
+                        or line.get("emotion") in ("fear", "urgency", "surprise")
                         or line.get("subtext") or _THREAT.search(direction+" "+text)):
                     heard.clear()
                     continue

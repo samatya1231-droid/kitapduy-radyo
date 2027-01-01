@@ -54,3 +54,16 @@ class PianoDialogue(unittest.TestCase):
             self.assertFalse(any(e.get("instrument") for e in events))
         _, events = self.render(rows, voice, automatic_score=False)
         self.assertFalse(any(e.get("instrument") for e in events))
+
+    def test_bridge_does_not_expose_a_burst_between_two_fades(self):
+        rows, voice, _ = production(12, seconds=4)
+        for r in rows[:6]:
+            r["music_mode"] = "drone"
+        for r in rows[6:]:
+            r["scene"] = 2
+        rows[-1]["music_cue"] = "theme_enter"
+        with patch("radio_studio._render_mode_bed", side_effect=lambda *args, **kw:
+                   np.zeros((round(args[3]*SR), 2), np.float32)):
+            mix, events = self.render(rows, voice)
+        np.testing.assert_array_equal(mix[23*SR:28*SR], 0)
+        self.assertFalse(any(e.get("music") == "bridge" for e in events))

@@ -1299,7 +1299,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                                        steps=count, surface=surface,
                                        start_ms=round(1000*(lead+step_start/SR)),
                                        end_ms=round(1000*(lead+(step_start+len(steps))/SR))))
-                elif during_name in DURING_CONTINUOUS:
+                elif during_name in DURING_CONTINUOUS and not r.get("reaction", {}).get("refocus"):
                     offset_frames = round(0.080 * SR) if span_frames >= round(0.24 * SR) else 0
                     motion = r.get("motion")
                     stop_frame = b
@@ -1390,10 +1390,17 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         # Full clarity inside the silent speech valley; smoothly tuck tail under resumed speech.
                         valley_rel_end = max(0, (a + v_end) - hit_frame)
                         peak_db = 0. if r.get("reaction", {}).get("slot") == "during" else -2.5
+                        refocus = r.get("reaction", {}).get("refocus")
+                        if refocus:
+                            # Make room *before* the first consonant, even if
+                            # a ring or the passing train outlasts the glance.
+                            valley_rel_end = max(0, valley_rel_end-round(.115*SR))
+                            peak_db = 0. if during_name == "train" else -5.
                         env = np.full(len(cue_mono), 10.0 ** (peak_db / 20.0), dtype=np.float32)
                         if valley_rel_end < len(cue_mono):
-                            under_gain = 10.0 ** (-9.5 / 20.0)
-                            ramp_n = min(round(0.045 * SR), len(cue_mono) - valley_rel_end) if valley_rel_end else 0
+                            under_gain = 10.0 ** ((-16. if refocus else -9.5) / 20.0)
+                            ramp_n = min(round((.095 if refocus else .045)*SR),
+                                         len(cue_mono)-valley_rel_end) if valley_rel_end else 0
                             if ramp_n > 1:
                                 ph = np.linspace(0.0, math.pi, ramp_n, dtype=np.float32)
                                 env[valley_rel_end : valley_rel_end + ramp_n] = env[0] - (
@@ -1628,8 +1635,12 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 continue
             if _covered_by_explicit_mode(t, t + d, ("none",)):
                 continue
-            if any(a <= round(t*SR) and round((t+d)*SR) <= b for a, b in piano.values()):
-                continue
+            if piano:
+                # A stock bridge can otherwise peek through at the exact
+                # point where both directed scenes have faded to silence.
+                touched = [sc for sc, (a, b) in scene_spans.items() if t < b and a < t+d]
+                if any(sc in piano for sc in touched) and all(scene_info[sc]["mode"] for sc in touched):
+                    continue
             clip = motif(theme, series, kind, d, variation)
             start = max(0, round(t * SR))
             size = min(len(clip), len(bed_bus) - start)
@@ -2076,7 +2087,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     for row in rows:
         if row.get("attention_skipped"):
             print(f"Replik {row['line']} · Güvenli durak doğrulanamadı. "
-                  f"{radio_startle.NAMES[row['attention_skipped']]} eklenmedi.")
+                  f"{radio_startle.SOURCES[row['attention_skipped']]} eklenmedi.")
     delivery = []
     clicks = []
     pops = []

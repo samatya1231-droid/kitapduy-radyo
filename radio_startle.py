@@ -10,8 +10,13 @@ from radio_reaction import plain
 LEGACY_STYLE = "sound-reaction-v1"
 STYLE = "sound-reaction-v2"
 ATTENTION_STYLE = "attention-return-v1"
+REFOCUS_STYLE = "listener-return-v1"
 KINDS = ("natural", "listen", "startle", "none")
 NAMES = {"knock": "Kapı vuruşu", "glass_break": "Cam kırılması", "thunder": "Gök gürültüsü"}
+BACKGROUND = {"train": "Yaklaşan tren", "bell": "Zil", "telephone": "Çalan telefon",
+              "elevator_ding": "Asansör zili"}
+SOURCES = {**NAMES, **BACKGROUND}
+_HEAR = {"train": "trene", "bell": "zile", "telephone": "telefona", "elevator_ding": "zile"}
 LABELS = {"listen": "Kulak kesiliyor", "startle": "İrkilip toparlanıyor"}
 GUIDE = (
     "\nYalnız kaynakta o anda duyulan beklenmedik ses için tepki yaz. Kapı vuruşu knock, cam kırılması "
@@ -25,7 +30,11 @@ GUIDE = (
     "Aynı sesi karşısındaki de duyduysa ilk cevabında etkiyi hafifçe sürdür, sesi veya sözü tekrarlama. "
     "Tepki aynı repliğin during sesine, before=knock vuruşuna veya önceki repliğin after sesine bağlıdır. "
     "Tepki vermeyen veya duymayan kişiye none yaz. Sesi çıkaran kişiye, anıya veya rutin bir sese "
-    "tepki ekleme. Diğer durumlarda null bırak." + memory.GUIDE
+    "tepki ekleme. Diğer durumlarda null bırak." + memory.GUIDE +
+    "\nKarşılıklı konuşmada oyuncu dikkatini gerçekten kısa süre çevredeki sese verip aynı düşünceye "
+    "dönüyorsa during=train (garda yaklaşan tren), bell, telephone veya elevator_ding ile birlikte "
+    "sound_reaction=listen ve attention_after kullan. Cümle arasında tek durak seç. İlk sözü tekrarlatma. "
+    "Bir mekânda bulunmak, bir sesten bahsetmek veya sesi bizzat çıkarmak yeterli değildir."
 )
 _NO = re.compile(r"\b(?:aldirma\w*|umursama\w*|irkilme\w*|duraksama\w*|tepki verme\w*|"
                  r"istifini bozma\w*|ara vermeden|hic durmadan|sesini degistirme|beklenen|"
@@ -38,6 +47,9 @@ _CALM = re.compile(r"\b(?:sogukkanli(?:ligini koru|ca)?|sakin kal|sakinligini ko
 _AWAY = re.compile(r"\b(?:duymadi\w*|duymadan|duymuyor\w*|sagir|kulaklarini kapat\w*|"
                    r"(?:disaridan|uzaktan|yan odadan|kapinin (?:ardindan|otesinden)) "
                    r"(?:seslen|konus|cevap)\w*|iceri (?:gir\w*|gel\w*))\b")
+_SELF_SIGNAL = re.compile(
+    r"\b(?:zile bas\w*|zili (?:cal|salla)\w*|telefonu (?:ac|kapat|kaldir)\w*|"
+    r"numarayi cevir\w*|asansoru cagir\w*|sese aldirma\w*)\b")
 _CUES = {
     ("listen", True): "İki cümle arasında bir an dinle, sonra kaldığın yerden sürdür.",
     ("startle", True): "Durakta hafif irkil, sonraki söze şaşkın girip toparlan.",
@@ -62,6 +74,8 @@ REPLIES = {"soğukkanlı": "Sakin cevap", "temkinli": "Temkinli cevap", "kolay i
 
 
 def label(beat):
+    if beat.get("refocus") and not beat.get("repeat"):
+        return "Sesi dinleyip karşısındakine dönüyor"
     title = TRAITS.get(beat.get("manner"), LABELS.get(beat.get("kind"), ""))
     title = memory.LABELS.get(beat.get("repeat", {}).get("reading"), title)
     return title + " · Sözüne dönüyor" if beat.get("cut") else title
@@ -99,6 +113,9 @@ def _anchor(line):
 
 
 def _during(script, line):
+    if (script.get("refocus_style") == REFOCUS_STYLE and line.get("during") in BACKGROUND
+            and line.get("attention_after") is not None):
+        return script.get("attention_style") == ATTENTION_STYLE
     return (script.get("attention_style") == ATTENTION_STYLE and line.get("during") in NAMES
             and line.get("sound_reaction") != "none"
             and (line.get("attention_after") is not None or line.get("sound_reaction") in (*LABELS, "natural")))
@@ -125,7 +142,7 @@ def _reply(script, members, prior, line, direction, frame):
     from radio_emotion import _time_cut
 
     beat = prior.get("sound_beat")
-    if (not beat or frame != "present" or prior["speaker"] == line["speaker"]
+    if (not beat or beat.get("refocus") or frame != "present" or prior["speaker"] == line["speaker"]
             or prior.get("pause_ms", 0) > 700 or prior.get("after", "none") != "none"
             or any(line.get(k, "none") != "none" for k in ("before", "during", "after"))
             or any(line.get(k) for k in ("undertone", "subtext", "insight", "perception", "notices"))
@@ -180,6 +197,17 @@ def prepare(script):
                 continue
             candidates = [(slot, source[slot]) for slot, source in (
                 ("after", prior), ("before", line), ("during", line)) if source.get(slot) in NAMES]
+            refocus = (modern and line.get("during") in BACKGROUND and _during(script, line))
+            if refocus:
+                if (candidates or kind not in ("listen", "natural") or prev_frame != "present"
+                        or line.get("before", "none") != "none" or line.get("after", "none") != "none"
+                        or (line["during"] == "train" and scene.get("ambience") != "station")
+                        or radio_emotion._time_cut(line) or line.get("undertone") or line.get("subtext")
+                        or not radio_address.listener(line, script.get("cast") or {}, members)
+                        or _SELF_SIGNAL.search(direction+" "+plain(line["text"]))):
+                    continue
+                candidates.append(("during", line["during"]))
+                kind = "listen"
             if (modern and not candidates and prior.get("sound_beat")
                     and not (i >= 2 and prior["sound_beat"]["slot"] == "after"
                              and scene["lines"][i-2]["speaker"] == line["speaker"]
@@ -221,6 +249,8 @@ def prepare(script):
             if slot == "during" and not re.search(r"[.!?…;,]\s+\S", line["text"]):
                 continue
             line["sound_beat"] = {"kind": kind, "slot": slot, "cue": cue}
+            if refocus:
+                line["sound_beat"]["refocus"] = True
             if anchor:
                 line["sound_beat"]["cut"] = anchor[0]
             if manner:
@@ -240,6 +270,9 @@ def instruction(original, script):
             return None
         if recall and (cue := memory.instruction(beat, anchor[1])):
             return cue
+        if beat.get("refocus") and beat.get("cue") in BACKGROUND:
+            return (f"«{anchor[1]}» bitince {_HEAR[beat['cue']]} kısaca kulak ver. "
+                    "Karşındakine dön, aynı duyguyla sözünü sürdür.")
         response = {"soğukkanlı": "sakince dinle", "temkinli": "kulak kesil"}.get(
             beat.get("manner"), "hafif irkil" if beat["kind"] == "startle" else "bir an dinle")
         return f"«{anchor[1]}» bitince {response}, aynı düşünceyi sürdür."
@@ -278,7 +311,9 @@ def mark(script, rows, lines, *, dry=True):
                 row["_sound_reply"] = dict(reply)
                 row["_projected"] = row["_keep_air"] = True
             continue
-        if not isinstance(beat, dict) or beat.get("kind") not in LABELS or beat.get("cue") not in NAMES:
+        if not isinstance(beat, dict) or beat.get("kind") not in LABELS or beat.get("cue") not in SOURCES:
+            continue
+        if beat["cue"] in BACKGROUND and not (anchored and beat.get("refocus")):
             continue
         slot = beat.get("slot")
         if slot not in ("before", "during", "after"):
@@ -294,6 +329,8 @@ def mark(script, rows, lines, *, dry=True):
                 or (slot == "before" and beat["cue"] != "knock")):
             continue
         row["_sound_beat"] = {"slot": slot, "kind": beat["kind"], "cue": beat["cue"]}
+        if beat.get("refocus"):
+            row["_sound_beat"]["refocus"] = True
         if anchored:
             row["_sound_beat"]["cut"] = anchor[0]
         if script.get("sound_memory_style") == memory.STYLE and beat.get("repeat"):
@@ -410,7 +447,8 @@ def plan(rows, lines, base, gaps):
         if any(not (right <= g.left or left >= g.right) for g in gaps):
             continue
         memory.confirm(beat, heard, row, left, SR)
-        target = {"knock": 1150, "glass_break": 780, "thunder": 650}[beat["cue"]]
+        target = {"knock": 1150, "glass_break": 780, "thunder": 650, "train": 870,
+                  "telephone": 730, "bell": 630, "elevator_ding": 660}[beat["cue"]]
         if beat.get("manner") == "soğukkanlı":
             target -= 140
         elif beat.get("manner") == "kolay irkilir":
@@ -421,6 +459,8 @@ def plan(rows, lines, base, gaps):
             floor = 1000 if beat["cue"] == "knock" else 400
             target = round(floor+(target-floor)*memory.strength(beat))
         limit = 1300 if beat.get("manner") == "kolay irkilir" else 1000
+        if beat.get("refocus"):
+            limit = 560
         extra = min(limit*ms, max(0, target*ms-(right-left)))
         row["_sound_window"] = left, right
         if extra:
@@ -487,6 +527,9 @@ def turn(row, frames, pan):
         "soğukkanlı": (.48, .30, .32), "temkinli": (.9, .22, .63), "kolay irkilir": (1.16, .14, .68)
     }.get(row["reaction"].get("manner"), (1., .24, .55))
     familiar = memory.strength(row["reaction"])
+    if row["reaction"].get("refocus"):
+        strength *= .75
+        recovery = .31
     strength *= familiar
     recovery *= .6+.4*familiar
     if row["reaction"].get("cut"):

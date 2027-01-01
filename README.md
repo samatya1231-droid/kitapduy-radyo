@@ -1368,6 +1368,8 @@ Stüdyo önce konuşanın cümlesi içinde, zamanları doğrulanan sözcüklerin
 
 ### Eserin müzik teması
 
+Otomatik stüdyo miksinde en az 16 saniye süren `theme` sahnelerinde konuşmanın altında sürekli yaylı tekrarı duyulmaz. Stüdyo eserin temasını kısa bir piyano cümlesiyle tanıtır ve diyaloğa alan bırakır. Senarist `theme_enter` ile bir dönüş seçmişse o sahnede ikinci bir tema başlatılmaz. Anonssuz önizlemenin son 13 saniyesinde gelen dönüş, yeterli süre varsa son sözün ardından çalar. Bu düzenleme, özel müzik dosyaları ve ayrı polisiye düzenlemesi kullanılan yapımları etkilemez.
+
 Yeni bir kitapta **otomatik** miks, esere özgü beş notalık bir tema hazırlar. Öyküyü bölümler hâlinde ayrı dosyalarla yüklediğinde her seferinde aynı seri adını kullan. Sistem temayı belirlerken kadro dosyasının adını ve kitabın ana türünü kullanır. Bölüm numarası, ilk konuşan kişi ve seslendirme modeli melodiyi değiştirmez. Seri adı olmayan bağımsız provalarda eserin başlığı kullanılır.
 
 Piyano temayı tanıtır. Yakınlaşma ve hatırlama anlarında yaylılar uzar. Gizem ve hareket sahnelerinde kısa yaylı dokunuşları ile ritim değişir. Karakterin adına göre eşliğin cevap verdiği an da değişebilir. Bölüm devam edecekse son nota beklenti bırakır. Eser bitiyorsa melodi ana sese döner. KitapDuy'un açılış ve kapanış anonsları kendi jeneriğini korur.
@@ -1413,6 +1415,10 @@ Değişim sahnedeki diğer oyuncular için de geçerlidir. Anlatım, iç ses, te
 **Ani seslere tepki** yeni kitapların kısa ve uzun uyarlamalarında çalışır. Senaryo yazarı beklenmedik kapı vuruşunu (`knock`), cam kırılmasını (`glass_break`) veya gök gürültüsünü (`thunder`) sahneye yerleştirdiğinde `sound_reaction=natural` ile oyuncunun alışkanlığını kullanabilir. O an için açıkça yazılan `listen` (dinle), `startle` (irkil) ve `none` (tepki verme) seçimleri önceliklidir. Yalnızca “cam kırıldı” denmesi veya bardağın masaya konması bu tepkiyi başlatmaz.
 
 **Dikkatin dağılıp söze dönmesi.** Yeni uyarlamalarda senaryo yazarı aynı repliğin içinde `during=knock`, `sound_reaction=listen` ve `attention_after=bıraktım` seçebilir. Sözcük, duraktan hemen önce gelmeli ve tek bir noktayı göstermeli. Oyuncu iki cümleyi tek seferde okur. Efekt ve kısa yön değişimi stüdyoda aynı durakla eşleşir. Açık bir sözcük işareti yoksa yalnızca tek bir uygun noktalama sınırı olan replikler bu şekilde işlenir.
+
+Yeni kitaplarda, oyuncu sesin geldiği yöne kısa süre kulak verip karşısındakine dönebilir. Örneğin “Sana anlatacaktım. Fırsat bulamadım.” derken gardan bir tren geçiyorsa senarist `during=train`, `sound_reaction=listen` ve `attention_after=anlatacaktım` seçebilir. Aynı yorum zil, telefon ve asansör zili için de geçerlidir. Bu dört seste konuşmanın kime yöneldiği belli olmalı ve duraktan önceki kelime mutlaka işaretlenmelidir. Tren için sahne ortamı da `station` olmalıdır. Sadece bir peronda bulunmak tepki oluşturmaz.
+
+Stüdyo kayıtta uygun arayı doğrular, gerekirse en fazla 560 ms ekler ve konuşma yeniden başlamadan efekti kısar. Kişi kendi ses rengi ve duygusuyla devam eder. Güvenilir durak yoksa efekt ve yön değişimi atlanır. `ses-kontrol.html` içinde **Sesi dinleyip karşısındakine dönüyor** etiketinden ilgili kesit dinlenebilir.
 
 Ortak kayıtta ilgili sözcüklerin zamanları ve iki kanalda da temiz bir durak gerekir. Tek başına kaydedilen replikte sözcük zamanları yoksa tek bir durak ve hece dağılımı birlikte kontrol edilir. Güvenli yer bulunamazsa stüdyo o efekti atlar ve `zamanlama.json` içinde `attention_skipped` alanına kaydeder. Başarılı geçişi `ses-kontrol.html` ve `dinle.html` içinde **Sözüne dönüyor** etiketiyle bulabilirsin.
 

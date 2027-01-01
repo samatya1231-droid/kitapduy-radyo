@@ -1242,6 +1242,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["environment_style"] = radio_soundscape.ENVIRONMENT_STYLE
             script["reaction_style"] = radio_startle.STYLE
             script["attention_style"] = radio_startle.ATTENTION_STYLE
+            script["refocus_style"] = radio_startle.REFOCUS_STYLE
             script["sound_memory_style"] = radio_startle.memory.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"

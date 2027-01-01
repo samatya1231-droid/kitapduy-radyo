@@ -23,6 +23,8 @@ Anahtar sesleri iki CC0 saha kaydından kesildi. Kayıtlar tek kanala ve 24 kHz'
 
 `platform.flac` bu proje için OpenAI Sound ile üretilmiş, anons ve müzik içermeyen 24 saniyelik stereo peron ortamıdır. Alt ve üst frekansları süzüldü ve 24 kHz’e dönüştürüldü. Açık peron sahnelerinde `station.flac` ile birlikte duyulur. Başlangıç ve bitiş miks sırasında bir saniyelik geçişle birleştirilir.
 
+`sfx/train.flac` bu proje için OpenAI Sound ile üretilen yolcu treni geçişidir. Başlangıcı kısaltıldı, alt ve üst frekanslar süzüldü ve tek kanalda 24 kHz’e çevrildi. Konuşma arasında tren duyulduğunda geçiş yalnız bir kez çalar.
+
 `intakes/quick.wav` ve `intakes/soft.wav` bu proje için OpenAI Sound ile üretilen sözsüz soluk efektleridir. İki kısa soluk kesildi, dip gürültüsü filtrelendi ve kayıtların başı ile sonu yumuşatıldı. Oyuncunun kendi nefesi duyulduğunda kullanılmazlar.
 
 `intakes/release.wav` (530 ms, soluk verme) ve `intakes/sleeve.wav` (390 ms, giysi hışırtısı) bu proje için OpenAI Sound ile üretildi. Ayrı kayıtlardan seçilen hareketler tek kanala indirildi, 24 kHz'e örneklendi, alçak frekansları süzüldü ve uçları yumuşatıldı. Stüdyo bu sesleri yalnızca doğrulanmış boşlukta kullanır.
