@@ -977,6 +977,44 @@ def show_plan(story_file, minutes, auto_split):
             out.write(summary)
 
 
+def revise_narration(script, source, minutes, episode, state, model):
+    """A versioned editorial change may only affect an unrecorded solo narration."""
+    path = ROOT / source.with_suffix(".duzeltme.json").name
+    if not path.is_file():
+        return
+    note = json.loads(path.read_text(encoding="utf-8-sig"))
+    if note["episode"] != episode:
+        return
+    if not note["adaptation"] or note["adaptation"] != script.get("adaptation"):
+        raise ValueError("Anlatım düzeltmesi bu uyarlamaya ait değil.")
+    sn, ln = note["scene"], note["line"]
+    if min(sn, ln) < 1:
+        raise ValueError("Düzeltme için sahne ve replik birden başlar.")
+    line = script["scenes"][sn-1]["lines"][ln-1]
+    if (line.get("perspective") != "narration" or line.get("character") != note["character"]
+            or line["text"] not in (note["original"], note["replacement"])):
+        raise ValueError("Anlatım düzeltmesinin repliği eşleşmiyor.")
+    if line["text"] == note["replacement"]:
+        return
+    import copy
+    changed = copy.deepcopy(script)
+    changed["scenes"][sn-1]["lines"][ln-1]["text"] = note["replacement"]
+    valid_script(changed, minutes)
+    original = recording_scenes(copy.deepcopy(script), model)
+    revised = recording_scenes(copy.deepcopy(changed), model)
+    old, new = original[sn-1]["lines"], revised[sn-1]["lines"]
+    indices = [i for i, take in enumerate(old) if not take.get("turns") and take["text"] == line["text"]]
+    if len(indices) != 1 or len(old) != len(new):
+        raise ValueError("Anlatım düzeltmesi kayıt gruplarını değiştiremez.")
+    index, = indices
+    if (new[index].get("turns") or new[index]["text"] != note["replacement"]
+            or any(a["text"] != b["text"] for i, (a, b) in enumerate(zip(old, new)) if i != index)
+            or any(state.glob(f"{sn:02d}-{index+1:02d}.*"))):
+        raise ValueError("Anlatım düzeltmesi mevcut kaydın üzerine yazamaz.")
+    line["text"] = note["replacement"]
+    print(f"Anlatım düzeltmesi uygulandı · sahne {sn}, replik {ln}.", flush=True)
+
+
 def saved_options(state):
     """Resolve the same episode boundaries and narrator for matching and rendering."""
     split_mode = state / "source-mode.txt"
@@ -1277,6 +1315,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             raise ValueError("Senaryoda kayıtlı oyuncu sesleri veya ses modeli eksik.")
     prefix = []
     preview_frames = 0
+    if prepared is not None and not preview:
+        revise_narration(script, source, minutes, episode, state, voice_model)
     scenes = recording_scenes(script, voice_model)
     if not preview:
         radio_reaction.freeze_replies(script, scenes)

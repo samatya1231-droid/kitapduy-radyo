@@ -16,6 +16,35 @@ from pilot_writer import QuotaPause
 from radio_cast import ProjectState
 
 
+class NarrationEdit(unittest.TestCase):
+    def test_narration_is_versioned_idempotent_and_cannot_replace_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "oyun.txt"
+            note = dict(adaptation="v1", episode=1, scene=1, line=1, character="Aslı",
+                        original="Önce.", replacement="Sonra.")
+            source.with_suffix(".duzeltme.json").write_text(json.dumps(note), encoding="utf-8")
+            line = dict(character="Aslı", perspective="narration", text="Önce.")
+            script = dict(adaptation="v0", scenes=[dict(lines=[line])])
+            with patch.object(pilot, "ROOT", root), patch.object(pilot, "valid_script"), \
+                 patch.object(pilot, "recording_scenes", side_effect=lambda s, _: s["scenes"]):
+                def edit():
+                    pilot.revise_narration(script, source, 3, 1, root, "model")
+                with self.assertRaises(ValueError):
+                    edit()
+                script["adaptation"] = "v1"
+                approved = root / "01-01.ok"
+                approved.touch()
+                with self.assertRaises(ValueError):
+                    edit()
+                self.assertEqual(line["text"], "Önce.")
+                approved.unlink()
+                edit()
+                approved.touch()
+                edit()
+                self.assertEqual(line["text"], "Sonra.")
+
+
 class PreparedTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
