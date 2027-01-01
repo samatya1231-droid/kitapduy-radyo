@@ -218,6 +218,50 @@ def _downgrade_format(provider_name, label, payload, guide, schema, code):
           "yerel senaryo denetiminden geçirilecek.", flush=True)
 
 
+def _scene_format(schema):
+    """Keep the full vocabulary without serializing 36 nulls on every turn."""
+    closed = _strict_schema(schema)
+    lines = closed["properties"].get("lines", {})
+    line = lines.get("items", {})
+    props = line.get("properties", {})
+    if not {"character", "direction", "text", "pause_ms"} <= props.keys():
+        return closed, set()
+    # A closed, nullable property in the old wire format becomes one possible
+    # single-key object in notes. All enums and nested constraints remain.
+    notes = {}
+    for name, value in props.items():
+        choices = value.get("anyOf", [])
+        if len(choices) == 2 and choices[1] == {"type": "null"}:
+            notes[name] = choices[0]
+    if len(notes) < 12 or "notes" in props:
+        return closed, set()
+    options = [{"type": "object", "additionalProperties": False, "required": [name],
+                "properties": {name: value}} for name, value in notes.items()]
+    line["properties"] = {k: v for k, v in props.items() if k not in notes}
+    line["properties"]["notes"] = {"type": "array", "items": {"anyOf": options}}
+    line["required"] = list(line["properties"])
+    return closed, set(notes)
+
+
+def _restore_scene(result, allowed):
+    """Normalize the wire representation before checking the scene or caching it."""
+    if not isinstance(result.get("lines"), list):
+        return
+    for line in result["lines"]:
+        if not isinstance(line, dict) or "notes" not in line:
+            continue
+        entries = line.pop("notes")
+        if not isinstance(entries, list):
+            raise ValueError("Replik işaret listesi geçersiz.")
+        for entry in entries:
+            if not isinstance(entry, dict) or len(entry) != 1:
+                raise ValueError("Her işarette tek bir replik özelliği gerekli.")
+            key, value = next(iter(entry.items()))
+            if key not in allowed or key in line:
+                raise ValueError("Bilinmeyen veya yinelenen replik işareti.")
+            line[key] = value
+
+
 def _request_provider(provider_name, model, key, guide, source, schema):
     if provider_name == "openrouter":
         label = "OpenRouter"
@@ -235,11 +279,18 @@ def _request_provider(provider_name, model, key, guide, source, schema):
         path = "/openai/v1/chat/completions"
         headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
 
+    closed, notes = _scene_format(schema)
+    instruction = guide
+    if notes:
+        instruction += ('\nReplikte zorunlu alanlar dışında yalnız gerekli oyunculuk ve ses işaretlerini '
+                        'notes dizisine tek anahtarlı nesneler olarak yaz. Örnek: '
+                        '"notes":[{"action_frame":"reported"}]. Her işaret en çok bir kez. '
+                        'Gerekmiyorsa "notes":[] yaz. Konuşulan sözcük hedefini koru.')
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": guide}, {"role": "user", "content": source}],
+        "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": source}],
         "response_format": {"type": "json_schema", "json_schema": {
-            "name": "radio_script", "strict": True, "schema": _strict_schema(schema)}},
+            "name": "radio_script", "strict": True, "schema": closed}},
         "max_completion_tokens": 2500 if "beats" in schema.get("properties", {}) else min(5500, 4500 + len(source) // 12),
     }
     effort = _reasoning_effort(model)
@@ -297,7 +348,7 @@ def _request_provider(provider_name, model, key, guide, source, schema):
                         payload["reasoning_effort"] = "medium"
                     elif payload.get("reasoning_effort") == "medium":
                         payload["reasoning_effort"] = "low"
-                    elif "reasoning_effort" in payload:
+                    elif not notes and "reasoning_effort" in payload:
                         del payload["reasoning_effort"]
                     payload["max_completion_tokens"] = min(8000, max(payload["max_completion_tokens"] + 1000, 5500))
                     note = "\nSözcük hedefini koru. Yönergeleri kısa tut, JSON dışında metin yazma."
@@ -355,6 +406,8 @@ def _request_provider(provider_name, model, key, guide, source, schema):
         raise RuntimeError(f"{label} senaryo yanıtı geçerli JSON içermiyor.") from None
     if not isinstance(result, dict):
         raise RuntimeError(f"{label} senaryo yanıtı bir JSON nesnesi olmalı.")
+    if notes:
+        _restore_scene(result, notes)
     cast = result.get("cast")
     if isinstance(cast, dict):
         for slot in ("B", "C", "D", "E", "F"):

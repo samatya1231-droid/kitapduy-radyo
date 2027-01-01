@@ -41,6 +41,37 @@ class WriterTest(unittest.TestCase):
         self.assertFalse(config["schema"]["additionalProperties"])
         self.assertEqual(payload["messages"][-1]["content"], "Öykü")
 
+    def test_sparse_scene_uses_real_fields_and_restores_acting_and_foley(self):
+        from pilot_gemini import _SCRIPT_SCHEMA
+        scene = _SCRIPT_SCHEMA["properties"]["scenes"]["items"]
+        before = json.dumps(scene)
+        fields = scene["properties"]["lines"]["items"]
+        result = {"lines": [{"text": "Ben gördüm.", "notes": [
+            {"action_frame": "reported"}, {"silent_beat": {"actor": "Ada", "kind": "release"}}]},
+                            {"text": "Sen mi?", "notes": []}]}
+        response = Mock(status=200)
+        response.read.return_value = json.dumps({"choices": [{"finish_reason": "stop",
+            "message": {"content": json.dumps(result)}}]}).encode()
+        self.conn.return_value.getresponse.return_value = response
+        got = writer.request_json(*self.args[:3], scene)
+        self.assertEqual(got["lines"], [{"text": "Ben gördüm.", "action_frame": "reported",
+                         "silent_beat": {"actor": "Ada", "kind": "release"}}, {"text": "Sen mi?"}])
+        sent = json.loads(self.conn.return_value.request.call_args.kwargs["body"])
+        spec = sent["response_format"]["json_schema"]["schema"]["properties"]["lines"]["items"]
+        self.assertEqual(set(spec["required"]), set(fields["required"]) | {"notes"})
+        choices = spec["properties"]["notes"]["items"]["anyOf"]
+        self.assertEqual({c["required"][0] for c in choices},
+                         set(fields["properties"]) - set(fields["required"]))
+        self.assertTrue(all(c["additionalProperties"] is False for c in choices))
+        self.assertIn('"notes":[]', sent["messages"][0]["content"])
+        self.assertEqual(json.dumps(scene), before)
+
+    def test_optional_marks_cannot_replace_text_or_inject_extra_fields(self):
+        for notes in ("x", [{"text": "Değiştir"}], [{"other": 1}], [{}, {}],
+                      [{"emotion": "joy"}, {"emotion": "joy"}], [{"emotion": "joy", "text": "x"}]):
+            with self.subTest(notes=notes), self.assertRaises(ValueError):
+                writer._restore_scene({"lines": [{"text": "Asıl", "notes": notes}]}, {"emotion"})
+
     def test_optional_cast_member_uses_nullable_strict_object(self):
         from pilot_gemini import CAST_SLOTS, _SCRIPT_SCHEMA
         schema = writer._strict_schema(_SCRIPT_SCHEMA)

@@ -367,8 +367,9 @@ def long_script(source, minutes, model, ending, draft_path, validate, cast_conte
                       "silmesin. Nedeni çözülünce relief kullan. Zaman atladıysa taşıma.")
         for attempt in range(3):
             print(f"{index + 1}/{count}. sahne yazılıyor (taslak {attempt + 1}).", flush=True)
-            raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), scene_schema)
+            raw = None
             try:
+                raw = request_json(model, scene_guide + "\n" + brief, json.dumps(context, ensure_ascii=False), scene_schema)
                 if not isinstance(raw, dict) or not isinstance(raw.get("lines"), list) or not 1 <= len(raw["lines"]) <= 32:
                     raise ValueError("Sahne 1–32 replik içermeli.")
                 raw["id"] = f"scene-{index + 1:02d}"
