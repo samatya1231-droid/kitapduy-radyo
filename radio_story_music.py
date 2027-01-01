@@ -69,7 +69,7 @@ def _note(bank, instrument, pitch, seconds):
     return audio*np.sin(.5*np.pi*edge)**2
 
 
-def phrase(bank, theme, variation, frames, *, actor=None, colour=None):
+def phrase(bank, theme, variation, frames, *, actor=None, colour=None, piano_only=False):
     """The book owns the tune. A character answers it with a stable rhythm."""
     part = colour or variation
     dark = part in ("danger", "question", "unresolved")
@@ -84,6 +84,8 @@ def phrase(bank, theme, variation, frames, *, actor=None, colour=None):
     root = theme.root
 
     def play(instrument, at, pitch, length, gain, pan):
+        if piano_only and instrument != "piano":
+            return
         duration = min(length, frames/SR-at)
         if duration > .12:
             score.lay(out, at, _note(bank, instrument, pitch, duration), gain, pan)
@@ -99,7 +101,15 @@ def phrase(bank, theme, variation, frames, *, actor=None, colour=None):
         notes[-1] = root+2 if notes[-2] != root+2 else root+7
     elif variation == "final":
         notes[-1] = root+12 if notes[-2] > root+6 else root
+    # A short closing tail has room for the answer, not the entire tune sped up.
+    short = piano_only and frames < 4.7*SR
+    if short:
+        beat = min(speed, (frames/SR-1.55)/(theme.beats[-1]-theme.beats[-2]))
     for i, (note, at) in enumerate(zip(notes, theme.beats)):
+        if short:
+            if i < 3:
+                continue
+            at -= theme.beats[-2]
         length = (1.42, .91, 1.71, 1.03, 2.32)[i]*beat
         gain = (.87, .57, .72, .76, .58)[i]
         play("piano", start+at*beat, note, length+.34, gain, -.095)
@@ -149,7 +159,23 @@ def _protected(row):
             or row.get("reply_alignment") == "uncertain")
 
 
-def _ranges(bus, gate, rows, lead, events, moments, presenter):
+def piano_scenes(info, spans, series, genre, lead, end):
+    """Keep automatic, sustained theme scenes clear of the repeating accompaniment."""
+    if (not series or not BANK.is_file() or genre not in COLOUR
+            or any(s["theme"] not in COLOUR for s in info.values())
+            or score.has_music_stems({genre, *(s["theme"] for s in info.values())})):
+        return {}
+    return {sc: (max(lead, round(a*SR)), min(end, round(b*SR)))
+            for sc, (a, b) in spans.items() if info[sc]["mode"] == "theme"
+            and info[sc]["last_s"]-info[sc]["first_s"] >= 16}
+
+
+def piano_return(series, genre, size, variation):
+    bank = score._decode_stem_file(BANK)[:, 0].reshape(15, 4*SR)
+    return .64*phrase(bank, identity(series, genre), variation, size, piano_only=True)
+
+
+def _ranges(bus, gate, rows, lead, events, moments, presenter, piano=None):
     """Find continuous scored passages. Silent intervals are never reinstated."""
     hop = SR//10
     n = len(bus)//hop
@@ -161,6 +187,10 @@ def _ranges(bus, gate, rows, lead, events, moments, presenter):
     if not presenter and n >= 4:
         active[:2] = energy[:2] > 0
         active[-2:] = energy[-2:] > 0
+    # These explicitly scored spans start empty to avoid generating a loop.
+    # Apply the same cuts, director reservations and protected speech to both.
+    for a, b in (piano or {}).values():
+        active[(a+hop-1)//hop:b//hop] = True
     active &= gate[:n*hop].reshape(n, hop).min(axis=1) > .99
 
     def reserve(a, b):
@@ -220,7 +250,7 @@ def _blend(bed, clip, *, first, last):
     bed[:] = bed*np.cos(angle[:, None]) + clip*(gain*np.sin(angle))[:, None]
 
 
-def arrange(bus, rows, series, genre, lead, gate, events, moments, *, continues, presenter=False):
+def arrange(bus, rows, series, genre, lead, gate, events, moments, *, continues, presenter=False, piano=None):
     """Play the call, infrequent variations, and a cadence when the scene allows."""
     if not rows or genre not in COLOUR or not series or not BANK.is_file():
         return
@@ -232,7 +262,15 @@ def arrange(bus, rows, series, genre, lead, gate, events, moments, *, continues,
     bank = None
     last = previous = None
     finish = lead+rows[-1]["end_frame"]
-    for scene, lo, hi in _ranges(bus, gate, rows, lead, events, moments, presenter):
+    played = set()
+    for scene, lo, hi in _ranges(bus, gate, rows, lead, events, moments, presenter, piano):
+        sc = scene[0]["scene"]
+        solo = sc in (piano or {})
+        if solo:
+            lo, hi = max(lo, piano[sc][0]), min(hi, piano[sc][1])
+            if any(r.get("music_cue") == "theme_enter" for r in scene):
+                # The writer has already chosen when the theme should return.
+                continue
         closing = scene[-1] is rows[-1] and finish-hi <= SR and not _protected(rows[-1])
         span = round((4.9+1.6*theme.speed)*SR)
         close_at = max(lo, hi-span-round(.65*SR))
@@ -247,6 +285,8 @@ def arrange(bus, rows, series, genre, lead, gate, events, moments, *, continues,
             choices.append((close_at, "unresolved" if continues else "final"))
         choices.sort(key=lambda pair: (pair[0], pair[1] is None))
         for a, cadence in choices:
+            if solo and not cadence and sc in played:
+                continue
             if hi-a < 4.7*SR:
                 continue
             row = next((r for r in scene if lead+r["end_frame"] > a), scene[-1])
@@ -267,8 +307,14 @@ def arrange(bus, rows, series, genre, lead, gate, events, moments, *, continues,
                     return
                 bank = samples[:, 0].reshape(15, 4*SR)
             actor = row.get("name") if row.get("mode") == "scene" else None
-            clip = phrase(bank, theme, variation, b-a, actor=actor, colour=cadence or colour)
-            _blend(bus[a:b], clip, first=a == 0, last=b == len(bus))
+            clip = phrase(bank, theme, variation, b-a, actor=actor, colour=cadence or colour, piano_only=solo)
+            if solo:
+                bus[a:b] = .64*clip
+                played.add(sc)
+            else:
+                _blend(bus[a:b], clip, first=a == 0, last=b == len(bus))
             radio_dynamics._event(events, row, "story_motif", a, b, variation=variation,
                                   colour=cadence or colour, actor=actor, theme_id=theme.key)
+            if solo:
+                events[-1]["instrument"] = "piano"
             last, previous = b, colour

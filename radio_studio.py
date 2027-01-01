@@ -704,12 +704,14 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=(), chang
         start = 0
         for (bed, count), scene in zip(locations, script["scenes"], strict=True):
             if bed == "station" and scene.get("space") == "exterior_open" and count:
-                # Let the rail bed establish the setting, then hold it well below speech.
+                # The stereo platform already establishes the location. Leave
+                # the indoor low hum near unity if the outdoor track is present.
+                boost = 1.08 if (AUDIO_DIR / "platform.flac").is_file() else 1.65
                 ramp = min(SR//2, count//2)
                 track = amb_mono[start:start+count]
-                track *= 1.65
+                track *= boost
                 if ramp:
-                    fade = np.linspace(1./1.65, 1., ramp)
+                    fade = np.linspace(1./boost, 1., ramp)
                     track[:ramp] *= fade
                     track[-ramp:] *= fade[::-1]
             start += count
@@ -1534,6 +1536,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
     chamber = theme == "polisiye" and not mixed and radio_chamber.has_direction(rows)
     dips = {}
     scored_changes = {}
+    piano = {}
     if changes and automatic_score and not chamber and theme != "kapali":
         colours = {theme, *(r.get("score_theme", theme) for r in rows)}
         if not _rs.has_music_stems(colours):
@@ -1579,6 +1582,11 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             if idx_sc > 0:
                 scene_spans[scene_order[idx_sc - 1]][1] = span_start
 
+        if automatic_score and story_music and voice_mono is not None:
+            piano = radio_story_music.piano_scenes(
+                scene_info, scene_spans, series, theme,
+                lead_frames if presenter else 0, len(mix)-tail_frames if presenter else len(mix))
+
         # Main motifs lead; transitions trigger on scene boundaries for both narration and dialogue scenes.
         windows = [(0, min(n * 0.44, 21), "intro"), (max(n * 0.52, n - 17), min(n * 0.48, 17), "outro")]
         last = windows[0][1]
@@ -1619,6 +1627,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             if d < 4:
                 continue
             if _covered_by_explicit_mode(t, t + d, ("none",)):
+                continue
+            if any(a <= round(t*SR) and round((t+d)*SR) <= b for a, b in piano.values()):
                 continue
             clip = motif(theme, series, kind, d, variation)
             start = max(0, round(t * SR))
@@ -1663,7 +1673,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             span_frames = i1 - i0
             if span_frames <= 0:
                 continue
-            mode_clip = _render_mode_bed(colour, series, sc_mode, span_frames / SR, variation=mode_var + idx_sc)
+            if sc in piano:
+                mode_clip = np.zeros((span_frames, 2), dtype=bed_bus.dtype)
+            else:
+                mode_clip = _render_mode_bed(colour, series, sc_mode, span_frames / SR, variation=mode_var + idx_sc)
             mode_clip = mode_clip[:span_frames]
             blend = np.ones(span_frames, dtype=np.float32)
             xf = min(round((.55 if mixed else .20) * SR), span_frames // 3)
@@ -1738,9 +1751,21 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 sc_end = scene_spans.get(sc, [0.0, n])[1]
                 dur_s = min(10.0, max(4.5, sc_end - at_s + 0.6))
                 dur_s = min(dur_s, max(0.0, cue_limit - at_s))
-            if dur_s <= 0.15:
+            solo = cue == "theme_enter" and sc in piano
+            if solo:
+                last_word = scene_info[sc]["last_s"]
+                ending = (sc == scene_order[-1] and 0 <= last_word-line_start_s <= 13
+                          and all(t.get("music_cue") in (None, "none") for t in rows[idx_r+1:]))
+                if ending and not presenter and n-last_word >= 2.75:
+                    at_s = last_word+.08
+                dur_s = min(6.5, piano[sc][1]/SR-at_s, cue_limit-at_s)
+            if dur_s <= (1.95 if solo else .15):
                 continue
-            clip = _render_music_cue(scene_info[sc]["theme"], series, cue, dur_s)
+            if solo:
+                cadence = ("unresolved" if continues else "final") if ending else "return"
+                clip = radio_story_music.piano_return(series, theme, round(dur_s*SR), cadence)
+            else:
+                clip = _render_music_cue(scene_info[sc]["theme"], series, cue, dur_s)
             start = max(0, round(at_s * SR))
             size = min(len(clip), len(cue_bus) - start)
             if size <= 0:
@@ -1754,6 +1779,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                     "cue": cue,
                     "start_ms": round(at_s * 1000),
                     "end_ms": round((at_s + size / SR) * 1000),
+                    **({"instrument": "piano", "variation": cadence} if solo else {}),
                 }
             )
 
@@ -1783,7 +1809,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         if voice_mono is not None:
             if story_music:
                 radio_story_music.arrange(bed_bus, rows, series, theme, lead_frames, bed_gate, events, moments,
-                                          continues=continues, presenter=bool(presenter))
+                                          continues=continues, presenter=bool(presenter), piano=piano)
             # Motion, hesitation and admissions must shape the chosen notes too.
             radio_dynamics.shape(bed_bus, rows, lead_frames, events, chamber=chamber)
             if role_motifs:
