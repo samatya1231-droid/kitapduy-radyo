@@ -1913,6 +1913,9 @@ def page(path, rows, report, pauses=None, *, events=()):
                 status += " Kalıcı karşılaştırma için yeterli bağımsız örnek yok."
         else:
             status = "Ses kimliği modeli devre dışı. Perde ve tını denetimi kullanıldı."
+        if answers := check.get("answer_edges"):
+            status += (" Kısa cevapların ölçüm sınırı konuşma arasına taşındı. "
+                       + "İlgili replikler " + ", ".join(str(int(n)) for n in answers) + ".")
         summary = f"<h2>Ses denetimi</h2><p>{status}</p>"
     levels = report.get("dialogue_balance", {})
     if levels.get("measured"):

@@ -8,12 +8,32 @@ import numpy as np
 import radio_cast_guard as guard
 import radio_contacts as contacts
 import radio_identity as identity
+import radio_joint
 import radio_tone
 from radio_score import SR
 from test_mic_balance import reading, row
 
 
 class CastContinuity(TestCase):
+    def test_brief_answer_belongs_to_the_listener_not_the_question(self):
+        pair = [dict(text="Yola bugün mü çıktın?", speaker="A"),
+                dict(text="Evet. Nereden anladın?", speaker="B")]
+        def vowel(hz, ms):
+            return .14*np.sin(2*np.pi*hz*np.arange(ms*24)/SR)
+        x = np.r_[vowel(130, 1360), np.zeros(600*24), vowel(225, 410),
+                  np.zeros(340*24), vowel(215, 800)]
+        before = x.copy()
+        edge = radio_joint.short_answer_edge(x, pair, 2300*24)
+        self.assertTrue(1370*24 < edge < 1950*24)
+        np.testing.assert_array_equal(x, before)
+        self.assertIsNone(radio_joint.short_answer_edge(x, pair, 1600*24))
+        for changes in ({"text": "Biraz. Nereden anladın?"}, {"speaker": "A"},
+                        {"pause_ms": -120}, {"perspective": "inner"}):
+            self.assertIsNone(radio_joint.short_answer_edge(x, [pair[0], {**pair[1], **changes}], 2300*24))
+        # Another plausible break or an unvoiced gap cannot establish a speaker change.
+        self.assertIsNone(radio_joint.short_answer_edge(np.r_[x, np.zeros(SR), x], pair, 2300*24))
+        self.assertIsNone(radio_joint.short_answer_edge(np.zeros_like(x), pair, 2300*24))
+
     def check_cast(self, rows, samples, alerts=()):
         check = dict(enabled=True, findings=[])
         signal = np.tile(reading(0), len(rows))

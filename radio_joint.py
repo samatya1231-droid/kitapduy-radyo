@@ -154,6 +154,48 @@ def dialogue_pauses(dry, group):
         return [_quiet_center(dry, *gaps[i][:2]) for i in found]
 
 
+def short_answer_edge(dry, pair, edge):
+    """Recover a one-word answer which the length estimate attached to the question.
+
+    Change the analysis boundary only. Require a simple question and two
+    distinct pauses bracketing the answer, with further speech on its right.
+    """
+    left, right = pair
+    if (left.get("speaker") == right.get("speaker") or any(
+            l.get("perspective", "scene") != "scene" or l.get("speaker") == "N"
+            or l.get("pause_ms", 0) < 0 or l.get("rethink") for l in pair)):
+        return
+    question = left["text"].strip()
+    answer = re.fullmatch(r"([^.!?,;…]+)[.!?,]\s+(.+)", right["text"].strip())
+    if (not re.fullmatch(r"[^.!?,;…:]+\?", question) or not answer
+            or words(answer[1]) not in {"evet", "hayir", "var", "yok", "olur", "tabii", "tamam", "peki"}
+            or len(words(answer[2]).split()) < 2 or any(c.isdigit() for c in question)):
+        return
+    speech = _speech(dry)
+    if speech is None:
+        return
+    gaps = np.flatnonzero(np.diff(speech) >= 21)+1
+    if len(gaps) != 2:
+        return
+    p, q = gaps
+    a, b = int(speech[p-1]+1)*HOP, int(speech[p])*HOP
+    last = int(speech[q-1]+1)*HOP
+    if (not b-40*MS <= edge <= last+220*MS or b-a < 280*MS
+            or not 16 <= q-p <= 70 or p < 52 or len(speech)-q < 26):
+        return
+    # The isolated syllable can be slower than the question. Reject an
+    # implausibly long tail or a breath in place of the answer.
+    expected = sum(map(speech_weight, words(question).split()))
+    if not .35 <= ((q-p)/p)*expected/speech_weight(words(answer[1])) <= 4.5:
+        return
+    mid = (a+b)//2
+    peak = np.std(dry[b:last])
+    if (peak >= .012 and np.std(dry[a: b]) < .12*peak
+            and np.max(abs(dry[mid-45*MS:mid+45*MS])) < .013
+            and abs(mid-edge) < 1_200*MS):
+        return mid
+
+
 def reply_seam(dry, lines, marks, origin):
     """Keep a restart with its speaker. Return no estimate when two pauses compete."""
     if all(marks):

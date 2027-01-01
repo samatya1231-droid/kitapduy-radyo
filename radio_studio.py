@@ -376,6 +376,17 @@ def timeline(script, meta, signal):
                 pos, seams[i] = seam
                 parts[i-1] = (a, a+pos, quality)
                 parts[i] = (a+pos, b, quality)
+        if not take.get("bounds") and not dialogue and "word_frames" not in take:
+            for i in range(1, count):
+                a, edge, quality = parts[i-1]
+                _, b, _ = parts[i]
+                if quality != "tahmini" or i in seams:
+                    continue
+                center = radio_joint.short_answer_edge(signal[a:b], group[i-1:i+1], edge-a)
+                if center is not None:
+                    parts[i-1] = a, a+center, quality
+                    parts[i] = a+center, b, quality
+                    seams[i] = "answer"
         for index, (line, (a, b, quality), timings) in enumerate(zip(group, parts, marks, strict=True)):
             n = len(line["text"].split())
             line_music_cue = line.get("music_cue") or "none"
@@ -1990,6 +2001,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         import radio_register
         from radio_tone import shift_pitch
         check = radio_identity.audit(dry_mono, rows, lines)
+        answers = [r["line"] for r in rows if r.get("reply_alignment") == "answer"]
+        if answers:
+            check["answer_edges"] = answers
+            print("Kısa yanıtın başladığı durak · replik " + ", ".join(map(str, answers)))
         report["turn_alerts"] = list(radio_joint.suspect_seams(rows, lines, dry_mono))
         report["identity"] = check
         report["register_matches"] = radio_register.apply(
