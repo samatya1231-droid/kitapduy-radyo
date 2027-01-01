@@ -270,6 +270,41 @@ def role_music(bus, rows, series, theme, lead, gate, events, moments):
             last = b
 
 
+def dialogue_rest(bed, rows, lead, events, moments=()):
+    """Let the longest sustained exchange in a long theme scene stand on its own."""
+    for _, grouped in groupby(rows, lambda r: r.get("scene", 1)):
+        scene = list(grouped)
+        if (not scene or scene[0].get("music_mode") != "theme"
+                or any((r.get("music_cue") or "none") != "none" for r in scene)
+                or scene[-1]["end_frame"] - scene[0]["start_frame"] < 75*SR):
+            continue
+        candidates = []
+        for dialogue, run in groupby(scene, lambda r: r.get("mode") == "scene"):
+            if not dialogue:
+                continue
+            turns = list(run)
+            if (len(turns) < 5 or turns[0] is scene[0] or turns[-1] is scene[-1]
+                    or any(not r.get("name") or r.get("_overlap") or r.get("_admission_window")
+                           or r.get("reply_alignment") == "uncertain" for r in turns)):
+                continue
+            a, b = turns[0]["start_frame"], turns[-1]["end_frame"]
+            if (not 16*SR <= b-a <= 45*SR or a-scene[0]["start_frame"] < 15*SR
+                    or scene[-1]["end_frame"]-b < 5*SR
+                    or sum(l["name"] != r["name"] for l, r in zip(turns, turns[1:])) < 4
+                    or any(m.music and m.start < b+2*SR and m.end > a-2*SR for m in moments)):
+                continue
+            candidates.append((b-a, a+lead, b+lead, turns[0]))
+        if not candidates:
+            continue
+        _, a, b, first = max(candidates, key=lambda item: item[0])
+        if a < 2*SR or b+2*SR > len(bed) or not np.any(bed[a:b]):
+            continue
+        _gain(bed, a-2*SR, a, 1., 0.)
+        bed[a:b] = 0
+        _gain(bed, b, b+2*SR, 0., 1.)
+        _event(events, first, "dialogue_rest", a, b, fade_ms=2000)
+
+
 def leave_room_for_listener(bus, events):
     """Only dip an existing bed when the listener sound actually made the mix."""
     for event in events:

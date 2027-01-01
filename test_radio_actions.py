@@ -28,6 +28,31 @@ def cues(rows):
 
 
 class SceneDetails(unittest.TestCase):
+    def test_counted_knock_ends_between_action_and_result_only(self):
+        sentence = "Kapıya üçüncü kez vurduğumda içeriden bir ses geldi."
+        def plan(text=sentence, rest=True, **options):
+            rows, lines, voice = setup([text], mode="narration", after="knock")
+            row = rows[0]
+            end = fx.words(text).index("vurdugumda") + len("vurdugumda")
+            row["_clock"] = [(end-10, end, SR, 2*SR, "speech")]
+            row.update(options)
+            voice.fill(.08)
+            if rest:
+                voice[2*SR:2*SR+SR//2] = 0
+            fx.plan(rows, lines, voice, find_speech_valleys)
+            return row
+
+        row = plan()
+        self.assertTrue(row["_after"])
+        self.assertEqual(cues([row]), ["door_soft"])
+        self.assertAlmostEqual(row["_actions"][0][1]/SR + .58, 2.04, delta=.06)
+        for other in (plan(rest=False), plan(action_frame="reported"), plan(mode="inner"),
+                      plan(_directed_cues={"after"}), plan(_overlap=True), plan(space="telephone"),
+                      plan(sentence[:-1] + " mi?"), plan(during="bell"), plan(_clock=[])):
+            self.assertNotIn("_after", other)
+            self.assertFalse(cues([other]))
+            self.assertEqual(other["after"], "knock")
+
     def test_turkish_inflection_and_false_positives(self):
         for sentence in ("Gazeteyi elime alıp okudum.", "GAZETEYİ AÇTIM.", "Gazeteyi actigimda"):
             self.assertEqual(cues(setup([sentence])[0]), ["newsprint"])

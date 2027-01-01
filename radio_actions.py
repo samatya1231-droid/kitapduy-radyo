@@ -91,6 +91,33 @@ def _anchor(row, text, match, fraction, valleys, *, verb=False, sync=True):
     return nearest if abs(nearest - guess) < .52 * SR else guess
 
 
+def _three_knocks(row, line, text, voice, find_pauses):
+    """Place an authored knock on the action, before its narrated consequence."""
+    if (not row.get("_clock") or row.get("mode") != "narration" or row.get("_directed_cues")
+            or row.get("_overlap") or row.get("_attention") or row.get("space") == "telephone"
+            or row["before"] != "none" or row["during"] != "none"):
+        return None
+    hit = re.search(r"\bkapi(?:yi|ya) (?:ucuncu (?:kez|defa)|uc (?:kez|defa)) "
+                    r"(?:caldigimda|caldiginda|vurunca|vurdugumda|vurdugunda|calinca)\b", text)
+    if not hit or not visible(line["text"], *hit.span()):
+        return None
+    a, b = row["start_frame"], row["end_frame"]
+    # The final transient of the three-tap door_soft take starts at 580 ms.
+    # Keep it in a measured pause, and leave the following words unobscured.
+    for index, (_, right, _, end, source) in enumerate(row["_clock"]):
+        if right != hit.end():
+            continue
+        radius = (.18 if source == "word" else .36) * SR
+        rests = find_pauses(voice[a:b], min_ms=260, thresh_db=-41)
+        near = [a + u for u, v in rests if abs(a+u-end) <= radius and b-a-v >= .65*SR]
+        if near:
+            start = min(near, key=lambda t: abs(t-end)) - round(.54*SR)
+            if start >= a:
+                return radio_alignment.register(row, index, start)
+        break
+    return None
+
+
 def plan(rows, lines, voice, find_pauses):
     """Derive a non-destructive cue list on dry audio only. Preserve authored effects."""
     previous = ""
@@ -132,6 +159,11 @@ def plan(rows, lines, voice, find_pauses):
             at = row.get("_knock_at", max(0, a - round(.99 * SR)))
             add("door_urgent" if urgent or "_knock_at" in row else "door_soft", at, 1, "before")
             last_knock = row["scene"]
+        if after == "knock":
+            at = _three_knocks(row, line, text, voice, find_pauses)
+            if at is not None:
+                add("door_soft", at, 1., "after")
+                last_knock = row["scene"]
         if after == "running":
             row["_run_floor"] = radio_floor.resolve("", text, row.get("_previous_floor"), row.get("space"))
             add("hurry", b - round(.035 * SR), 1.06, "after")

@@ -1775,6 +1775,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_space.quieten(shaped_bed, rows, lead_frames)
         radio_dynamics.after_admission(shaped_bed, rows, lead_frames, duck_env, events, moments)
         radio_dynamics.leave_room_for_listener(shaped_bed, events)
+        if automatic_score and story_music and voice_mono is not None:
+            radio_dynamics.dialogue_rest(shaped_bed, rows, lead_frames, events, moments)
         if scored_changes:
             dips = radio_transitions.release(shaped_bed, scored_changes.values(), lead_frames, events, moments)
         if cue_bus is not None and np.any(cue_bus):

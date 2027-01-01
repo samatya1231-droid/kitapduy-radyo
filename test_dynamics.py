@@ -23,6 +23,35 @@ def interview():
 
 
 class DynamicMusic(unittest.TestCase):
+    def test_one_music_rest_in_long_automatic_theme_but_respect_other_cues(self):
+        def scene():
+            times = [0, 22, 26, 30, 34, 38, 42, 49, 54, 59, 64, 69, 74, 82]
+            return [dict(line=i+1, scene=1, start_frame=a*SR, end_frame=b*SR,
+                         mode="narration" if i in (0, 6, 12) else "scene",
+                         music_mode="theme", name="AB"[i%2]) for i,(a,b) in enumerate(zip(times,times[1:]))]
+        rows = scene()
+        events = []
+        bed = np.ones((85*SR, 2), np.float32)
+        dynamics.dialogue_rest(bed, rows, SR, events)
+        self.assertEqual([e["cue"] for e in events], ["dialogue_rest"])
+        self.assertEqual(events[0]["start_ms"], 50000)
+        self.assertFalse(np.any(bed[50*SR:75*SR]))
+        self.assertTrue(np.all(bed[:48*SR] == 1) and np.all(bed[77*SR:] == 1))
+        self.assertAlmostEqual(float(bed[49*SR,0]), .5, places=4)
+        self.assertAlmostEqual(float(bed[76*SR,1]), .5, places=4)
+        for change in (dict(music_cue="theme_enter"), dict(music_mode="none"),
+                       dict(music_mode="drone"), dict(name="A"), dict(mode="scene")):
+            bed.fill(1)
+            rows = scene()
+            for r in rows:
+                r.update(change)
+            dynamics.dialogue_rest(bed, rows, SR, [])
+            self.assertTrue(np.all(bed == 1))
+        bed.fill(0)
+        events.clear()
+        dynamics.dialogue_rest(bed, scene(), SR, events)
+        self.assertFalse(events)
+
     def test_build_and_release_uses_final_clock(self):
         bus, rows = interview()
         events=[]
