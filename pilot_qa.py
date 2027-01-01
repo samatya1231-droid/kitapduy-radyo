@@ -506,7 +506,7 @@ def _spoken_form(words):
     # Keep the person and number. Only match these whole kinship words,
     # never a free-form prefix or a near match to an unrelated word.
     text = re.sub(r"\bağabey(ler)?\b", r"abi\1", text)
-    text = re.sub(r"\bağabey(im|in|imiz|iniz)\b", r"ab\1", text)
+    text = re.sub(r"\bağabey((?:im|in|imiz|iniz)(?:i|e|de|den|le|in)?)\b", r"ab\1", text)
     # STT can split uyuyakal- after uyuya. Preserve every letter and suffix.
     text = re.sub(r"\buyuya (?=kal[a-zçğıöşü]*\b)", "uyuya", text)
     for joined, separate in (("herşey", "her şey"), ("birçok", "bir çok"),

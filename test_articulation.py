@@ -132,12 +132,17 @@ class TurkishBoundaries(unittest.TestCase):
     def test_brother_contraction_preserves_person_number_and_adjacent_words(self):
         for a, b in (("Ağabeyim biliyordu.", "Abim biliyordu."), ("Ağabey", "Abi"),
                      ("Ağabeyin", "Abin"), ("Ağabeyimiz", "Abimiz"),
-                     ("Ağabeyiniz", "Abiniz"), ("Ağabeyler", "Abiler")):
+                     ("Ağabeyiniz", "Abiniz"), ("Ağabeyler", "Abiler"),
+                     ("Ağabeyimin sesini duydum.", "Abimin sesini duydum."),
+                     ("ağabeyimle", "abimle"), ("Ağabeyime", "Abime"),
+                     ("ağabeyinizden", "abinizden")):
             qa._compare_transcript(a, b)
             qa._compare_transcript(b, a)
         for a, b in (("Ağabeyim", "Abin"), ("Ağabeyim", "Abi"), ("Ağabeyler", "Abi"),
                      ("Ağabeyim de geldi.", "Abim geldi."), ("Ağabeyim", "Babim"),
-                     ("Ağabeyi", "Abisi")):
+                     ("Ağabeyi", "Abisi"), ("Ağabeyimin", "Abinin"),
+                     ("Ağabeyimle", "Abime"), ("Ağabeyime", "Abim"),
+                     ("Ağabeyimin sesini duydum", "Abimin sesini duymadım")):
             self.mismatch(a, b)
 
     def test_only_match_the_spoken_half_hour_with_the_correct_case(self):
