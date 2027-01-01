@@ -1,0 +1,23 @@
+{
+  "model": "gemini-3.8-flash-tts",
+  "narrator": "Schedar",
+  "actors": [
+    {
+      "name": "Leyla",
+      "voice": "Sulafat",
+      "delivery": "Leyla, 34, sakin ama içinde fırtına; Gar’ın emanet odasında büyüm",
+      "profile": "34, alçakgönüllü, ağabeyi ve babasıyla bağları karmaşık, gizli bir miras peşinde",
+      "archetype": "female_warm_mature",
+      "vocal_persona": "koca bir şehrin kısmi Karadeniz şivesi, yumuşak ton"
+    },
+    {
+      "name": "Cem",
+      "voice": "Charon",
+      "delivery": "Cem, 33, ters yönden alaycı ama içi yaralı, eski gar çalışanı.",
+      "profile": "33, işi gar tezgâhı, babasına benzer sorumluluk duygusu, Leyla’ya karşı koruyucu",
+      "archetype": "male_crisp_adult",
+      "vocal_persona": "Ankara aksanı, açık ve net ses"
+    }
+  ],
+  "theme": "gerilim"
+}
