@@ -1369,6 +1369,14 @@ Stüdyo yalnız mevcut fonun uygun olduğu, en az 4,7 saniyelik kesintisiz aral�
 
 **Karakter müziği** otomatik mikste iki ana oyuncunun girişinde veya uzun bir aradan sonra yeniden duyulduklarında kısa bir motif kullanabilir. Motifin ritmini eser ve karakter, duyulan notalarını o anki fon müziği belirler. Müziksiz sahnede, özel müzik işaretinde veya dramatik sessizlikte devreye girmez. `ses-kontrol.html` içinde **Dinleyen oyuncu ve karakter müziği** bölümünden örnekleri dinleyebilirsin.
 
+### Sahne geçişleri ve son miks
+
+Yeni uyarlamalarda ve provalarda stüdyo, iki farklı ortamın arasındaki konuşma boşluğunu kuru ses kaydından ölçer. Örneğin bekleme salonundan dışarı çıkıldığında son sözün ardından yağmur yavaşça duyulur. Eşit güçle yapılan geçiş, kullanılabilir boşluğa göre 380 ms ile 1,8 saniye arasında sürer. Repliklerin ve efektlerin yerleri değişmez.
+
+Aynı ortam sürüyorsa, sahneler birbirinin devamıysa veya arada nefes, özel bir sessizlik ya da kapı efekti varsa sistem ek geçiş zorlamaz. Müziksiz sahne müziksiz kalır. **Otomatik** mikste uygun fonlar doğrudan birbirine bağlanır. Müzik geçişte en çok 4,5 dB geri çekilir ve yeni sahnede kademeli döner. Özel müzik dosyaları ve elle seçilen müzik türleri bu ayarın dışındadır.
+
+**ses-kontrol.html → Sahne geçişleri → Geçişi dinle** ile son repliğin sonunu ve yeni sahnenin girişini birlikte dinleyebilirsin. Stüdyo son MP3'te geçiş sırasında ani ses yükselmesini ve tek hoparlörde belirgin ses kaybını kontrol eder. Uyarı varsa dinleyerek değerlendir. Geçişin süreleri `zamanlama.json` dosyasında `scene_change` olarak, ölçümler `kontrol.json` dosyasında `final_check.scene_changes` altında bulunur. Bu özellik `transition_style = scene-change-v1` taşıyan senaryolarda çalışır. Önceden kaydedilmiş senaryoların geçişleri korunur.
+
 **Uyarlama kontrolü** anlatıcının konuşmayla birebir aynı cümleyi tekrarladığı ya da kısa bir eylemi ses efektiyle birlikte aktardığı anları incelemeye sunar. En az iki karakterin konuştuğu, en az 80 sözcüklük sahnelerde anlatım payı yüzde 55’e ulaşırsa uzun bir anlatım örneği de gösterir. Bu eşikler yalnızca dinleme önerisi üretir. Metin ve kayıtlar otomatik kesilmez. Sahne başına sözcük sayıları ve işaretler `kontrol.json` içindeki `adaptation` alanındadır.
 
 **Efekt zamanlaması** bölümünde hareketin sesini ilgili sözcükle birlikte dinleyebilirsin. Örneğin “Çekmeceyi açtım” cümlesinde stüdyo çekmece sesini “açtım” sözüne yerleştirir. Kâğıt hışırtısı gibi zamanla belirginleşen sesler fiilden biraz önce başlayabilir. Birden fazla olası karşılığı olan `during` efekti için stüdyo mevcut duraklama kuralını korur.

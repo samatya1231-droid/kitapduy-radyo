@@ -8,6 +8,7 @@ import radio_endings
 import radio_joint
 import radio_onset
 import radio_speech_check
+import radio_transitions
 from radio_listen import distance
 from radio_score import SR
 from radio_timbre import expressive
@@ -29,6 +30,29 @@ def _power(audio):
         block = audio[i*HOP:min(i+250, len(out))*HOP]
         out[i:i+250] = np.mean((block**2).reshape(len(block)//HOP, -1), axis=1)
     return out
+
+
+def _speech_reference(dry, offset, levels, a, b, prior):
+    """At a first stressed syllable compare speech to speech, not to a quiet intro."""
+    if dry is None:
+        return prior
+    left, right = a*HOP-offset*MS, (b+4)*HOP-offset*MS
+    if left < 0 or right > len(dry) or np.mean(dry[left:right]**2) < 1.e-4:
+        return prior
+    # Prefer the previous 3.5 s. Only look ahead at an entrance, excluding
+    # the loud event itself and its release from the reference.
+    def voiced(lo, hi):
+        lo = max(lo, (offset*MS+HOP-1)//HOP)
+        hi = min(hi, len(levels), (len(dry)+offset*MS)//HOP)
+        if hi <= lo:
+            return np.empty(0)
+        active = _power(dry[lo*HOP-offset*MS:hi*HOP-offset*MS]) > 1.e-4
+        return levels[lo:hi][active]
+
+    ref = voiced(a-175, a)
+    if len(ref) < 12:
+        ref = voiced(b+10, b+110)
+    return ref if len(ref) >= 12 else prior
 
 
 def _bands(stereo):
@@ -159,6 +183,7 @@ class FinalCheck:
         self.endings = {}
         self.ending_changes = []
         self.joint = {}
+        self.scene_changes = []
 
     def dialogue(self, directed, rows=(), dry=None, edits=()):
         self.voice = _bands(directed)
@@ -231,6 +256,8 @@ class FinalCheck:
         hits = []
         result = dict(duration_ms=duration, edges_checked=0, compared_lines=0, music_checked=0,
                       isolated=dry is not None, findings=hits)
+        if self.scene_changes:
+            result["scene_changes"] = radio_transitions.inspect(mp3, self.scene_changes)
 
         def note(kind, at, row=None, **extra):
             at = min(duration, max(0, int(at)))
@@ -254,6 +281,7 @@ class FinalCheck:
                 prior = prior[prior > -38]
                 if i-last < 75 or len(prior) < 12:
                     continue
+                prior = _speech_reference(dry, offset, levels, a, b, prior)
                 rise = float(sustained[i]-np.percentile(prior, 75))
                 longer = _db(power[max(0, i-2):i+8].mean())
                 if (rise >= 10 and max(levels[a-3:a]) < sustained[i]-3

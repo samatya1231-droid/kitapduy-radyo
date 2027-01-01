@@ -9,6 +9,7 @@ from radio_reaction import plain
 STYLE = "scene-tone-v1"
 MOTIF_STYLE = "role-motif-v1"
 STORY_STYLE = "story-score-v1"
+TRANSITION_STYLE = "scene-change-v1"
 BOOK_GUIDE = (
     "\nKitabın genel türüne göre theme seç. Her sahnenin o andaki havasını ayrı değerlendir. "
     "Kişiler arasındaki değişime ve eyleme bak. "

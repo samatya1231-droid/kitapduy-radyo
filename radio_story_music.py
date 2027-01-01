@@ -226,8 +226,7 @@ def arrange(bus, rows, series, genre, lead, gate, events, moments, *, continues,
         return
     # A production with its own stems retains the director's score.
     colours = {genre, *(r.get("score_theme", genre) for r in rows)}
-    if not colours.issubset(COLOUR) or any((score.MUSIC_DIR/c/(stem+ext)).is_file() for c in colours
-           for stem in score.STEM_NAMES for ext in (".flac", ".wav")):
+    if not colours.issubset(COLOUR) or score.has_music_stems(colours):
         return
     theme = identity(series, genre)
     bank = None

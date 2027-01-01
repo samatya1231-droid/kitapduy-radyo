@@ -942,6 +942,7 @@ def prepare(scene="kapidaki"):
                   contact_reply_style=pilot.radio_contact_reply.STYLE,
                   role_motif_style=pilot.radio_genre.MOTIF_STYLE,
                   story_music_style=pilot.radio_genre.STORY_STYLE,
+                  transition_style=pilot.radio_genre.TRANSITION_STYLE,
                   gesture_sync_style=pilot.radio_physical.SYNC_STYLE,
                   window_style=pilot.radio_soundscape.WINDOW_STYLE,
                   environment_style=pilot.radio_soundscape.ENVIRONMENT_STYLE,

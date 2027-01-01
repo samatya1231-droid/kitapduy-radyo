@@ -155,6 +155,11 @@ def _decode_stem_file(path):
     return stereo
 
 
+def has_music_stems(themes):
+    return any((MUSIC_DIR/theme/(stem+ext)).is_file()
+               for theme in themes for stem in STEM_NAMES for ext in (".flac", ".wav"))
+
+
 def load_music_stem(theme, name, music_dir=None):
     """Load an optional real CC0 stem from audio/music/<theme>/<name>.{flac,wav}."""
     if name not in STEM_NAMES:

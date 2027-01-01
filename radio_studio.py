@@ -90,6 +90,7 @@ import radio_delivery
 import radio_space
 import radio_staging
 import radio_story_music
+import radio_transitions
 from radio_score import (
     SR,
     TARGET_RMS,
@@ -476,7 +477,7 @@ def _load_before_cue(name):
     raise ValueError(f"Bilinmeyen ses efekti: {name}")
 
 
-def _render_ambience_mono(locations):
+def _render_ambience_mono(locations, changes=()):
     regions = []
     for name, frames in locations:
         if name not in AMBIENCE and name != "none":
@@ -491,11 +492,21 @@ def _render_ambience_mono(locations):
     if total <= 0 or (len(regions) == 1 and regions[0][0] == "none"):
         return np.zeros(max(0, total), dtype=np.float32)
 
-    halves = (
-        [0]
-        + [min(int(0.8 * SR), a[1] // 2, b[1] // 2) for a, b in zip(regions, regions[1:])]
-        + [0]
-    )
+    # The next clip begins at fade start and the previous ends at fade end.
+    # Their overlap cancels exactly, even if the entire fade precedes the cut.
+    planned = {c.cut: c for c in changes}
+    early, late = [0], [0]
+    cut = 0
+    for a, b in zip(regions, regions[1:]):
+        cut += a[1]
+        if change := planned.get(cut):
+            early.append(cut - change.start)
+            late.append(change.end - cut)
+        else:
+            half = min(int(0.8 * SR), a[1] // 2, b[1] // 2)
+            early.append(half)
+            late.append(half)
+    late.append(0)
     inputs, filters = [], []
     for i, (name, frames) in enumerate(regions):
         # The bundled nine-second recording contains an unrelated door slam
@@ -508,7 +519,7 @@ def _render_ambience_mono(locations):
             inputs.extend(["-i", str(AUDIO_DIR / "room.flac")])
         else:
             inputs.extend(["-stream_loop", "-1", "-i", str(AUDIO_DIR / (name + ".flac"))])
-        size = frames + halves[i] + halves[i + 1]
+        size = frames + early[i] + late[i + 1]
         port = f"[{i}:a]"
         if clean:
             # 0.25–3.65 s and 5.35–8.75 s, with two 400 ms overlaps.
@@ -523,7 +534,7 @@ def _render_ambience_mono(locations):
         if i == 0:
             bed = "[b0]"
         else:
-            filters.append(f"{bed}[b{i}]acrossfade=ns={2 * halves[i]}:c1=qsin:c2=qsin[blend{i}]")
+            filters.append(f"{bed}[b{i}]acrossfade=ns={early[i]+late[i]}:c1=qsin:c2=qsin[blend{i}]")
             bed = f"[blend{i}]"
     fade = min(SR // 4, total // 2)
     filters.append(f"{bed}afade=t=in:ns={fade},afade=t=out:ss={total - fade}:ns={fade}[out]")
@@ -592,7 +603,7 @@ def _platform_air(base, locations, scenes, rows, gain):
             base[pos:stop] += loop[(at-start) % len(loop)]*env[:, None]
 
 
-def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
+def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=(), changes=None):
     """Mix ambience with the voices and stage opening cues for the separate effects bus."""
     total_frames = len(base)
     takes_by_group = {idx: t for idx, t in enumerate(meta["takes"], 1)}
@@ -670,7 +681,9 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=()):
                 cursor = cut
             locations.append((amb, frames))
 
-    amb_mono = _render_ambience_mono(locations)
+    if changes is not None and script.get("transition_style") == radio_genre.TRANSITION_STYLE:
+        changes.extend(radio_transitions.plan(locations, script["scenes"], rows, voice_mono, moments))
+    amb_mono = _render_ambience_mono(locations, changes) if changes else _render_ambience_mono(locations)
     radio_window.shape(amb_mono, script, rows, locations, _render_ambience_mono,
                        voice_mono, find_speech_valleys)
     radio_soundscape.shape(amb_mono, rows)
@@ -1197,7 +1210,8 @@ def _after_position(rows, idx, lead):
 
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
-          presenter=None, programme_title=None, ident=None, continues=False, role_motifs=False, story_music=False):
+          presenter=None, programme_title=None, ident=None, continues=False, role_motifs=False, story_music=False,
+          changes=(), automatic_score=True):
     if voice_mono is None:
         moments = ()
     elif theme == "kapali":
@@ -1496,6 +1510,12 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
     # per-scene arranger so a detective cue cannot run over a different mood.
     mixed = any(r.get("score_theme", theme) != theme for r in rows)
     chamber = theme == "polisiye" and not mixed and radio_chamber.has_direction(rows)
+    dips = {}
+    scored_changes = {}
+    if changes and automatic_score and not chamber and theme != "kapali":
+        colours = {theme, *(r.get("score_theme", theme) for r in rows)}
+        if not _rs.has_music_stems(colours):
+            scored_changes = {c.scene: c for c in changes if c.music}
     if chamber:
         bed_bus = np.zeros_like(mix)
         radio_chamber.arrange(bed_bus, rows, lead, events)
@@ -1595,7 +1615,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         overlaps = [0] * (len(scene_order) + 1)
         for i, (left, right) in enumerate(zip(scene_order, scene_order[1:]), 1):
             a, b = scene_info[left], scene_info[right]
-            if (a["theme"] != b["theme"] and a["mode"] not in (None, "none")
+            if ((right in scored_changes or a["theme"] != b["theme"]) and a["mode"] not in (None, "none")
                     and b["mode"] not in (None, "none")):
                 half = min(.4, *((scene_spans[k][1]-scene_spans[k][0])/4 for k in (left, right)))
                 overlaps[i] = max(0, round(half*SR))
@@ -1755,6 +1775,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_space.quieten(shaped_bed, rows, lead_frames)
         radio_dynamics.after_admission(shaped_bed, rows, lead_frames, duck_env, events, moments)
         radio_dynamics.leave_room_for_listener(shaped_bed, events)
+        if scored_changes:
+            dips = radio_transitions.release(shaped_bed, scored_changes.values(), lead_frames, events, moments)
         if cue_bus is not None and np.any(cue_bus):
             shaped_cues = _apply_voice_pocket(cue_bus, pocket_weight, dip_db=-3.5)
             shaped_cues *= cue_post_gate[:, None]
@@ -1774,6 +1796,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         mix += scored
 
     events.extend(radio_cinema.markers(moments, lead_frames))
+    events.extend(radio_transitions.markers(changes, lead_frames, dips))
     return mix, round(1000 * lead), events
 
 
@@ -2049,6 +2072,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["dialogue"] = {"listening": sum("listening" in r for r in rows),
                               "balanced": sum("reply_balance" in r for r in rows)}
     final_check = FinalCheck(lines)
+    changes = []
     report["transitions"] = radio_quality.transitions(rows)
     if use_dry:
         report["direction"] = radio_staging.interpret(script, rows, lines, plan, clean_voice_mono, find_speech_valleys)
@@ -2066,7 +2090,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                                       preparation=script.get("preparation_style") == radio_preparation.STYLE)
         if script.get("silent_style") == radio_silent.STYLE:
             radio_silent.stage(rows, lines, base, clean_voice_mono)
-        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments)
+        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments, changes)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 
     mix, offset, events = score(
@@ -2085,7 +2109,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         continues=(meta.get("announcements") or {}).get("continues", script.get("story_continues", False)),
         role_motifs=automatic and script.get("role_motif_style") == radio_genre.MOTIF_STYLE,
         story_music=automatic and use_dry and script.get("story_music_style") == radio_genre.STORY_STYLE,
+        changes=changes,
+        automatic_score=automatic,
     )
+    final_check.scene_changes = [e for e in events if e.get("when") == "scene_change"]
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))
     if deesser is not None:

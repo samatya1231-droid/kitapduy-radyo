@@ -1603,6 +1603,31 @@ def impulse_clips(rows, pauses):
                f'Sözü ve tepkiyi dinle <time>{start//60000:02}:{start//1000%60:02}</time></button></article>')
 
 
+def scene_clips(check):
+    changes = check.get("scene_changes", ())
+    if not changes:
+        return
+    names = {"room": "Oda", "rain": "Yağmur", "station": "İstasyon", "harbor": "Liman"}
+    reasons = {"short": "Geçişin tamamı ölçülemedi.",
+               "mono": "Tek hoparlörde ses kaybı olabilir.",
+               "swell": "Arada belirgin bir ses yükselmesi var."}
+    yield "<h2>Sahne geçişleri</h2>"
+    for change in changes:
+        a, b = change["start_ms"], change["end_ms"]
+        source = names[change["previous"]]
+        target = names[change["arrival"]]
+        notes = [f'{b-a} ms']
+        if db := change["music_dip_db"]:
+            notes.append(f'Müzik en çok {db:g} dB geri çekildi')
+        if (loss := change.get("mono_loss_db")) is not None:
+            notes.append(f'Monoda en fazla {loss:g} dB kayıp')
+        notes.extend(reasons[key] for key in change["warnings"])
+        yield (f'<article><b>{change["scene"]}. sahne · {source} → {target}</b>'
+               f'<p>{" · ".join(notes)}</p>'
+               f'<button data-start="{max(0,a-2800)}" data-end="{min(check["duration_ms"],b+2800)}">'
+               f'Geçişi dinle <time>{a//60000:02}:{a//1000%60:02}</time></button></article>')
+
+
 def final_clips(rows, report, pauses):
     check = report.get("final_check")
     if not check:
@@ -2187,6 +2212,7 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
 <small id="playing" role="status">Bir işaret seçince kısa bir kesit çalar.</small></section>
 """
         + final_clips(rows, report, pauses or {})
+        + "".join(scene_clips(report.get("final_check") or {}))
         + summary
         + ("<h2>Karakterlerin konuşma alışkanlıkları</h2><p>Kartlarda oyuncunun konuşma biçimi, "
            "düğmelerde bu özelliklerin istendiği replikler yer alır. "
