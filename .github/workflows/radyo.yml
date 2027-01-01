@@ -169,6 +169,9 @@ jobs:
           if ! bash scripts/director-model.sh; then
             echo "::warning::Qwen kurulamadı. Efektler yerel kurallarla yerleştirilecek."
           fi
+      - name: Karakter sesi denetimini hazırla
+        if: inputs.islem == 'Pilot üret' || inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle'
+        run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Onaylı repliklerden dinleme kopyası hazırla
         if: inputs.islem == 'Kayıttan önizle' || inputs.islem == 'Efekt yönetmeniyle önizle'
         env:
@@ -196,9 +199,6 @@ jobs:
             output/ses-plani.json
           retention-days: 7
           if-no-files-found: error
-      - name: Karakter sesi denetimini hazırla
-        if: inputs.islem == 'Pilot üret'
-        run: bash scripts/voice-model.sh || echo "::warning::Karakter modeli kurulamadı. Perde ve tını denetimi sürüyor."
       - name: Oyunu uyarla, seslendir ve miksle
         if: inputs.islem == 'Pilot üret'
         env:

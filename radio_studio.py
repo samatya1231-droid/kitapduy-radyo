@@ -61,6 +61,7 @@ import radio_deplosive
 import radio_phrasing
 import radio_smile
 import radio_timbre
+import radio_contacts
 import radio_foley
 import radio_focus
 import radio_line_arc
@@ -1253,6 +1254,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             events.append(radio_motion.event(r, lead_frames))
         radio_actions.mix_actions(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
         radio_foley.mix_details(mix, raw_voice, r, _resolve_foley_space(r), lead_frames, events)
+        if r.get("_retimed") and r.get("_contact") and events and events[-1].get("source") == "contact":
+            events[-1]["retimed_from_ms"] = round(_after_position(rows, idx, lead)[0]*1000)
         radio_staging.render(mix, r, raw_voice, lead_frames, events)
         during_name = r.get("during", "none")
         if during_name and during_name != "none" and r.get("attention_skipped") != during_name and not r.get("_omit_steps"):
@@ -1340,6 +1343,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 else:
                     valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
                     base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
+                    if r.get("_retimed") and r.get("_contact"):
+                        contact = radio_contacts.sound(r["_contact"])
+                        if contact is not None:
+                            base_sfx = contact
                     spoken = r.get("_during_frame")
                     if during_name == "door_close" and spoken is not None and not r.get("reaction"):
                         base_sfx = radio_foley.read_sample("shut", 3)
@@ -1448,7 +1455,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             continue
         scene_no = r.get("scene", 1)
         variant = seed(series, scene_no, r["line"], name) % 3
-        sound = vary_sfx(load_sfx_sample(name), series, scene_no, r["line"], name, duration=available)
+        contact = radio_contacts.sound(r["_contact"]) if r.get("_contact") else None
+        sound = vary_sfx(contact if contact is not None else load_sfx_sample(name),
+                         series, scene_no, r["line"], name, duration=available)
         pavement = False
         if name == "steps_gravel" and r.get("_exit_pavement") and len(sound) >= SR:
             try:
@@ -1482,6 +1491,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             {"line": r["line"], "after": name, "variant": variant + 1, "start_ms": round(at * 1000),
              "end_ms": round((at + len(stereo_sfx)/SR)*1000)}
         )
+        if contact is not None:
+            events[-1].update(source="contact", sample=r["_contact"])
         if pavement:
             events[-1].update(surface="stone", sample="pavement")
 
@@ -1840,6 +1851,7 @@ def _stage_dialogue(base, rows, lines, meta, script, plan, theme):
                                  spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE,
                                  phases=script.get("prop_steps_style") == radio_prop_steps.STYLE)
         moved = radio_cue_timing.place(turns, track)
+        radio_contacts.stage(turns, lines, mono, find_speech_valleys, plan)
         radio_foley.retime_after(turns, lines, mono, find_speech_valleys)
         notes = dict(confirmed_pauses=confirmed, props=props, cue_shifts=moved)
         return track, turns, timing, gaps, mono, continuous, notes
@@ -2008,6 +2020,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                 row["_limit_room"] = True
         if check["enabled"] and not check["references"]:
             check["dialogue_pairs"] = radio_identity.short_dialogue(clean_voice_mono, rows, lines)
+        import radio_cast_guard
+        cast_targets = radio_cast_guard.plan(clean_voice_mono, rows, lines, check, report["turn_alerts"])
         levels = radio_dialogue_levels.apply(base, rows, lines)
         report["dialogue_balance"] = levels
         if levels["adjusted"]:
@@ -2052,7 +2066,13 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     checks = report.get("identity", {}).get("findings", ())
-    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser, identity_checks=checks)
+    report["voice_profiles"] = direct(base, rows, locked, dry=use_dry, deesser=deesser, identity_checks=checks,
+                                      cast_targets=cast_targets if use_dry else None)
+    if use_dry and check.get("continuity"):
+        info = check["continuity"]
+        info["adjusted"] = [row["line"] for row in rows if row.get("cast_eq_db")]
+        print(f"Bağımsız kayıt karşılaştırması · {info['roles']} rol, {info['compared']} karşılaştırma, "
+              f"{len(info['adjusted'])} tını düzeltmesi, {len(check['findings'])} dinleme önerisi.")
     returns = [r["room_return"] for r in rows if r.get("room_return")]
     if returns:
         report["room_returns"] = {"ceiling_db": returns[0]["ceiling_db"], "checked": len(returns),
@@ -2223,7 +2243,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_limit_room", "_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_book_count", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_window", "_window_bed", "_window_distance",
+                    "_clock", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_contact", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_route", "_route_stand", "_route_begin", "_route_arrive", "_counted", "_omit_steps", "_review_shift",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):

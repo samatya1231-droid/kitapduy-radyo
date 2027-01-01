@@ -333,7 +333,7 @@ def floor_gain(voice, frames, turn):
     return 10**(depth[0 if leaving else 1]*window/20)
 
 
-def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=()):
+def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=(), cast_targets=None):
     """Shape perspective and acoustic space onto a fresh stereo buffer without inter-line reflection bleed."""
     refs = {**local_references(rows), **locked}
     levels = radio_timbre.levels(stereo, rows) if dry else {}
@@ -347,13 +347,16 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
         for item in rows:
             casts.setdefault(item["group"], set()).add((item["name"], item["mode"]))
     out = stereo.astype(np.float64, copy=True)
+    cast_targets = cast_targets or {}
+    paired = {h[k] for h in identity_checks if h["kind"] == "color" for k in ("anchor", "line")}
 
     def prepare(index):
         row = rows[index]
         key = row["name"], row["mode"]
         a, b = max(0, row["start_frame"]), min(len(stereo), row["end_frame"])
         mono = stereo[a:b].mean(axis=1, dtype=np.float64)
-        if (row.get("correction") or {}).get("reference") == "diyalog":
+        if ((row.get("correction") or {}).get("reference") == "diyalog"
+                or (index in cast_targets and cast_targets[index] is None)):
             return mono
         targets = refs
         if row["boundary"] == "tahmini":
@@ -366,6 +369,14 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=())
             row["correction"] = {**changes, "reference": "seri" if key in locked else "bölüm"}
             if guide is not None:
                 row["correction"].update(reference="sahne", anchor_line=guide["line"])
+        if (cast_targets.get(index) is not None and row["line"] not in paired
+                and not (changes or {}).get("semitones")
+                and not (changes or {}).get("sections")
+                and max(map(abs, (changes or {}).get("eq_db", ())), default=0.) <= 1.0):
+            import radio_cast_guard
+            spoken, db = radio_cast_guard.refine(spoken, cast_targets[index], _fft_eq)
+            if db:
+                row["cast_eq_db"] = db
         return spoken
 
     # Prepare only flagged neighbours ahead of time. Keep the rest of the episode streaming.

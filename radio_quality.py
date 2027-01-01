@@ -1893,6 +1893,7 @@ def page(path, rows, report, pauses=None, *, events=()):
         "pair": "Arka arkaya gelen cevaplarda iki ses birbirine yaklaşıyor. Konuşmacılar ayırt ediliyor mu?",
         "role": "Bu replik başka bir oyuncuya daha yakın duyulabilir. Aynı karakterin iki kaydını dinle.",
         "drift": "Ses, aynı rolün baştaki iki uyumlu kaydından da uzaklaşıyor. İlk okumayla karşılaştır.",
+        "continuity": "Ses, aynı karakterin bağımsız kayıtlarından uzaklaştı. Duygu mu değişti, tını mı? İki kaydı dinle.",
         "color": "Aynı oyuncunun iki kaydında sesin parlaklığı değişiyor. Mikrofon değiştirilmiş gibi geliyor mu?",
         "mask": "Kılık değiştiren karakter aynı sesi sürdürüyor mu? Oyunculuğu dinle.",
     }
@@ -1905,6 +1906,9 @@ def page(path, rows, report, pauses=None, *, events=()):
                       f'Karakter referansı sayısı {check["references"]}.')
             if pairs:
                 status += f" Kısa ortak kayıtlarda {len(pairs)} oyuncu çifti karşılaştırıldı."
+            if info := check.get("continuity"):
+                status += (f" {info['roles']} rol için bağımsız kayıtlarla {info['compared']} karşılaştırma yapıldı."
+                           f" {len(info['adjusted'])} repliğin tınısı dengelendi.")
             if not check["references"]:
                 status += " Kalıcı karşılaştırma için yeterli bağımsız örnek yok."
         else:
