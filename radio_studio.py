@@ -63,6 +63,7 @@ import radio_smile
 import radio_timbre
 import radio_contacts
 import radio_foley
+import radio_environment
 import radio_focus
 import radio_line_arc
 import radio_face
@@ -615,7 +616,7 @@ def _platform_air(base, locations, scenes, rows, gain):
             base[pos:stop] += loop[(at-start) % len(loop)]*env[:, None]
 
 
-def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=(), changes=None):
+def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=(), changes=None, *, lines=None):
     """Mix ambience with the voices and stage opening cues for the separate effects bus."""
     total_frames = len(base)
     takes_by_group = {idx: t for idx, t in enumerate(meta["takes"], 1)}
@@ -698,8 +699,11 @@ def _mix_dry_scene_world(base, script, meta, rows, voice_mono, moments=(), chang
     amb_mono = _render_ambience_mono(locations, changes) if changes else _render_ambience_mono(locations)
     radio_window.shape(amb_mono, script, rows, locations, _render_ambience_mono,
                        voice_mono, find_speech_valleys)
-    radio_soundscape.shape(amb_mono, rows)
     onsite = script.get("location_style") == radio_soundscape.LOCATION_STYLE
+    if lines is not None:
+        radio_environment.ambience(amb_mono, rows, lines, voice_mono, script.get("series_cast", script["title"]),
+                                   onsite=onsite)
+    radio_soundscape.shape(amb_mono, rows)
     if onsite:
         start = 0
         for (bed, count), scene in zip(locations, script["scenes"], strict=True):
@@ -1225,7 +1229,7 @@ def _after_position(rows, idx, lead):
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
           presenter=None, programme_title=None, ident=None, continues=False, role_motifs=False, story_music=False,
-          changes=(), automatic_score=True):
+          changes=(), automatic_score=True, environment=None):
     if voice_mono is None:
         moments = ()
     elif theme == "kapali":
@@ -1517,6 +1521,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
             events[-1].update(surface="stone", sample="pavement")
 
     if voice_mono is not None:
+        if environment is not None:
+            radio_environment.mix(mix, raw_voice, rows, lead_frames, events, environment, series)
         radio_foley.street_tail(mix, rows, lead_frames, events)
         radio_window.mix(mix, rows, events, lead_frames)
         radio_cinema.bridge(mix, rows, moments, lead_frames, events)
@@ -2164,7 +2170,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                                       preparation=script.get("preparation_style") == radio_preparation.STYLE)
         if script.get("silent_style") == radio_silent.STYLE:
             radio_silent.stage(rows, lines, base, clean_voice_mono)
-        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments, changes)
+        ambience_bed = _mix_dry_scene_world(base, script, meta, rows, clean_voice_mono, moments, changes, lines=lines)
         radio_gesture.plan(script, rows, lines, clean_voice_mono, find_speech_valleys, plan, continuous)
 
     mix, offset, events = score(
@@ -2185,7 +2191,14 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         story_music=automatic and use_dry and script.get("story_music_style") == radio_genre.STORY_STYLE,
         changes=changes,
         automatic_score=automatic,
+        environment=radio_environment.plan(rows, lines, plan, clean_voice_mono) if use_dry else None,
     )
+    if use_dry:
+        report["environment"] = dict(
+            beds=sum("scene_air" in r for r in rows),
+            details=sum(e.get("source") == "environment" for e in events),
+            balanced=sum("detail_gain_db" in e for e in events),
+        )
     final_check.scene_changes = [e for e in events if e.get("when") == "scene_change"]
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))

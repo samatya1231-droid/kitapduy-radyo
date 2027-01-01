@@ -802,6 +802,16 @@ Stüdyo, `ses-plani.json` dosyasını yalnız eşleşen senaryoyla kullanır. Pl
 
 Stüdyo, ayrı konuşma kanalı bulunan kayıtlarda kapı vuruşu, gazete açma, sayfa çevirme, not alma ve kitap düşmesi gibi belirli Türkçe eylem kalıplarını tanır. Replik içindeki yaklaşık konumu ve yakın ses duraklarını kullanır. Bir `during` efekti elle seçilmişse o repliğe ek otomatik hareket yerleştirilmez. Önizlemedeki efekt ve müzik girişlerini milisaniye cinsinden `onizleme-efektler.json` dosyasında görebilirsin.
 
+### Otomatik ortam ve nesne sesleri
+
+Yeni bir kitap yüklediğinde ek bir ayar gerekmez. Stüdyo, ham konuşma kanalı (`dry_voices.flac`) bulunan yapımlarda sahnenin mekânına, dönemine ve repliklerin ses kaydındaki zamanlarına göre çalışır. Sonucu `radyo.mp3` veya kısa provada `onizleme-studyo.mp3` üzerinden dinleyebilirsin. Yalnızca eski bir MP3'ü bulunan yapımlarda bu katman uygulanmaz. Daha önce dışa aktarılan bölümler kendiliğinden değişmez.
+
+* Yağmur, liman ve istasyonda mevcut ortam kaydı korunur. Ortam çok kısıksa konuşmaların seviyesine göre güçlendirilir. Oda ve sokak sesleri uygun sahnelerde yumuşak geçişlerle sürer. Sessizlik, pencere ve iç ses işaretleri önceliklidir.
+* Bir replikte mektup yırtılabilir, biri diğerinin kolunu tutabilir ve ardından taş koridorda yürüyebilir. Stüdyo bu hareketleri ayrı ayrı zamanlar. Zemin açıkça belirtilmişse adımlar o malzemeye uyar. Hazır efekt varsa aynı hareket ikinci defa çalınmaz.
+* Anlatıcı birinin arabaya bindiğini söylediğinde dönem bilgisi önemlidir. Günümüzde geçen bir sahnede sırf “araba” dendiği için nal sesi duyulmaz. Bir anıyı anlatmak, bir istekte bulunmak veya bir nesnenin adını söylemek tek başına yeni bir hareket başlatmaz.
+
+Yeni katman hazır kayıtları kullanır ve ek model isteği yapmaz. Her hareket için bir ses kaydı bulunmayabilir. Konuşmaya yeterli alan kalmadığında stüdyo ayrıntıyı atlayabilir. `kontrol.json` içindeki `environment` bölümünde ortam aralığı, eklenen ayrıntı ve düzeyi değiştirilen efekt sayısını görebilirsin. `zamanlama.json` içinde `scene_air` ortamı, `source=environment` yeni hareketleri, `detail_gain_db` mevcut efektlerdeki seviye değişimini gösterir.
+
 ### Küçük hareketler
 
 Yeni uyarlamalarda ve provalarda ayrı konuşma kanalıyla çalışan stüdyo, bir oyuncunun oturmasını, koltuktan kalkmasını veya giysisini düzeltmesini kısa seslerle destekler. `gesture_style = gesture-v1` yeni senaryolarda otomatik seçilir. Eski senaryolar aynı şekilde mikslenmeye devam eder. Bu işlem için ek model çağrısı gerekmez.

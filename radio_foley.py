@@ -448,6 +448,11 @@ def _footfalls(cue, frames, row, series, *, resumed=False, stopping=False):
     return out
 
 
+def corridor(surface, frames, row, series):
+    """A short stretch of narrated travel ending in the same scene."""
+    return _footfalls(radio_floor.STEPS[surface], frames, row, series, stopping=True)
+
+
 def actor_steps(row, series, frames=None):
     """Choose an actual footfall recording for an inferred walk."""
     floor = row["_walk"]

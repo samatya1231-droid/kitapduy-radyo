@@ -41,6 +41,12 @@ Anahtar sesleri iki CC0 saha kaydından kesildi. Kayıtlar tek kanala ve 24 kHz'
 
 Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesilmez. Yalnız mekân değiştiğinde ortamlar iç içe geçer.
 
+## Otomatik ortam ve hareket kayıtları
+
+`environment/` altındaki on WAV, KitapDuy için Sound ile üretilen efektlerden seçildi. Konuşma ve müzik içermeyen kesitler filtrelendi, uçlarına kısa geçişler eklendi ve 24 kHz, 16 bit PCM olarak kaydedildi. Oda, sokak, şömine, şelale, fayton ve ahşap adımlar stereo kayıtlardır. Kâğıt, kumaş, gıcırdayan tahta ve yere basma sesleri sahnede konumlandırılabilmeleri için tek kanallıdır.
+
+Taş ve halı adımları ile eldeki anahtar sesi mevcut `foley/` kütüphanesindeki kayıtlardan gelir. Ayrı bir ses hizmeti bağlantısı gerekmez.
+
 ## Hareket sesleri ve müzik
 
 `score/solo-notes.flac` dosyasında projede kullanılan [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) kütüphanesinden 15 tekil ses bulunur. Sam Gossner ve Simon Dalzell'in [CC0 1.0 lisanslı](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) örnekleri tek kanala indirildi. Giriş sessizlikleri kısaltıldı ve her notaya 24 kHz'de dört saniye ayrıldı. Dosya sırasıyla UR1 piyano (C3, G3, C4, G4, C5), yaylı susvib ve pizzT (her ikisi için G1, D2, A2, C3) ve LLVln keman (C4, G4) kayıtlarını içerir. `radio_story_music.py` bu tekil notalardan her kitap için özgün bir melodi oluşturur.
