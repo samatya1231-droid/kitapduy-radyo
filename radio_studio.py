@@ -2187,8 +2187,13 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         events.append(dict(move, start_ms=move["start_ms"]+offset, end_ms=move["end_ms"]+offset))
     if delivery:
         breaths = sum(e["when"] == "breath" for e in delivery)
-        report["delivery"] = {"breaths": breaths, "responses": len(delivery)-breaths}
-        print(f"Diyalog · {len(delivery)-breaths} tepki ve {breaths} belirgin nefes dengelendi.")
+        moves = sum(e["when"] == "movement_voice" for e in delivery)
+        responses = len(delivery)-breaths-moves
+        report["delivery"] = {"breaths": breaths, "responses": responses}
+        if moves:
+            report["delivery"]["movement_voice"] = moves
+            print(f"Hareket ve konuşma · {moves} replikte oyuncunun kendi soluğu korundu.")
+        print(f"Diyalog · {responses} tepki ve {breaths} belirgin nefes dengelendi.")
     if gaps:
         events.extend(radio_rhythm.events(gaps, offset))
         short = [g for g in gaps if g.trim > 0]
@@ -2258,7 +2263,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_limit_room", "_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_book_count", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_contact", "_window", "_window_bed", "_window_distance",
+                    "_clock", "_effort_cuts", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_contact", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_route", "_route_stand", "_route_begin", "_route_arrive", "_counted", "_omit_steps", "_review_shift",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):

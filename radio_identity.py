@@ -95,6 +95,7 @@ def protected(line):
         intentional(line.get("direction"))
         or disguised(line.get("direction"))
         or line.get("_identity_protected")
+        or bool(line.get("physical_beat"))
         or line.get("_expressive")
         or bool(line.get("smile_reading"))
         or line.get("emotion")

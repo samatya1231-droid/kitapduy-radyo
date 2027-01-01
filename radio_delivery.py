@@ -209,7 +209,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     narration = mode == "narration"
     actor, base, local = _actor_card(original, script, narration)
     if script.get("effort_style") == radio_physical.EFFORT_STYLE and original.get("effort_repeat"):
-        local = [p for p in local if not radio_physical.describes_effort(p)]
+        movement = script.get("movement_voice_style") == radio_physical.MOVEMENT_VOICE_STYLE
+        local = [p for p in local if not radio_physical.describes_effort(p, movement=movement)]
     # The writer tag only chooses a reading. Don't pass it on to the actor
     # if another direction wins, or if a saved take has no matching decision.
     rethink_local = " ".join(local)

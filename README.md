@@ -935,6 +935,11 @@ Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili 
 | --- | --- | --- |
 | Koşudan sonra soluğu kesilmiş | `winded` | En fazla üç sözcüğü tek kısa solukta söyler. Uzun cümlede anlam aralarında toparlanır, son heceyi korur. |
 | Öfkeyle ayağa kalkıyor | `rising_angry` ve `emotion=anger` | Kalkışın enerjisi ilk vurguda duyulur. Öfkesini tutan bir karakter ilk sözü daha ölçülü söyler. |
+| Ağır bir nesneyi kaldırıyor | `lifting` | İlk vurguda ağırlığı hissettirir, son heceyi açık tutar. |
+| Yük taşıyor | `carrying` | Uzun sözleri kısa anlam öbeklerine ayırıp aralarda soluk alır. |
+| Yükü indiriyor veya devrediyor | `setting_down` | Yük elinden çıkarken soluğu açılır, sonraki yakın cevabında kendi ritmine döner. |
+| Merdiven veya yokuş çıkıyor | `climbing` | Adım arasında konuşur, uzun cümlede nefesini tazeler. |
+| Yürüyor | `walking` | Adımları konuşmasına hafifçe yansır, soluğu rahat kalır. |
 | Uykudan yeni uyanmış | `waking` | İlk söze biraz ağır girer, dikkati açıldıkça doğal hızına döner. |
 | Ağlamasını tutuyor | `holding_tears` | Kısa sözde ses bir an hafifçe titreyip durulur. Uzun sözde ilk vurgudan sonra oyuncu yavaşça toparlanır. |
 | Toparlanmış | `steady` | O kişinin geçici hâlini bitirir. |
@@ -942,6 +947,10 @@ Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili 
 Sistem aynı sahnede, aynı oyuncunun en fazla bir sonraki yakın cevabına toparlanma notu verir. Araya iki replikten fazlası girdiğinde, konuşma uzadığında veya uzun bir es verildiğinde bu not düşer. İç ses, anlatım, alıntı ve aktarılan olaylar ayrı tutulur. Replikte koşmaktan söz edilmesi tek başına oyuncunun soluğunu değiştirmez.
 
 Örneğin koşarak gelen Deniz “Dur!” diye seslenir. Can “Ne oldu?” diye sorar. Deniz'in cevabında soluğu düzene girer. Can'ın konuşması bu hareketten etkilenmez. Öfkeyle ayağa kalkan oyuncu ise ikinci sözünde kendi hızına dönerken öfkesini vurguda taşıyabilir. Öfke tek başına ayağa kalkış, adım efekti tek başına koşu işareti sayılmaz. Aynı işaret art arda verilirse oyuncu hareketi tekrarlamaz.
+
+Yeni yapımlarda oyuncunun hareketi senaryodaki işaretten veya o repliğin oyunculuk notundan alınır. Örneğin “Ağır bavulu Can’a uzat” notu bavulu uzatan kişinin soluğunu etkiler. “Can yükü indirirken konuş” notunda konuşan kişiye yük taşıma talimatı verilmez. Duraklama tek başına yükün bırakıldığı anlamına gelmez.
+
+Oyuncu nefes ve ritim talimatını seslendirme sırasında alır. Stüdyo, uygun bir konuşma kaydında ilk cümle sınırına denk gelen 150–1.050 ms arası bir durak bulursa iki yanındaki vurguyu en fazla 0,85 dB ayarlar. Durağın içindeki ses, ses perdesi ve süre korunur. Çakışan konuşmalarda veya sınır güvenle bulunamadığında bu ayar atlanır. Uygulanan ayarlarda durağın süresi `ses-kontrol.html` içinde görünür. Ek model isteği gerekmez.
 
 Yeni kayıtlarda ağlamasını tutan oyuncu bir sonraki cevabında hüznü sürse bile kendi ritmine döner. Araya giren konuşma 28 sözcüğü aşarsa bu bağ kesilir. İlk repliğin uzunluğu bu hesaba katılmaz. Senarist aynı anda tekrar işaret verse bile titreme peş peşe uygulanmaz. Yalnızca üzülmek, özlemek veya birinin ağladığını söylemek yeterli değildir. Bu yorum seslendirme sırasında istenir. Kayıt sonrasında yapay titreşim eklenmez.
 

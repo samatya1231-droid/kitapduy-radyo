@@ -18,7 +18,8 @@ NOTICES = ("probe", "comfort", "tact", "miss", "hidden_doubt")
 EXPOSURES = ("relent", "resist")
 WORD_REACTIONS = ("hurt", "moved", "support")
 AFFECTIONS = ("love", "longing", "admiration", "reunion")
-PHYSICAL_STATES = ("winded", "rising_angry", "waking", "holding_tears", "steady")
+MOVING_STATES = ("lifting", "carrying", "setting_down", "climbing", "walking")
+PHYSICAL_STATES = ("winded", "rising_angry", "waking", "holding_tears", "steady", *MOVING_STATES)
 LISTENER_BEATS = {"breath": "Dinlerken hafif soluk", "shift": "Yerinde kıpırdanma",
                   "catch": "Bir an soluğu kesiliyor", "withhold": "Söze girmekten vazgeçiyor",
                   "prepare": "Cevaba hazırlanıyor", "impatient": "Sabırsızlığını tutuyor"}
