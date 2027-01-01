@@ -20,6 +20,7 @@ on:
           - "son-vapur.txt"
           - "sherlock holmes boş ev.txt"
           - "sherlocl1.bölüm.txt"
+          - "son-emanet.txt"
           - "Listede olmayan tek TXT"
         # stories:end
       dakika:
