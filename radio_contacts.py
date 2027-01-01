@@ -52,17 +52,56 @@ def _rest(row, char, gaps):
         if not a <= char < b:
             continue
         slack = round((.22 if source == "word" else .10)*SR)
-        hits = [(u, v) for u, v in gaps if abs(u-end) <= slack and v < clock[-1][3]
+        hits = [(u, v) for u, v in gaps if v-u >= .252*SR and abs(u-end) <= slack and v < clock[-1][3]
                 and u < clock[i+1][3] and clock[-1][3]-end > .65*SR]
         if len(hits) == 1:
             u, v = hits[0]
             return i, u+round(.032*SR), v
 
 
+def _clause(row, match, raw, audio, gaps):
+    """Recover a skipped clause break when the local estimated word clock slipped.
+
+    A missing pause earlier in a paragraph can pull all subsequent words into
+    the wrong clause. Accept a single wide gap that agrees independently with
+    the amount of speech on BOTH sides. Never override verified word marks.
+    """
+    clock = row["_clock"]
+    if not gaps or clock[0][-1] != "speech":
+        return None
+    tokens = words(raw).split()
+    index = len(words(raw)[:match.end()].split())-1
+    if index < 1 or len(tokens)-index < 3 or len(tokens) != len(clock):
+        return None
+    breaks, count = [], 0
+    for sentence in re.finditer(r"[^.!?…;]+[.!?…;]+", raw):
+        count += len(words(sentence[0]).split())
+        breaks.append(count)
+    if index+1 not in breaks:
+        return None
+    speech = radio_alignment._speech(audio)
+    if speech is None or len(speech) < 180:
+        return None
+    speech = speech*radio_alignment.HOP + row["start_frame"]
+    weights = np.cumsum([radio_alignment.speech_weight(t) for t in tokens])
+    fractions = weights/weights[-1]
+    target = fractions[index]
+    hits = []
+    for u, v in gaps:
+        if v-u < .36*SR or v+.55*SR > speech[-1]:
+            continue
+        portion = np.searchsorted(speech, u)/len(speech)
+        if (abs(portion-target) <= .045
+                and all(abs(portion-fractions[b-1]) > .075 for b in breaks if b != index+1)):
+            hits.append((index, u+round(.032*SR), v))
+    if len(hits) == 1:
+        return *hits[0], "clause"
+
+
 def _place(row, cue, kind, hit):
     if not hit:
         return False
-    i, at, stop = hit
+    i, at, stop, *method = hit
     x = sound(kind)
     if x is None:
         return False
@@ -72,7 +111,10 @@ def _place(row, cue, kind, hit):
     if room < len(x):
         x = x[:room].copy()
         x[-SR//20:] *= np.linspace(1, 0, SR//20)
-    radio_alignment.register(row, i, at)
+    if method:
+        row.setdefault("_hits", {})[at] = (i+1, at, at, method[0])
+    else:
+        radio_alignment.register(row, i, at)
     row.setdefault("_details", []).append((cue, at, x, 0, "near", "contact"))
     return True
 
@@ -100,8 +142,21 @@ def stage(rows, lines, voice, find_pauses, direction):
         clock, a, b = r["_clock"], r["start_frame"], r["end_frame"]
 
         def pause(match):
-            gaps = [(a+u, a+v) for u, v in find_pauses(voice[a:b], min_ms=180, thresh_db=-44)]
-            return _rest(r, match.end()-1, gaps)
+            audio = voice[a:b]
+            gaps = [(a+u, a+v) for u, v in find_pauses(audio, min_ms=180, thresh_db=-44)]
+            hit = _rest(r, match.end()-1, gaps)
+            if hit or clock[0][-1] != "speech":
+                return hit
+            # Recheck a loud take at 24 dB below its active level, capped at -39 dBFS.
+            level = 10*np.log10(1e-12+np.mean(np.square(audio, dtype=np.float64)))
+            threshold = min(-39., level-24.)
+            if threshold > -44:
+                gaps = [(a+u, a+v) for u, v in find_pauses(audio, min_ms=180, thresh_db=threshold)]
+            hit = _clause(r, match, raw, audio, gaps)
+            if not hit:
+                print(f"Temas · {r['line']}. replikte {len(gaps)} durak incelendi. "
+                      "Harekete uygun tek bir boşluk bulunamadı.")
+            return hit
 
         def sole(pattern):
             hits = list(pattern.finditer(text))

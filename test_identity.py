@@ -63,6 +63,19 @@ class IdentityTests(unittest.TestCase):
         np.testing.assert_allclose(rid.anchor([X, X, Y]), X)
         self.assertFalse(VoiceCoach(episode(2), self.state).cast_check.samples)
 
+    def test_replay_and_rejected_cast_do_not_train_the_voice_profile(self):
+        self.extract.return_value = X
+        self.coach.learn(self.first, [self.a])
+        self.coach.learn(self.first, [self.a])
+        key = role(self.a)
+        self.assertIsNone(self.coach.reference(key))
+        self.coach.learn(self.good, [self.a])
+        self.assertIn(key, self.coach.cast_check.fixed)
+        self.extract.return_value = Y
+        self.coach.learn(voice(127), [self.a])
+        self.assertEqual(2, len(self.coach.samples[key]))
+        self.assertEqual(2, len(self.coach.cast_check.samples[key]))
+
     def test_rival_needs_matching_mode_and_both_references(self):
         key = role(self.a)
         self.assertIsNone(rid.clash(key, Y, {key: X, ("B", "narration"): Y}))

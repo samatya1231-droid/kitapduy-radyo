@@ -185,5 +185,8 @@ def mark(event, row, frame, lead):
     hit = row.get("_hits",{}).get(frame)
     if hit:
         index,start,end,source = hit
+        if source == "clause":
+            event.update(timing=source, word_index=index)
+            return
         event.update(timing=source, word_index=index, word_start_ms=round((start+lead)*1000/SR),
                      word_end_ms=round((end+lead)*1000/SR))

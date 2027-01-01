@@ -109,6 +109,7 @@ class VoiceCoach:
         self.state = state
         self.refs = read_profiles(script, script.get("voice_profiles"))
         self.samples = defaultdict(list)
+        self.learned = set()
         import radio_prosody
         self.rates = defaultdict(dict) if script.get("prosody_style") == radio_prosody.STYLE else None
         self.recording = script["recording"]
@@ -138,12 +139,21 @@ class VoiceCoach:
             return
         if len(lines) != 1 or emotional_take(lines[0]) or protected(lines[0]):
             return
+        receipt = role(lines[0]), hashlib.sha256(pcm).digest()
+        if receipt in self.learned:
+            return
         for key, m in measurements(pcm, lines):
             ref = self.reference(key)
             if ref and drift(ref, m):
                 continue
             if self.cast_check and len(lines[0]["text"].split()) >= 4:
+                # A rejected speaker must not teach pitch, colour or tempo either.
+                if key in self.cast_check.fixed:
+                    evidence = self.cast_check.evaluate(pcm, lines, None)
+                    if evidence and key in evidence.suspect:
+                        continue
                 self.cast_check.learn(key, pcm)
+            self.learned.add(receipt)
             if self.rates is not None and key[1] == "scene" and "typical_rate" not in self.refs.get(key, {}):
                 self._learn_rate(key, lines[0], pcm)
             if key in self.refs:

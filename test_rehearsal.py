@@ -44,7 +44,11 @@ class ProductionTest(unittest.TestCase):
         self.enterContext(patch.object(pilot, "ROOT", self.root))
         self.writer = self.enterContext(patch.object(pilot_gemini, "request_json", side_effect=lambda *_: play()))
         self.verify = self.enterContext(patch.object(pilot, "verify"))
-        self.solo = self.enterContext(patch.object(pilot, "speak", return_value=voice(127)))
+        # Each distinct line must be an independent recording. Replaying a checkpoint
+        # returns the same bytes and can never count as two agreeing performances.
+        lines = [l["text"] for l in play()["scenes"][0]["lines"]]+list(rehearsal.PROBES)
+        self.solo = self.enterContext(patch.object(
+            pilot, "speak", side_effect=lambda text, *args: voice(125+lines.index(text))))
         self.pair = self.enterContext(patch.object(pilot, "speak_dialogue", return_value=voice(127)))
         self.enterContext(patch("radio_director.prepare"))
 
@@ -91,7 +95,8 @@ class ProductionTest(unittest.TestCase):
     def test_new_story_through_real_studio_mix(self):
         from radio_studio import render_studio
         self.pair.return_value = voice(198) + bytes(24000) + voice(127)
-        self.solo.side_effect = lambda text, *args: voice(198 if text in rehearsal.PROBES else 127)
+        self.solo.side_effect = lambda text, *args: voice(
+            198+rehearsal.PROBES.index(text) if text in rehearsal.PROBES else 127+int(text.startswith("Gölde")))
         pilot.run(self.book, 2, True, self.state, self.out)
         self.assertEqual((self.state / "selected-story.txt").read_text(encoding="utf8"), self.book)
         report = render_studio(self.out)
@@ -155,6 +160,13 @@ class ProductionTest(unittest.TestCase):
         self.assertNotIn(("Suna", "scene"), read_profiles(data, data["voice_profiles"]))
         self.produce(resume=True)
         self.assertEqual(self.solo.call_count, 4)
+
+    def test_duplicated_probe_audio_does_not_establish_a_reference_or_expand_budget(self):
+        self.solo.side_effect = lambda *args: voice(127)
+        self.produce()
+        script = json.loads((self.out / "senaryo.json").read_bytes())
+        self.assertFalse(read_profiles(script, script.get("voice_profiles")))
+        self.assertEqual(self.solo.call_count, 6)
 
     def test_shared_actor_has_one_budget_across_modes(self):
         script = dict(recording={"model": "test", "voices": {"A": "Kore"}},

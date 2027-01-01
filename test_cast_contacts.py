@@ -97,6 +97,25 @@ class PhysicalContacts(TestCase):
         self.assertEqual(3, r["_hits"][at][0])
         self.assertEqual("glass_set", self.stage("Bardağı masaya koydum. Bekledim.", "glass_set", gaps=False)["after"])
 
+    def test_lost_breath_recovers_only_at_one_confirmed_clause(self):
+        text = "Fincanı masaya koydum. Fincanı bana kim verdi?"
+        tokens = contacts.words(text).split()
+        ratio = sum(map(contacts.radio_alignment.speech_weight, tokens[:3]))/sum(
+            map(contacts.radio_alignment.speech_weight, tokens))
+        a, b = round(ratio*4*SR), round((ratio*4+.6)*SR)
+        signal = np.r_[reading(0, 4)[:a], np.zeros(b-a), reading(0, 4)[a:]]
+        clock = [(m.start(), m.end(), i*SR//3, (i+1)*SR//3, "speech")
+                 for i, m in enumerate(re.finditer(r"\S+", contacts.words(text)))]
+        row = dict(start_frame=0, end_frame=len(signal), _clock=clock)
+        match = contacts._CUP.search(contacts.words(text))
+        hit = contacts._clause(row, match, text, signal, [(a, b)])
+        self.assertEqual("clause", hit[-1])
+        self.assertTrue(a < hit[1] < b)
+        self.assertIsNone(contacts._clause(row, match, text, signal, [(SR//2, SR)]))
+        self.assertIsNone(contacts._clause(row, match, text, signal, [(a, a+SR//5)]))
+        row["_clock"] = [(*m[:-1], "word") for m in clock]
+        self.assertIsNone(contacts._clause(row, match, text, signal, [(a, b)]))
+
     def test_guarded_busy_or_reported_actions_are_untouched(self):
         for extra in (dict(_overlap=True), dict(_directed_cues=["after"]), dict(action_frame="reported"),
                       dict(direction={"effects": [dict(line=1, distance="skip")]}), dict(space="telephone"),
