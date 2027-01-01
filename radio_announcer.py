@@ -13,21 +13,18 @@ IDENT = "kitapduy-v2"
 IDENT_TIMING = {LEGACY_IDENT: (2950 * 24, 4450 * 24), IDENT: (3460 * 24, 5900 * 24)}
 VOICES = ("Alnilam", "Gacrux", "Sadaltager", "Achird", "Sulafat", "Iapetus", "Vindemiatrix", "Erinome")
 DIRECTION = ("Usta Türk radyo sunucusu. İstanbul Türkçesi, sıcak ve tok ses. "
-             "Kitap ile Duy arasında minicik dur. Duy sözcüğünü tek hecede, D harfi net, sonuna ses eklemeden söyle. ")
+             "Kitapduy tek bir marka adı. Üç heceyi tek nefeste bağla, ortasında durma. "
+             "D sesini net söyle, son heceyi uzatma. ")
 
 
 def direction(kind):
     if kind == "intro":
         return DIRECTION + "Merak uyandır. Sunduğun eserin adından önce ve sonra bir vuruş dur."
-    return ("Usta Türk radyo sunucusu. İstanbul Türkçesi, sıcak ve tok ses. "
-            "Kitapduy tek bir marka adı. Üç heceyi tek nefeste bağla, ortasında durma. "
-            "Oyunun duygusunu sürdür. Bölümün ardından biraz dur, içten vedalaş.")
+    return DIRECTION + "Oyunun duygusunu sürdür. Bölümün ardından biraz dur, içten vedalaş."
 
 
 def speech_text(text):
-    if not text.startswith("KitapDuy Radyo Tiyatrosu sunar."):
-        return text.replace("KitapDuy Radyo Tiyatrosu", "Kitapduy Radyo Tiyatrosu")
-    return text.replace("KitapDuy Radyo Tiyatrosu", "Kitap, Duy… Radyo Tiyatrosu")
+    return text.replace("KitapDuy Radyo Tiyatrosu", "Kitapduy Radyo Tiyatrosu")
 
 
 def checked_line(value, limit=80):

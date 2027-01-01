@@ -125,6 +125,16 @@ class Presenter(unittest.TestCase):
         self.assertGreater(programme[:2*ann.SR].std(), .014)
         self.assertGreater(programme[-3*ann.SR:].std(), .014)
 
+    def test_brand_is_one_spoken_word_in_both_bookends_and_keeps_its_display_name(self):
+        for continues in (True, False):
+            info = ann.programme("", {"title": "Sis"}, 2, continues, {})
+            for kind in ("intro", "outro"):
+                self.assertIn("KitapDuy Radyo Tiyatrosu", info[kind])
+                spoken = ann.speech_text(info[kind])
+                self.assertEqual(spoken, info[kind].replace("KitapDuy", "Kitapduy"))
+                self.assertEqual(pilot_qa._words(spoken), pilot_qa._words(info[kind]))
+                self.assertIn("ortasında durma", ann.direction(kind))
+
     def test_interpretation_and_title_are_independent_of_the_story(self):
         for kind in ("intro", "outro"):
             self.assertLessEqual(len(ann.direction(kind)), 250)
