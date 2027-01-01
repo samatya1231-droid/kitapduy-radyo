@@ -1357,6 +1357,16 @@ Anahtarın masaya bırakılma, kaldırılma, el değiştirme ve cebe girme sesle
 
 Stüdyo önce konuşanın cümlesi içinde, zamanları doğrulanan sözcüklerin arasında uygun bir boşluk arar. Ardından iki replik arasındaki sessizliği değerlendirir. Dinleyenin yönünden gelen kısa soluk için depodaki sesler kullanılır. Güvenli yer yoksa oyunculuk yönergesiyle yetinilir. Kayıt süresi uzatılmaz. `ses-kontrol.html` içinde **Geçişi dinle** ile iki repliği karşılaştırabilir, ek soluk kullanılıp kullanılmadığını görebilirsin. `zamanlama.json` içinde `reply_preparation` alanı, eklenen soluğun yerini ve süresini gösterir. Önceden kaydedilmiş bölümler kendi sürümleriyle devam eder.
 
+### Eserin müzik teması
+
+Yeni bir kitapta **otomatik** miks, esere özgü beş notalık bir tema hazırlar. Öyküyü bölümler hâlinde ayrı dosyalarla yüklediğinde her seferinde aynı seri adını kullan. Sistem temayı belirlerken kadro dosyasının adını ve kitabın ana türünü kullanır. Bölüm numarası, ilk konuşan kişi ve seslendirme modeli melodiyi değiştirmez. Seri adı olmayan bağımsız provalarda eserin başlığı kullanılır.
+
+Piyano temayı tanıtır. Yakınlaşma ve hatırlama anlarında yaylılar uzar. Gizem ve hareket sahnelerinde kısa yaylı dokunuşları ile ritim değişir. Karakterin adına göre eşliğin cevap verdiği an da değişebilir. Bölüm devam edecekse son nota beklenti bırakır. Eser bitiyorsa melodi ana sese döner. KitapDuy'un açılış ve kapanış anonsları kendi jeneriğini korur.
+
+Stüdyo yalnız mevcut fonun uygun olduğu, en az 4,7 saniyelik kesintisiz aralıklarda temaya yer açar. Uygun aralık yoksa temayı zorla eklemez. Müziksiz sahneler, elle seçilen müzik işaretleri ve özel müzik dosyaları korunur. Kayıtlı eski senaryolar, elle seçilen türler ve müziği kapalı provalar eski ayarlarıyla çalışır. İşlem GitHub üzerinde yerel çalgı örneklerini kullanır ve yeni bir API isteği göndermez.
+
+**ses-kontrol.html** dosyasında **Müzik ve oyunculuk → Temayı dinle** ile seçili anları karşılaştırabilirsin. Yeni senaryolarda `story_music_style = story-score-v1` bulunur. `zamanlama.json` içindeki `story_motif` kayıtları tema kimliğini, düzenlemeyi, başlangıç ve bitiş zamanını içerir.
+
 **Karakter müziği** otomatik mikste iki ana oyuncunun girişinde veya uzun bir aradan sonra yeniden duyulduklarında kısa bir motif kullanabilir. Motifin ritmini eser ve karakter, duyulan notalarını o anki fon müziği belirler. Müziksiz sahnede, özel müzik işaretinde veya dramatik sessizlikte devreye girmez. `ses-kontrol.html` içinde **Dinleyen oyuncu ve karakter müziği** bölümünden örnekleri dinleyebilirsin.
 
 **Uyarlama kontrolü** anlatıcının konuşmayla birebir aynı cümleyi tekrarladığı ya da kısa bir eylemi ses efektiyle birlikte aktardığı anları incelemeye sunar. En az iki karakterin konuştuğu, en az 80 sözcüklük sahnelerde anlatım payı yüzde 55’e ulaşırsa uzun bir anlatım örneği de gösterir. Bu eşikler yalnızca dinleme önerisi üretir. Metin ve kayıtlar otomatik kesilmez. Sahne başına sözcük sayıları ve işaretler `kontrol.json` içindeki `adaptation` alanındadır.

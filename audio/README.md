@@ -41,6 +41,8 @@ Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesil
 
 ## Hareket sesleri ve müzik
 
+`score/solo-notes.flac` dosyasında projede kullanılan [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) kütüphanesinden 15 tekil ses bulunur. Sam Gossner ve Simon Dalzell'in [CC0 1.0 lisanslı](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) örnekleri tek kanala indirildi. Giriş sessizlikleri kısaltıldı ve her notaya 24 kHz'de dört saniye ayrıldı. Dosya sırasıyla UR1 piyano (C3, G3, C4, G4, C5), yaylı susvib ve pizzT (her ikisi için G1, D2, A2, C3) ve LLVln keman (C4, G4) kayıtlarını içerir. `radio_story_music.py` bu tekil notalardan her kitap için özgün bir melodi oluşturur.
+
 `foley/` arşivindeki 340 kısa kayıt 78 gruba ayrıldı. Aynı gruptaki farklı kayıtlar tek bir WAV içinde ardışık tutulur. `index.json` her kayıt için kaynak adını ve son örnekten sonraki konumu içerir. Kanallar birleştirildi, 24 kHz'e örneklendi, uçları temizlendi ve ses düzeyleri ayarlandı. Kalabalık kayıtlarında tek tek konuşmaları anlaşılmaz kılmak için bölümler üst üste bindirildi ve tizler azaltıldı. Kayıtlar CC0 1.0 ile sunulan paketlerden seçildi.
 
 | Dizin anahtarı | Kaynak |

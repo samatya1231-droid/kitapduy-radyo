@@ -941,6 +941,7 @@ def prepare(scene="kapidaki"):
                   prop_steps_style=pilot.radio_prop_steps.STYLE,
                   contact_reply_style=pilot.radio_contact_reply.STYLE,
                   role_motif_style=pilot.radio_genre.MOTIF_STYLE,
+                  story_music_style=pilot.radio_genre.STORY_STYLE,
                   gesture_sync_style=pilot.radio_physical.SYNC_STYLE,
                   window_style=pilot.radio_soundscape.WINDOW_STYLE,
                   environment_style=pilot.radio_soundscape.ENVIRONMENT_STYLE,

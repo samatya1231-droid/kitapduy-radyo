@@ -89,6 +89,7 @@ import radio_contact_reply
 import radio_delivery
 import radio_space
 import radio_staging
+import radio_story_music
 from radio_score import (
     SR,
     TARGET_RMS,
@@ -1196,7 +1197,7 @@ def _after_position(rows, idx, lead):
 
 
 def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None, moments=(), final_check=None,
-          presenter=None, programme_title=None, ident=None, continues=False, role_motifs=False):
+          presenter=None, programme_title=None, ident=None, continues=False, role_motifs=False, story_music=False):
     if voice_mono is None:
         moments = ()
     elif theme == "kapali":
@@ -1738,6 +1739,10 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
 
         duck_env, pocket_weight = speech_duck_envelope(padded_voice, rows, lead_s=lead, sr=SR)
         if voice_mono is not None:
+            if story_music:
+                radio_story_music.arrange(bed_bus, rows, series, theme, lead_frames, bed_gate, events, moments,
+                                          continues=continues, presenter=bool(presenter))
+            # Motion, hesitation and admissions must shape the chosen notes too.
             radio_dynamics.shape(bed_bus, rows, lead_frames, events, chamber=chamber)
             if role_motifs:
                 radio_dynamics.role_music(bed_bus, rows, series, theme, lead_frames, bed_gate, events, moments)
@@ -2077,8 +2082,9 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         presenter=presenter,
         programme_title=(meta.get("announcements") or {}).get("title"),
         ident=(meta.get("announcements") or {}).get("ident"),
-        continues=(meta.get("announcements") or {}).get("continues", False),
+        continues=(meta.get("announcements") or {}).get("continues", script.get("story_continues", False)),
         role_motifs=automatic and script.get("role_motif_style") == radio_genre.MOTIF_STYLE,
+        story_music=automatic and use_dry and script.get("story_music_style") == radio_genre.STORY_STYLE,
     )
     events.extend(radio_diction.events(edits, rows, offset))
     events.extend(radio_declick.events(clicks + pops, offset))

@@ -326,6 +326,8 @@ def transitions(rows):
 
 def music_clips(rows, changes):
     """Keep the listening list short and use the rendered track's clock."""
+    from radio_story_music import NAMES
+
     titles = {"admission": "Sorudan itirafa", "suspicion": "Şüphenin artışı",
               "after_admission": "İtirafın ardından müziğin geri çekilmesi",
               "hesitation": "Cevaptan önceki tereddüt", "distance": "Uzaklaşan ses"}
@@ -333,6 +335,20 @@ def music_clips(rows, changes):
     used = set()
     for event in changes:
         key = event["cue"]
+        if key == "story_motif":
+            kind = event["variation"]
+            if kind in used or kind not in NAMES:
+                continue
+            used.add(kind)
+            at, stop = event["start_ms"], event["end_ms"]
+            name = f' · {escape(event["actor"])}' if event.get("actor") else ""
+            label = NAMES[kind]
+            if kind == "opening":
+                label += " · " + NAMES[event["colour"]]
+            yield (f'<article><b>{label}{name}</b><p>{event["line"]}. replik · '
+                   f'{at//60000:02}:{at//1000%60:02}</p>'
+                   f'<button data-start="{max(0,at-700)}" data-end="{stop+800}">Temayı dinle</button></article>')
+            continue
         if key not in titles or key in used:
             continue
         used.add(key)

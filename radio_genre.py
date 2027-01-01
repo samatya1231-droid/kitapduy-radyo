@@ -8,6 +8,7 @@ from radio_reaction import plain
 
 STYLE = "scene-tone-v1"
 MOTIF_STYLE = "role-motif-v1"
+STORY_STYLE = "story-score-v1"
 BOOK_GUIDE = (
     "\nKitabın genel türüne göre theme seç. Her sahnenin o andaki havasını ayrı değerlendir. "
     "Kişiler arasındaki değişime ve eyleme bak. "
@@ -21,7 +22,8 @@ SCENE_GUIDE = (
     "Komik anda espriyi önceden ele verme. Korkuda gerilimi fısıldamadan, "
     "romantik anda yakınlığı doğal konuşarak ver. Fantastik ve bilimkurgu sahnelerinde "
     "kişileri kendi dünyalarında gündelik konuştur. Sessizlik gerekiyorsa music_mode=none seç. "
-    "Tür adını ve müzik talimatını oyuncuya okutma."
+    "Aynı eserin teması sahneler arasında korunur. Gerçek bir duygu değişiminde scene_tone seç. "
+    "Bir sırrı önceden müzikle ele verme. Tür adını ve müzik talimatını oyuncuya okutma."
 )
 
 

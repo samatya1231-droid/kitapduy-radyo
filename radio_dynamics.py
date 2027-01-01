@@ -27,9 +27,10 @@ def _event(events, row, cue, a, b, **info):
                        start_ms=round(a/MS), end_ms=round(b/MS), **info))
 
 
-def reserved(events, a, b):
+def reserved(events, a, b, *, allow_story=False):
     """Respect an existing dynamic, intentional rest or explicit musical cue."""
     return any(e.get("when") == "music" and not (e.get("music") and e.get("cue") == e.get("piece"))
+               and not (allow_story and e.get("cue") == "story_motif")
                and e.get("start_ms", 0)*MS < b and e.get("end_ms", 0)*MS > a for e in events)
 
 
@@ -51,7 +52,7 @@ def after_admission(bed, rows, lead, duck, events, moments=()):
         a, b = lead+start, lead+end
         # Other dynamics, a sting or a deliberate stop own their interval.
         if (not 0 <= a < b <= len(bed)
-                or reserved(events, a, b)
+                or reserved(events, a, b, allow_story=True)
                 or not np.any(np.abs(bed[lead+left:lead+right]) > 1e-6)):
             continue
         attack = left-start
@@ -276,7 +277,7 @@ def leave_room_for_listener(bus, events):
         if not event.get("listener_beat") and not silent:
             continue
         a, b = event["start_ms"]*MS, event["end_ms"]*MS
-        if a >= b or b > len(bus) or reserved(events, a, b):
+        if a >= b or b > len(bus) or reserved(events, a, b, allow_story=True):
             continue
         start, stop = max(0, a-260*MS), min(len(bus), b+410*MS)
         level = .78 if silent else .60

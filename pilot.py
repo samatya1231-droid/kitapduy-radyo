@@ -1121,6 +1121,8 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["prop_steps_style"] = radio_prop_steps.STYLE
             script["contact_reply_style"] = radio_contact_reply.STYLE
             script["role_motif_style"] = radio_genre.MOTIF_STYLE
+            script["story_music_style"] = radio_genre.STORY_STYLE
+            script["story_continues"] = continues
             script["gesture_sync_style"] = radio_physical.SYNC_STYLE
             script["distance_style"] = radio_distance.STYLE
             script["facing_style"] = radio_distance.FACING_STYLE
