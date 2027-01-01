@@ -503,6 +503,13 @@ def _spoken_form(words):
     text = " ".join(words)
     text = re.sub(r"\b(?:bişey|bi şey|birşey)\b", "bir şey", text)
     text = re.sub(r"\bnapacaksın\b", "ne yapacaksın", text)
+    # Some recognizers attach the first-person question particle. Require
+    # vowel harmony and all five letters, including the question's m.
+    def separate_question(match):
+        stem, vowel = match.groups()
+        last = next((c for c in reversed(stem) if c in _VOWELS), "")
+        return f"{stem} m{vowel}y{vowel}m" if _FOUR_WAY.get(last) == vowel else match[0]
+    text = re.sub(r"\b([a-zçğıöşü]{2,})m([iıuü])y\2m\b", separate_question, text)
     # Keep the person and number. Only match these whole kinship words,
     # never a free-form prefix or a near match to an unrelated word.
     text = re.sub(r"\bağabey(ler)?\b", r"abi\1", text)

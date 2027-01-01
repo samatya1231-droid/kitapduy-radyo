@@ -141,6 +141,14 @@ class TurkishBoundaries(unittest.TestCase):
         self.assertIn("küçücük dur", note)
         self.assertLessEqual(len(note), 250)
 
+    def test_full_first_person_question_can_lose_a_space_but_never_a_sound(self):
+        for word, particle in (("deli", "miyim"), ("haklı", "mıyım"), ("yorgun", "muyum"),
+                               ("özgür", "müyüm")):
+            qa._compare_transcript(f"{word} {particle}?", word+particle)
+        for heard in ("Deliyim", "Teli miyim", "Deli mi", "Deli misin", "Delimıyım"):
+            self.mismatch("Deli miyim", heard)
+        self.mismatch("Ben de", "Bende")
+
     def test_brother_contraction_preserves_person_number_and_adjacent_words(self):
         for a, b in (("Ağabeyim biliyordu.", "Abim biliyordu."), ("Ağabey", "Abi"),
                      ("Ağabeyin", "Abin"), ("Ağabeyimiz", "Abimiz"),
