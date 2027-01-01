@@ -598,12 +598,19 @@ def retake_direction(direction, mismatch=None, *, expected_word="", text=""):
             heard = getattr(mismatch, "heard_word", "")
             if isinstance(heard, str) and len(heard) == len(want):
                 diff = [(x, y) for x, y in zip(want, heard) if x != y]
+                if (len(diff) == 1 and want[0] != heard[0] and
+                        "".join(sorted(diff[0])) in {"dt", "bp", "gk", "fv", "sz", "cç"}):
+                    return clear_delivery(direction, f"«{want}» başındaki «{want[0]}» sesini belirgin başlat. "
+                                          "Duyguyu koru, ilk heceyi aceleye getirme.")
                 if len(diff) == 1 and "".join(sorted(diff[0])) in {"sş", "cç", "iı", "gğ", "uü", "oö"}:
                     return clear_delivery(direction, f"«{want}» sözcüğündeki «{diff[0][0]}» sesini aynı duyguyla net söyle.")
             if "ş" in want:
                 return clear_delivery(direction, f"«{want}» sözcüğündeki ş sesini yutmadan, aynı duyguyla söyle.")
             return clear_delivery(direction, f"«{tokens[0]}» sözcüğünü yutmadan, aynı duyguyla söyle.")
         if 2 <= len(tokens) <= 3 and len(want) <= 35:
+            if text and any(w[0].isupper() and _words(w) == [tokens[-1]] for w in text.split() if w):
+                return clear_delivery(direction, f"«{want}» derken son sözcükten önce küçücük dur. "
+                                      "İlk sesleri ayır, cümleyi bölme.")
             return clear_delivery(direction, f"«{want}» sözlerini yutmadan, aynı duyguyla söyle.")
     return clear_delivery(direction)
 

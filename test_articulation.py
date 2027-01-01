@@ -129,6 +129,18 @@ class TurkishBoundaries(unittest.TestCase):
                 self.assertNotIn("«", line["direction"])
         self.assertIn("«onu»", pilot._joint_retake_turns(lines, "onu")[0]["direction"])
 
+    def test_retake_targets_unvoiced_start_and_merged_name_without_passing_them(self):
+        one = self.mismatch("Deli miyim?", "Teli miyim?")
+        note = pilot.retake_direction("Dingin konuş.", one, text="Deli miyim?")
+        self.assertIn("«deli» başındaki «d»", note)
+        self.assertNotIn("teli", note)
+        line = "Belki Cem de biner."
+        two = self.mismatch(line, "Bekleyeceğim de biner.")
+        note = pilot.retake_direction("Kırgın ama gülümseyerek. " * 10, two, text=line)
+        self.assertIn("«belki cem»", note)
+        self.assertIn("küçücük dur", note)
+        self.assertLessEqual(len(note), 250)
+
     def test_brother_contraction_preserves_person_number_and_adjacent_words(self):
         for a, b in (("Ağabeyim biliyordu.", "Abim biliyordu."), ("Ağabey", "Abi"),
                      ("Ağabeyin", "Abin"), ("Ağabeyimiz", "Abimiz"),
