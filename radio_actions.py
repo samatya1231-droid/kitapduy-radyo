@@ -102,18 +102,17 @@ def _three_knocks(row, line, text, voice, find_pauses):
     if not hit or not visible(line["text"], *hit.span()):
         return None
     a, b = row["start_frame"], row["end_frame"]
-    # The final transient of the three-tap door_soft take starts at 580 ms.
-    # Keep it in a measured pause, and leave the following words unobscured.
+    # Reserve a measured pause for all three impacts. Earlier taps would
+    # otherwise be masked by the verb or attenuated under the reply.
     for index, (_, right, _, end, source) in enumerate(row["_clock"]):
         if right != hit.end():
             continue
         radius = (.18 if source == "word" else .36) * SR
-        rests = find_pauses(voice[a:b], min_ms=260, thresh_db=-41)
+        rests = find_pauses(voice[a:b], min_ms=430, thresh_db=-41)
         near = [a + u for u, v in rests if abs(a+u-end) <= radius and b-a-v >= .65*SR]
         if near:
-            start = min(near, key=lambda t: abs(t-end)) - round(.54*SR)
-            if start >= a:
-                return radio_alignment.register(row, index, start)
+            start = min(near, key=lambda t: abs(t-end)) + round(.012*SR)
+            return radio_alignment.register(row, index, start)
         break
     return None
 
@@ -295,10 +294,25 @@ def falling_books(take, surface, count=4, variant=0):
     return dry
 
 
+def _quick_knocks(take):
+    """Shorten only the gaps of the bundled three knocks. Preserve pitch."""
+    if len(take) < round(.85*SR):
+        return take
+    result = np.zeros(round(.52*SR), dtype=take.dtype)
+    for source, target, size in ((0, 0, 162), (250, 143, 175), (570, 316, 204)):
+        a, b, n = (round(ms*SR/1000) for ms in (source, target, size))
+        clip = take[a:a+n].copy()
+        clip[-SR//25:] *= np.linspace(1, 0, SR//25)
+        result[b:b+n] += clip
+    return result
+
+
 def mix_actions(mix, voice, row, space, lead_frames, events):
     for name, frame, gain in row.get("_actions", []):
         sample, surface = surface_sample(name, row)
         take = _sample(sample)
+        if name == "door_soft" and row.get("_after") and row.get("after") == "knock" and frame >= row["start_frame"]:
+            take = _quick_knocks(take)
         if name == "volumes":
             count = row.get("_book_count", 4)
             try:

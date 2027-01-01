@@ -45,7 +45,13 @@ class SceneDetails(unittest.TestCase):
         row = plan()
         self.assertTrue(row["_after"])
         self.assertEqual(cues([row]), ["door_soft"])
-        self.assertAlmostEqual(row["_actions"][0][1]/SR + .58, 2.04, delta=.06)
+        self.assertAlmostEqual(row["_actions"][0][1]/SR, 2.012, delta=.02)
+        raw = fx._sample("door_soft")
+        original = raw.copy()
+        taps = fx._quick_knocks(raw)
+        for t in (0, .143, .316):
+            self.assertGreater(np.max(abs(taps[round(t*SR):round((t+.08)*SR)])), .08)
+        np.testing.assert_array_equal(original, raw)
         for other in (plan(rest=False), plan(action_frame="reported"), plan(mode="inner"),
                       plan(_directed_cues={"after"}), plan(_overlap=True), plan(space="telephone"),
                       plan(sentence[:-1] + " mi?"), plan(during="bell"), plan(_clock=[])):
