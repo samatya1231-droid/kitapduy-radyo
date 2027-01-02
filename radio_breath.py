@@ -1,9 +1,15 @@
 """Small, reversible-in-source level moves on dry performances. No generated breaths."""
 
+import re
+
 import numpy as np
 
+import radio_joint
+import radio_physical
+from radio_alignment import speech_weight
 from radio_reaction import PLAYS
 from radio_score import SR
+from radio_wordmarks import words
 
 MS = SR // 1000
 FRAME = 20 * MS
@@ -61,7 +67,7 @@ def leading_air(stereo, first_word=None):
     return 0
 
 
-def breaths(frames, level, ref):
+def breaths(frames, level, ref, *, subtle=False):
     """Only broad, unvoiced air isolated from speech on both sides.
 
     A quiet vowel can have the same RMS as an inhale. Exclude narrow tones,
@@ -79,10 +85,13 @@ def breaths(frames, level, ref):
                 continue
             a, b = i+u, i+v
             peak = float(np.percentile(level[a:b], 85))
-            if (peak <= ref-23 or max(level[a-1], level[b]) > peak-6
-                    or np.max(np.abs(np.diff(level[a:b]))) > 13):
+            if (max(level[a-1], level[b]) > peak-6 or np.max(np.abs(np.diff(level[a:b]))) > 13):
                 continue
-            yield a, b, max(-3., ref-23-peak)
+            if subtle:
+                if ref-30 <= peak <= ref-25:
+                    yield a, b, min(.9, ref-24-peak)
+            elif peak > ref-23:
+                yield a, b, max(-3., ref-23-peak)
 
 
 def ride(data, db, attack, release):
@@ -166,6 +175,102 @@ def movement(part, row, level, ref):
     return first, stop, attack, lean, resume
 
 
+def _phrase_rest(row, text, signal):
+    """Confirm a written break against dry audio. Never cut or stretch a word."""
+    mark = re.search(r"[.,!?…;]+(?=\s+\S)", text)
+    tokens = words(text).split()
+    if not mark or len(tokens) < 3:
+        return
+    cut = len(words(text[:mark.start()]).split())
+    if not 0 < cut < len(tokens) or (mark[0] == "." and len(tokens[cut-1]) <= 2):
+        return
+    n = len(signal)//FRAME
+    if n < 40:
+        return
+    level = 10*np.log10(np.mean(signal[:n*FRAME].reshape(n, FRAME)**2, axis=1)+1e-12)
+    ref = np.percentile(level, 85)
+    active = np.flatnonzero(level > ref-11)
+    if ref < -36 or len(active) < 15:
+        return
+    clock = row.get("_clock")
+    if clock and len(clock) != len(tokens):
+        return
+    # If the two speaker edges were confirmed but word marks are missing,
+    # accept just one clear gap near the expected spoken syllable count.
+    weights = [speech_weight(t) for t in tokens]
+    share = sum(weights[:cut])/sum(weights)
+    candidates = []
+    for i, j in runs(level < ref-14):
+        if not (7 <= j-i <= 60 and 15 <= i-active[0] <= 210 and active[-1]-j >= 14):
+            continue
+        left, right = i*FRAME, j*FRAME
+        if clock:
+            center = row["start_frame"] + (left+right)//2
+            if not clock[cut-1][3]-60*MS <= center <= clock[cut][2]+60*MS:
+                continue
+        if not clock or clock[0][-1] != "word":
+            if abs(np.searchsorted(active, i)/len(active)-share) > .16:
+                continue
+        candidates.append(dict(left=left, right=right, cut=cut))
+    if len(candidates) == 1:
+        return candidates[0]
+
+
+def plan_posture(rows, lines, voice):
+    """Give the chair, steps and dry voice a common clock on each staging pass."""
+    for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
+        row.pop("_posture_rest", None)
+        item = row.get("_interaction", {})
+        item.pop("rise_at", None)
+        beat = row.get("physical_beat")
+        if (not radio_physical.posture(beat) or row.get("mode") != "scene"
+                or row.get("space") == "telephone" or row.get("action_frame") == "reported"
+                or row.get("boundary") not in ("tek", "ayrı", "tahmini")
+                or row["boundary"] == "tahmini" and not radio_joint.separated(rows, i)
+                or row.get("reply_alignment") == "uncertain"
+                or any(row.get(k) for k in ("_overlap", "_disguise", "_phrasing", "_directed_cues", "_attention",
+                                            "emotion_arc", "face_reaction", "rethink", "ambient_voice"))):
+            continue
+        rest = _phrase_rest(row, line["text"], voice[row["start_frame"]:row["end_frame"]])
+        if rest:
+            row["_posture_rest"] = dict(rest, shape=beat["shape"])
+            if item.get("chair") and beat["shape"] in ("rise", "rise_brisk"):
+                item["rise_at"] = rest["left"]
+
+
+def _posture_voice(part, row, record):
+    rest = row["_posture_rest"]
+    shape, left, right = rest["shape"], rest["left"], rest["right"]
+    a, b = max(0, left-360*MS), min(len(part), right+600*MS)
+    frames = part[:len(part)//FRAME*FRAME].reshape(-1, FRAME, 2)
+    levels = 10*np.log10(np.mean(frames**2, axis=1)+1e-12)
+    refs = np.percentile(levels, 85, axis=0)
+    if min(refs) < -36 or np.any(levels[left//FRAME:right//FRAME] > refs-12):
+        return
+    # Only reveal an already recorded, quiet intake confirmed on both channels.
+    air = []
+    if shape in ("brisk", "rise_brisk"):
+        for side in range(2):
+            air.append({(i, j) for i, j, _ in breaths(frames[:, :, side], levels[:, side], refs[side], subtle=True)
+                        if left <= i*FRAME and j*FRAME <= right})
+    lean, resume = {"rise": (-.65, .5), "rise_brisk": (-.65, .3),
+                    "brisk": (-.4, .25), "sit": (-.4, -.9)}[shape]
+    trial = part[a:b].copy()
+    ride(trial[:left-a], lean, 170*MS, 65*MS)
+    ride(trial[right-a:], resume, 85*MS, 310*MS)
+    air_ms = 0
+    if air and len(air[0]) == 1 and air[0] == air[1]:
+        i, j = next(iter(air[0]))
+        ride(trial[i*FRAME-a:j*FRAME-a], .9, 40*MS, 45*MS)
+        air_ms = (j-i)*FRAME//MS
+    if not np.isfinite(trial).all() or np.max(abs(trial)) > .96:
+        return
+    part[a:b] = trial
+    info = dict(rest_ms=(right-left)//MS, breath_ms=air_ms)
+    row["movement_voice"] = dict(kind="posture", shape=shape, cut=rest["cut"], **info)
+    record(a, b, "movement_voice", lean, resume_db=resume, movement=shape, **info)
+
+
 def _opening(row, level, ref, first):
     """Do not double an emphasis or hesitation the actor has already played."""
     response = row.get("_cadence") or row.get("response")
@@ -200,7 +305,9 @@ def apply(stereo, rows):
             events.append(dict(line=row["line"], when=kind, start_ms=round((start+a)/MS),
                                end_ms=round((start+b)/MS), gain_db=round(float(db), 2), **details))
 
-        if row.get("_effort_cuts"):
+        if row.get("_posture_rest"):
+            _posture_voice(part, row, record)
+        elif row.get("_effort_cuts"):
             result = movement(part, row, level, ref)
             if result:
                 a, b, attack, lean, resume = result

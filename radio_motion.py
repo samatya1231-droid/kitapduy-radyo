@@ -588,6 +588,16 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
                         motion["end"] = limit
                 if contact.get("chair") and motion["end"] > 1.23*SR:
                     motion["start"] = max(first, round(.44*SR))
+                # Stand on the actor's own break, then take the first step.
+                # Never compress a walk into the remaining syllable.
+                if "rise_at" in contact:
+                    after_chair = max(motion["start"], contact["rise_at"]+round(.4*SR))
+                    if motion["end"]-after_chair >= .78*SR:
+                        motion["start"] = after_chair
+                    else:
+                        # A late pause cannot be the rise if the walk has already happened.
+                        contact.pop("rise_at")
+                        row.pop("_posture_rest", None)
             _route(motion, b-a, timing)
             first, last = motion["start"], motion["end"]
         if blocking and row.get("boundary") == "tahmini":

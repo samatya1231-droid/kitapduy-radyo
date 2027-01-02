@@ -24,7 +24,7 @@ _SLEEVE = r"(?:ceket(?:imin|inin)|palto(?:mun|sunun)|gomleg(?:imin|inin)) (?:yak
 _CLOTHES = rf"(?:ceket(?:imi|ini)|palto(?:mu|sunu)|gomleg(?:imi|ini)|yaka(?:mi|ni|sini)|{_SLEEVE})"
 _ACTIONS = (
     # Require both a specific object and a physical verb. A bare 'otur' is a request.
-    ("sit", _SIT, r"otur(?:dum|du|uyorum|uyor|up|urken)", r"otur(?:up|urken)?"),
+    ("sit", _SIT, r"otur(?:dum|du|uyorum|uyor|up|urken)", r"(?:geri )?otur(?:up|urken)?"),
     ("rise", _RISE, r"(?:kalk(?:tim|ti|iyorum|iyor|ip|arken)|dogrul(?:dum|du|uyorum|uyor|up|urken))",
      r"(?:kalk(?:ip|arken)?|dogrul(?:up|urken)?)"),
     ("adjust", _CLOTHES, r"duzelt(?:tim|ti|iyorum|iyor|ip|irken)", r"duzelt(?:ip|irken)?"),
@@ -236,7 +236,8 @@ def synchronize(script, rows, lines, voice, pauses):
 def _read(script, row, line):
     """A staged direction belongs to the speaker. A narrator may describe someone else."""
     if (not radio_continuity.present(row) or line.get("action_frame") == "reported"
-            or row.get("boundary") == "tahmini" or row.get("motion", {}).get("kind") in
+            or (row.get("boundary") == "tahmini" and not row.get("_posture_rest"))
+            or row.get("motion", {}).get("kind") in
             ("behind_door", "next_room", "leave_room")):
         return
     narrated = row["mode"] == "narration"
@@ -247,6 +248,11 @@ def _read(script, row, line):
     if len(hits) != 1:
         return
     kind, match = hits[0]
+    rest = row.get("_posture_rest")
+    if row.get("boundary") == "tahmini" and not (
+            (kind == "sit" and rest["shape"] == "sit") or
+            (kind == "rise" and rest["shape"] in ("rise", "rise_brisk"))):
+        return
     if kind != "adjust" and row.get("space") not in radio_motion.INDOORS:
         return
     # Test the actual clause, not a question later in a long monologue.
@@ -350,6 +356,9 @@ def _anchor(row, match, text, length, voice, pauses):
         if hit:
             row["_hits"][start] = hit
         return start
+    if (rest := row.get("_posture_rest")) and rest["shape"] in ("rise", "rise_brisk", "sit"):
+        # The seat and the change of support share one breath.
+        return a+min(rest["left"]+round(.025*SR), b-a-length)
     gaps = pauses(voice[a:b], min_ms=165, thresh_db=-42)
     options = [(u, v) for u, v in gaps if .23*SR < u < 3.6*SR and u+length <= b-a]
     if options:

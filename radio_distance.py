@@ -6,6 +6,7 @@ from itertools import pairwise
 import radio_address
 import radio_context
 import radio_emotion
+import radio_physical
 import radio_soundscape
 from radio_reaction import plain
 
@@ -170,7 +171,7 @@ def _movement(line, row, cue, cast, members):
             or (row.get("boundary") == "tahmini" and not line.get("_blocking"))
             or _VETO.search(cue) or _NO_TURN.search(cue)
             or _STILL.search(cue) or radio_address._QUOTED.search(line["direction"])
-            or line.get("physical_beat") or line.get("sound_beat")):
+            or (line.get("physical_beat") and not radio_physical.posture(line["physical_beat"])) or line.get("sound_beat")):
         return
     if "yaklas" in cue:
         targets = {cast[s]["name"] for s in members if s != line["speaker"] and (cast.get(s) or {}).get("name")
@@ -255,7 +256,8 @@ def stage(script, rows, voice, pauses, continuous):
                 line["_blocking"] = True
                 # "Yürümeye devam et" is affirmative, unlike "yürüme".
                 cue = re.sub(r"\byurumeye devam et\b", "tekrar yuru", cue)
-                if (walking and not line.get("physical_beat") and not line.get("sound_beat")
+                if (walking and (not line.get("physical_beat") or radio_physical.posture(line["physical_beat"]))
+                        and not line.get("sound_beat")
                         and not _STILL.search(cue) and not _NO_TURN.search(cue) and not _NO_WALK.search(cue)):
                     _crossing(line, cue, cast, members)
             if environment:

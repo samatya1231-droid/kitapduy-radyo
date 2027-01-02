@@ -892,6 +892,14 @@ Yeni uyarlamalarda ve oyunculuk provalarında stüdyo, ses ile adımları aynı 
 
 `blocking_style = blocking-v1` açıkken `ses-kontrol.html` içinde **Hareketi dinle** düğmesiyle duruşu ve karşılıklı konuşmayı kontrol edebilirsin. `zamanlama.json` dosyasında hareketin `rest` alanı duruşun başlangıç ve bitişini milisaniye cinsinden gösterir. `head_from.line` ise dönüşün hangi replikten taşındığını belirtir.
 
+**Hareket sırasında konuşma**
+
+Yeni uyarlama ve provalarda `posture_style = posture-v1` otomatik açılır. Oyuncu konuşurken gerçekten hareket ediyorsa senarist o repliğin `direction` alanına “Sandalyeden kalkıp kapıya hızla yürü.” veya “Sandalyeye geri otur.” gibi kısa bir yönerge yazar. Kalkışta ilk anlam aralığında kısa bir durak, hızlı adımlarda daha kısa soluklar, oturuşta gevşeyen bir söyleyiş istenir. Çok kısa sözler tek parça kalır. Oyuncunun anlattığı veya başkasından yapmasını istediği bir hareket tek başına bu ayarı başlatmaz.
+
+Stüdyo ilk söz grubunun sonunu kuru kayıtta arar. Uygun arayı bulursa ses seviyesini en fazla 0,9 dB değiştirir. Hızlı yürüyüşte yalnızca iki kanalda da ayırt edebildiği hafif bir nefesi öne çıkarabilir. Yapay nefes eklemez, sözcükleri kesmez ve sesin perdesini değiştirmez. Ortak kayıtta oyuncu sınırları belirsizse veya yürüyüşe süre kalmadıysa bu ayarı atlar.
+
+`zamanlama.json` içindeki `movement_voice` olaylarında `movement` hareketi, `rest_ms` korunan arayı, `breath_ms` ise öne çıkarılan nefesin süresini gösterir. Sıfır değeri, nefese müdahale edilmediği anlamına gelir.
+
 **Masadan kalkıp kapıya gitme**
 
 Yeni uyarlamalarda ve kısa provalarda `interaction_style = interaction-v1` otomatik açılır. Örneğin kaynakta Cem masadan kalkıp dış kapıyı açıyorsa senarist `direction` alanına “Sandalyeden kalkıp kapıya yürü. Dış kapıyı aç.” yazabilir. Stüdyo sandalye sesini ilk adımdan önce ve sandalyenin bulunduğu yerde tutar. Giysi hışırtısını adımların arasına, kapı kolunun sesini de yürüyüşten sonraki uygun konuşma boşluğuna yerleştirmeye çalışır. Konuşma süresini değiştirmez.

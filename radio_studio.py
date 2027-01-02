@@ -1902,6 +1902,7 @@ def _stage_dialogue(base, rows, lines, meta, script, plan, theme):
             row["_period"] = era
         radio_foley.apply(turns, lines, plan, mono, find_speech_valleys, series)
         radio_interaction.prepare(script, turns, lines, plan, continuous)
+        radio_breath.plan_posture(turns, lines, mono)
         radio_distance.stage(script, turns, mono, find_speech_valleys, continuous)
         props = radio_props.plan(turns, lines, mono, find_speech_valleys, series, plan, continuous=continuous,
                                  spatial=script.get("prop_space_style") == radio_physical.PROP_STYLE,
@@ -2316,7 +2317,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         r.pop("_knock_at", None)
         for key in ("_limit_room", "_overlap", "_intentional", "_projected", "_period", "_tone", "_turns", "_setting", "_book_floor", "_run_floor",
                     "_previous_floor", "_book_count", "_run_pan", "_seat", "_entry", "_pavement", "_holds",
-                    "_clock", "_effort_cuts", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_contact", "_window", "_window_bed", "_window_distance",
+                    "_clock", "_effort_cuts", "_posture_rest", "_hits", "_cue_shifts", "_word_frames", "_during_frame", "_retimed", "_contact", "_window", "_window_bed", "_window_distance",
                     "_walk", "_stride", "_shoe_take", "_interaction", "_exit_pavement", "_directed_motion", "_directed_cues", "_door_id", "_props", "_hearing", "_reply_window",
                     "_route", "_route_stand", "_route_begin", "_route_arrive", "_counted", "_omit_steps", "_review_shift",
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):

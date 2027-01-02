@@ -210,7 +210,8 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     actor, base, local = _actor_card(original, script, narration)
     if script.get("effort_style") == radio_physical.EFFORT_STYLE and original.get("effort_repeat"):
         movement = script.get("movement_voice_style") == radio_physical.MOVEMENT_VOICE_STYLE
-        local = [p for p in local if not radio_physical.describes_effort(p, movement=movement)]
+        postures = script.get("posture_style") == radio_physical.POSTURE_STYLE
+        local = [p for p in local if not radio_physical.describes_effort(p, movement=movement, postures=postures)]
     # The writer tag only chooses a reading. Don't pass it on to the actor
     # if another direction wins, or if a saved take has no matching decision.
     rethink_local = " ".join(local)
@@ -402,6 +403,17 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         # Keep diction before optional local details. Don't repeat a copied
         # instruction to stand up or arrive when the actor is recovering.
         parts = base[:voice_end] + [cue]
+        if radio_physical.posture(original["physical_beat"]):
+            if len(original["text"].split()) < 3:
+                parts[-1] = {
+                    "rise": "Kalkışta sesin hafifçe toplansın. Kısa sözü bölme.",
+                    "rise_brisk": "Kalkıp hızlanırken soluğun kısalsın. Kısa sözü bölme.",
+                    "brisk": "Hızlı adımda soluğun kısalsın. Kısa sözü bölme.",
+                    "sit": "Otururken sesin gevşesin. Kısa sözü bölme, iç çekme.",
+                }[original["physical_beat"]["shape"]]
+            projection = radio_distance.CUES.get((original.get("projection") or {}).get("kind"))
+            if projection and len(" ".join(parts + [projection])) <= 250:
+                parts.append(projection)
         for part in base[voice_end:] + local:
             if part in parts:
                 continue

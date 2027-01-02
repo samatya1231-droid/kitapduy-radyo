@@ -19,6 +19,7 @@ SYNC_STYLES = ("gesture-sync-v1", SYNC_STYLE)
 TEARS_STYLE = "held-tears-v1"
 EFFORT_STYLE = "effort-v1"
 MOVEMENT_VOICE_STYLE = "movement-voice-v1"
+POSTURE_STYLE = "posture-v1"
 
 
 class Reading(NamedTuple):
@@ -68,6 +69,20 @@ _HELD = {
 _CATCH = "Soluğun düzene girsin. Kendi hızına dön, son heceyi tamamla."
 _STAND = "Duruşun oturdu. Öfken yalnız vurguda kalsın, doğal hızına dön."
 _EFFORT = {
+    "posture": {
+        "rise": Reading("Ayağa kalkış",
+                        "Kalkarken ilk anlam aralığında bir an dur. Doğrulunca sözü tamamla, hece yutma.",
+                        _CATCH, 310),
+        "brisk": Reading("Hızlı yürüyüş",
+                         "Hızlı adımda soluğun biraz kısalsın. Söz öbekleri arasında nefesini tazele, heceleri yutma.",
+                         _CATCH, 300),
+        "rise_brisk": Reading("Kalkıp hızla yürüme",
+                              "Kalkışta ilk anlam aralığında kısaca dur. Hızlı adımda soluğun biraz kısalsın, heceler net kalsın.",
+                              _CATCH, 315),
+        "sit": Reading("Otururken gevşeme",
+                       "Oturunca omuzların gevşesin. Soluğu bırakıp sözü doğal hızında sürdür. İç çekme.",
+                       _CATCH, 360),
+    },
     "lifting": {
         "brief": Reading("Yükü kaldırıyor", "Yükü alırken sözü kısa, sıkı ve net ver. İnleme.",
                          "Yük dengede. İlk sözü rahatlat, tınıyı koru.", 335),
@@ -188,10 +203,11 @@ def _effort_shape(script, line, kind, cue):
     return "contained" if _CONTAIN.search(cue) or habit in ("kontrollü", "tutuk") else "firm"
 
 
-def describes_effort(note, *, movement=False):
+def describes_effort(note, *, movement=False, postures=False):
     cue = plain(note)
     return (_ARRIVE.search(cue) or _RISE.search(cue) or _LOCAL["winded"].search(cue)
-            or (movement and any(p.search(cue) for p in _MOVES.values())))
+            or (movement and any(p.search(cue) for p in _MOVES.values()))
+            or (postures and any(p.search(cue) for p in (_STAND_UP, _SIT_DOWN, _BRISK))))
 
 
 def is_restraint(note):
@@ -214,6 +230,53 @@ _VETO = re.compile(
     r"nefesin duzeldi|solugun duzeldi|sesin titremesin|nefes nefese olma|taklit etme)\b")
 
 
+_STAND_UP = re.compile(
+    r"\b(?:ayaga|yerinden|masadan|sofradan|sandalyeden|sandalyemden|sandalyesinden|"
+    r"koltuktan|kanepeden|tabureden) (?:(?:usulca|yavasca|agir agir|hizla|birden|aceleyle) )?"
+    r"(?:kalk(?:ip|arken|arak|ar)?|dogrul(?:up|urken|arak|ur)?)\b")
+_SIT_DOWN = re.compile(
+    r"\b(?:(?:sandalyeye|sandalyesine|koltuga|kanepeye|tabureye|yerine|yeniden|tekrar) )?"
+    r"(?:(?:usulca|yavasca|agir agir|hafifce|geri) )?otur(?:up|urken|ur|arak|unca)?\b")
+_BRISK = re.compile(
+    r"\b(?:(?:hizla|aceleyle|hizli|hizli hizli) (?:\w+ ){0,3}(?:yuru(?:rken|yerek|yup|r)?|ilerle(?:rken|yerek|yip|r)?)"
+    r"|(?:hizli|seri) adimlarla (?:\w+ ){0,3}(?:yuru(?:rken|yerek|yup|r)?|ilerle(?:rken|yerek|yip|r)?|yaklas|uzaklas|git))\b")
+_NOT_NOW = re.compile(
+    r"\b(?:dun|eskiden|yarin|karsi(?:ndaki)?|baskasi\w*|hayal\w*|gibi|sanki|farz|eger|degil\w*|"
+    r"hatirla\w*|taklit\w*|diye|emret\w*|anlat\w*|izle\w*|dusun\w*|oyku\w*|seslenme|"
+    r"yurume\w*|kalkma\w*|oturma\w*|ilerleme\w*|hareket etme|kipirdama|yerinde kal|nefesin normal|"
+    r"konusma|sus|sessiz kal|rica et|iste|baskasina|onun|seyr\w*|seyret\w*|dinle\w*|gecmis\w*)\b")
+
+
+def _posture(cue, line, others, last):
+    """Only the current actor's instruction may drive this delivery."""
+    if (line.get("movement") in ("still", "behind_door", "next_room", "leave_room")
+            or (line.get("projection") or {}).get("kind") in ("call", "far")
+            or any(line.get(k) for k in ("undertone", "subtext", "perception", "emotion_arc", "body_action",
+                                         "sound_beat", "silent_beat"))
+            or _NOT_NOW.search(cue)
+            or any(re.search(rf"\b{re.escape(name)}\b(?! y?[ae]\b)", cue) for name in others if name)):
+        return
+    standing = bool(_STAND_UP.search(cue))
+    sitting = bool(_SIT_DOWN.search(cue))
+    brisk = bool(_BRISK.search(cue))
+    if sitting and (standing or brisk):
+        return
+    if sitting and last != "sit":
+        return "sit"
+    if standing and last not in ("rise", "rise_brisk", "brisk"):
+        return "rise_brisk" if brisk else "rise"
+    if brisk and last not in ("brisk", "rise_brisk"):
+        return "brisk"
+    if sitting or standing or brisk:
+        return "repeat"
+
+
+def posture(beat):
+    return (isinstance(beat, dict) and beat.get("kind") == "posture" and isinstance(beat.get("shape"), str)
+            and beat["shape"] in _EFFORT["posture"]
+            and beat.get("stage") == "onset")
+
+
 def prepare(script):
     """Freeze the onset and at most one nearby recovery when making a new script."""
     if script.get("physical_style") != STYLE:
@@ -222,6 +285,7 @@ def prepare(script):
     modern = script.get("tears_style") == TEARS_STYLE
     effort = script.get("effort_style") == EFFORT_STYLE
     motion = effort and script.get("movement_voice_style") == MOVEMENT_VOICE_STYLE
+    postures = motion and script.get("posture_style") == POSTURE_STYLE
     cast_names = {plain(a["name"]) for a in (script.get("cast") or {}).values()
                   if motion and isinstance(a, dict) and a.get("name")}
     number = 0
@@ -230,6 +294,7 @@ def prepare(script):
         pending = {}
         settled = set()
         completed = {}
+        positions = {}
         words = 0
         for i, line in enumerate(scene["lines"]):
             number += 1
@@ -243,9 +308,12 @@ def prepare(script):
                 completed.clear()
             slot = line.get("speaker")
             frame = next(frames)
+            cut = radio_emotion._time_cut(line)
+            if postures and cut:
+                positions.clear()
             if (slot in (None, "N") or line.get("perspective", "scene") != "scene"
                     or frame == "reported" or scene.get("space") == "telephone"
-                    or line.get("space") == "telephone" or radio_emotion._time_cut(line)
+                    or line.get("space") == "telephone" or cut
                     or radio_address._QUOTED.search(line["text"])
                     or radio_address._REPORT.search(plain(line["text"]))):
                 pending.clear()
@@ -258,6 +326,8 @@ def prepare(script):
             words += len(line["text"].split())
             tag = line.get("physical_state")
             cue = plain(radio_emotion._parts(line, script)[1])
+            if postures and (tag == "steady" or _STOPPED.search(cue)) and positions.get(key) in ("brisk", "rise_brisk"):
+                positions[key] = "rise"
             held = modern and (tag == "holding_tears" or bool(_RESTRAIN.search(cue)))
             if not held:
                 settled.discard(slot)
@@ -266,7 +336,8 @@ def prepare(script):
             if (tag == "steady" or line.get("emotion") == "neutral"
                     or prior_pause < 0 or (line.get("pause_ms") or 0) < 0 or _VETO.search(cue)
                     or _OTHER.search(cue)
-                    or radio_turns.CUT.search(cue) or (moving != "setting_down" and release)):
+                    or radio_turns.CUT.search(cue) or (moving != "setting_down" and release
+                                                      and not (postures and _SIT_DOWN.search(cue)))):
                 completed.pop(key, None)
                 continue
             hints = {kind for kind, pattern in _LOCAL.items() if pattern.search(cue)}
@@ -286,6 +357,19 @@ def prepare(script):
                     hints.add("holding_tears")
             if isinstance(tag, str) and tag in READINGS:
                 hints.add(tag)
+            if (postures and tag in (None, "walking") and hints <= {"walking"}
+                    and not held and not _ANGER.search(cue) and not radio_emotion.MASK.search(cue)
+                    and "?" not in line.get("direction", "")
+                    and not radio_address._QUOTED.search(line.get("direction", ""))):
+                shape = _posture(cue, line, actors - {plain(line.get("character"))}, positions.get(key))
+                if shape == "repeat":
+                    line["effort_repeat"] = True
+                    continue
+                if shape:
+                    positions[key] = shape
+                    completed.pop(key, None)
+                    line["physical_beat"] = dict(kind="posture", shape=shape, stage="onset", source=number)
+                    continue
             if len(hints) > 1:
                 continue
             kind = next(iter(hints), None)
@@ -359,6 +443,10 @@ def reading(line, script):
             or line.get("action_frame") == "reported" or beat.get("stage") not in ("onset", "recovery")):
         return None
     kind = beat.get("kind")
+    if kind == "posture" and (script.get("posture_style") != POSTURE_STYLE or not posture(beat)
+                              or script.get("movement_voice_style") != MOVEMENT_VOICE_STYLE
+                              or (line.get("projection") or {}).get("kind") in ("call", "far")):
+        return None
     # Projection can be decided after the physical cue, before actor direction.
     if kind in MOVING_STATES and (script.get("movement_voice_style") != MOVEMENT_VOICE_STYLE or _distant(line)):
         return None

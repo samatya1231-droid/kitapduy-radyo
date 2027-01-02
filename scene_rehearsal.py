@@ -932,6 +932,7 @@ def prepare(scene="kapidaki"):
                   physical_style=pilot.radio_physical.STYLE, distance_style=pilot.radio_distance.STYLE,
                   effort_style=pilot.radio_physical.EFFORT_STYLE,
                   movement_voice_style=pilot.radio_physical.MOVEMENT_VOICE_STYLE,
+                  posture_style=pilot.radio_physical.POSTURE_STYLE,
                   tears_style=pilot.radio_physical.TEARS_STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,

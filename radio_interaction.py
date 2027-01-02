@@ -23,7 +23,7 @@ MS = SR // 1000
 _SOFT = r"(?:(?:usulca|yavasca|agir agir|sessizce|hafifce|aceleyle|hizla|birden) )?"
 _RISE = re.compile(rf"\b(?:(sandalyeden|sandalyemden|sandalyesinden|masadan|sofradan|ayaga) )?"
                    rf"{_SOFT}(?:kalk(?:ip|arken|arak|ar)?|dogrul(?:up|urken|arak|ur)?)\b")
-_SIT = re.compile(rf"\b(sandalyeye|sandalyesine|koltuga|kanepeye|tabureye) {_SOFT}otur(?:up|urken|ur)?\b")
+_SIT = re.compile(rf"\b(sandalyeye|sandalyesine|koltuga|kanepeye|tabureye) {_SOFT}(?:geri )?otur(?:up|urken|ur)?\b")
 _DOOR = re.compile(rf"\b(?:kapiyi|(?:dis|sokak|giris|bahce|balkon|oda|salon|mutfak|koridor) kapisini) "
                    rf"{_SOFT}(ac(?:ip|arken|ar)?|kapat(?:ip|irken|ir)?)\b")
 _TO_DOOR = re.compile(r"\b(?:kapiya|kapinin (?:yanina|onune)|kapisina)\b")
@@ -58,7 +58,8 @@ def prepare(script, rows, lines, plan, continuous):
         if (row["mode"] != "scene" or row["end_frame"]-row["start_frame"] < .75*SR
                 or any(row.get(k) for k in ("_directed_cues", "_directed_motion", "_attention", "_hearing",
                                             "reaction", "_actions", "_details", "_omit_steps", "_counted", "_route"))
-                or line.get("body_action") or line.get("physical_beat") or line.get("sound_beat")
+                or line.get("body_action") or line.get("sound_beat")
+                or (line.get("physical_beat") and not radio_physical.posture(line["physical_beat"]))
                 or line.get("silent_beat") or line.get("window")
                 or row.get("during", "none") not in radio_motion.WALK | {"none"}
                 or {row.get("before"), row.get("after")} & (_FABRIC | {"chair", "chair_sit", "floor_creak"})
@@ -198,9 +199,14 @@ def mix(bus, voice, rows, lead, events, series):
                 and not cues & {"chair", "chair_sit", "creaky_floor", "floor_creak", "fabric_rise"}):
             name = {"gentle": "chair_light", "firm": "chair_push", "normal": "chair_wood"}[force]
             end = contacts[0]-45*MS if contacts else min(b-a, 630*MS)
-            if end >= 340*MS:
-                _place(bus, voice, lead, row, events, "rise", name, a+max(20*MS, end-500*MS),
-                       min(end-20*MS, 500*MS), .18*gain)
+            start = max(20*MS, end-500*MS)
+            if "rise_at" in item:
+                # Keep the chair off the last consonant and fade it before the next word.
+                start = item["rise_at"]+25*MS
+                end = min(contacts[0]-45*MS if contacts else b-a, start+500*MS,
+                          row["_posture_rest"]["right"]-20*MS)
+            if end-start >= 200*MS and end >= 340*MS:
+                _place(bus, voice, lead, row, events, "rise", name, a+start, end-start, .18*gain)
         if (len(contacts) >= 2 and not row.get("_gesture") and not cues & _FABRIC
                 and (item["fabric"] or item.get("chair") or motion["kind"] == "to_door")
                 and a-last_cloth > 3*SR and not row.get("_pocket_keys")):
