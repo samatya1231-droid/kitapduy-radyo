@@ -981,11 +981,17 @@ def _broken_glass(crack):
     return sound*(.098/np.max(abs(sound)))
 
 
-def load_sfx_sample(name, sfx_dir=None, audio_dir=None):
+def load_sfx_sample(name, sfx_dir=None, audio_dir=None, *, interruption=False):
     """Load real CC0 SFX from audio/sfx/ or audio/ (with aliases), falling back to procedural synthesis."""
     if not isinstance(name, str) or not name or name == "none":
         raise ValueError("Geçersiz hareket sesi.")
     path = _find_sfx_path(name, sfx_dir=sfx_dir, audio_dir=audio_dir)
+    if (interruption and name == "knock" and sfx_dir is None and audio_dir is None
+            and path in (None, AUDIO_DIR / "knock.wav")):
+        # Prefer the matching in-room knock over the stock one, while preserving sfx/ overrides.
+        knock = AUDIO_DIR / "actions" / "door_soft.wav"
+        if knock.is_file():
+            path = knock
     if path is not None:
         decoded = _decode_sfx_mono(path)
         if len(decoded):

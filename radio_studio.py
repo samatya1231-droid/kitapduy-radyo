@@ -1292,7 +1292,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                 if during_name in radio_door.FIXED:
                     pan = radio_door.SIDE
                 elif r.get("reaction", {}).get("slot") == "during":
-                    pan = .22
+                    pan = radio_startle.source_pan(r["reaction"])
                 foley_space = _resolve_foley_space(r)
                 walk = radio_foley.measured_walk(r, series, a, b) if during_name in DURING_CONTINUOUS else None
                 if walk:
@@ -1359,7 +1359,9 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         radio_prop_space.on_step(mix, r, bed_mono, foley_space, offset_frames, lead_frames, events)
                 else:
                     valleys = find_speech_valleys(raw_voice[a:b], sr=SR, min_ms=160, thresh_db=-44.0)
-                    base_sfx = _trim_leading_dead_air(load_sfx_sample(during_name))
+                    returning = r.get("reaction", {}).get("side") in radio_startle.SIDES
+                    sample = load_sfx_sample(during_name, interruption=returning)
+                    base_sfx = _trim_leading_dead_air(sample)
                     if r.get("_retimed") and r.get("_contact"):
                         contact = radio_contacts.sound(r["_contact"])
                         if contact is not None:
@@ -1395,15 +1397,16 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                         valley_rel_end = max(0, (a + v_end) - hit_frame)
                         peak_db = 0. if r.get("reaction", {}).get("slot") == "during" else -2.5
                         refocus = r.get("reaction", {}).get("refocus")
-                        if refocus:
+                        if refocus or returning:
                             # Make room *before* the first consonant, even if
                             # a ring or the passing train outlasts the glance.
                             valley_rel_end = max(0, valley_rel_end-round(.115*SR))
-                            peak_db = 0. if during_name == "train" else -5.
+                            if refocus:
+                                peak_db = 0. if during_name == "train" else -5.
                         env = np.full(len(cue_mono), 10.0 ** (peak_db / 20.0), dtype=np.float32)
                         if valley_rel_end < len(cue_mono):
-                            under_gain = 10.0 ** ((-16. if refocus else -9.5) / 20.0)
-                            ramp_n = min(round((.095 if refocus else .045)*SR),
+                            under_gain = 10.0 ** ((-16. if refocus or returning else -9.5) / 20.0)
+                            ramp_n = min(round((.095 if refocus or returning else .045)*SR),
                                          len(cue_mono)-valley_rel_end) if valley_rel_end else 0
                             if ramp_n > 1:
                                 ph = np.linspace(0.0, math.pi, ramp_n, dtype=np.float32)
@@ -1426,6 +1429,8 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
                             }
                         )
                         if spoken is not None:
+                            if returning:
+                                events[-1]["pan"] = pan
                             radio_alignment.mark(events[-1], r, hit_frame, lead_frames)
                             if r.get("_retimed"):
                                 original, _ = _after_position(rows, idx, lead)

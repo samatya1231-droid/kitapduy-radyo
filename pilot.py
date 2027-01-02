@@ -1248,6 +1248,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["reaction_style"] = radio_startle.STYLE
             script["attention_style"] = radio_startle.ATTENTION_STYLE
             script["refocus_style"] = radio_startle.REFOCUS_STYLE
+            script["sound_return_style"] = radio_startle.RETURN_STYLE
             script["sound_memory_style"] = radio_startle.memory.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
@@ -1346,6 +1347,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
         radio_perception.freeze(script, scenes)
         radio_affection.freeze(script, scenes)
         radio_physical.freeze(script, scenes)
+        radio_startle.freeze(script, scenes)
         radio_outburst.freeze(script, scenes)
         radio_influence.freeze(script, scenes)
         radio_subtext_pairs.freeze(script, scenes)

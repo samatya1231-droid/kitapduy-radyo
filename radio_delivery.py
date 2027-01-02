@@ -334,6 +334,20 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base.append(voice)
     voice_end = len(base)
     _diction(base, line, script)
+    if (mode == "scene" and (original.get("sound_beat") or {}).get("side") and not body
+            and space != "telephone" and not line.get("_wait") and not line.get("_interrupted")
+            and line.get("_handoff") not in ("cut_in", "pickup") and line.get("_entrance") != "stop"
+            and line.get("_response") not in ("weigh", "hesitate")
+            and not any(intentional(p) or disguised(p) for p in local)):
+        returning = radio_startle.return_reading(original, script, beat)
+        if returning:
+            mood, options = returning
+            required = [p for i, p in enumerate(base) if i != optional_local]
+            for cue in options:
+                for parts in (base, required):
+                    if len(" ".join(parts+[cue])) <= 250:
+                        return dict(line, direction=_direction(parts+[cue], voice),
+                                    _sound_return=mood, _expressive=True)
     check = (original.get("checked_anger") or {}).get("kind")
     if (script.get("checked_anger_style") == radio_hurt.CHECK_STYLE and check in radio_hurt.CHECKS
             and mode == "scene" and space != "telephone" and plain(rethink_local) == radio_hurt.CHECK_NOTE

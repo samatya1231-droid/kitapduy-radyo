@@ -609,6 +609,22 @@ def _two_tickets():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _corridor():
+    lines = [
+        turn("Elif", "Kerem, niye hâlâ aramadılar?", "Kardeşine sor.", emotion="worry", emotion_hold=True),
+        turn("Kerem", "Doktor çıkınca haber verecekler.", "Elif'e bak."),
+        turn("Elif", "Annem giderken elimi tuttu. Bırakmak istemedi.", "Kerem'e anlat.",
+             emotion="worry", emotion_hold=True, action_frame="present",
+             during="elevator_ding", sound_side="left", attention_after="tuttu", sound_reaction="listen"),
+        turn("Kerem", "Dönüp bana da baktı.", "Ablana usulca karşılık ver."),
+        turn("Elif", "Bir şey söyleyecektim ona.", "Kardeşine bak.", emotion="sorrow"),
+        turn("Kerem", "Uyanınca söylersin. Buradayız işte.", "Elif'i teselli et.", pause_ms=800),
+    ]
+    return {"title": "Koridorun Ucunda", "cast": _train_cast(),
+            "scenes": [{"id": "koridor", "ambience": "room", "space": "stone_corridor",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _red_kite():
     lines = [
         turn("Elif", "Kerem, Ece yok!", "Koşarak yanına gel.", physical_state="winded",
@@ -904,6 +920,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "son-basamak": _last_step,
           "besinci-kat": _fifth_floor,
           "kirmizi-ucurtma": _red_kite,
+          "koridorun-ucunda": _corridor,
           "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,
@@ -1036,6 +1053,7 @@ def prepare(scene="kapidaki"):
                   soundscape_style=pilot.radio_soundscape.STYLE, reaction_style=pilot.radio_startle.STYLE,
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
                   refocus_style=pilot.radio_startle.REFOCUS_STYLE,
+                  sound_return_style=pilot.radio_startle.RETURN_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
                   pickup_style=pilot.radio_pickup.STYLE,
@@ -1089,6 +1107,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_perception.freeze(script, scenes)
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)
+    pilot.radio_startle.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
     pilot.radio_influence.freeze(script, scenes)
     pilot.radio_subtext_pairs.freeze(script, scenes)

@@ -776,6 +776,8 @@ def startle_clips(rows, pauses):
         partner = rows[i+1] if i+1 < len(rows) else {}
         reply = partner.get("sound_reply") or {}
         detail = radio_startle.label(beat)
+        if beat.get("side") in radio_startle.SIDES and resume > at:
+            detail += f" · Sesten {resume-at} ms sonra devam"
         if reply.get("source_line") == row["line"] and reply.get("manner") in radio_startle.REPLIES:
             end = clip_end(partner, partner["radio_start_ms"], 3800, pauses)
             detail += f' → {escape(partner["name"])} · {radio_startle.reply_label(reply)}'

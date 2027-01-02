@@ -11,6 +11,8 @@ LEGACY_STYLE = "sound-reaction-v1"
 STYLE = "sound-reaction-v2"
 ATTENTION_STYLE = "attention-return-v1"
 REFOCUS_STYLE = "listener-return-v1"
+RETURN_STYLE = "sound-return-v1"
+SIDES = ("left", "right")
 KINDS = ("natural", "listen", "startle", "none")
 NAMES = {"knock": "Kapı vuruşu", "glass_break": "Cam kırılması", "thunder": "Gök gürültüsü"}
 BACKGROUND = {"train": "Yaklaşan tren", "bell": "Zil", "telephone": "Çalan telefon",
@@ -24,7 +26,9 @@ GUIDE = (
     "Ses konuşanın dikkatini bir an dağıtırsa aynı replikte during kullan. Sözü doğal bir durakta "
     "böl, attention_after alanına duraktan hemen önceki tek sözcüğü noktalamasız yaz. "
     "Örneğin 'Zarfı çekmeceye bıraktım. Sabah alırsın.' için attention_after=bıraktım. "
-    "Kişi sesi dinleyip aynı düşünceyi sürdürsün. Ayrıca hareket, efekt veya açıklama ekleme. "
+    "Kişi kısaca sese yönelip önceki duygusuyla aynı düşünceyi sürdürsün. Repliği ikiye ayırma. "
+    "Yalnız bu esnada gerçekten duyulan sesin yönü kaynakta belliyse sound_side=left veya right yaz. "
+    "Kapı vuruşunun konumu sabit, yönünü boş bırak. Ayrıca hareket, efekt veya açıklama ekleme. "
     "Beklenmedik sesi duyan oyuncuya sound_reaction=natural ver, speech.surprise özelliğini gözet. "
     "Kaynak o anda özellikle dinlediğini veya irkildiğini söylüyorsa listen veya startle ile belirt. "
     "Aynı sesi karşısındaki de duyduysa ilk cevabında etkiyi hafifçe sürdür, sesi veya sözü tekrarlama. "
@@ -74,6 +78,15 @@ REPLIES = {"soğukkanlı": "Sakin cevap", "temkinli": "Temkinli cevap", "kolay i
 
 
 def label(beat):
+    if beat.get("side") in SIDES and not beat.get("repeat"):
+        import radio_emotion
+
+        side = "Sola" if beat["side"] == "left" else "Sağa"
+        mood = beat.get("continuation")
+        detail = {"held": "Duygusunu saklıyor", "ease": "Yumuşayarak sürdürüyor"}.get(mood, "")
+        if mood in radio_emotion.FEELING:
+            detail = radio_emotion.FEELING[mood][0] + " sürüyor"
+        return side + " yönelip sözünü sürdürüyor" + (" · " + detail if detail else "")
     if beat.get("refocus") and not beat.get("repeat"):
         return "Sesi dinleyip karşısındakine dönüyor"
     title = TRAITS.get(beat.get("manner"), LABELS.get(beat.get("kind"), ""))
@@ -175,6 +188,7 @@ def prepare(script):
     frames = radio_context.frames(script)
     modern = script["reaction_style"] == STYLE
     for scene in script["scenes"]:
+        positions = {}
         members = {t["speaker"] for t in scene["lines"] if t.get("speaker") in (script.get("cast") or {})
                    and t.get("perspective", "scene") == "scene"}
         last = -3
@@ -253,10 +267,72 @@ def prepare(script):
                 line["sound_beat"]["refocus"] = True
             if anchor:
                 line["sound_beat"]["cut"] = anchor[0]
+                if modern and script.get("sound_return_style") == RETURN_STYLE:
+                    # Keep an offstage source in one place through a dialogue.
+                    source = cue, plain(line.get("sound_source") or ""), line.get("space") or scene.get("space")
+                    side = line.get("sound_side")
+                    if cue == "knock":
+                        side = "left"
+                    line["sound_beat"]["side"] = positions.setdefault(source, side if side in SIDES else "right")
             if manner:
                 line["sound_beat"]["manner"] = manner
             last = i
     memory.prepare(script, _STARTLE, _LISTEN)
+
+
+def return_reading(original, script, emotion):
+    """One actor, one take. The noise is a diversion, not a new emotional objective."""
+    import radio_emotion
+
+    beat = original.get("sound_beat") or {}
+    if (script.get("sound_return_style") != RETURN_STYLE or not beat.get("cut")
+            or beat.get("side") not in SIDES or beat.get("slot") != "during"
+            or not _during(script, original) or beat.get("cue") != original.get("during")
+            or original.get("action_frame") == "reported" or original.get("sound_reaction") == "none"):
+        return
+    anchor = _anchor(original)
+    if not anchor or anchor[0] != beat["cut"]:
+        return
+    emotion = emotion or {}
+    memory_note = emotion.get("emotional_memory") or {}
+    mood = emotion.get("emotion")
+    if (emotion.get("stage") == "held" or memory_note.get("hidden")
+            or original.get("undertone") or original.get("subtext")):
+        mood, carry = "held", "Duygunu yine sakla."
+    elif original.get("emotion") == "neutral" or emotion.get("source") in ("exchange", "delivery", "exclamation"):
+        mood, carry = "same", "Tonunu koru."
+    elif emotion.get("stage") == "release":
+        mood, carry = "ease", "Yumuşamayı sürdür."
+    elif mood in radio_emotion.FEELING:
+        faint = emotion.get("stage") == "carry" and not (emotion.get("unresolved") or memory_note.get("sustained"))
+        carry = radio_emotion.FEELING[mood][1] + (" hafifçe sezdir." if faint else " koru.")
+    else:
+        mood, carry = "same", "Tonunu koru."
+    word = anchor[1]
+    if beat.get("repeat"):
+        # The previous hearing controls the size and nature of this reaction.
+        repeat = memory.instruction(beat, word)
+        if not repeat or beat["repeat"].get("reading") not in ("recognize", "settled"):
+            return
+        return mood, (f"{repeat} {carry}",)
+    side = "sola" if beat["side"] == "left" else "sağa"
+    listen = {"soğukkanlı": "sakince dinle", "temkinli": "kulak kesil"}.get(
+        beat.get("manner"), "hafif irkil" if beat["kind"] == "startle" else "bir an dinle")
+    return mood, (f"«{word}» bitince {listen}, başını {side} çevir. {carry} Dönüp sözünü sürdür.",
+                  f"«{word}» bitince {side} kulak ver. {carry} Sürdür.")
+
+
+def freeze(script, scenes):
+    """Keep only the emotional intention that fit the recorded take."""
+    if script.get("sound_return_style") != RETURN_STYLE:
+        return
+    for scene, directed in zip(script["scenes"], scenes, strict=True):
+        turns = (t for take in directed["lines"] for t in take.get("turns", [take]))
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            beat = line.get("sound_beat") or {}
+            beat.pop("continuation", None)
+            if beat.get("side") in SIDES and turn.get("_sound_return") not in (None, "same"):
+                beat["continuation"] = turn["_sound_return"]
 
 
 def instruction(original, script):
@@ -299,6 +375,8 @@ def mark(script, rows, lines, *, dry=True):
             # Only place() may release this cue after checking the recording.
             row["attention_skipped"] = line["during"]
         if (not dry or row["mode"] != "scene" or row.get("_overlap") or row.get("_intentional")
+                or (anchored and script.get("sound_return_style") == RETURN_STYLE
+                    and (row.get("_directed_motion") or "during" in row.get("_directed_cues", ())))
                 or row.get("space") == "telephone" or row.get("action_frame") == "reported"):
             continue
         reply = line.get("sound_reply")
@@ -333,6 +411,10 @@ def mark(script, rows, lines, *, dry=True):
             row["_sound_beat"]["refocus"] = True
         if anchored:
             row["_sound_beat"]["cut"] = anchor[0]
+            if script.get("sound_return_style") == RETURN_STYLE and beat.get("side") in SIDES:
+                row["_sound_beat"]["side"] = beat["side"]
+                if beat.get("continuation"):
+                    row["_sound_beat"]["continuation"] = beat["continuation"]
         if script.get("sound_memory_style") == memory.STYLE and beat.get("repeat"):
             row["_sound_beat"]["repeat"] = beat["repeat"]
         if script["reaction_style"] == STYLE and beat.get("manner") in _READINGS:
@@ -514,12 +596,22 @@ def stamp(rows, offset):
             row["reaction"].update(sound_ms=offset+round(at*1000/SR), resume_ms=offset+round(resume*1000/SR))
 
 
+def source_pan(beat):
+    """The voice and the effect share the same source, including fixed doors."""
+    from radio_space import DOOR_SIDE
+
+    if beat["cue"] == "knock":
+        return DOOR_SIDE
+    if beat.get("side") in SIDES:
+        return -.36 if beat["side"] == "left" else .36
+    return .22
+
+
 def turn(row, frames, pan):
     """Briefly aim the head at the source, without changing the seat or voice pitch."""
     import numpy as np
 
     from radio_score import SR
-    from radio_space import DOOR_SIDE
 
     at, resume = row["_attention"]
     t = frames+row["start_frame"]
@@ -530,6 +622,9 @@ def turn(row, frames, pan):
     if row["reaction"].get("refocus"):
         strength *= .75
         recovery = .31
+    returning = row["reaction"].get("side") in SIDES
+    if returning:
+        recovery = min(recovery, .42)
     strength *= familiar
     recovery *= .6+.4*familiar
     if row["reaction"].get("cut"):
@@ -540,8 +635,13 @@ def turn(row, frames, pan):
     attack = np.clip((t-at-.085*SR)/(speed*SR), 0., 1.)
     release = np.clip((resume+recovery*SR-t)/(recovery*SR), 0., 1.)
     weight = strength*np.sin(np.minimum(attack, release)*np.pi/2)**2
-    target = DOOR_SIDE if row["reaction"]["cue"] == "knock" else .22
-    return pan+(.43*weight)*(target-pan), 10**(-.85*weight/20)
+    target = source_pan(row["reaction"])
+    if returning:
+        # This is a head movement. Keep the actor at their original seat.
+        delta = weight*np.clip(.43*(target-pan), -.105, .105)
+    else:
+        delta = (.43*weight)*(target-pan)
+    return pan+delta, 10**(-.85*weight/20)
 
 
 def reply_gain(row, frames):
