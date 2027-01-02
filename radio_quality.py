@@ -19,6 +19,7 @@ import radio_face
 import radio_sentence
 import radio_smile
 import radio_reply_detail
+import radio_ensemble
 import radio_breath_plan
 import radio_rethink
 import radio_outburst
@@ -2066,6 +2067,7 @@ def page(path, rows, report, pauses=None, *, events=()):
     breathing = "".join(breath_clips(rows))
     smiles = "".join(smile_clips(rows))
     reply_details = "".join(reply_detail_clips(rows))
+    ensemble = "".join(radio_ensemble.clips(rows, report.get("ensemble")))
     rethinks = "".join(rethink_clips(rows))
     subtext = "".join(subtext_clips(rows, pauses or {}))
     perception = "".join(perception_clips(rows, pauses or {}))
@@ -2365,6 +2367,9 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Karşılıklı konuşmalar</h2><p>İki oyuncuyu aradaki duraklamalarla birlikte dinle. "
            "Yanıtın zamanında gelip gelmediğini ve sözcük sonlarının duyulduğunu kontrol et.</p>"
            + exchanges if exchanges else "")
+        + ("<h2>Oyuncuların niyeti ve karşılığı</h2><p>Etiketler oyunculuk planını gösterir. "
+           "Karakterin amacı duyuluyor mu? Aldığı yanıt söyleyişini nasıl değiştiriyor?</p>" + ensemble
+           if ensemble else "")
         + ("<h2>İlk tepki ve toparlanma</h2><p>Reji notlarını dinleyerek kontrol et. "
            "Oyuncu ilk tepkiden sonra kendi tonuna dönüyor mu?</p>" + reply_details if reply_details else "")
         + ("<h2>Gülümseme ve tutulan gülüş</h2><p>Tebessüm hangi kelimede duyuluyor? "

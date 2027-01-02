@@ -26,6 +26,7 @@ import radio_joint
 import radio_scene_flow
 import radio_prosody
 import radio_reply_detail
+import radio_ensemble
 import radio_dialogue_levels
 import radio_perception
 import radio_chamber
@@ -2034,6 +2035,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         radio_smalltalk.mark(script, rows)
         radio_smile.mark(script, rows, lines)
         radio_reply_detail.mark(script, rows)
+        radio_ensemble.mark(script, rows)
         for row, line in zip(rows, lines, strict=True):
             if script.get("identity_style") == radio_delivery.IDENTITY_STYLE:
                 intent = radio_delivery.voice_intent(line, row.get("acting"))
@@ -2319,6 +2321,8 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     radio_focus.timeline(script, rows, lines, offset)
     if use_dry:
         report["scene_flow"] = radio_scene_flow.review(rows, script)
+        if script.get("ensemble_style") == radio_ensemble.STYLE:
+            report["ensemble"] = radio_ensemble.audit(rows)
     for r in rows:
         if r.pop("_before", False):
             r["before_replaced"] = True

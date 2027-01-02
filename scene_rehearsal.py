@@ -609,6 +609,45 @@ def _two_tickets():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _ensemble_scene(name):
+    cast = _train_cast()
+    if name == "Kıyı Feneri":
+        cast["B"]["speech"] = {"fear": "kontrollü"}
+        lines = [
+            turn("Elif", "Kerem, az önce ışık vardı orada.", "Kıyıya bak.", emotion="worry"),
+            turn("Kerem", "Biliyorum. Şu mendireğin ucunda.", "Kardeşine dön."),
+            turn("Elif", "Ya bu sisin içinde bizi göremezlerse?", "Ona sor.", emotion="fear"),
+            turn("Kerem", "Korkma. Burayı avucunun içi gibi bilir kaptan.", "Kardeşine güven ver.",
+                 play_action="reassure", emotion="fear", subtext="fear", emotion_hold=True),
+            turn("Elif", "Elini uzatır mısın?", "Kardeşine söyle.", play_action="appeal"),
+            turn("Kerem", "Al. İstersen sabaha kadar burada bekleriz.", "Yanında kal.", pause_ms=800),
+        ]
+        space, ambience = "harbor_open", "harbor"
+    elif name == "Son Masa":
+        lines = [
+            turn("Elif", "Yarın da açalım dükkânı. Pazar günü iyi iş yaparız.", "Kardeşine söyle.", play_action="persuade"),
+            turn("Kerem", "Olmaz. Anahtarı bu akşam teslim ediyorum.", "Elif'e dön.", play_action="refuse"),
+            turn("Elif", "Bir sabah daha. Babamın müşterileriyle vedalaşırız.", "Kardeşine bak.", play_action="persuade"),
+            turn("Kerem", "Öğlene kadar kalsak yeter mi?", "Elif'e söyle.", play_action="offer"),
+            turn("Elif", "Yeter. O son masayı da ben toplarım.", "Kardeşine dön.", play_action="accept"),
+            turn("Kerem", "O masaya oturup çay içeceğiz önce.", "Elif'e bak.", pause_ms=800),
+        ]
+        space, ambience = "wood_room", "room"
+    else:
+        lines = [
+            turn("Elif", "Sana bıraktığım son dilim nerede?", "Kardeşine dön.", play_action="probe"),
+            turn("Kerem", "Önce şu tabağın desenine bir baksana.", "Elif'e bak.", play_action="dodge"),
+            turn("Elif", "Tabağı biliyorum. Pastaya ne oldu?", "Kardeşine dön.", play_action="press"),
+            turn("Kerem", "Ben de onu araştırıyorum.", "Elif'e bak.", play_action="tease"),
+            turn("Elif", "Deliller bıyığında kalmış, komiserim.", "Kardeşine bak.", play_action="tease"),
+            turn("Kerem", "Öyleyse avukatım gelene kadar çay içeceğim.", "Elif'e dön.", pause_ms=800),
+        ]
+        space, ambience = "wood_room", "room"
+    return {"title": name, "cast": cast,
+            "scenes": [{"id": "prova", "ambience": ambience, "space": space,
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _night_guest():
     cast = _train_cast()
     cast["A"]["speech"] = {"surprise": "kolay irkilir"}
@@ -958,6 +997,9 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "kirmizi-ucurtma": _red_kite,
           "koridorun-ucunda": _corridor,
           "gece-misafiri": _night_guest,
+          "kiyi-feneri": lambda: _ensemble_scene("Kıyı Feneri"),
+          "son-masa": lambda: _ensemble_scene("Son Masa"),
+          "son-dilim": lambda: _ensemble_scene("Son Dilim"),
           "tanidik-ses": _familiar_voice, "kapidaki-golge": lambda: _familiar_voice(danger=True),
           "iki-bilet": _two_tickets,
           "dugme": _button,
@@ -980,6 +1022,7 @@ def prepare(scene="kapidaki"):
         script["rhythm_style"] = pilot.radio_habits.RHYTHM_STYLE
     script.update(take_policy=pilot.TAKE_POLICY, response_style="responsive-v2", diction_style="tr-v1",
                   reply_detail_style=pilot.radio_reply_detail.STYLE,
+                  ensemble_style=pilot.radio_ensemble.STYLE,
                   articulation_style=pilot.radio_articulation.STYLE,
                   breath_style=pilot.radio_breath_plan.DYNAMIC,
                   memory_style=pilot.radio_memory.STYLE,
@@ -1161,6 +1204,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_pickup.freeze(script, scenes)
     pilot.radio_prosody.freeze(script, scenes)
     pilot.radio_reply_detail.freeze(script, scenes)
+    pilot.radio_ensemble.freeze(script, scenes)
     return script, scenes
 
 

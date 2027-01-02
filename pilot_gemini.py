@@ -15,6 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import radio_habits
+import radio_ensemble
 import radio_line_arc
 import radio_face
 import radio_silent
@@ -183,6 +184,7 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "sabırsızca sırasını bekliyorsa impatient kullan. Bunları cevap veren kişiye yaz. "
     "Olağan dinlemede null bırak. Söz kesme, yeni replik, ünlem veya nefes yönergesi ekleme."
     + radio_silent.GUIDE
+    + radio_ensemble.GUIDE
 )
 
 REPLY_INTENTS = [*radio_subtext_pairs.READINGS, radio_misread.TAG, radio_lingering.TAG]
@@ -192,6 +194,7 @@ _LINE_FIELDS = {
     "perspective": {"type": "string", "enum": ["scene", "narration", "inner"]},
     "text": {"type": "string"},
     "direction": {"type": "string", "maxLength": 175},
+    "play_action": {"type": "string", "enum": list(radio_ensemble.ACTIONS)},
     "before": {"type": "string", "enum": ["none", "bell", "knock", "footsteps", "paper"]},
     "after": {"type": "string", "enum": list(EVENTS)},
     "during": {"type": "string", "enum": list(EVENTS)},
@@ -765,6 +768,7 @@ def _prepare_performances(script):
 
     actor_index(cast.values())
     for scene in script["scenes"]:
+        scene.pop("ensemble", None)
         if scene.get("immediate_followup") is not True or "continues" in scene:
             scene.pop("immediate_followup", None)
         if scene.get("scene_tone") not in radio_genre.GENRES:
@@ -784,6 +788,7 @@ def _prepare_performances(script):
         if "music_mode" in scene and scene["music_mode"] not in MUSIC_MODES:
             raise ValueError("Sahne müzik kipi geçersiz.")
         for line in scene["lines"]:
+            radio_ensemble.clean(line)
             line.pop("_entrance", None)
             line.pop("_quick_edge", None)
             line.pop("_anticipation", None)

@@ -36,6 +36,9 @@ on:
           - Kırmızı Uçurtma
           - Koridorun Ucunda
           - Gece Misafiri
+          - Kıyı Feneri
+          - Son Masa
+          - Son Dilim
           - Tanıdık Ses
           - Kapıdaki Gölge
           - Yedek Anahtar
@@ -87,6 +90,9 @@ jobs:
             inputs.sahne == 'Kırmızı Uçurtma' && 'kirmizi-ucurtma' ||
             inputs.sahne == 'Koridorun Ucunda' && 'koridorun-ucunda' ||
             inputs.sahne == 'Gece Misafiri' && 'gece-misafiri' ||
+            inputs.sahne == 'Kıyı Feneri' && 'kiyi-feneri' ||
+            inputs.sahne == 'Son Masa' && 'son-masa' ||
+            inputs.sahne == 'Son Dilim' && 'son-dilim' ||
             inputs.sahne == 'Tanıdık Ses' && 'tanidik-ses' ||
             inputs.sahne == 'Kapıdaki Gölge' && 'kapidaki-golge' ||
             inputs.sahne == 'Perde Açılmadan' && 'perde-acilmadan' ||
@@ -147,7 +153,7 @@ jobs:
           test_pacing test_knowledge test_address test_trust test_rebuild test_privacy test_rapport test_speech_check test_breath_plan test_actor_memory
           test_disclosure test_admission_pause test_reception test_confessor test_checked_anger test_smalltalk test_preparation test_face test_gaze
           test_silent test_pickup test_recovery test_effort_emotion test_sound_return
-          test_shared_sound test_reassure test_settle
+          test_shared_sound test_reassure test_settle test_ensemble
           test_news_reactions test_surprise_intake test_rethink test_restart test_deception test_hidden_doubt test_challenge test_perception test_joint test_mixed_feelings
           test_farewell test_reunion test_apology test_apology_reply test_location test_subtext_pairs test_misread
           test_lingering test_partner_dynamics test_sentence test_breath_acting test_completion test_familiar_completion
