@@ -44,6 +44,7 @@ import radio_pacing
 import radio_review
 import radio_soundscape
 import radio_startle
+import radio_reassure
 from radio_pause import LABELS as REST_LABELS
 from radio_phrasing import LABELS as PHRASE_LABELS
 from radio_props import LABELS as PROP_LABELS, ACTIONS as PROP_ACTIONS
@@ -781,6 +782,14 @@ def startle_clips(rows, pauses):
         if reply.get("source_line") == row["line"] and reply.get("manner") in radio_startle.REPLIES:
             end = clip_end(partner, partner["radio_start_ms"], 3800, pauses)
             detail += f' → {escape(partner["name"])} · {radio_startle.reply_label(reply)}'
+            for response in rows[i+1:i+3]:
+                support = response.get("sound_support") or {}
+                if support.get("source_line") == row["line"] and support.get("tone") in radio_reassure.LABELS:
+                    end = clip_end(response, response["radio_start_ms"], 4500, pauses)
+                    if response is not partner:
+                        detail += f' → {escape(response["name"])}'
+                    detail += f' · {radio_reassure.LABELS[support["tone"]]}'
+                    break
         compare = ""
         back = beat.get("repeat", {}).get("back")
         if type(back) is int and 0 < back <= i:

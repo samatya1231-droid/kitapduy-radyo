@@ -620,7 +620,7 @@ def _night_guest():
         turn("Kerem", "Sen otur. Ben bakarım.", "Ablana güven ver.", during="knock",
              attention_after="otur", sound_reaction="natural"),
         turn("Elif", "Dur, önce kim olduğunu sor.", "Kardeşine söyle.", sound_reaction="natural", emotion="worry"),
-        turn("Kerem", "Tamam. Buradan sorarım.", "Ablana dön.", pause_ms=800),
+        turn("Kerem", "Tamam. Buradan sorarım.", "Ablana güven ver.", pause_ms=800),
     ]
     return {"title": "Gece Misafiri", "cast": cast,
             "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
@@ -1074,6 +1074,7 @@ def prepare(scene="kapidaki"):
                   refocus_style=pilot.radio_startle.REFOCUS_STYLE,
                   sound_return_style=pilot.radio_startle.RETURN_STYLE,
                   shared_sound_style=pilot.radio_startle.SHARED_STYLE,
+                  reassure_style=pilot.radio_reassure.STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
                   pickup_style=pilot.radio_pickup.STYLE,
@@ -1128,6 +1129,7 @@ def prepare(scene="kapidaki"):
     pilot.radio_affection.freeze(script, scenes)
     pilot.radio_physical.freeze(script, scenes)
     pilot.radio_startle.freeze(script, scenes)
+    pilot.radio_reassure.freeze(script, scenes)
     pilot.radio_outburst.freeze(script, scenes)
     pilot.radio_influence.freeze(script, scenes)
     pilot.radio_subtext_pairs.freeze(script, scenes)

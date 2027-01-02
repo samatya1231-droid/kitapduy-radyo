@@ -8,6 +8,7 @@ import radio_phrasing
 import radio_space
 import radio_shared_room
 import radio_shared_sound
+import radio_reassure
 import radio_soundscape
 import radio_startle
 import radio_contact_reply
@@ -505,9 +506,11 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=(),
                 and (row["boundary"] != "tahmini" or row["reaction"].get("cut"))):
             pan, facing = radio_startle.turn(row, t, pan)
             dry_gain = dry_gain*facing
-        if (dry and row.get("sound_reply") and not row.get("_overlap")
-                and (radio_shared_sound.clear_turn(rows, index) if row["sound_reply"].get("alongside")
-                     else row["boundary"] in ("tek", "ayrı"))):
+        if dry and row.get("sound_support"):
+            dry_gain = dry_gain*radio_reassure.gain(row, t, spoken)
+        elif (dry and row.get("sound_reply") and not row.get("_overlap")
+              and (radio_shared_sound.clear_turn(rows, index) if row["sound_reply"].get("alongside")
+                   else row["boundary"] in ("tek", "ayrı"))):
             dry_gain = dry_gain*radio_startle.reply_gain(row, t)
         if contrast and (row.get("motion") or {}).get("kind") not in radio_motion.GESTURES:
             pan = contrast["pan"]

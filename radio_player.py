@@ -38,6 +38,7 @@ import radio_physical
 import radio_distance
 import radio_soundscape
 import radio_startle
+import radio_reassure
 from radio_reaction import PLAYS
 from radio_profiles import BODY_ACTIONS, DURING_CONTINUOUS_EVENTS, EVENTS, LISTENER_BEATS, MOVEMENTS, THEMES
 
@@ -337,6 +338,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · Uygun durak bulunamadı · Efekt atlandı"
         if follow := radio_startle.reply_label(r.get("sound_reply") or {}):
             label += " · " + follow
+        if support := radio_reassure.LABELS.get((r.get("sound_support") or {}).get("tone")):
+            label += " · " + support
         reach = r.get("projection") or {}
         if reach.get("kind") in radio_distance.LABELS and not r.get("physical_beat"):
             if motion in (None, "still", "turn", "face_door") or reach["kind"] == "call":

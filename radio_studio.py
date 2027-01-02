@@ -89,6 +89,7 @@ import radio_gesture
 import radio_interaction
 import radio_startle
 import radio_shared_sound
+import radio_reassure
 import radio_contact_reply
 import radio_delivery
 import radio_space
@@ -2139,6 +2140,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
             radio_shared_room.position(rows, resolve_space)
         radio_gesture.synchronize(script, rows, lines, clean_voice_mono, find_speech_valleys)
         radio_foley.sync_walks(rows, script.get("series_cast", script["title"]))
+        radio_reassure.confirm(script, rows, lines)
     deesser = (radio_deesser.DeEsser(lines)
                if use_dry and script.get("deesser_style") == radio_deesser.STYLE else None)
     checks = report.get("identity", {}).get("findings", ())

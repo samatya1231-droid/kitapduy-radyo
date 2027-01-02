@@ -34,6 +34,8 @@ GUIDE = (
     "Kaynak o anda özellikle dinlediğini veya irkildiğini söylüyorsa listen veya startle ile belirt. "
     "Aynı sesi karşısındaki de duyduysa hemen gelen cevabına da sound_reaction=natural ver. "
     "Her oyuncu kendi speech.surprise özelliğine göre davransın. Sesi, soluğu veya sözü tekrarlama. "
+    "Kaynakta biri diğerinin irkildiğini fark edip yatıştırıyorsa ancak o zaman ilk uygun cevabının "
+    "direction alanına 'Güven ver.' yaz. Teselli sözü uydurma. "
     "Tepki aynı repliğin during sesine, before=knock vuruşuna veya önceki repliğin after sesine bağlıdır. "
     "Tepki vermeyen veya duymayan kişiye none yaz. Sesi çıkaran kişiye, anıya veya rutin bir sese "
     "tepki ekleme. Diğer durumlarda null bırak." + memory.GUIDE +
