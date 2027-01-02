@@ -998,6 +998,16 @@ Stüdyo, işaretli replikteki doğal soluğu korur. Hazır nefes, esneme veya h�
 
 **Kısa oyunculuk provası → Beşinci Kat** seçeneğinde Elif’in ilk, üçüncü ve beşinci repliklerini karşılaştırabilirsin. Canlı prova mevcut ses ve kelime kontrolü kotasını kullanır. Yalnızca yönergeleri çevrimdışı görmek için `python3 -B scene_rehearsal.py --scene besinci-kat` çalıştır.
 
+### Nefes açılırken duygunun sürmesi
+
+Yeni uyarlama ve provalarda `effort_emotion_style = effort-emotion-v1` otomatik açılır. Koşu, tırmanış, hızlı yürüyüş veya ağır bir yükle uğraşma sırasında oyuncu nefes ve vurguyu birlikte tarif eden tek bir yönerge alır. Bunun için ek ses isteği yapılmaz.
+
+Örneğin koşarak gelen bir karakter kaygıyla haber veriyorsa aynı replikte `physical_state=winded` ve `emotion=worry` kullanılabilir. Kaygının nedeni sürüyorsa `emotion_hold=true` yazılır. Karakterin soluğu düzelse bile kaygısı son vurguda duyulabilir. Yeni bir tehlikeyle `emotion=fear` başlayabilir. Tehlike geçince `emotion=relief` yazılır. Başka birinin tesellisi tek başına kaygıyı bitirmez. `physical_state=steady` nefes takibini bitirir.
+
+**Kısa oyunculuk provası → Kırmızı Uçurtma** sahnesinde Elif'in üç repliğini `ses-kontrol.html` içindeki **Fiziksel durum ve toparlanma** bölümünden sırayla dinleyebilirsin. İlk sözünde kaygılı ve soluksuz, ikinci sözünde daha rahat nefes alırken daha korkmuş, üçüncüsünde ise rahatlamış olmalı. Düğmelerdeki duygu adları oyuncuya verilen yönergeyi gösterir. Ses modelinin bunu ne kadar iyi oynadığını dinleyerek değerlendir.
+
+Canlı prova mevcut ses ve kelime kontrolü kotasını kullanır. Çevrimdışı prova planını görmek için `python3 -B scene_rehearsal.py --scene kirmizi-ucurtma` çalıştır. Eski senaryolar önceki ayarlarıyla devam eder.
+
 ### Kitabın türü ve sahnenin havası
 
 Yeni bir kitap için **Ana müzik** seçimini **otomatik** bırak. Senarist kısa ve uzun yapımlarda uyarlamanın genel türünü (`theme`) ve gerektiğinde her sahnenin havasını (`scene_tone`) aynı senaryo istekleri içinde seçer. Örneğin bir polisiye içinde iki arkadaş şakalaşırken komedi, birinin takip edildiklerini fark ettiği sahnede gerilim kullanabilir. Ayrı bir hava belirtilmeyen sahne ana temaya döner.

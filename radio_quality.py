@@ -907,7 +907,8 @@ def physical_clips(rows, pauses):
         beat = row.get("physical_beat")
         if not beat or beat["stage"] != "onset":
             continue
-        key = row["name"], beat["kind"], beat.get("shape") if radio_physical.effort_reading(beat) else None
+        key = (row["name"], beat["kind"], beat.get("shape") if radio_physical.effort_reading(beat) else None,
+               radio_physical.feeling_label(beat))
         if key in seen:
             continue
         seen.add(key)
@@ -917,7 +918,8 @@ def physical_clips(rows, pauses):
             mark = other["physical_beat"]
             start = other["radio_start_ms"]
             end = clip_end(other, start, 8500, pauses)
-            title = "İlk replik" if other is row else radio_physical.phase_label(mark)
+            title = ("İlk replik" if other is row else radio_physical.phase_label(mark))
+            title += radio_physical.feeling_label(mark)
             buttons.append(f'<button data-start="{max(0,start-180)}" data-end="{end}">'
                            f'{title} <time>{start//60000:02}:{start//1000%60:02}</time></button>')
         play = "İkisini sırayla dinle" if len(buttons) == 2 else "Tüm aşamaları sırayla dinle"
@@ -927,8 +929,10 @@ def physical_clips(rows, pauses):
         movement = row.get("movement_voice")
         note = (f' Miks, ilk söz grubundan sonraki {movement["rest_ms"]} ms aralığı korudu.'
                 if movement else "")
+        hint = ("Nefes açılırken duygunun nasıl değiştiğini ve son hecelerin netliğini dinle."
+                if radio_physical.feeling_label(beat) else reading.onset)
         yield (f'<article><b>{escape(row["name"])} · {radio_physical.label(beat)}</b>'
-               f'<p>{reading.onset}{note}</p><div>{"".join(buttons)}</div>{pair}</article>')
+               f'<p>{hint}{note}</p><div>{"".join(buttons)}</div>{pair}</article>')
         if len(seen) >= 12:
             return
 

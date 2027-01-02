@@ -609,6 +609,23 @@ def _two_tickets():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _red_kite():
+    lines = [
+        turn("Elif", "Kerem, Ece yok!", "Koşarak yanına gel.", physical_state="winded",
+             emotion="worry", emotion_hold=True),
+        turn("Kerem", "En son neredeydi?", "Kardeşinin yüzüne bak."),
+        turn("Elif", "Şu kırmızı uçurtmanın orada. Bir an elimi bıraktı.", "Kalabalığa bak.",
+             action_frame="present", emotion="fear"),
+        turn("Kerem", "Elif, bak. Babasının omzunda, sana el sallıyor.", "Çocuğu göster."),
+        turn("Elif", "Gördüm. Şu hâlime bak, elim hâlâ buz gibi.", "Elini kardeşine uzat.",
+             action_frame="present", emotion="relief"),
+        turn("Kerem", "Ver. Biraz da ben tutayım.", "Gülümse.", pause_ms=800),
+    ]
+    return {"title": "Kırmızı Uçurtma", "cast": _train_cast(),
+            "scenes": [{"id": "meydan", "ambience": "none", "space": "exterior_open",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _fifth_floor():
     lines = [
         turn("Elif", "Dur, zili çalma.", "Merdivenleri hızla çıktın.", physical_state="winded"),
@@ -886,6 +903,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
           "besinci-kat": _fifth_floor,
+          "kirmizi-ucurtma": _red_kite,
           "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,
@@ -949,6 +967,7 @@ def prepare(scene="kapidaki"):
                   movement_voice_style=pilot.radio_physical.MOVEMENT_VOICE_STYLE,
                   posture_style=pilot.radio_physical.POSTURE_STYLE,
                   recovery_style=pilot.radio_physical.RECOVERY_STYLE,
+                  effort_emotion_style=pilot.radio_physical.EMOTION_STYLE,
                   tears_style=pilot.radio_physical.TEARS_STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,

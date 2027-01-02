@@ -402,11 +402,20 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
     if effort:
         recovery = original["physical_beat"]["stage"] == "recovery"
         cue = effort.recovery if recovery else effort.onset
+        combined = radio_physical.combined_cue(script, original, beat)
+        if combined:
+            mood, cue = combined
         # Keep diction before optional local details. Don't repeat a copied
         # instruction to stand up or arrive when the actor is recovering.
         parts = base[:voice_end] + [cue]
+        if combined and len(" ".join(parts)) > 250:
+            # Keep the full identity reminder, fitting only whole actor-card sentences.
+            parts = [voice, cue]
+            for sentence in base[:voice_end-1]:
+                if len(" ".join(parts + [sentence])) <= 250:
+                    parts.insert(-2, sentence)
         if radio_physical.posture(original["physical_beat"]):
-            if len(original["text"].split()) < 3:
+            if not combined and len(original["text"].split()) < 3:
                 parts[-1] = {
                     "rise": "Kalkışta sesin hafifçe toplansın. Kısa sözü bölme.",
                     "rise_brisk": "Kalkıp hızlanırken soluğun kısalsın. Kısa sözü bölme.",
@@ -422,7 +431,10 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
             if len(" ".join(parts + [part])) <= 250:
                 parts.append(part)
         if len(" ".join(parts)) <= 250:
-            return dict(line, direction=" ".join(parts), _expressive=True, _effort=True)
+            result = dict(line, direction=" ".join(parts), _expressive=True, _effort=True)
+            if combined:
+                result["_effort_feeling"] = mood
+            return result
     if (body and script.get("tears_style") == radio_physical.TEARS_STYLE
             and radio_physical.held_reading(original["physical_beat"])
             and not line.get("_interrupted") and line.get("_handoff") not in ("cut_in", "pickup")

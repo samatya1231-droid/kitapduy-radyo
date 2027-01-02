@@ -97,6 +97,9 @@ PHYSICAL_GUIDE = radio_rethink.GUIDE + (
     "Koşup gelmiş veya hızlı tırmanışı yeni bitirmiş ve soluğu kesikse winded seç. "
     "Hâlâ merdiven çıkıyorsa climbing kullan. Kaynakta durduğu belliyse durduğu ilk repliğin "
     "direction alanına örneğin 'Sahanlıkta dur.' yaz. Sonraki cevaplarda yorgunluğu tekrarlama. "
+    "Kaynakta hem efor hem duygu varsa aynı replikte physical_state ve emotion alanlarını kullan. "
+    "Örneğin koşarak gelip kaygıyla haber veriyorsa winded ve worry seç. Nefesin açılması tek başına "
+    "rahatlama değildir. Kaygının nedeni sürüyorsa ilk replikte emotion_hold true kullan. "
     "Öfkeyle ayağa kalkarak konuşuyorsa rising_angry "
     "ve emotion=anger seç. Tek başına öfke, ayağa kalkma veya duyulan adımlar yeterli değildir. "
     "Hareketi dinleyene yükleme. Aynı hareketi sonraki cevapta tekrarlama. "
@@ -788,6 +791,7 @@ def _prepare_performances(script):
             line.pop("_influence", None)
             line.pop("influence", None)
             line.pop("_effort", None)
+            line.pop("_effort_feeling", None)
             line.pop("effort_repeat", None)
             line.pop("_yield_floor", None)
             line.pop("_release_cue", None)

@@ -21,6 +21,7 @@ EFFORT_STYLE = "effort-v1"
 MOVEMENT_VOICE_STYLE = "movement-voice-v1"
 POSTURE_STYLE = "posture-v1"
 RECOVERY_STYLE = "breath-recovery-v1"
+EMOTION_STYLE = "effort-emotion-v1"
 
 
 class Reading(NamedTuple):
@@ -197,7 +198,7 @@ def _speech_ms(text):
     return max(300, 180*syllables)
 
 
-def _recover(state, line, cue, now, repeat):
+def _recover(state, line, cue, now, repeat, *, combined):
     """Advance only on this actor's turn. A pause alone cannot end a climb."""
     if repeat:
         line["effort_repeat"] = True
@@ -205,7 +206,7 @@ def _recover(state, line, cue, now, repeat):
         return state if repeat else None
     # "Hızla" in a copied stair direction describes the steps, not the answer.
     speech = _MOVES["climbing"].sub("", _STAIR_ARRIVAL.sub("", cue)) if repeat else cue
-    if (line.get("emotion") or _distant(line) or radio_turns.FAST.search(speech)
+    if ((line.get("emotion") and not combined) or _distant(line) or radio_turns.FAST.search(speech)
             or line.get("movement") not in (None, "still")
             or any(line.get(k) for k in ("body_action", "silent_beat", "sound_beat", "reply_intent",
                                          "hesitation_after", "rethink", "listening", "affection", "insight"))):
@@ -264,6 +265,82 @@ def performance(beat):
     if beat["kind"] == "rising_angry":
         return effort_reading(beat) or _EFFORT["rising_angry"]["firm"]
     return effort_reading(beat) or held_reading(beat) or READINGS[beat["kind"]]
+
+
+# Keep the physical instruction about breath and the emotional one about
+# inflection. Neither may ask for a different pitch, accent or vocal age.
+_BREATH_CUES = {
+    "brief": "Tek kısa solukta net söyle.",
+    "phrase": "Kısa öbeklerle gir, heceleri tamamla.",
+    "stairs": "Tırmanış bitti. Kısa solukla net gir.",
+    "climbing": "Adım aralarında kısa ve net konuş.",
+    "continuing": "Adımını ve kısa soluklarını koru.",
+    "easing": "Soluğun hâlâ kısa, sona doğru açılsın.",
+    "settled": "Soluğun düzeldi. Kendi ritmine dön.",
+    "brisk": "Hızlı adımda soluğun biraz kısalsın.",
+    "rise_brisk": "Kalkışta durakla, hızlanınca soluğun kısalsın.",
+    "lifting": "Yükü alırken ilk sözü sıkı ve net ver.",
+    "carrying": "Yükü taşırken kısa soluklarla net söyle.",
+    "setting_down": "Yükü bırakırken soluğun açılsın.",
+}
+_INFLECTION = {
+    "worry": "Kaygın son vurguda sezilsin.",
+    "fear": "Korkunu ilk söze hafifçe taşı.",
+    "sorrow": "Hüznünü cümle sonunda sezdir.",
+    "anger": "Öfkeni bağırmadan ilk vurguya taşı.",
+    "urgency": "Telaşı vurguyla ver, son heceyi koru.",
+    "shame": "Mahcubiyetle gir, son sözü net bırak.",
+    "doubt": "Tereddüdünü ilk sözde duyur.",
+    "resolve": "Kararlılığın son sözde duyulsun.",
+    "joy": "Sevincin sesine hafif bir gülüş katsın.",
+    "surprise": "Şaşkınlığın ilk söze yansısın.",
+    "relief": "Rahatlaman son vurguda duyulsun.",
+}
+
+
+def combined_cue(script, original, beat):
+    """Read this actor's existing emotional arc, without inferring feelings from dialogue."""
+    if (script.get("effort_emotion_style") != EMOTION_STYLE or script.get("recovery_style") != RECOVERY_STYLE
+            or original.get("emotion") == "neutral" or not beat
+            or beat.get("source") in ("exchange", "delivery", "exclamation", "mask")
+            or beat.get("stage") == "held" or original.get("action_frame") == "reported"):
+        return
+    movement = original["physical_beat"]
+    kind = movement["kind"]
+    phase = movement.get("phase")
+    if kind in ("winded", "climbing"):
+        key = phase or ("climbing" if kind == "climbing" else movement["shape"])
+    elif kind == "posture":
+        key = movement["shape"]
+        if key == "rise_brisk" and len(original["text"].split()) < 3:
+            key = "brisk"
+    elif kind in ("lifting", "carrying", "setting_down"):
+        key = "settled" if movement["stage"] == "recovery" else kind
+    else:
+        return
+    if key not in _BREATH_CUES:
+        return
+    # A release beat often still carries the old feeling's name.
+    mood = "relief" if beat.get("stage") == "release" else beat.get("emotion")
+    if mood not in _INFLECTION:
+        return
+    memory = beat.get("emotional_memory") or {}
+    if memory.get("hidden"):
+        return
+    color = _INFLECTION[mood]
+    noun, obj = radio_emotion.FEELING[mood]
+    if beat.get("source") == "comfort":
+        color = f"Biraz yumuşa, {noun.lower()} hâlâ duyulsun."
+    elif memory.get("phase") == "reaction":
+        color = radio_emotion.note(beat)
+    elif beat.get("source") == "warning" or beat.get("stage") in ("rise", "peak"):
+        color = f"{obj} son vurguda güçlendir, bağırma."
+    elif beat.get("stage") == "carry":
+        if beat.get("unresolved") or memory.get("sustained"):
+            color = f"{noun} son vurguda sürsün."
+        else:
+            color = f"{obj} yalnız hafifçe sezdir."
+    return mood, f"{_BREATH_CUES[key]} {color} Ek ses çıkarma."
 
 
 def _effort_shape(script, line, kind, cue):
@@ -363,6 +440,7 @@ def prepare(script):
     motion = effort and script.get("movement_voice_style") == MOVEMENT_VOICE_STYLE
     postures = motion and script.get("posture_style") == POSTURE_STYLE
     recovery = motion and script.get("recovery_style") == RECOVERY_STYLE
+    combined = recovery and script.get("effort_emotion_style") == EMOTION_STYLE
     cast_names = {plain(a["name"]) for a in (script.get("cast") or {}).values()
                   if motion and isinstance(a, dict) and a.get("name")}
     number = 0
@@ -422,10 +500,15 @@ def prepare(script):
                 settled.discard(slot)
             moving = _movement(tag, cue, actors - {plain(line.get("character") or "")}) if motion else None
             release = line.get("emotion") == "relief" or radio_emotion.RELEASE.search(cue)
+            # The danger can pass while this speaker is still catching their breath.
+            has_effort = combined and (
+                breath or tag == "winded" or moving in ("climbing", "lifting", "carrying")
+                or _ARRIVE.search(cue) or _STAIR_ARRIVAL.search(cue) or _LOCAL["winded"].search(cue)
+                or (postures and _BRISK.search(cue)))
             if (tag == "steady" or line.get("emotion") == "neutral"
                     or prior_pause < 0 or (line.get("pause_ms") or 0) < 0 or _VETO.search(cue)
                     or _OTHER.search(cue)
-                    or radio_turns.CUT.search(cue) or (moving != "setting_down" and release
+                    or radio_turns.CUT.search(cue) or (moving != "setting_down" and release and not has_effort
                                                       and not (postures and _SIT_DOWN.search(cue)))):
                 completed.pop(key, None)
                 continue
@@ -492,7 +575,7 @@ def prepare(script):
                 # A new flight after a landing starts a new effort.
                 breath = None
             if breath and kind in (None, breath.kind):
-                following = _recover(breath, line, cue, now, repeat=kind == breath.kind)
+                following = _recover(breath, line, cue, now, repeat=kind == breath.kind, combined=combined)
                 if following:
                     breathing[key] = following
                 continue
@@ -595,6 +678,10 @@ def freeze(script, scenes):
             if ((tears and held_reading(beat) and not turn.get("_held_tears"))
                     or (effort and effort_reading(beat) and not turn.get("_effort"))):
                 line.pop("physical_beat", None)
+            elif beat and script.get("effort_emotion_style") == EMOTION_STYLE:
+                beat.pop("feeling", None)
+                if turn.get("_effort") and turn.get("_effort_feeling") in _INFLECTION:
+                    beat["feeling"] = turn["_effort_feeling"]
 
 
 def mark(script, rows, lines):
@@ -618,6 +705,11 @@ def phase_label(mark):
     return "Toparlanma"
 
 
+def feeling_label(mark):
+    mood = mark.get("feeling")
+    return " · " + radio_emotion.FEELING[mood][0] if isinstance(mood, str) and mood in _INFLECTION else ""
+
+
 def label(mark):
     name = performance(mark).label
-    return name if mark["stage"] == "onset" else name + " · " + phase_label(mark)
+    return (name if mark["stage"] == "onset" else name + " · " + phase_label(mark)) + feeling_label(mark)
