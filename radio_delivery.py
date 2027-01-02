@@ -203,7 +203,7 @@ def resume_turns(script, scene, turns, members, *, joint):
 
 
 def stable(line, original, script, beat, previous=None, *, pair=False, heard=None, members=(), tone=None, space=None,
-           recall=None, influence=None, pair_cue=None, reassurance=None):
+           recall=None, influence=None, pair_cue=None, reassurance=None, settling=None):
     """Use the same voice prefix even when a long intention crowds out optional cues."""
     slot = original["speaker"]
     mode = "narration" if slot == "N" else original.get("perspective", "scene")
@@ -335,17 +335,27 @@ def stable(line, original, script, beat, previous=None, *, pair=False, heard=Non
         base.append(voice)
     voice_end = len(base)
     _diction(base, line, script)
-    if (reassurance and mode == "scene" and not (body or carry or undertone or recall or influence or pair_cue)
-            and (not beat or beat.get("emotion") == "resolve")
-            and not any(line.get(k) for k in ("_wait", "_interrupted", "_handoff", "_entrance", "_response"))
+    supportive = (reassurance and not carry and (not beat or beat.get("emotion") == "resolve")
+                  and (not line.get("_response") or (line["_response"] == "steady"
+                       and script.get("settle_style") == radio_reassure.SETTLE_STYLE)))
+    if ((supportive or (settling and not line.get("_response") and not insight))
+            and mode == "scene" and not (body or undertone or recall or influence or pair_cue)
+            and not any(line.get(k) for k in ("_wait", "_interrupted", "_handoff", "_entrance"))
             and not any(intentional(p) or disguised(p) for p in local)):
-        cue = radio_reassure.CUES[reassurance["tone"]]
+        cue = radio_reassure.AFTER[settling] if settling else radio_reassure.CUES[reassurance["tone"]]
         parts = radio_attunement.serious([p for i, p in enumerate(base) if i != optional_local])
+        if settling:
+            parts = [_VOICE if p == voice else p for p in parts]
         for note in local:
             if note not in parts and len(" ".join(parts+[note, cue])) <= 250:
                 parts.append(note)
         if len(" ".join(parts+[cue])) <= 250:
-            return dict(line, direction=" ".join(parts+[cue]), _sound_support=reassurance, _expressive=True)
+            result = dict(line, direction=" ".join(parts+[cue]), _expressive=True)
+            if settling:
+                result["_sound_settle"] = settling
+            else:
+                result["_sound_support"] = reassurance
+            return result
     if (mode == "scene" and (original.get("sound_beat") or {}).get("side") and not body
             and space != "telephone" and not line.get("_wait") and not line.get("_interrupted")
             and line.get("_handoff") not in ("cut_in", "pickup") and line.get("_entrance") != "stop"

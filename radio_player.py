@@ -340,6 +340,8 @@ def player(folder, script, rows, report, offset, timeline=None, events=None):
             label += " · " + follow
         if support := radio_reassure.LABELS.get((r.get("sound_support") or {}).get("tone")):
             label += " · " + support
+        if state := radio_reassure.AFTER_LABELS.get((r.get("sound_settle") or {}).get("state")):
+            label += " · " + state
         reach = r.get("projection") or {}
         if reach.get("kind") in radio_distance.LABELS and not r.get("physical_beat"):
             if motion in (None, "still", "turn", "face_door") or reach["kind"] == "call":

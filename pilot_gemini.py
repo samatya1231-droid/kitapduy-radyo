@@ -816,6 +816,8 @@ def _prepare_performances(script):
             line.pop("sound_reply", None)
             line.pop("sound_support", None)
             line.pop("_sound_support", None)
+            line.pop("sound_settle", None)
+            line.pop("_sound_settle", None)
             if (not isinstance(line.get("sound_source"), str) or len(line["sound_source"]) > 30
                     or not any(line.get(k) in ("knock", "thunder") for k in ("before", "during", "after"))):
                 line.pop("sound_source", None)

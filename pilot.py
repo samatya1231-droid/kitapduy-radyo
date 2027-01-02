@@ -479,6 +479,8 @@ def recording_scenes(script, model):
                                              recall=recall,
                                              reassurance=radio_reassure.choose(script, originals, directed, members,
                                                                               scene.get("space")),
+                                             settling=radio_reassure.response(script, originals, directed, members,
+                                                                              scene.get("space"), beats[i]),
                                              pair_cue=cues.get(i),
                                              influence=influences[i][0] if i in influences else None)
                 if turn.get("_effort"):
@@ -1254,6 +1256,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["sound_return_style"] = radio_startle.RETURN_STYLE
             script["shared_sound_style"] = radio_startle.SHARED_STYLE
             script["reassure_style"] = radio_reassure.STYLE
+            script["settle_style"] = radio_reassure.SETTLE_STYLE
             script["sound_memory_style"] = radio_startle.memory.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"

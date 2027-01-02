@@ -41,6 +41,7 @@ import radio_endings
 import radio_pause
 import radio_breath_plan
 import radio_startle
+import radio_reassure
 import radio_turns
 import radio_reaction
 import radio_sentence
@@ -189,6 +190,12 @@ def identify(rows, lines, voice, *, script=None):
                 or any(r.get("music_cue", "none") != "none" for r in (prev, curr))):
             continue
         pause = before.get("pause_ms")
+        if ((script or {}).get("settle_style") == radio_reassure.SETTLE_STYLE
+                and answer.get("sound_settle") in radio_reassure.AFTER and before.get("sound_support")
+                and radio_reassure.handoff(rows, i)):
+            # A continuing threat must not get the same beat as genuine relief.
+            curr["_keep_air"] = True
+            continue
         if curr.get("smile_reading") == "held":
             # Keep the small intake before the actor recovers.
             continue
@@ -1197,6 +1204,9 @@ def arrange(base, rows, lines, meta, *, script=None, contact_gaps=()):
             gaps.append(Gap(line, "breath_space", left, right, -extra))
     if active:
         _consider_answer(base, rows, lines, gaps)
+    if (script or {}).get("settle_style") == radio_reassure.SETTLE_STYLE:
+        for line, left, right, extra in radio_reassure.rests(script, rows, lines, base, gaps, _timed_handoff):
+            gaps.append(Gap(line, "after_support", left, right, -extra))
     # A breath or the end of a word on the other channel is also a veto.
     def safe_other_channel(g):
         if g.response == "dialogue_insert":

@@ -36,7 +36,7 @@ def rehearsal(immediate=False, manner="soğukkanlı"):
         return sr.prepare("test")
 
 
-def staged(script):
+def staged(script, *, pause_ms=340, prepare_dry=None, include_gaps=False):
     lines = script["scenes"][0]["lines"]
     marks, rests, ms = [], [], 100
     for i, line in enumerate(lines):
@@ -48,18 +48,20 @@ def staged(script):
                 rests.append((ms, ms+360))
                 ms += 360
         if i < len(lines)-1:
-            rests.append((ms, ms+340))
-            ms += 340
+            rests.append((ms, ms+pause_ms))
+            ms += pause_ms
     dry, _, _ = dialogue((), rests, ms+120)
+    if prepare_dry:
+        prepare_dry(dry, rests)
     meta = {"sample_rate": SR, "takes": [dict(count=len(lines), scene=1, start=0, end=len(dry),
                                               bounds=[], word_frames=marks)]}
     rows = studio.timeline(script, meta, dry)
     radio_context.apply(script, rows, None)
     radio_startle.mark(script, rows, lines)
-    base, rows, _, _, voice, _, _ = studio._stage_dialogue(
+    base, rows, _, gaps, voice, _, _ = studio._stage_dialogue(
         np.column_stack((dry, dry)), rows, lines, meta, script, {}, "kapali")
     support.confirm(script, rows, lines)
-    return base, rows, voice
+    return (base, rows, voice, gaps) if include_gaps else (base, rows, voice)
 
 
 class HeardFlinch(TestCase):

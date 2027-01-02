@@ -782,13 +782,19 @@ def startle_clips(rows, pauses):
         if reply.get("source_line") == row["line"] and reply.get("manner") in radio_startle.REPLIES:
             end = clip_end(partner, partner["radio_start_ms"], 3800, pauses)
             detail += f' → {escape(partner["name"])} · {radio_startle.reply_label(reply)}'
-            for response in rows[i+1:i+3]:
+            for j, response in enumerate(rows[i+1:i+3], i+1):
                 support = response.get("sound_support") or {}
                 if support.get("source_line") == row["line"] and support.get("tone") in radio_reassure.LABELS:
                     end = clip_end(response, response["radio_start_ms"], 4500, pauses)
                     if response is not partner:
                         detail += f' → {escape(response["name"])}'
                     detail += f' · {radio_reassure.LABELS[support["tone"]]}'
+                    answer = rows[j+1] if j+1 < len(rows) else {}
+                    after = answer.get("sound_settle") or {}
+                    if (after.get("source_line") == row["line"] and after.get("from_line") == response["line"]
+                            and after.get("state") in radio_reassure.AFTER_LABELS):
+                        end = clip_end(answer, answer["radio_start_ms"], 4500, pauses)
+                        detail += f' → {escape(answer["name"])} · {radio_reassure.AFTER_LABELS[after["state"]]}'
                     break
         compare = ""
         back = beat.get("repeat", {}).get("back")

@@ -627,6 +627,24 @@ def _night_guest():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _familiar_voice(danger=False):
+    story = _night_guest()
+    story["title"] = "Kapıdaki Gölge" if danger else "Tanıdık Ses"
+    story["scenes"][0]["lines"] = [
+        turn("Elif", "Kerem, merdivende biri var.", "Kardeşine söyle.", emotion="worry", emotion_hold=True),
+        turn("Kerem", "Sen otur. Ben bakarım.", "Ablana güven ver.", during="knock",
+             attention_after="otur", sound_reaction="natural"),
+        turn("Elif", "Dur, önce kim olduğunu sor.", "Kardeşine söyle.", sound_reaction="natural", emotion="worry"),
+        turn("Kerem", "Korkma, kapı kilitli. Ben yanındayım." if danger else "Korkma, annem bu. Anahtarını unutmuş.",
+             "Ablana güven ver."),
+        (turn("Elif", "Ama hâlâ kapıyı zorluyor.", "Kardeşine anlat.", emotion="worry", emotion_hold=True)
+         if danger else turn("Elif", "Evet. Kapıyı hep böyle çalar.", "Kardeşine söyle.", emotion="relief")),
+        turn("Kerem", "Sen burada kal, yardım çağırıyorum." if danger else "Ben açarım, sen çayı koy.",
+             "Elif'e dön.", pause_ms=800),
+    ]
+    return story
+
+
 def _corridor():
     lines = [
         turn("Elif", "Kerem, niye hâlâ aramadılar?", "Kardeşine sor.", emotion="worry", emotion_hold=True),
@@ -940,6 +958,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "kirmizi-ucurtma": _red_kite,
           "koridorun-ucunda": _corridor,
           "gece-misafiri": _night_guest,
+          "tanidik-ses": _familiar_voice, "kapidaki-golge": lambda: _familiar_voice(danger=True),
           "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,
@@ -1075,6 +1094,7 @@ def prepare(scene="kapidaki"):
                   sound_return_style=pilot.radio_startle.RETURN_STYLE,
                   shared_sound_style=pilot.radio_startle.SHARED_STYLE,
                   reassure_style=pilot.radio_reassure.STYLE,
+                  settle_style=pilot.radio_reassure.SETTLE_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
                   pickup_style=pilot.radio_pickup.STYLE,

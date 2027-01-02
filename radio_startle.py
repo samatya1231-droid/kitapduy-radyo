@@ -36,6 +36,8 @@ GUIDE = (
     "Her oyuncu kendi speech.surprise özelliğine göre davransın. Sesi, soluğu veya sözü tekrarlama. "
     "Kaynakta biri diğerinin irkildiğini fark edip yatıştırıyorsa ancak o zaman ilk uygun cevabının "
     "direction alanına 'Güven ver.' yaz. Teselli sözü uydurma. "
+    "Sonraki sözde irkilen kişi gerçekten rahatladıysa emotion=relief seç. Yalnız teselli duyması yetmez. "
+    "Tehlike sürüyorsa kaygıyı veya korkuyu emotion_hold ile koru. "
     "Tepki aynı repliğin during sesine, before=knock vuruşuna veya önceki repliğin after sesine bağlıdır. "
     "Tepki vermeyen veya duymayan kişiye none yaz. Sesi çıkaran kişiye, anıya veya rutin bir sese "
     "tepki ekleme. Diğer durumlarda null bırak." + memory.GUIDE +
