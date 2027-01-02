@@ -9,8 +9,10 @@ from unittest.mock import patch
 import pilot
 import pilot_gemini as gemini
 import pilot_writer
+import radio_articulation
 import radio_ensemble as ensemble
 import radio_quality
+import radio_studio as studio
 import scene_rehearsal as sr
 from radio_rhythm import MS
 from test_reassure import staged
@@ -36,6 +38,50 @@ def turn(slot, action=None, text="Söyle bakalım.", **extra):
 
 
 class Acting(TestCase):
+    def test_precise_delivery_preserves_acting_and_legacy_scripts(self):
+        for name, words in (("kiyi-feneri", {1: "mendireğin", 3: "avucunun"}),
+                            ("son-masa", {0: "yarın da", 1: "anahtarı"})):
+            script, groups = sr.prepare(name)
+            turns = groups[0]["lines"][0]["turns"]
+            previous = dict(script, articulation_style=radio_articulation.LEGACY_STYLE)
+            old = pilot.recording_scenes(previous, script["recording"]["model"])[0]["lines"][0]["turns"]
+            for i, word in words.items():
+                self.assertIn(f"«{word}»", turns[i]["direction"])
+                self.assertNotIn(f"«{word}»", old[i]["direction"])
+                self.assertEqual(old[i]["text"], turns[i]["text"])
+                self.assertLessEqual(len(turns[i]["direction"]), 250)
+                self.assertEqual(turns[i].get("_ensemble"), old[i].get("_ensemble"))
+        self.assertEqual(radio_articulation.cue("Yarından anahtarıma bakarım."), "")
+        self.assertEqual(radio_articulation.cue("Yarın. Da demedim."), "")
+
+    def test_only_a_plain_single_unscored_scene_skips_music_padding(self):
+        row = dict(scene=1, mode="scene", music_mode="none")
+        self.assertTrue(studio._unscored_dialogue([row, row]))
+        self.assertFalse(studio._unscored_dialogue([]))
+        for change in (dict(scene=2), dict(mode="narration"), dict(music_mode=None),
+                       dict(music_cue="sting_reveal"), dict(after="keys"), dict(before="knock")):
+            self.assertFalse(studio._unscored_dialogue([row, dict(row, **change)]))
+
+    def test_punchline_retains_a_little_more_of_a_real_rest(self):
+        timeline = studio.timeline
+
+        def marked(script, meta, dry):
+            rows = timeline(script, meta, dry)
+            ensemble.mark(script, rows)
+            return rows
+
+        def edits(pause, render):
+            script, _ = sr.prepare("son-dilim")
+            with patch.object(studio, "timeline", render):
+                *_, gaps = staged(script, pause_ms=pause, include_gaps=True)
+            return {g.line: g.trim for g in gaps}
+
+        old, new = edits(825, timeline), edits(825, marked)
+        self.assertGreater(new[6], 0)
+        self.assertLess(new.pop(6), old.pop(6))
+        self.assertEqual(new, old)
+        self.assertEqual(edits(340, timeline), edits(340, marked))
+
     def test_writer_vocabulary_and_untrusted_notes(self):
         self.assertEqual(set(gemini._LINE_FIELDS["play_action"]["enum"]), set(ensemble.ACTIONS))
         self.assertIn("play_action", gemini.PHYSICAL_GUIDE)

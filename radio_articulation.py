@@ -4,7 +4,8 @@ import re
 
 from radio_profiles import name_key
 
-STYLE = "tr-boundaries-v1"
+LEGACY_STYLE = "tr-boundaries-v1"
+STYLE = "tr-boundaries-v2"
 
 # A reduced final vowel can turn the object + particle into a different word
 # ("bunu da" -> "bunda"). Prefer this risk over a less specific reminder.
@@ -16,11 +17,31 @@ _PAIRS = re.compile(
 )
 
 
-def cue(text, *, retry=False):
+_COMPRESSED = re.compile(r"\b(?:mendireğ[a-zçğıöşü]{1,10}|[a-zçğıöşü]{2,14}unun|anahtarı)\b")
+_DAY = re.compile(r"\b(?:yarın da|bugün de|dün de)\b")
+
+
+def _complete_word(text):
+    """One short delivery hint. Never turn a spelling hint into spoken syllables."""
+    match = _COMPRESSED.search(text)
+    if match:
+        word = match[0]
+        if word == "anahtarı":
+            return "«anahtarı» derken son «ı» duyulsun."
+        if word.startswith("mendireğ"):
+            return f"«{word}» içinde «di» hecesini net söyle."
+        return f"«{word}» sonundaki iki heceyi tamamla."
+    if match := _DAY.search(text):
+        return f"«{match[0]}» iki kelime olarak duyulsun."
+    return ""
+
+
+def cue(text, *, retry=False, style=STYLE):
     """At most one instruction, never a pause inside the phrase."""
-    matches = _PAIRS.findall(name_key(text))
+    plain = name_key(text)
+    matches = _PAIRS.findall(plain)
     if not matches:
-        return ""
+        return _complete_word(plain) if style == STYLE else ""
     phrase = next((m for m in matches if m.split()[0] in _ENDINGS), matches[0])
     ending = _ENDINGS.get(phrase.split()[0])
     if ending:

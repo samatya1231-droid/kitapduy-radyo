@@ -2014,6 +2014,10 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         base = audio(source)
         rows = timeline(script, meta, base.mean(axis=1))
 
+    # The dry take already carries its own room tone and end rest. With no
+    # music or cues, a single dialogue scene needs no extra ident margins.
+    if automatic and use_dry and not presenter and _unscored_dialogue(rows):
+        theme = "kapali"
     radio_genre.mark(script, rows, theme, automatic=automatic)
     locked = read_profiles(script, script.get("voice_profiles") or meta.get("voice_profiles"))
     lines = [line for scene in script["scenes"] for line in scene["lines"]]
@@ -2364,6 +2368,15 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     player(folder, script, rows, report, offset-pilot_lead//24)
     print(f"Radyo kurgusu · {theme} · {len(rows)} replik · {len(report['listen'])} dinleme notu.")
     return report
+
+
+def _unscored_dialogue(rows):
+    return bool(rows) and all(
+        row["scene"] == rows[0]["scene"] and row.get("mode") == "scene"
+        and row.get("music_mode") == "none"
+        and all(row.get(k, "none") == "none" for k in ("before", "during", "after", "music_cue"))
+        for row in rows
+    )
 
 
 if __name__ == "__main__":

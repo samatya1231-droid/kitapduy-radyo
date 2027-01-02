@@ -545,6 +545,19 @@ def identify(rows, lines, voice, *, script=None):
                 gaps.append(Gap(curr["line"], "settle" if settle else kind, left, right, -extra, bool(observed), rhythm))
                 continue
         limit = {"retort": 185, "defend": 150}.get(kind, 550 if entry else 440)
+        # Leave the punchline some of its recorded air after a shared joke.
+        # Only limit an existing cut. Never pad a quick comeback or slow a word.
+        joke = prev.get("ensemble") or {}
+        if (direct and kind in ("reply", "answer") and i >= 2
+                and not (entry or intent or reply or shape or offset or body or observed or masked)
+                and joke.get("action") == "tease" and joke.get("partner") == curr["name"]
+                and joke.get("from_line") == rows[i-2]["line"]
+                and (rows[i-2].get("ensemble") or {}).get("action") == "tease"
+                and curr["name"] == rows[i-2]["name"] and prev["group"] == curr["group"]
+                and prev.get("space") == curr.get("space")
+                and not any(t.get("reply_alignment") == "uncertain" or t.get("_overlap")
+                            or t.get("reaction") for t in (prev, curr))):
+            target = max(target, min(535, (right-left)//MS))
         trim = min((right-left)-target*MS, limit*MS)
         if trim >= 90*MS and (not gaps or left > gaps[-1].right):
             gaps.append(Gap(curr["line"], kind, left, right, trim, bool(observed), rhythm))

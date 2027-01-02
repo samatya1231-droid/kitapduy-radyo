@@ -626,7 +626,7 @@ def _ensemble_scene(name):
     elif name == "Son Masa":
         lines = [
             turn("Elif", "Yarın da açalım dükkânı. Pazar günü iyi iş yaparız.", "Kardeşine söyle.", play_action="persuade"),
-            turn("Kerem", "Olmaz. Anahtarı bu akşam teslim ediyorum.", "Elif'e dön.", play_action="refuse"),
+            turn("Kerem", "Olmaz. Anahtarı bu akşam teslim ediyorum.", "İlk sözden itibaren aynı tok perdede kal.", play_action="refuse"),
             turn("Elif", "Bir sabah daha. Babamın müşterileriyle vedalaşırız.", "Kardeşine bak.", play_action="persuade"),
             turn("Kerem", "Öğlene kadar kalsak yeter mi?", "Elif'e söyle.", play_action="offer"),
             turn("Elif", "Yeter. O son masayı da ben toplarım.", "Kardeşine dön.", play_action="accept"),

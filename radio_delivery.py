@@ -147,8 +147,9 @@ def _diction(base, line, script):
     if script.get("diction_style") == "tr-v1" and any(
             "ş" in w and ("s" in w or "şt" in w) for w in line["text"].lower().split()):
         base.append("Ş sesini net söyle.")
-    if script.get("articulation_style") == radio_articulation.STYLE:
-        note = radio_articulation.cue(line["text"])
+    style = script.get("articulation_style")
+    if style in (radio_articulation.LEGACY_STYLE, radio_articulation.STYLE):
+        note = radio_articulation.cue(line["text"], style=style)
         if note and len(" ".join(base + [note])) <= 250:
             base.append(note)
 
