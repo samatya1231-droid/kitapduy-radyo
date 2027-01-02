@@ -1176,6 +1176,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["movement_voice_style"] = radio_physical.MOVEMENT_VOICE_STYLE
             script["tears_style"] = radio_physical.TEARS_STYLE
             script["gesture_style"] = radio_physical.GESTURE_STYLE
+            script["interaction_style"] = radio_physical.INTERACTION_STYLE
             script["prop_space_style"] = radio_physical.PROP_STYLE
             script["prop_steps_style"] = radio_prop_steps.STYLE
             script["contact_reply_style"] = radio_contact_reply.STYLE

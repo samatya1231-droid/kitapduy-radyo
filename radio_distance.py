@@ -50,7 +50,8 @@ _WINDOW = re.compile(r"\bpencere(?:ye|nin yanina) (?:dogru )?(?:yuru(?:rken|yere
                      r"ilerle(?:yerek|rken)?|git|giderken|yaklas(?:arak|irken)?)\b")
 _CROSS = re.compile(
     r"\b(?:(?P<window>pencereye|cama|(?:pencerenin|camin) (?:yanina|onune))|"
-    r"(?P<door>kapiya|kapinin (?:yanina|onune))|(?P<side>sola|saga)|"
+    r"(?P<door>kapiya|kapinin (?:yanina|onune)|(?:dis|sokak|giris|bahce|balkon|oda|salon|mutfak|koridor) kapisina)|"
+    r"(?P<side>sola|saga)|"
     r"(?P<partner>ona|yanina|karsindakine|muhatabina)) "
     r"(?:(?:dogru|kadar) )?(?:(?:usulca|hizla|aceleyle|temkinli|agir agir|yavasca|yavas yavas|"
     r"adim adim|(?:agir|kucuk|hizli|yavas) adimlarla) )?"

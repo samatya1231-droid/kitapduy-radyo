@@ -27,11 +27,14 @@ WINDOW_GUIDE = (
     "\nİçeride oyuncu pencereye yürürse movement=to_window, oradan uzaklaşırsa away yaz. "
     "Pencereye yürüyüşte veya pencere hareketinde sahnenin outside alanına kaynakta duyulan "
     "rain (yağmur) veya street (sokak uğultusu) yaz. Yalnız pencere gerçekten hareket ederse "
-    "repliğe window=open (aç), ajar (arala) ya da close (kapat) yaz. Kapı efekti ekleme. "
+    "repliğe window=open (aç), ajar (arala) ya da close (kapat) yaz. Pencereye kapı efekti ekleme. "
     "Oyuncu bitişik mekândan konuşur veya oraya geçerse sahnede adjoining_space ile o yerin "
     "akustiğini belirt (wood_room ahşap oda, stone_corridor taş koridor, small_cabin dar kabin). "
     "Hareket şimdi sahnede oluyorsa action_frame=present yaz. Emir, anı, düşünce ve bakış için "
-    "hareket ekleme. Belirsiz alanları atla."
+    "hareket ekleme. Belirsiz alanları atla. "
+    "Kaynakta birlikte geçen gerçek hareketleri direction içinde sırayla yaz, örneğin "
+    "«Sandalyeden kalkıp kapıya yürü. Dış kapıyı aç.» Aynı sesi tekrar işaretleme. "
+    "Dış kapının ötesinde gerçekten duyuluyorsa sahnede outside=rain veya street seç."
 )
 LABELS = {"quiet": "Sessiz ortam", "crowd": "Kalabalık", "downpour": "Sağanak"}
 CUES = {

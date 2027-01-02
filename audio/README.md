@@ -43,7 +43,9 @@ Ortam döngüleri tek tek dengelendi. Aynı yerde kalındığında döngü kesil
 
 ## Otomatik ortam ve hareket kayıtları
 
-`environment/` altındaki on WAV, KitapDuy için Sound ile üretilen efektlerden seçildi. Konuşma ve müzik içermeyen kesitler filtrelendi, uçlarına kısa geçişler eklendi ve 24 kHz, 16 bit PCM olarak kaydedildi. Oda, sokak, şömine, şelale, fayton ve ahşap adımlar stereo kayıtlardır. Kâğıt, kumaş, gıcırdayan tahta ve yere basma sesleri sahnede konumlandırılabilmeleri için tek kanallıdır.
+`environment/` altındaki WAV dosyaları, KitapDuy için Sound ile üretilen efektlerden seçildi. Konuşma ve müzik içermeyen kesitler filtrelendi, uçlarına kısa geçişler eklendi ve 24 kHz, 16 bit PCM olarak kaydedildi. Oda, sokak, şömine, şelale, fayton ve ahşap adımlar stereo kayıtlardır. Kâğıt, kumaş, gıcırdayan tahta ve yere basma sesleri sahnede konumlandırılabilmeleri için tek kanallıdır.
+
+`chair_light.wav`, `chair_wood.wav` ve `chair_push.wav` aynı ahşap sandalyenin hafifçe çekilmesi, normal kayması ve sertçe itilmesi için üretilmiş üç ayrı tek kanallı kesittir. Stüdyo bunların seviyesini ve tınısını zemine göre ayarlar. Kıyafet için `sleeve.wav`, kapı için mevcut `foley/open.wav` ve `foley/shut.wav` kayıtları kullanılır.
 
 Taş ve halı adımları ile eldeki anahtar sesi mevcut `foley/` kütüphanesindeki kayıtlardan gelir. Ayrı bir ses hizmeti bağlantısı gerekmez.
 

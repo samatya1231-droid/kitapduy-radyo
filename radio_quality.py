@@ -797,7 +797,9 @@ def startle_clips(rows, pauses):
 
 def gesture_clips(events):
     from radio_profiles import BODY_ACTIONS
-    labels = {"sit": "Oturma", "rise": "Oturduğu yerden doğrulma", "adjust": "Giysi hareketi", **BODY_ACTIONS}
+    labels = {"sit": "Oturma", "rise": "Oturduğu yerden doğrulma", "adjust": "Giysi hareketi",
+              "rustle": "Yürürken giysi hışırtısı", "open": "Kapıyı açma", "shut": "Kapıyı kapatma",
+              **BODY_ACTIONS}
     replies = {e["resumes_from"]: e for e in events if e.get("resumes_from") and e.get("body_action")}
     seen = set()
     for event in sorted(events, key=lambda e: e.get("start_ms", 0)):

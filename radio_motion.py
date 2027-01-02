@@ -578,6 +578,16 @@ def plan(rows, lines, voice, pauses, *, continuous=(), listeners=None, facing=Fa
         if (spatial and continuity.present(row) and not directed and not row.get("_attention")
                 and (row.get("boundary") != "tahmini" or blocking) and not row.get("_hearing")):
             motion["spatial"] = True
+            # Make time for a chair leaving the floor and a hand reaching
+            # the door. Only move the steps, never the recorded words.
+            contact = row.get("_interaction", {})
+            if blocking and moving and kind in TRAVEL:
+                if contact.get("door") and kind == "to_door":
+                    limit = min(limit, b-a-round(.64*SR))
+                    if limit-first >= .78*SR:
+                        motion["end"] = limit
+                if contact.get("chair") and motion["end"] > 1.23*SR:
+                    motion["start"] = max(first, round(.44*SR))
             _route(motion, b-a, timing)
             first, last = motion["start"], motion["end"]
         if blocking and row.get("boundary") == "tahmini":

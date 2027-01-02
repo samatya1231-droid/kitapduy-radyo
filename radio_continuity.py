@@ -71,10 +71,12 @@ class Doors:
         if not present(row):
             return prior, None
         details = row.get("_details", ())
-        if not (any(row.get(k) in HINGES for k in ("before", "during", "after"))
+        pending = row.get("_interaction", {})
+        if not (pending.get("door") or any(row.get(k) in HINGES for k in ("before", "during", "after"))
                 or any(d[0] in HINGES for d in details)):
             return prior, None
         if not self._select(line):
+            pending.pop("door", None)
             return None, None
         key = self.current
         row["_door_id"] = key
@@ -110,4 +112,6 @@ class Doors:
             row["_details"] = kept
         if not keep("after", row.get("after")):
             row["after"] = "none"
+        if pending.get("door") and not keep("arrival", pending["door"]):
+            pending.pop("door")
         return at_start, hinge

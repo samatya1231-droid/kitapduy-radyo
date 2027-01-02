@@ -12,6 +12,7 @@ from radio_profiles import MOVING_STATES
 
 STYLE = "physical-v1"
 GESTURE_STYLE = "gesture-v1"
+INTERACTION_STYLE = "interaction-v1"
 PROP_STYLE = "prop-space-v1"
 SYNC_STYLE = "gesture-sync-v2"
 SYNC_STYLES = ("gesture-sync-v1", SYNC_STYLE)

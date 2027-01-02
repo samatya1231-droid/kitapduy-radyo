@@ -1,7 +1,9 @@
 """Briefly expose a known exterior bed at the actual sound of an opening door."""
 from itertools import groupby
+import wave
 
 import numpy as np
+import radio_soundscape
 
 from radio_continuity import OPEN, CLOSE
 from radio_motion import INDOORS
@@ -10,6 +12,8 @@ from radio_space import DOOR_SIDE as SIDE
 
 FIXED = OPEN | CLOSE | {"knock", "rattle", "handle_rattle", "lock_click", "latch"}
 OUTSIDE = {"rain", "harbor", "station"}
+EXTERIOR_DOORS = {"dis", "sokak", "giris", "bahce", "balkon", "apartman"}
+INSIDE_DOORS = {"ic", "mutfak", "salon", "oda", "yatak odasi", "calisma odasi", "banyo", "koridor"}
 
 
 def exterior(scenes, i, row):
@@ -17,6 +21,13 @@ def exterior(scenes, i, row):
     if row.get("space") not in INDOORS:
         return None
     ambient = row.get("ambience")
+    if "_interaction" in row:
+        key = row.get("_door_id")
+        if key in INSIDE_DOORS:
+            return None
+        outside = row["_interaction"]["outside"]
+        if key in EXTERIOR_DOORS and outside and ambient == "room":
+            return outside
     if ambient in OUTSIDE:
         return ambient
     if ambient != "room":
@@ -38,7 +49,8 @@ def expose(mix, bed, rows, events, lead, render):
     for event in events:
         cue = event.get("cue") or event.get("after")
         if cue in OPEN or cue in CLOSE:
-            doors.setdefault(event["line"], []).append((round(event["start_ms"]*SR/1000)-lead, cue))
+            contact = event.get("hinge_ms", event["start_ms"])
+            doors.setdefault(event["line"], []).append((round(contact*SR/1000)-lead, cue))
     if not doors:
         return
     scenes = [list(group) for _, group in groupby(rows, key=lambda r: r["scene"])]
@@ -69,15 +81,26 @@ def expose(mix, bed, rows, events, lead, render):
             up = np.clip(t / .42, 0, 1)
             down = np.clip((t[-1]-t) / (.18 if close is not None else 1.85), 0, 1)
             env = np.sin(np.minimum(up, down)*np.pi/2)**2
-            if row["ambience"] == name:
+            if row["ambience"] == name or (row.get("_window_bed") and "_interaction" in row):
                 layer = bed[start:stop] * .78
+            elif name == "street":
+                try:
+                    crowd = radio_soundscape._crowd(True)
+                    layer = np.concatenate(list(radio_soundscape.street_blocks(crowd, start, stop))) * .58
+                except (OSError, ValueError, KeyError, IndexError, EOFError, wave.Error):
+                    continue
             else:
                 # One short excerpt from the same exterior sound used across the cut.
-                layer = render([(name, n)]) * .85
+                layer = render([(name, n)]) * (.49 if row.get("_interaction", {}).get("outside") == name else .85)
             rms = np.sqrt(np.mean(layer**2))
             if rms < 1e-7:
                 continue
             # Leave dialogue intelligible even for a particularly loud excerpt.
+            if "_interaction" in row:
+                # Let brightness through gradually as the leaf swings out.
+                # Process only the extra exterior sound, never the dialogue.
+                soft = np.convolve(layer, np.hanning(17)/8., mode="same")
+                layer = soft + (layer-soft)*env
             layer *= env * min(1., .011/rms)
             mix[lead+start:lead+stop] += layer[:, None] * np.sqrt([1-SIDE, 1+SIDE])
             events.append(dict(line=row["line"], when="doorway", ambience=name,

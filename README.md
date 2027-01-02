@@ -892,6 +892,14 @@ Yeni uyarlamalarda ve oyunculuk provalarında stüdyo, ses ile adımları aynı 
 
 `blocking_style = blocking-v1` açıkken `ses-kontrol.html` içinde **Hareketi dinle** düğmesiyle duruşu ve karşılıklı konuşmayı kontrol edebilirsin. `zamanlama.json` dosyasında hareketin `rest` alanı duruşun başlangıç ve bitişini milisaniye cinsinden gösterir. `head_from.line` ise dönüşün hangi replikten taşındığını belirtir.
 
+**Masadan kalkıp kapıya gitme**
+
+Yeni uyarlamalarda ve kısa provalarda `interaction_style = interaction-v1` otomatik açılır. Örneğin kaynakta Cem masadan kalkıp dış kapıyı açıyorsa senarist `direction` alanına “Sandalyeden kalkıp kapıya yürü. Dış kapıyı aç.” yazabilir. Stüdyo sandalye sesini ilk adımdan önce ve sandalyenin bulunduğu yerde tutar. Giysi hışırtısını adımların arasına, kapı kolunun sesini de yürüyüşten sonraki uygun konuşma boşluğuna yerleştirmeye çalışır. Konuşma süresini değiştirmez.
+
+Sahnede `outside` alanı `rain` veya `street` ise dış kapı açılınca yağmur ya da sokak sesi belirginleşir. Aynı kapının hemen ardından kapandığı duyulursa bu ses geri çekilir. Kapanış belli değilse dış ses kısa sürede söner. Mutfak ve salon gibi iç kapılar bu dış sesi başlatmaz.
+
+“Kapıyı aç” sözünü duymak tek başına efekt eklemez. Stüdyo karakterin sahnede o anda yaptığı hareketi, replik sınırlarını ve mevcut efektleri kontrol eder. Ortak kayıtta sınırlar belirsizse ya da süre çok kısaysa bazı hareketler sessiz kalabilir. Eski senaryolar kendi ayarlarını korur. `ses-kontrol.html` içindeki **Küçük hareketler** bölümünden eklenen sesleri dinleyebilirsin. `zamanlama.json` dosyasında `source` değeri `interaction` olan olaylar bu sesleri, `hinge_ms` ise kapı kolunun veya dilinin duyulduğu anı gösterir.
+
 **Konuşma ve adımların aynı yolu izlemesi**
 
 Yeni uyarlamalarda ve kısa provalarda `walking_style = walking-v1` otomatik açılır. Oyuncu yönergesine (`direction`) “Konuşurken pencereye doğru usulca yürü.” yazıldığında stüdyo, seçtiği ayakkabı kayıtlarında ayağın yere bastığı anları ölçer. Konuşanın sesi bu ritimle yer değiştirir. Yarı yolda durursa konumu sabit kalır. Bir sonraki repliğe vardığı noktadan başlar. İki kişilik sahnede “Ona doğru birkaç adım at.” yönergesi karşısındaki kişinin son konumunu hedefler.
