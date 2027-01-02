@@ -20,6 +20,7 @@ TEARS_STYLE = "held-tears-v1"
 EFFORT_STYLE = "effort-v1"
 MOVEMENT_VOICE_STYLE = "movement-voice-v1"
 POSTURE_STYLE = "posture-v1"
+RECOVERY_STYLE = "breath-recovery-v1"
 
 
 class Reading(NamedTuple):
@@ -110,6 +111,9 @@ _EFFORT = {
                           "Durunca sözü biraz yay. Kendi ritmine dön.", 275),
     },
     "winded": {
+        "stairs": Reading("Hızlı tırmanıştan sonra",
+                          "Tırmanışı yeni bitirdin. İlk sözde soluğun biraz kısa, hecelerin net olsun. Ek ses çıkarma.",
+                          _CATCH, 430),
         "brief": Reading("Koşudan sonra kısa söz",
                          "Tek kısa solukta net söyle. Son heceyi koru, ek ses çıkarma.", _CATCH, 365),
         "phrase": Reading("Koşudan sonra konuşma",
@@ -155,6 +159,71 @@ _NO_MOVE = re.compile(
     r"(?:basini|gozlerini|sesini|kasini|kaslarini|bakislarini) (?:yavasca )?(?:kaldir|indir)\w*|"
     r"onun|baskasina|kaldirmadan|cikmadan|yuruyen|tasiman gerekmiyor|adim atma)\b")
 _STOPPED = re.compile(r"\b(?:durup|durdun|durunca|soluklan|soluklanarak|sahanliga vardin|zirveye vardin)\b")
+_STAIR_ARRIVAL = re.compile(
+    r"\b(?:(?:hizla|kosarak|aceleyle) (?:merdivenler(?:i|den)|basamaklari|yokusu)|"
+    r"(?:merdivenler(?:i|den)|basamaklari|yokusu) (?:hizla|kosarak|aceleyle|ikiser ikiser)) "
+    r"(?:ciktin|tirmandin|(?:cikip|tirmanip) (?:durdun|dur|soluklan|sahanliga vardin))\b")
+_LANDING = re.compile(
+    r"\b(?:(?:sahanlikta|yukarida|zirvede|son basamakta|merdivenin basinda|ust katta) "
+    r"(?:dur|bekle|durduktan sonra)|(?:sahanliga|yukariya|ust kata|zirveye) (?:ulas|ulastin|var|vardin)|"
+    r"merdivenleri (?:ciktin|bitirdin)|tirmanisi bitirdin)\b")
+_STILL_CLIMBING = re.compile(r"\b(?:merdiven\w*|basamak\w*|yokus\w*) (?:cikmaya|tirmanmaya) devam et\b")
+_RECOVERED = re.compile(
+    r"\b(?:(?:solugun|nefesin) (?:normal\w*|acildi|yerinde|duzene girdi)|"
+    r"(?:nefesini|solugunu) (?:topladin|duzelttin)|yorgunlugun gecti|dinlendin)\b")
+
+# Estimated scene time is only used to retire acting cues before recording.
+# The studio always uses the real audio for its pauses.
+_EASE_MS = 6500
+_RESTED_MS = 12500
+_PHASES = {
+    "continuing": ("Tırmanış sürüyor", "Aynı adımla devam et. Kısa soluklarını koru. Heceleri tamamla, ek ses çıkarma."),
+    "easing": ("Soluk açılıyor", "Soluğun hâlâ biraz kısa. Sözün sonuna doğru biraz açılsın. Hece yutma, ek ses çıkarma."),
+    "settled": ("Doğal ritme dönüş", "Soluğun artık rahat. İlk vurgudan itibaren kendi konuşma ritmine dön. Ek ses çıkarma."),
+}
+
+
+class _Breath(NamedTuple):
+    source: int
+    kind: str
+    shape: str
+    since_ms: int
+    phase: str
+
+
+def _speech_ms(text):
+    tokens = plain(text).split()
+    syllables = sum(max(1, sum(c in "aeiou" for c in word)) for word in tokens)
+    return max(300, 180*syllables)
+
+
+def _recover(state, line, cue, now, repeat):
+    """Advance only on this actor's turn. A pause alone cannot end a climb."""
+    if repeat:
+        line["effort_repeat"] = True
+    if state.phase == "settled":
+        return state if repeat else None
+    # "Hızla" in a copied stair direction describes the steps, not the answer.
+    speech = _MOVES["climbing"].sub("", _STAIR_ARRIVAL.sub("", cue)) if repeat else cue
+    if (line.get("emotion") or _distant(line) or radio_turns.FAST.search(speech)
+            or line.get("movement") not in (None, "still")
+            or any(line.get(k) for k in ("body_action", "silent_beat", "sound_beat", "reply_intent",
+                                         "hesitation_after", "rethink", "listening", "affection", "insight"))):
+        return
+    elapsed = now-state.since_ms
+    if state.phase in ("climbing", "continuing"):
+        if not (_STOPPED.search(cue) or _LANDING.search(cue)):
+            if state.phase == "climbing" and (repeat or _STILL_CLIMBING.search(cue)):
+                line["physical_beat"] = dict(kind=state.kind, source=state.source, shape=state.shape,
+                                             stage="sustain", phase="continuing")
+                return state._replace(phase="continuing")
+            return state
+        state = state._replace(since_ms=now)
+        elapsed = 0
+    phase = "settled" if state.phase == "easing" or elapsed >= _EASE_MS else "easing"
+    line["physical_beat"] = dict(kind=state.kind, source=state.source, shape=state.shape,
+                                 stage="recovery", phase=phase)
+    return state._replace(phase=phase)
 
 
 def _distant(line):
@@ -181,7 +250,13 @@ def _movement(tag, cue, other_names):
 
 def effort_reading(beat):
     if isinstance(beat.get("kind"), str) and isinstance(beat.get("shape"), str):
-        return _EFFORT.get(beat["kind"], {}).get(beat["shape"])
+        reading = _EFFORT.get(beat["kind"], {}).get(beat["shape"])
+        phase = beat.get("phase")
+        if reading and beat.get("stage") == "sustain" and phase == "continuing":
+            return reading._replace(onset=_PHASES[phase][1])
+        if reading and beat.get("stage") == "recovery" and phase in ("easing", "settled"):
+            return reading._replace(recovery=_PHASES[phase][1])
+        return reading
 
 
 def performance(beat):
@@ -203,9 +278,10 @@ def _effort_shape(script, line, kind, cue):
     return "contained" if _CONTAIN.search(cue) or habit in ("kontrollü", "tutuk") else "firm"
 
 
-def describes_effort(note, *, movement=False, postures=False):
+def describes_effort(note, *, movement=False, postures=False, recovery=False):
     cue = plain(note)
     return (_ARRIVE.search(cue) or _RISE.search(cue) or _LOCAL["winded"].search(cue)
+            or (recovery and _STAIR_ARRIVAL.search(cue))
             or (movement and any(p.search(cue) for p in _MOVES.values()))
             or (postures and any(p.search(cue) for p in (_STAND_UP, _SIT_DOWN, _BRISK))))
 
@@ -278,7 +354,7 @@ def posture(beat):
 
 
 def prepare(script):
-    """Freeze the onset and at most one nearby recovery when making a new script."""
+    """Freeze physical direction per actor and scene, before recording."""
     if script.get("physical_style") != STYLE:
         return
     frames = radio_context.frames(script)
@@ -286,6 +362,7 @@ def prepare(script):
     effort = script.get("effort_style") == EFFORT_STYLE
     motion = effort and script.get("movement_voice_style") == MOVEMENT_VOICE_STYLE
     postures = motion and script.get("posture_style") == POSTURE_STYLE
+    recovery = motion and script.get("recovery_style") == RECOVERY_STYLE
     cast_names = {plain(a["name"]) for a in (script.get("cast") or {}).values()
                   if motion and isinstance(a, dict) and a.get("name")}
     number = 0
@@ -295,6 +372,8 @@ def prepare(script):
         settled = set()
         completed = {}
         positions = {}
+        breathing = {}
+        elapsed_ms = 0
         words = 0
         for i, line in enumerate(scene["lines"]):
             number += 1
@@ -302,6 +381,9 @@ def prepare(script):
             if effort:
                 line.pop("effort_repeat", None)
             prior_pause = (scene["lines"][i-1].get("pause_ms") or 0) if i else 0
+            now = elapsed_ms + max(0, prior_pause)
+            if recovery:
+                elapsed_ms = now + _speech_ms(line["text"])
             if prior_pause > 700:
                 pending.clear()
                 settled.clear()
@@ -316,16 +398,23 @@ def prepare(script):
                     or line.get("space") == "telephone" or cut
                     or radio_address._QUOTED.search(line["text"])
                     or radio_address._REPORT.search(plain(line["text"]))):
+                breathing.clear()
                 pending.clear()
                 settled.clear()
                 completed.clear()
                 continue
             key = (slot, line.get("character")) if effort else slot
             previous = pending.pop(key, None)
+            breath = breathing.pop(key, None)
+            if breath and now-breath.since_ms >= _RESTED_MS:
+                breath = None
             before = words
             words += len(line["text"].split())
             tag = line.get("physical_state")
             cue = plain(radio_emotion._parts(line, script)[1])
+            if recovery and _RECOVERED.search(cue):
+                completed.pop(key, None)
+                continue
             if postures and (tag == "steady" or _STOPPED.search(cue)) and positions.get(key) in ("brisk", "rise_brisk"):
                 positions[key] = "rise"
             held = modern and (tag == "holding_tears" or bool(_RESTRAIN.search(cue)))
@@ -341,6 +430,14 @@ def prepare(script):
                 completed.pop(key, None)
                 continue
             hints = {kind for kind, pattern in _LOCAL.items() if pattern.search(cue)}
+            arrival = recovery and tag in (None, "winded") and _STAIR_ARRIVAL.search(cue)
+            if arrival:
+                if (_NOT_NOW.search(cue) or _NO_MOVE.search(cue)
+                        or radio_address._QUOTED.search(line.get("direction", "")) or "?" in line.get("direction", "")
+                        or any(re.search(rf"\b{re.escape(name)}\b", cue)
+                               for name in actors - {plain(line.get("character"))} if name)):
+                    continue
+                hints.add("winded")
             if moving and not _distant(line):
                 hints.add(moving)
             if effort:
@@ -380,14 +477,25 @@ def prepare(script):
                     line["effort_repeat"] = True
                     continue
                 completed.pop(key, None)
-                movement = kind or (previous and previous[0])
+                movement = kind or (breath and breath.kind) or (previous and previous[0])
+                # "Çıkmaya devam et" is affirmative, unlike "çıkma".
+                check = _STILL_CLIMBING.sub("", cue) if breath and movement == "climbing" else cue
                 if movement in _EFFORT and (
-                        (_NO_MOVE if movement in MOVING_STATES else _NO_EFFORT).search(cue)
+                        (_NO_MOVE if movement in MOVING_STATES else _NO_EFFORT).search(check)
                         or radio_emotion.MASK.search(cue.replace("ofkeni bastir", ""))
                         or line.get("movement") in ("behind_door", "next_room", "leave_room")
                         or any(line.get(k) for k in ("perception", "undertone", "subtext", "emotion_arc"))
                         or (movement == "rising_angry" and line.get("emotion") not in (None, "anger"))):
                     continue
+            if (breath and breath.kind == kind == "climbing" and breath.phase in ("easing", "settled")
+                    and _MOVES["climbing"].search(cue)):
+                # A new flight after a landing starts a new effort.
+                breath = None
+            if breath and kind in (None, breath.kind):
+                following = _recover(breath, line, cue, now, repeat=kind == breath.kind)
+                if following:
+                    breathing[key] = following
+                continue
             if previous:
                 last, source, start_words, shape = previous
                 if number-source <= 3 and before-start_words <= 28 and kind in (None, last):
@@ -425,8 +533,12 @@ def prepare(script):
                 continue
             line["physical_beat"] = {"kind": kind, "stage": "onset", "source": number}
             if effort and kind in _EFFORT:
-                line["physical_beat"]["shape"] = _effort_shape(script, line, kind, cue)
-                pending[key] = kind, number, words, line["physical_beat"]["shape"]
+                shape = "stairs" if arrival else _effort_shape(script, line, kind, cue)
+                line["physical_beat"]["shape"] = shape
+                if recovery and kind in ("winded", "climbing"):
+                    breathing[key] = _Breath(number, kind, shape, now, kind)
+                else:
+                    pending[key] = kind, number, words, shape
             elif modern and kind == "holding_tears":
                 line["physical_beat"]["shape"] = "brief" if words - before <= 2 else "phrase"
                 # Only intervening speech counts. A long confession can still
@@ -440,9 +552,20 @@ def reading(line, script):
     beat = line.get("physical_beat")
     if (script.get("physical_style") != STYLE or not isinstance(beat, dict)
             or line.get("speaker") == "N" or line.get("perspective", "scene") != "scene"
-            or line.get("action_frame") == "reported" or beat.get("stage") not in ("onset", "recovery")):
+            or line.get("action_frame") == "reported" or beat.get("stage") not in ("onset", "sustain", "recovery")):
         return None
     kind = beat.get("kind")
+    phase = beat.get("phase")
+    if phase is not None or beat["stage"] == "sustain" or beat.get("shape") == "stairs":
+        if (script.get("recovery_style") != RECOVERY_STYLE or script.get("effort_style") != EFFORT_STYLE
+                or script.get("movement_voice_style") != MOVEMENT_VOICE_STYLE or _distant(line)
+                or kind not in ("winded", "climbing") or not effort_reading(beat)):
+            return None
+        if beat["stage"] == "sustain":
+            if phase != "continuing" or kind != "climbing":
+                return None
+        elif phase is not None and (phase not in ("easing", "settled") or beat["stage"] != "recovery"):
+            return None
     if kind == "posture" and (script.get("posture_style") != POSTURE_STYLE or not posture(beat)
                               or script.get("movement_voice_style") != MOVEMENT_VOICE_STYLE
                               or (line.get("projection") or {}).get("kind") in ("call", "far")):
@@ -489,6 +612,12 @@ def mark(script, rows, lines):
                                        for m in re.finditer(r"[.?!…;]+(?=\s+\S)", line["text"])]
 
 
+def phase_label(mark):
+    if mark.get("phase") in ("continuing", "easing", "settled"):
+        return _PHASES[mark["phase"]][0]
+    return "Toparlanma"
+
+
 def label(mark):
     name = performance(mark).label
-    return name if mark["stage"] == "onset" else name + " · Toparlanma"
+    return name if mark["stage"] == "onset" else name + " · " + phase_label(mark)

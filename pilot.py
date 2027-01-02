@@ -462,7 +462,7 @@ def recording_scenes(script, model):
                 # don't ask the actor to recover from an action they never played.
                 movement = original.get("physical_beat") or {}
                 if (script.get("effort_style") == radio_physical.EFFORT_STYLE
-                        and movement.get("stage") == "recovery" and radio_physical.effort_reading(movement)
+                        and movement.get("stage") in ("sustain", "recovery") and radio_physical.effort_reading(movement)
                         and movement["source"] not in enacted):
                     original = dict(original, physical_beat=None)
                 if script.get("smile_style") == radio_smile.STYLE:
@@ -1175,6 +1175,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["effort_style"] = radio_physical.EFFORT_STYLE
             script["movement_voice_style"] = radio_physical.MOVEMENT_VOICE_STYLE
             script["posture_style"] = radio_physical.POSTURE_STYLE
+            script["recovery_style"] = radio_physical.RECOVERY_STYLE
             script["tears_style"] = radio_physical.TEARS_STYLE
             script["gesture_style"] = radio_physical.GESTURE_STYLE
             script["interaction_style"] = radio_physical.INTERACTION_STYLE

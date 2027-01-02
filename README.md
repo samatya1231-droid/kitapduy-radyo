@@ -978,9 +978,13 @@ Yeni kitaplarda senarist, kaynakta açıkça görülen geçici bir hâli ilgili 
 | Ağlamasını tutuyor | `holding_tears` | Kısa sözde ses bir an hafifçe titreyip durulur. Uzun sözde ilk vurgudan sonra oyuncu yavaşça toparlanır. |
 | Toparlanmış | `steady` | O kişinin geçici hâlini bitirir. |
 
-Sistem aynı sahnede, aynı oyuncunun en fazla bir sonraki yakın cevabına toparlanma notu verir. Araya iki replikten fazlası girdiğinde, konuşma uzadığında veya uzun bir es verildiğinde bu not düşer. İç ses, anlatım, alıntı ve aktarılan olaylar ayrı tutulur. Replikte koşmaktan söz edilmesi tek başına oyuncunun soluğunu değiştirmez.
+**Koşu ve tırmanıştan sonra** yeni uyarlama ve provalarda `recovery_style = breath-recovery-v1` otomatik açılır. Sistem her oyuncunun soluğunu ayrı takip eder. Koşarak gelen ya da hızlı tırmanışı bitiren oyuncu ilk söze kısa solukla girer. Yakın bir sonraki cevabında soluğu biraz açılır. Sonraki sözünde doğal ritmine döner. Başka biri araya girerse onun konuşma süresi hesaba katılır.
 
-Örneğin koşarak gelen Deniz “Dur!” diye seslenir. Can “Ne oldu?” diye sorar. Deniz'in cevabında soluğu düzene girer. Can'ın konuşması bu hareketten etkilenmez. Öfkeyle ayağa kalkan oyuncu ise ikinci sözünde kendi hızına dönerken öfkesini vurguda taşıyabilir. Öfke tek başına ayağa kalkış, adım efekti tek başına koşu işareti sayılmaz. Aynı işaret art arda verilirse oyuncu hareketi tekrarlamaz.
+Merdiveni hâlâ çıkan oyuncuya `climbing` verilir. “Merdivenleri çıkmaya devam et.” notuyla aynı efor korunur. “Sahanlıkta dur.” gibi bir not geldiğinde toparlanma başlar. Oyuncu daha ilk repliğinde merdiveni hızla çıkmışsa `winded` ve “Merdivenleri hızla çıktın.” yeterlidir. Replikte merdivenden söz edilmesi veya adım efekti duyulması bu ayarı başlatmaz.
+
+Kayıttan önce sistem hece sayısından ve yazılı duraklardan süreyi tahmin eder. Yaklaşık 6,5 saniye geçince ara aşamayı atlar. 12,5 saniye geçince eski yorgunluğu bırakır. Bunlar oyunculuk planındaki yaklaşık sürelerdir. Stüdyo kaydın hızını veya perdesini değiştirmez. `steady` ilgili oyuncunun toparlanmasını hemen bitirir. Sahne değişikliği, zaman atlaması, iç ses, anlatım ve aktarılan olaylarda takip sıfırlanır. Çakışan talimatlarda söz kesme ve özel duygu yönergeleri önceliklidir.
+
+Diğer geçici hâllerde aynı oyuncunun en fazla bir sonraki yakın cevabına toparlanma notu verilir. Örneğin öfkeyle ayağa kalkan oyuncu ikinci sözünde kendi hızına dönerken öfkesini vurguda taşıyabilir.
 
 Yeni yapımlarda oyuncunun hareketi senaryodaki işaretten veya o repliğin oyunculuk notundan alınır. Örneğin “Ağır bavulu Can’a uzat” notu bavulu uzatan kişinin soluğunu etkiler. “Can yükü indirirken konuş” notunda konuşan kişiye yük taşıma talimatı verilmez. Duraklama tek başına yükün bırakıldığı anlamına gelmez.
 
@@ -990,7 +994,9 @@ Yeni kayıtlarda ağlamasını tutan oyuncu bir sonraki cevabında hüznü sürs
 
 Stüdyo, işaretli replikteki doğal soluğu korur. Hazır nefes, esneme veya hıçkırık efekti eklemez. Bu kayıtları oyuncunun kalıcı sesine örnek seçmez. Eski kayıtlar ve yarım kalmış bölümlerin kayıtlı talimatları korunur.
 
-`dinle.html` içinde karakterin yanında durumunu görebilirsin. `ses-kontrol.html` içindeki **Fiziksel durum ve toparlanma** bölümünde eşleşen replikler varsa **İkisini sırayla dinle** seçeneğiyle karşılaştır. Bu işaretler yönetmenlik talimatını gösterir. Ses modelinin yorumu kayıttan kayda değişebilir.
+`dinle.html` içinde karakterin yanında durumunu görebilirsin. `ses-kontrol.html` içindeki **Fiziksel durum ve toparlanma** bölümünde **Tüm aşamaları sırayla dinle** ile aynı oyuncunun repliklerini karşılaştır. İki replik varsa **İkisini sırayla dinle** görünür. Bu işaretler yönetmenlik talimatını gösterir. Ses modelinin yorumu kayıttan kayda değişebilir.
+
+**Kısa oyunculuk provası → Beşinci Kat** seçeneğinde Elif’in ilk, üçüncü ve beşinci repliklerini karşılaştırabilirsin. Canlı prova mevcut ses ve kelime kontrolü kotasını kullanır. Yalnızca yönergeleri çevrimdışı görmek için `python3 -B scene_rehearsal.py --scene besinci-kat` çalıştır.
 
 ### Kitabın türü ve sahnenin havası
 

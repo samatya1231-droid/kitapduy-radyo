@@ -896,8 +896,14 @@ def distance_clips(rows, pauses):
 
 def physical_clips(rows, pauses):
     """Compare the onset and the same actor's recovery without playing an entire scene."""
+    replies = {}
+    for other in rows:
+        mark = other.get("physical_beat") or {}
+        if mark.get("stage") in ("sustain", "recovery"):
+            key = other["scene"], other["name"], mark["kind"], mark.get("source")
+            replies.setdefault(key, []).append(other)
     seen = set()
-    for i, row in enumerate(rows):
+    for row in rows:
         beat = row.get("physical_beat")
         if not beat or beat["stage"] != "onset":
             continue
@@ -906,17 +912,16 @@ def physical_clips(rows, pauses):
             continue
         seen.add(key)
         buttons = []
-        for other in rows[i:i+4]:
-            mark = other.get("physical_beat") or {}
-            if (mark.get("source") != row["line"] or other["name"] != row["name"]
-                    or other["scene"] != row["scene"] or mark.get("kind") != beat["kind"]):
-                continue
+        key = row["scene"], row["name"], beat["kind"], row["line"]
+        for other in [row, *replies.get(key, ())]:
+            mark = other["physical_beat"]
             start = other["radio_start_ms"]
             end = clip_end(other, start, 8500, pauses)
-            title = "İlk replik" if other is row else "Toparlanma"
+            title = "İlk replik" if other is row else radio_physical.phase_label(mark)
             buttons.append(f'<button data-start="{max(0,start-180)}" data-end="{end}">'
                            f'{title} <time>{start//60000:02}:{start//1000%60:02}</time></button>')
-        pair = ('<button class="pair" aria-pressed="false">İkisini sırayla dinle</button>'
+        play = "İkisini sırayla dinle" if len(buttons) == 2 else "Tüm aşamaları sırayla dinle"
+        pair = (f'<button class="pair" aria-pressed="false">{play}</button>'
                 if len(buttons) > 1 else "")
         reading = radio_physical.performance(beat)
         movement = row.get("movement_voice")
@@ -2253,7 +2258,7 @@ summary{cursor:pointer;color:#ffdb96;font-weight:600;padding:16px 0}
         + ("<h2>Konuşma mesafesi</h2><p>Kişinin nerede durduğunu ve kime seslendiğini dinle. "
            "Yaklaşırken ses netleşiyor mu? Uzaktan da her sözü anlayabiliyor musun?</p>" + distances
            if distances else "")
-        + ("<h2>Fiziksel durum ve toparlanma</h2><p>İlk replikle sonraki cevabı karşılaştır. "
+        + ("<h2>Fiziksel durum ve toparlanma</h2><p>İlk replikle sonraki cevapları karşılaştır. "
            "Oyuncunun ses rengi korunuyor mu? Kelimeler açıkça duyuluyor mu?</p>" + physical if physical else "")
         + ("<h2>Sahne havası ve müzik</h2><p>Sahne değişirken karakterin sesini, "
            "cevabın ritmini ve müziğin girişini karşılaştır.</p>" + genres if genres else "")

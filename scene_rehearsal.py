@@ -609,6 +609,20 @@ def _two_tickets():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _fifth_floor():
+    lines = [
+        turn("Elif", "Dur, zili çalma.", "Merdivenleri hızla çıktın.", physical_state="winded"),
+        turn("Kerem", "Beş katı koştun mu sen?", "Kardeşine bakıp sor."),
+        turn("Elif", "Annemin pastası bende. Sen ne aldın?", "Elindeki kutuya bak."),
+        turn("Kerem", "Pasta.", "Kendi kutunu göster."),
+        turn("Elif", "Peki, hiç değilse mum aldın mı?", "Bir umut sor."),
+        turn("Kerem", "Ben de sana onu soracaktım.", "Hafifçe gülümse.", pause_ms=800),
+    ]
+    return {"title": "Beşinci Kat", "cast": _train_cast(),
+            "scenes": [{"id": "sahanlik", "ambience": "room", "space": "stone_corridor",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _last_step():
     lines = [
         turn("Elif", "Anahtarını aldın mı?", "Kapının yanında bekle."),
@@ -871,6 +885,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "mavi-zarf": _blue_envelope,
           "yedek-anahtar": _spare_key,
           "son-basamak": _last_step,
+          "besinci-kat": _fifth_floor,
           "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,
@@ -933,6 +948,7 @@ def prepare(scene="kapidaki"):
                   effort_style=pilot.radio_physical.EFFORT_STYLE,
                   movement_voice_style=pilot.radio_physical.MOVEMENT_VOICE_STYLE,
                   posture_style=pilot.radio_physical.POSTURE_STYLE,
+                  recovery_style=pilot.radio_physical.RECOVERY_STYLE,
                   tears_style=pilot.radio_physical.TEARS_STYLE,
                   facing_style=pilot.radio_distance.FACING_STYLE,
                   movement_style=pilot.radio_distance.MOVEMENT_STYLE,
