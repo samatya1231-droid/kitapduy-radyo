@@ -88,6 +88,7 @@ import radio_window
 import radio_gesture
 import radio_interaction
 import radio_startle
+import radio_shared_sound
 import radio_contact_reply
 import radio_delivery
 import radio_space
@@ -324,14 +325,21 @@ def timeline(script, meta, signal):
             if dialogue and not restart:
                 edges = [start, *(start+cut for cut in dialogue), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
-        if (onsite and count > 1 and not take.get("bounds") and all(marks)
-                and any(not marks[i-1][-1][1] <= parts[i][0]-take["start"] <= marks[i][0][0]
-                        for i in range(1, count))):
+        shared = (script.get("shared_sound_style") == radio_startle.SHARED_STYLE
+                  and any((t.get("sound_reply") or {}).get("alongside") for t in group))
+        if (count > 1 and not take.get("bounds") and all(marks)
+                and (shared or (onsite and any(
+                    not marks[i-1][-1][1] <= parts[i][0]-take["start"] <= marks[i][0][0]
+                    for i in range(1, count))))):
             # An estimate inside a timed word would discard its actor's entire
             # clock. Move the analysis edges only, never split or edit the PCM.
             start, end = take["start"], take["end"]
             cuts = radio_joint.word_pauses(signal[start:end], group, marks)
             if cuts:
+                # Even an accurate estimate needs a verified quiet handoff for
+                # a listener to be audible during someone else's turn.
+                if shared:
+                    dialogue = cuts
                 edges = [start, *(start+cut for cut in cuts), end]
                 parts = [(a, b, "tahmini") for a, b in zip(edges, edges[1:])]
         if (script.get("attention_style") == radio_startle.ATTENTION_STYLE and count > 1
@@ -1534,6 +1542,7 @@ def score(stereo, rows, theme, series, level, voice_mono=None, ambience_bed=None
         radio_reply_mix.mix_listeners(mix, rows, lead_frames, events)
         radio_silent.mix(mix, rows, lead_frames, events)
         radio_interaction.mix(mix, raw_voice, rows, lead_frames, events, series)
+        radio_shared_sound.mix(mix, rows, raw_voice, lead_frames, events)
         radio_clarity.protect(mix, raw_voice, lead_frames, events)
         if final_check is not None:
             effects = mix[lead_frames:lead_frames+len(stereo)]

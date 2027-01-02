@@ -12,6 +12,7 @@ STYLE = "sound-reaction-v2"
 ATTENTION_STYLE = "attention-return-v1"
 REFOCUS_STYLE = "listener-return-v1"
 RETURN_STYLE = "sound-return-v1"
+SHARED_STYLE = "shared-sound-v1"
 SIDES = ("left", "right")
 KINDS = ("natural", "listen", "startle", "none")
 NAMES = {"knock": "Kapı vuruşu", "glass_break": "Cam kırılması", "thunder": "Gök gürültüsü"}
@@ -31,13 +32,15 @@ GUIDE = (
     "Kapı vuruşunun konumu sabit, yönünü boş bırak. Ayrıca hareket, efekt veya açıklama ekleme. "
     "Beklenmedik sesi duyan oyuncuya sound_reaction=natural ver, speech.surprise özelliğini gözet. "
     "Kaynak o anda özellikle dinlediğini veya irkildiğini söylüyorsa listen veya startle ile belirt. "
-    "Aynı sesi karşısındaki de duyduysa ilk cevabında etkiyi hafifçe sürdür, sesi veya sözü tekrarlama. "
+    "Aynı sesi karşısındaki de duyduysa hemen gelen cevabına da sound_reaction=natural ver. "
+    "Her oyuncu kendi speech.surprise özelliğine göre davransın. Sesi, soluğu veya sözü tekrarlama. "
     "Tepki aynı repliğin during sesine, before=knock vuruşuna veya önceki repliğin after sesine bağlıdır. "
     "Tepki vermeyen veya duymayan kişiye none yaz. Sesi çıkaran kişiye, anıya veya rutin bir sese "
     "tepki ekleme. Diğer durumlarda null bırak." + memory.GUIDE +
     "\nKarşılıklı konuşmada oyuncu dikkatini gerçekten kısa süre çevredeki sese verip aynı düşünceye "
     "dönüyorsa during=train (garda yaklaşan tren), bell, telephone veya elevator_ding ile birlikte "
-    "sound_reaction=listen ve attention_after kullan. Cümle arasında tek durak seç. İlk sözü tekrarlatma. "
+    "attention_after ve sound_reaction=natural kullan. Özellikle dinliyorsa sound_reaction=listen seç. "
+    "Cümle arasında tek durak seç. İlk sözü tekrarlatma. "
     "Bir mekânda bulunmak, bir sesten bahsetmek veya sesi bizzat çıkarmak yeterli değildir."
 )
 _NO = re.compile(r"\b(?:aldirma\w*|umursama\w*|irkilme\w*|duraksama\w*|tepki verme\w*|"
@@ -73,6 +76,11 @@ _READINGS = {
                       "Bir an irkil, ilk söze girerken toparlan.",
                       "İlk sözde ürküntünün izi kalsın, sonra toparlan."),
 }
+_SHARED_REPLY = {
+    "soğukkanlı": "Sesi duydun. Olağan ritminle, sakin cevap ver.",
+    "temkinli": "Hâlâ dinliyorsun. İlk sözü temkinli tart, sonra akıcı konuş.",
+    "kolay irkilir": "Az önce irkildin. İzini ilk hecede duyur, yeniden irkilme.",
+}
 TRAITS = {"soğukkanlı": "Sakin kalıyor", "temkinli": "Dikkatle dinliyor", "kolay irkilir": "İrkilip toparlanıyor"}
 REPLIES = {"soğukkanlı": "Sakin cevap", "temkinli": "Temkinli cevap", "kolay irkilir": "Ürkek başlangıç"}
 
@@ -86,7 +94,9 @@ def label(beat):
         detail = {"held": "Duygusunu saklıyor", "ease": "Yumuşayarak sürdürüyor"}.get(mood, "")
         if mood in radio_emotion.FEELING:
             detail = radio_emotion.FEELING[mood][0] + " sürüyor"
-        return side + " yönelip sözünü sürdürüyor" + (" · " + detail if detail else "")
+        manner = TRAITS.get(beat.get("manner"))
+        title = side + " yönelip sözünü sürdürüyor"
+        return " · ".join(part for part in (title, manner, detail) if part)
     if beat.get("refocus") and not beat.get("repeat"):
         return "Sesi dinleyip karşısındakine dönüyor"
     title = TRAITS.get(beat.get("manner"), LABELS.get(beat.get("kind"), ""))
@@ -95,7 +105,8 @@ def label(beat):
 
 
 def reply_label(reply):
-    return memory.LABELS.get(reply.get("repeat", {}).get("reading"), REPLIES.get(reply.get("manner"), ""))
+    title = memory.LABELS.get(reply.get("repeat", {}).get("reading"), REPLIES.get(reply.get("manner"), ""))
+    return "Kısa soluk · " + title if reply.get("catch_ms") else title
 
 
 _BREAK = re.compile(r"(?<![\w'’])([^\W\d_]{2,30})[.!?…;,]+\s+(?=\w)")
@@ -149,19 +160,31 @@ def _manner(script, line, direction, kind):
     return trait
 
 
-def _reply(script, members, prior, line, direction, frame):
+def _reply(script, members, prior, line, direction, frame, room):
     """Only one immediately adjacent, identifiable listener can carry a shared beat."""
     from radio_address import listener
     from radio_emotion import _time_cut
 
     beat = prior.get("sound_beat")
-    if (not beat or beat.get("refocus") or frame != "present" or prior["speaker"] == line["speaker"]
+    shared = (script.get("shared_sound_style") == SHARED_STYLE and beat and beat.get("cut")
+              and beat.get("slot") == "during" and beat.get("side") in SIDES)
+    if (not beat or frame != "present" or prior["speaker"] == line["speaker"]
             or prior.get("pause_ms", 0) > 700 or prior.get("after", "none") != "none"
             or any(line.get(k, "none") != "none" for k in ("before", "during", "after"))
             or any(line.get(k) for k in ("undertone", "subtext", "insight", "perception", "notices"))
             or line.get("emotion") not in (None, "neutral", "fear", "worry", "doubt")
             or _time_cut(line)
             or line.get("movement") in ("enter_room", "leave_room", "next_room", "behind_door", "far")):
+        return
+    # A passing train or phone is often local to just one actor. Require the
+    # writer to confirm the listener heard it, not just that they were there.
+    if beat.get("refocus") and not (shared and line.get("sound_reaction") == "natural"):
+        return
+    if shared and (len(members) != 2 or _time_cut(prior)
+                   or (prior.get("space") or room) != (line.get("space") or room)
+                   or line.get("movement") not in (None, "none", "still")
+                   or _SELF_SIGNAL.search(direction+" "+plain(line["text"]))
+                   or any(line.get(k) for k in ("intake", "listener_beat", "physical_state", "silent_beat"))):
         return
     # Don't carry a noise through a monologue or into an unrelated group.
     tail = prior["text"]
@@ -177,6 +200,10 @@ def _reply(script, members, prior, line, direction, frame):
     manner = _manner(script, line, direction, line.get("sound_reaction"))
     if manner:
         line["sound_reply"] = {"cue": beat["cue"], "manner": manner}
+        if shared and beat.get("manner") in TRAITS:
+            line["sound_reply"]["alongside"] = beat["manner"]
+        if beat.get("refocus"):
+            line["sound_reply"]["refocus"] = True
 
 
 def prepare(script):
@@ -221,12 +248,14 @@ def prepare(script):
                         or _SELF_SIGNAL.search(direction+" "+plain(line["text"]))):
                     continue
                 candidates.append(("during", line["during"]))
-                kind = "listen"
+                # Retain an explicit listen, but let natural follow this speaker's temperament.
+                if script.get("shared_sound_style") != SHARED_STYLE:
+                    kind = "listen"
             if (modern and not candidates and prior.get("sound_beat")
                     and not (i >= 2 and prior["sound_beat"]["slot"] == "after"
                              and scene["lines"][i-2]["speaker"] == line["speaker"]
                              and _SELF.search(plain(scene["lines"][i-2]["text"])))):
-                _reply(script, members, prior, line, direction, prior_frame)
+                _reply(script, members, prior, line, direction, prior_frame, scene.get("space"))
             if len(candidates) != 1:
                 continue
             slot, cue = candidates[0]
@@ -356,6 +385,10 @@ def instruction(original, script):
         reply = original.get("sound_reply") or {}
         if recall and (cue := memory.instruction(beat or reply)):
             return cue
+        if script.get("shared_sound_style") == SHARED_STYLE and reply.get("alongside") in TRAITS:
+            if cue := _SHARED_REPLY.get(reply.get("manner")):
+                color = {"worry": " Kaygın sürsün.", "fear": " Korkun sürsün.", "doubt": " Kuşkun sürsün."}
+                return cue + color.get(original.get("emotion"), "")
         if reply.get("manner") in _READINGS:
             return _READINGS[reply["manner"]][2]
         if beat.get("manner") in _READINGS:
@@ -382,11 +415,19 @@ def mark(script, rows, lines, *, dry=True):
         reply = line.get("sound_reply")
         if i and script["reaction_style"] == STYLE and isinstance(reply, dict) and not beat:
             prior = rows[i-1]
-            if (reply.get("manner") in REPLIES and reply.get("cue") in NAMES
+            shared = script.get("shared_sound_style") == SHARED_STYLE
+            if (reply.get("manner") in REPLIES and (reply.get("cue") in NAMES or (
+                    shared and reply.get("refocus") and prior.get("_sound_beat", {}).get("refocus")))
                     and prior.get("_sound_beat", {}).get("cue") == reply["cue"]
                     and prior["scene"] == row["scene"] and prior["name"] != row["name"]
                     and not any(row.get(k, "none") != "none" for k in ("before", "during", "after"))):
+                if shared and (row.get("space") != prior.get("space") or row.get("_directed_motion")
+                               or row.get("_directed_cues") or line.get("sound_reaction") == "none"):
+                    continue
                 row["_sound_reply"] = dict(reply)
+                source = prior["_sound_beat"]
+                if not (shared and source.get("cut") and source.get("manner") == reply.get("alongside")):
+                    row["_sound_reply"].pop("alongside", None)
                 row["_projected"] = row["_keep_air"] = True
             continue
         if not isinstance(beat, dict) or beat.get("kind") not in LABELS or beat.get("cue") not in SOURCES:
@@ -652,5 +693,13 @@ def reply_gain(row, frames):
 
     db = {"temkinli": -.7, "kolay irkilir": .85}.get(row["sound_reply"]["manner"], 0.)
     db *= memory.strength(row["sound_reply"])
+    if row["sound_reply"].get("alongside"):
+        # In a shared take the row can begin well before the first word.
+        from radio_shared_sound import first_word
+        first = first_word(row)
+        if first and 0 < first < len(frames):
+            rise = np.clip((frames-first+.045*SR)/(.045*SR), 0., 1.)
+            db = db*rise
+            frames = np.maximum(0, frames-first)
     end = min(.53*SR, .7*len(frames))
     return 10**(db*np.cos(np.minimum(frames/max(1, end), 1.)*np.pi/2)**2 / 20)

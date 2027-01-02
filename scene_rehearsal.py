@@ -609,6 +609,24 @@ def _two_tickets():
                         "soundscape": "normal", "music_mode": "none", "lines": lines}]}
 
 
+def _night_guest():
+    cast = _train_cast()
+    cast["A"]["speech"] = {"surprise": "kolay irkilir"}
+    cast["B"]["speech"] = {"surprise": "soğukkanlı"}
+    lines = [
+        turn("Elif", "Kerem, sen birini mi bekliyorsun?", "Kardeşine sor."),
+        turn("Kerem", "Yok. Neden sordun?", "Elif'e bak."),
+        turn("Elif", "Merdivende biri var.", "Yerinden kalkmadan söyle.", emotion="worry", emotion_hold=True),
+        turn("Kerem", "Sen otur. Ben bakarım.", "Ablana güven ver.", during="knock",
+             attention_after="otur", sound_reaction="natural"),
+        turn("Elif", "Dur, önce kim olduğunu sor.", "Kardeşine söyle.", sound_reaction="natural", emotion="worry"),
+        turn("Kerem", "Tamam. Buradan sorarım.", "Ablana dön.", pause_ms=800),
+    ]
+    return {"title": "Gece Misafiri", "cast": cast,
+            "scenes": [{"id": "salon", "ambience": "room", "space": "wood_room",
+                        "soundscape": "normal", "music_mode": "none", "lines": lines}]}
+
+
 def _corridor():
     lines = [
         turn("Elif", "Kerem, niye hâlâ aramadılar?", "Kardeşine sor.", emotion="worry", emotion_hold=True),
@@ -921,6 +939,7 @@ SCENES = {"kapidaki": _at_the_door, "bos-sandalye": _empty_chair, "anahtar": _ke
           "besinci-kat": _fifth_floor,
           "kirmizi-ucurtma": _red_kite,
           "koridorun-ucunda": _corridor,
+          "gece-misafiri": _night_guest,
           "iki-bilet": _two_tickets,
           "dugme": _button,
           "zarf": _envelope,
@@ -1054,6 +1073,7 @@ def prepare(scene="kapidaki"):
                   attention_style=pilot.radio_startle.ATTENTION_STYLE,
                   refocus_style=pilot.radio_startle.REFOCUS_STYLE,
                   sound_return_style=pilot.radio_startle.RETURN_STYLE,
+                  shared_sound_style=pilot.radio_startle.SHARED_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
                   pickup_style=pilot.radio_pickup.STYLE,

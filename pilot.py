@@ -1249,6 +1249,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["attention_style"] = radio_startle.ATTENTION_STYLE
             script["refocus_style"] = radio_startle.REFOCUS_STYLE
             script["sound_return_style"] = radio_startle.RETURN_STYLE
+            script["shared_sound_style"] = radio_startle.SHARED_STYLE
             script["sound_memory_style"] = radio_startle.memory.STYLE
             script["knowledge_start"] = knowledge_start
             script["diction_style"] = "tr-v1"
