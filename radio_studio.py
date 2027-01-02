@@ -2066,6 +2066,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
     if use_dry:
         import radio_identity
         import radio_register
+        import radio_scene_voice
         from radio_tone import shift_pitch
         check = radio_identity.audit(dry_mono, rows, lines)
         answers = [r["line"] for r in rows if r.get("reply_alignment") == "answer"]
@@ -2076,6 +2077,12 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
         report["identity"] = check
         report["register_matches"] = radio_register.apply(
             base, dry_mono, rows, script, references, check, shift_pitch, alerts=report["turn_alerts"])
+        if len(script["scenes"]) > 1:
+            scene_voice = radio_scene_voice.apply(
+                base, dry_mono, rows, lines, script, locked, check, shift_pitch, alerts=report["turn_alerts"])
+            report["scene_voice"] = scene_voice
+            print(f"Sahneler arası ses denetimi · {scene_voice['roles']} rol, "
+                  f"{scene_voice['compared']} karşılaştırma, {len(scene_voice['adjusted'])} düzeltme.")
         print(f"Karakter sesi · {check['measured']} replik, {check['references']} referans, "
               f"{len(check['findings'])} dinleme önerisi.")
     report["source_stem"] = dry_path.name if use_dry else "pilot.mp3"
@@ -2347,6 +2354,7 @@ def render_studio(folder, theme="otomatik", level=0, archive=None, dry_stem=None
                     "_phrasing", "_keep_air", "_onset_db", "_cadence", "_admission_window", "_dialogue_pause"):
             r.pop(key, None)
         r.pop("_mood", None)
+        r.pop("_review_voice", None)
         r["radio_start_ms"] = r["start_ms"] + offset
         r["radio_end_ms"] = r["end_ms"] + offset
         if gaps:

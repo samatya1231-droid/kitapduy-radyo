@@ -6,6 +6,7 @@ from radio_reaction import plain
 
 STYLE = "scene-flow-v1"
 REGISTER = "actor-register-v1"
+SCENE_VOICE = "scene-voice-v1"
 
 # Read only the local stage direction, never words being quoted in the script
 # or an actor's permanent description. More specific coaching has priority.
@@ -276,6 +277,53 @@ def keep_voice(takes, scene, script, originals, beats):
                     turn["direction"] = candidate
                     break
             break
+
+
+def carry_voices(script, scenes):
+    """Give recurring roles the same playable starting register on independent calls."""
+    if script.get("scene_voice_style") != SCENE_VOICE or len(scenes) < 2:
+        return
+    from radio_delivery import _VOICE, disguised, intentional
+    from radio_habits import in_disguise
+
+    appearances = {}
+    entries = []
+    for index, (scene, group) in enumerate(zip(script["scenes"], scenes, strict=True)):
+        turns = (turn for take in group["lines"] for turn in take.get("turns", [take]))
+        entered = set()
+        for line, turn in zip(scene["lines"], turns, strict=True):
+            mode = "narration" if line["speaker"] == "N" else line.get("perspective") or "scene"
+            key = line["speaker"], line.get("character"), mode
+            local = line.get("direction", "")
+            if (mode not in ("scene", "narration") or key in entered
+                    or (line.get("space") or scene.get("space")) == "telephone"
+                    or line.get("action_frame") == "reported" or intentional(local)
+                    or disguised(local) or in_disguise(script, line)
+                    or any(line.get(k) for k in ("physical_beat", "projection", "sound_beat"))
+                    or any(turn.get(k) for k in ("_identity_protected", "_effort", "_interrupted"))):
+                continue
+            appearances.setdefault(key, set()).add(index)
+            entered.add(key)
+            entries.append((key, turn))
+    for key, turn in entries:
+        if len(appearances[key]) < 2:
+            continue
+        direction = turn["direction"]
+        if re.search(r"\b(?:perde\w*|ses aralig\w*|tiz\w*|pes\w*)\b", plain(direction)):
+            continue
+        # Every call gets the actor card itself. A TTS call cannot hear a previous take.
+        cue = "Kendi doğal ses perdenle başla."
+        if key[2] == "narration":
+            cue = "Doğal anlatım tonunla başla."
+        if cue in direction:
+            continue
+        candidate = (direction.replace(_VOICE, _VOICE + " " + cue, 1)
+                     if _VOICE in direction else direction + " " + cue)
+        if len(candidate) > 250 and _VOICE in direction:
+            # Keep specific pronunciation and acting notes intact on crowded cards.
+            candidate = direction.replace(_VOICE, "Tını, yaş ve aksan sabit. " + cue, 1)
+        if len(candidate) <= 250:
+            turn["direction"] = candidate
 
 
 def freeze(script, scenes):

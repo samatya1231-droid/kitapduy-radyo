@@ -1140,6 +1140,7 @@ def prepare(scene="kapidaki"):
                   settle_style=pilot.radio_reassure.SETTLE_STYLE,
                   sound_memory_style=pilot.radio_startle.memory.STYLE,
                   scene_flow_style=pilot.radio_scene_flow.STYLE,
+                  scene_voice_style=pilot.radio_scene_flow.SCENE_VOICE,
                   pickup_style=pilot.radio_pickup.STYLE,
                   prosody_style=pilot.radio_prosody.STYLE,
                   register_style=pilot.radio_scene_flow.REGISTER)

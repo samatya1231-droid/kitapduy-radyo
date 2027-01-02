@@ -60,11 +60,17 @@ def _correct(w, words, ref, before, step, vectors, shift_pitch):
     if (center is None or first @ second < .38 or min(first @ own, second @ own) < .30
             or any(_margin(v, center, rivals) < .13 for v in (first, second, own))):
         return None
+    return verified_trial(w, words, ref, before, step, own, center, rivals, shift_pitch)
+
+
+def verified_trial(w, words, ref, before, step, own, center, rivals, shift_pitch, *,
+                   limit=1.5, reference="diyalog"):
+    """Return a trial only if the same role, contour, duration and level survive."""
     pitch, color = difference(ref, before)
-    gains = radio_timbre.color_gains(before, ref, 1.5)
+    gains = radio_timbre.color_gains(before, ref, limit)
     # One uniform shift preserves the rise, stress and release of the line.
     # Reject phase or contour problems and try only the gentle EQ instead.
-    for delta in (step, 0.):
+    for delta in ((step, 0.) if step else (0.,)):
         trial = shift_pitch(w, delta) if delta else w
         if trial is None or trial.shape != w.shape or not np.isfinite(trial).all():
             continue
@@ -85,9 +91,9 @@ def _correct(w, words, ref, before, step, vectors, shift_pitch):
             continue
         v = radio_identity.vector(trial)
         if (v is None or v @ own < .90 or v @ center < own @ center-.025
-                or _margin(v, center, rivals) < max(.13, _margin(own, center, rivals)-.01)):
+                or (rivals and _margin(v, center, rivals) < max(.13, _margin(own, center, rivals)-.01))):
             continue
-        return trial, dict(verified=True, protected=True, interior=False, reference="diyalog",
+        return trial, dict(verified=True, protected=True, interior=False, reference=reference,
                            semitones=delta, eq_db=gains.round(2).tolist(),
                            color_before=round(color, 2), color_after=round(c, 2))
 

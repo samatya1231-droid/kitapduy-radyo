@@ -357,7 +357,7 @@ def direct(stereo, rows, locked, *, dry=False, deesser=None, identity_checks=(),
         key = row["name"], row["mode"]
         a, b = max(0, row["start_frame"]), min(len(stereo), row["end_frame"])
         mono = stereo[a:b].mean(axis=1, dtype=np.float64)
-        if ((row.get("correction") or {}).get("reference") == "diyalog"
+        if (row.get("_review_voice") or (row.get("correction") or {}).get("reference") in ("diyalog", "sahneler arası")
                 or (index in cast_targets and cast_targets[index] is None)):
             return mono
         targets = refs

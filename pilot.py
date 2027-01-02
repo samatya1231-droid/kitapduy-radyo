@@ -543,6 +543,7 @@ def recording_scenes(script, model):
             radio_reply_detail.direct(takes, scene, script, originals)
             radio_pickup.direct(takes, scene, script)
         scenes.append({**scene, "lines": takes})
+    radio_scene_flow.carry_voices(script, scenes)
     return scenes
 
 
@@ -1130,6 +1131,7 @@ def run(story_file, minutes, word_check, state, output, resume=False, preview=Fa
             script["take_policy"] = TAKE_POLICY
             script["scene_flow_style"] = radio_scene_flow.STYLE
             script["register_style"] = radio_scene_flow.REGISTER
+            script["scene_voice_style"] = radio_scene_flow.SCENE_VOICE
             script["prosody_style"] = radio_prosody.STYLE
             script["reply_detail_style"] = radio_reply_detail.STYLE
             script["ensemble_style"] = radio_ensemble.STYLE

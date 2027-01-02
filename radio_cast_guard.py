@@ -53,7 +53,9 @@ def plan(signal, rows, lines, check, alerts):
     flagged = {a["line"] for a in check["findings"] if a["kind"] in ("role", "drift", "pair")}
     banks, candidates, fragments = defaultdict(dict), [], defaultdict(list)
     for i, (row, line) in enumerate(zip(rows, lines, strict=True)):
-        if (row["line"] in unsafe or row.get("reply_alignment") == "uncertain"
+        if (row["line"] in unsafe or row.get("_review_voice")
+                or (row.get("correction") or {}).get("reference") == "sahneler arası"
+                or row.get("reply_alignment") == "uncertain"
                 or row.get("space") == "telephone" or row.get("_projected")
                 or row.get("_disguise") or row.get("_overlap") or row.get("_intentional")
                 or row.get("physical_beat") or row.get("ambient_voice")

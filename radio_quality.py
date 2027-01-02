@@ -1972,6 +1972,25 @@ def page(path, rows, report, pauses=None, *, events=()):
         identity.append(f"<article><b>{title}</b><p>{note}</p><div>"
                         + jump(a, f"{a}. replik") + jump(b, f"{b}. replik")
                         + '</div><button class="pair" aria-pressed="false">İkisini art arda dinle</button></article>')
+    across = report.get("scene_voice") or {}
+    if across.get("compared"):
+        states = {
+            "review": "Ses kimliğini dinleyerek kontrol et. Bu karşılaştırmada düzeltme yapılmadı.",
+            "adjusted": "Sahneler arasında ses dengelendi. Vurgu ve duygu korunmuş mu?",
+            "compare": "Perde ve tını değişiyor. Bu fark sahnenin duygusundan mı geliyor?",
+            "expression": "Duygusal yorum korundu. Ses aynı karaktere ait gibi geliyor mu?",
+            "stable": "Bu iki sahnede karakterin ses rengini karşılaştır.",
+        }
+        summary += (f'<h2>Sahneler arası ses tutarlılığı</h2><p>{across["roles"]} rol için '
+                    f'{across["compared"]} karşılaştırma yapıldı. '
+                    f'{len(across["adjusted"])} replikte düzeltme doğrulandı.</p>')
+        for pair in sorted(across["pairs"], key=lambda p: list(states).index(p["status"])):
+            a, b = pair["anchor"], pair["line"]
+            left, right = rows[a-1], rows[b-1]
+            mode = "anlatım" if left["mode"] == "narration" else "diyalog"
+            summary += (f'<article><b>{escape(left["name"])} · {mode}</b><p>{states[pair["status"]]}</p><div>'
+                        + jump(a, f'{left["scene"]}. sahne') + jump(b, f'{right["scene"]}. sahne')
+                        + '</div><button class="pair" aria-pressed="false">Sahneleri art arda dinle</button></article>')
     manner_cards = []
     for name, card in report.get("prosody", {}).items():
         labels = {"pace": "Tempo", "breath": "Nefes", "emphasis": "Vurgu"}
